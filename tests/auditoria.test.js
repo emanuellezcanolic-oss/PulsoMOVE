@@ -53,6 +53,8 @@ test('dijo que lo corrigió y sigue: no corregido; y si vuelve, reapareció', ()
   dia(d, '2026-11-12');
   assert.equal(cargar(d, [h(1, 'custom')]).data.no_corregidas, 1);
   assert.equal(d.repo.hojas.profe_auditoria[0].estado, 'no_corregido');
+  // lo que «sigue igual» se vuelve a mirar todos los días: si lo arregla después, se ve a la mañana (Emanuel, 28/11/2026)
+  assert.deepEqual(pedir(d, { accion: 'profe_auditoria_marcadas', clave: PROPS.CLAVE_CARGA }).data.socios, ['1']);
   dia(d, '2026-11-13');
   cargar(d, []);                                   // ahora sí lo corrigió
   dia(d, '2026-11-14');

@@ -896,12 +896,12 @@ function profeAuditoriaMarcar(req, deps) {
   return { hallazgo: vistaHallazgo(h) };
 }
 
-// Para la PC: los socios con algo marcado como corregido, así se los vuelve a mirar en MOVE a la mañana
+// Para la PC: los socios con algo marcado como corregido (o que «sigue igual»), así se los vuelve a mirar en MOVE a la mañana
 function profeAuditoriaMarcadas(req, deps) {
   exigirClave(req, deps);
   const ids = {};
   const dejadas = [];
-  deps.repo.leer('profe_auditoria').forEach(h => { if (h.estado === 'marcada') ids[h.socio_id] = true; if (h.estado === 'dejada') dejadas.push(h.id); });
+  deps.repo.leer('profe_auditoria').forEach(h => { if (h.estado === 'marcada' || h.estado === 'no_corregido') ids[h.socio_id] = true; if (h.estado === 'dejada') dejadas.push(h.id); });
   // dejadas: lo que el profe prefirió dejar así; la PC no se lo cuenta en el puntaje
   return { socios: Object.keys(ids), dejadas: dejadas };
 }
