@@ -497,6 +497,7 @@
         ${String(t.tipo).indexOf('Entrena en otra sede') === 0 ? `<span class="cartel-sede">🏠 ${esc(t.situacion)}</span>` : `<span class="situacion">${esc(t.situacion)}</span>`}
         <span class="accion">${conLinks(t.accion)}</span>
         ${t.ultima_anotacion ? `<span class="nota">Última anotación: “${esc(t.ultima_anotacion)}”</span>` : ''}${historialSocio(t)}
+        <span class="ir-marcar ${t.estado === 'hecha' ? 'lista' : ''}">${abierta ? 'Cerrar' : t.estado === 'hecha' ? '✓ Hecha' : 'Marcar'}</span>
       </button>
       ${abierta ? formularioMarca(t) + formularioEspera(t) : ''}
     </article>`;
@@ -713,9 +714,16 @@
     let esperaPendiente = true;
     const listaDespuesDeApertura = (n, grupos) => { if (esperaPendiente && grupos.some(g => /^Apertura/.test(g[0]))) { esperaPendiente = false; return true; } return false; };
     const chip = (k, txt) => `<button class="chip" data-accion="filtro" data-f="${k}" aria-pressed="${E.filtro === k}">${txt}</button>`;
-    return `<div class="dos-columnas"><aside class="lado">${panelDia(hechas, delDia.length, profes)}</aside><div class="principal">
+    const pend = todas.filter(t => t.estado === 'pendiente' && deHoy(t));
+    const urgentes = pend.filter(t => nivelDeTarea(t) === 1).length;
+    const meta = (E.dia && E.dia.hoy && E.dia.hoy.meta) || delDia.length;
+    const numero = (n, txt, clase, extra) => `<div class="dato ${clase || ''}"><strong>${n}</strong><span>${txt}</span>${extra || ''}</div>`;
+    const datos = `<div class="datos-dia">${numero(`${hechas}<small>/${meta}</small>`, 'tu meta de hoy', 'avanza', `<i><b style="width:${Math.min(100, Math.round(100 * hechas / (meta || 1)))}%"></b></i>`)}${
+      numero(pend.length, 'pendientes')}${numero(urgentes, 'primero esto', urgentes ? 'alerta' : '')}${numero(E.dia ? E.dia.hoy.mensajes : 0, 'mensajes hoy')}${numero(E.dia ? E.dia.puntos : 0, 'puntos del mes', 'oro')}</div>`;
+    return `<div class="dos-columnas mis-tareas"><aside class="lado">${panelDia(hechas, delDia.length, profes)}</aside><div class="principal">
       <h1 class="titulo">${esc(tituloDia(E.hoy))} <span>·</span> hoy</h1>
       <p class="bajada">Ordenadas por prioridad. Tocá una tarea para marcarla.</p>
+      ${datos}
       <div class="filtros">${chip('pendientes', 'Pendientes')}${chip('hechas', 'Hechas')}${chip('todas', 'Todas')}
         <select data-accion="tipo" aria-label="Tipo de tarea"><option value="">Todos los tipos</option>${tipos.map(t => `<option ${E.tipo === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       </div>
@@ -3781,7 +3789,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     if (!s) { app.innerHTML = vistaLogin(); return; }
     if (s.debe_cambiar_pin) { app.innerHTML = vistaCambiarPin(); return; }
     const disponibles = pestanasDisponibles().map(p => p[0]);
-    if (disponibles.indexOf(E.vista) < 0) { E.vista = disponibles[0] || null; setTimeout(cargarVista); }
+    if (disponibles.indexOf(E.vista) < 0) { E.vista = (!tiene('coordinador') && !tiene('admin') && disponibles.indexOf('hoy') >= 0 ? 'hoy' : disponibles[0]) || null; setTimeout(cargarVista); }
     const cuerpo = E.vista === 'hoy' ? vistaHoy() : E.vista === 'sede' ? vistaSede() : E.vista === 'admin' ? vistaAdmin() : E.vista === 'mes' ? vistaMes() : E.vista === 'rend' ? vistaRendimiento()
       : E.vista === 'reservas' ? vistaReservas()
       : E.vista === 'liq' ? vistaLiquidacion()
@@ -3802,7 +3810,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     const sinDatos = { hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, espera: !E.esp, cal: !E.cal }[E.vista];
     const mostrar = E.errorCarga && sinDatos ? `<div class="vacio" style="margin-top:18px"><p>${esc(E.errorCarga)}</p><p>La pantalla vuelve a intentarlo sola. Tus marcas no se pierden.</p><button class="boton" data-accion="reintentar">Reintentar ahora</button></div>` : cuerpo;
     const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() + bandaReservas() : E.vista === 'planes' ? bandaPedidos() : '';
-    app.innerHTML = encabezado() + `<main class="contenedor">${bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking();
+    app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking();
     const abierto = app.querySelector('.marca-form select');
     if (abierto && !E.errorForm) abierto.focus({ preventScroll: true });
     chatDespuesDeRender();

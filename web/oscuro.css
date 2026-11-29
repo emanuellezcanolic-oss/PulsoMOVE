@@ -1,0 +1,145 @@
+/* Versión oscura con fotos del gimnasio y botones redondeados (referencia de Emanuel, 29/11) */
+:root {
+  --papel: #0f0f0e; --hoja: #1b1b19; --tinta: #f4f3f2; --gris: #ada5a1; --linea: #34332f; --suave: #26251f;
+  --verde: #8d9a5b; --verde-texto: #c3cf8f; --verde-claro: #232817;
+  --rojo: #f07a6c; --rojo-claro: #3a1c18; --naranja: #e0a257; --naranja-claro: #332513;
+  --radio: 16px; --sombra: 0 14px 34px -22px rgba(0,0,0,.9);
+  color-scheme: dark;
+}
+.campo input, .campo select, .campo textarea { background-color: #262626; color: #f1efea; }
+.oc.verde { background-color: #2d3419; color: #d3dab4; }
+.oc.amarillo { background-color: #342b19; color: #e6d0a8; }
+.oc.rojo { background-color: #341c19; color: #e6aea8; }
+.hora-libre { background-color: #2d3419; color: #d3dab4; }
+.aclara.alerta { background-color: #342b19; color: #e6d0a8; }
+.clase-prox.verde { background-color: #2d3419; color: #d3dab4; }
+.clase-prox.amarillo { background-color: #342b19; color: #e6d0a8; }
+.clase-prox.rojo { background-color: #341c19; color: #e6aea8; }
+.fila-accion select, .fila-accion input { background-color: #262626; color: #f1efea; }
+.sello.cerca { color: #e6c6a8; }
+.incentivo.no { color: #e6c6a8; }
+.estado-txt.cerca { color: #e6c6a8; }
+.logro.oro { color: #e6d1a8; }
+.logro.oro span { color: #e6d3a8; }
+.consejo-audio { background-color: #342a19; color: #f1efea; }
+.estado.adelanto { background-color: #193432; color: #a8e6e5; }
+.fichaje.urgente { background-color: #341c19; color: #e6aba8; }
+.concentrado { color: #e6c8a8; }
+.aviso-sabado { color: #e6d2a8; }
+.tabla-sabados tr.esta-semana td { background-color: #342d19; color: #f1efea; }
+.nota-sab { color: #e6cda8; }
+.horario-profe { background-color: #262626; color: #f1efea; }
+.aviso-feriado { background-color: #341c19; color: #e6b0a8; }
+.marca-feriado { color: #e6cda8; }
+.marca-feriado.cerrado { color: #e6aba8; }
+.marca-feriado.abierto { color: #a8e6d7; }
+.tabla-sabados tr.fila-feriado td { background-color: #341c19; color: #f1efea; }
+th.mes-actual, td.mes-actual { background-color: #1a3226; color: #f1efea; }
+.rotacion-sede { background-color: #262626; color: #f1efea; }
+.tareas-mes .avance { background-color: #1d2730; color: #f1efea; }
+.consejo-mes { background-color: #342c19; color: #e6d2a8; }
+.aviso-mes { background-color: #1a3226; color: #f1efea; }
+.aviso-mes.urgente { background-color: #341c19; color: #f1efea; }
+.no-liq { background-color: #262626; color: #f1efea; }
+.no-liq .verde { color: #a8e6d7; }
+.no-liq .rojo { color: #e6aba8; }
+.no-liq .amarillo { color: #e6cda8; }
+.detalle-dia { background-color: #262626; color: #f1efea; }
+.detalle-dia .rojo { color: #e6aba8; }
+.detalle-dia .amarillo { color: #e6cda8; }
+.lista-aus .amarillo { color: #e6cda8; }
+.uso-hoy.amarillo { color: #e6cda8; }
+.estado-card { background-color: #262626; color: #f1efea; }
+.estado-chips > div { background-color: #1c2830; color: #f1efea; }
+.estado-vs { color: #c0c7cd; }
+.meta-sede { background-color: #262626; color: #f1efea; }
+.estado-sede .verde, .estado-card .verde, section .verde { color: #a8e6d1; }
+.estado-sede .amarillo, section .amarillo { color: #e6cda8; }
+.leyenda { color: #c0c7cd; }
+.reloj { background-color: #262626; color: #f1efea; }
+.reloj-obj { color: #c0c7cd; }
+.cond-activo { color: #c7c7c7; }
+.cond-derivado { color: #c7c7c7; }
+.cond-vacaciones { background-color: #192c34; color: #a8d1e6; }
+.cond-liberado { color: #c7c7c7; }
+.cond-online { background-color: #231934; color: #bca8e6; }
+.sem-amarillo { color: #c7c7c7; }
+.sem-naranja { color: #c7c7c7; }
+.mes-baja { color: #c7c7c7; }
+.mes-vacaciones { background-color: #192c34; color: #f1efea; }
+.mes-novino { background-color: #262626; color: #f1efea; }
+.mes-online { background-color: #231934; color: #f1efea; }
+.mes-otro { background-color: #262626; color: #f1efea; }
+.ped.pronto .ped-cuando { color: #e6c6a8; }
+.ped-fila input { background-color: #262626; color: #f1efea; }
+.chip-persona { background-color: #262626; color: #f1efea; }
+.chip-radio:has(input:checked) { background-color: #262626; color: #f1efea; }
+.esp-estado.esp-verde { background-color: #203419; color: #bde6a8; }
+.esp-estado.esp-amarillo { background-color: #342d19; color: #e6d7a8; }
+.esp-estado.esp-rojo { background-color: #341919; color: #e6b2a8; }
+.esp-estado.esp-celeste { background-color: #192634; color: #a8c0e6; }
+.esp-estado.esp-violeta { background-color: #2c1934; color: #e6a8c8; }
+.esp-faltan-chip { background-color: #262626; color: #f1efea; }
+.lp-pendiente .lp-celda { color: #e6c6a8; }
+.fr-evitar { background-color: #342c19; color: #f1efea; }
+
+html, body { background: #0f0f0e; color: var(--tinta); }
+body { background-image: linear-gradient(rgba(15,15,14,.93), rgba(15,15,14,.97)), url(fondos/mural.jpg); background-size: cover; background-position: center; background-attachment: fixed; }
+
+/* encabezado */
+.barra { background: rgba(12,12,11,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--linea); }
+.marca img { filter: invert(1) brightness(1.1); }
+.pestanas button { color: #ada5a1; }
+.pestanas button[aria-selected="true"] { color: #fff; border-bottom-color: var(--verde); }
+
+/* botones: redondeados, en mayúsculas espaciadas */
+.boton, .boton.verde, .boton.claro, .chip, .boton-salir, .ir-marcar, .cerrar-app-fijo, .ranking-boton, button.empeza {
+  border-radius: 999px !important; text-transform: uppercase !important; letter-spacing: .12em !important; font-weight: 700; }
+.boton { background: #f4f3f2; color: #141413; border: 1px solid #f4f3f2; padding-inline: 22px; transition: transform .14s ease, box-shadow .14s ease, background-color .14s ease; }
+.boton:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -14px rgba(244,243,242,.55); }
+.boton.verde, .ir-marcar { background: #798254; border: 1px solid #798254; color: #fff; box-shadow: 0 14px 34px -14px rgba(141,154,91,.85) !important; }
+.boton.claro { background: transparent; color: #f4f3f2; border: 1px solid #6a675f; }
+.boton.claro:hover { border-color: #f4f3f2; }
+.ir-marcar { font-size: 13px; }
+.mis-tareas .tarjeta > button.cabeza:hover .ir-marcar { background: #8d9a5b; }
+.ir-marcar.lista { background: transparent; color: var(--verde-texto); box-shadow: none !important; }
+.chip, .mis-tareas .chip { background: transparent !important; color: #f4f3f2 !important; border: 1px solid #57544d !important; font-size: 12px; box-shadow: none; }
+.chip[aria-pressed="true"], .mis-tareas .chip[aria-pressed="true"] { background: #798254 !important; border-color: #798254 !important; color: #fff !important; }
+.boton-salir { background: transparent; color: #f4f3f2; border: 1px solid #57544d; font-size: 11px; }
+input, select, textarea { background: #121211 !important; color: #f4f3f2 !important; border: 1px solid #3c3a35 !important; border-radius: 12px !important; }
+input:focus, select:focus, textarea:focus { border-color: #8d9a5b !important; outline: 2px solid rgba(141,154,91,.35); }
+
+/* títulos como los carteles del gimnasio */
+.titulo, .mis-tareas .titulo { text-transform: uppercase !important; letter-spacing: .05em !important; }
+.mis-tareas .grupo h2 { text-transform: uppercase !important; letter-spacing: .14em; font-size: 15px; color: #d9d6cf; }
+.grupo h2::after { background: var(--linea) !important; }
+
+/* portada de «Mis tareas»: la foto del frente detrás del título */
+.mis-tareas .principal > .titulo { margin: 14px 0 0; padding: 62px 26px 6px; border-radius: 20px 20px 0 0; color: #fff;
+  background: linear-gradient(90deg, rgba(10,10,9,.9), rgba(10,10,9,.35)), url(fondos/frente.jpg) center 62% / cover; }
+.mis-tareas .principal > .titulo + .bajada { margin: 0 0 14px; padding: 4px 26px 22px; border-radius: 0 0 20px 20px; color: #d9d6cf;
+  background: linear-gradient(90deg, rgba(10,10,9,.95), rgba(10,10,9,.6)); }
+
+/* tarjetas */
+.tarjeta, .mis-tareas .tarjeta, .dato, .grupo.espera-lista, .logros .logro, .coach, .medallas, .equipo, .ideas { background: rgba(28,28,26,.92) !important; border: 1px solid var(--linea) !important; color: var(--tinta); }
+.mis-tareas .tarjeta:hover { border-color: #6f7a47 !important; }
+.tarjeta > button.cabeza { color: var(--tinta); background: transparent; }
+.dato strong { color: #fff; } .dato span, .dato strong small { color: #ada5a1 !important; }
+.dato.avanza { background: linear-gradient(135deg, #2c3119, #191a14) !important; border-color: #4a5230 !important; }
+.dato.alerta { background: #2b1715 !important; border-color: #5e2c26 !important; } .dato.alerta strong { color: #ff8a7c; }
+.dato.oro strong { color: #c3cf8f; }
+.saludo { background: #1b1b19; color: #f4f3f2; border: 1px solid var(--linea); }
+dialog { background: #1b1b19; color: #f4f3f2; border: 1px solid var(--linea); }
+.cinta-practica { opacity: .85; }
+
+/* ingreso: la foto del cartel a un lado, el formulario sobre negro */
+.login { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); padding: 0; place-items: stretch; background: #0d0d0c; }
+.login::before { content: ''; min-height: 100vh; background: linear-gradient(90deg, rgba(13,13,12,0) 70%, #0d0d0c), url(fondos/cartel.jpg) center 30% / cover; }
+.login .caja { place-self: center; max-width: 400px; padding: 32px 24px; }
+.login img { filter: invert(1) brightness(1.1); }
+.login h1 { color: #fff; letter-spacing: .04em; } .login h1 span { color: var(--verde-texto); }
+.login .boton { background: #798254; border-color: #798254; color: #fff; min-height: 52px; }
+@media (max-width: 800px) { .login { grid-template-columns: 1fr; } .login::before { min-height: 220px; } }
+
+.boton-ranking { background: #26251f !important; color: #f4f3f2 !important; border: 1px solid #6a675f !important; border-radius: 999px; }
+.mis-tareas .principal > .titulo { background: linear-gradient(90deg, rgba(10,10,9,.82), rgba(10,10,9,.12)), url(fondos/cartel.jpg) center 22% / cover; }
