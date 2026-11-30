@@ -61,3 +61,5 @@
 
 /* «Empezá por acá» */
 .mis-tareas .empeza { border-radius: 16px; padding: 16px 20px; font-size: 17px; }
+
+.sin-enviar { margin: 8px 0 4px; padding: 12px 16px; border-radius: 12px; border: 1px solid #e0a257; background: #332513; color: #ffd9a0; font-weight: 700; }

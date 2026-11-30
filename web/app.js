@@ -719,7 +719,8 @@
     const meta = (E.dia && E.dia.hoy && E.dia.hoy.meta) || delDia.length;
     const numero = (n, txt, clase, extra) => `<div class="dato ${clase || ''}"><strong>${n}</strong><span>${txt}</span>${extra || ''}</div>`;
     const datos = `<div class="datos-dia">${numero(`${hechas}<small>/${meta}</small>`, 'tu meta de hoy', 'avanza', `<i><b style="width:${Math.min(100, Math.round(100 * hechas / (meta || 1)))}%"></b></i>`)}${
-      numero(pend.length, 'pendientes')}${numero(urgentes, 'primero esto', urgentes ? 'alerta' : '')}${numero(E.dia ? E.dia.hoy.mensajes : 0, 'mensajes hoy')}${numero(E.dia ? E.dia.puntos : 0, 'puntos del mes', 'oro')}</div>`;
+      numero(pend.length, 'pendientes')}${numero(urgentes, 'primero esto', urgentes ? 'alerta' : '')}${numero(E.dia ? E.dia.hoy.mensajes : 0, 'mensajes hoy')}${numero(E.dia ? E.dia.puntos : 0, 'puntos del mes', 'oro', E.dia && E.dia.racha ? `<span>🔥 ${E.dia.racha} días seguidos</span>` : '')}</div>${
+      cliente.pendientesDeEnvio() ? `<div class="sin-enviar" role="status">⚠️ ${cliente.pendientesDeEnvio()} sin enviar todavía. No cierres la app hasta que vuelva la conexión.</div>` : ''}`;
     return `<div class="dos-columnas mis-tareas"><aside class="lado">${panelDia(hechas, delDia.length, profes)}</aside><div class="principal">
       <h1 class="titulo">${esc(tituloDia(E.hoy))} <span>·</span> hoy</h1>
       <p class="bajada">Ordenadas por prioridad. Tocá una tarea para marcarla.</p>
