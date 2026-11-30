@@ -15,18 +15,18 @@
 
 /* los números del día */
 .datos-dia { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); gap: 12px; margin: 14px 0 6px; }
-.dato { background: #fff; border-radius: 18px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(30,30,27,.06), 0 10px 24px -18px rgba(30,30,27,.35); }
-.dato strong { display: block; font-size: 46px; line-height: 1; font-weight: 800; letter-spacing: -.03em; }
-.dato strong small { font-size: 22px; color: #8a8784; font-weight: 700; }
-.dato span { display: block; margin-top: 6px; font-size: 14px; color: #5f5c59; font-weight: 600; }
-.dato.avanza { background: #1e1e1b; color: #f4f3f2; }
-.dato.avanza span, .dato.avanza strong small { color: #bab8b6; }
-.dato i { display: block; height: 8px; border-radius: 99px; background: #3a3a35; margin-top: 10px; overflow: hidden; }
-.dato i b { display: block; height: 100%; background: #98a268; border-radius: 99px; }
-.dato.alerta { background: #f6dcd8; }
-.dato.alerta strong { color: #b8392e; }
-.dato.oro strong { color: #798254; }
-@media (max-width: 899px) { .datos-dia { grid-template-columns: repeat(2, 1fr); } .dato.avanza { grid-column: 1 / -1; } }
+.datos-dia .dato { background: #fff; border-radius: 18px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(30,30,27,.06), 0 10px 24px -18px rgba(30,30,27,.35); }
+.datos-dia .dato strong { display: block; font-size: 46px; line-height: 1; font-weight: 800; letter-spacing: -.03em; }
+.datos-dia .dato strong small { font-size: 22px; color: #8a8784; font-weight: 700; }
+.datos-dia .dato span { display: block; margin-top: 6px; font-size: 14px; color: #5f5c59; font-weight: 600; }
+.datos-dia .dato.avanza { background: #1e1e1b; color: #f4f3f2; }
+.datos-dia .dato.avanza span, .datos-dia .dato.avanza strong small { color: #bab8b6; }
+.datos-dia .dato i { display: block; height: 8px; border-radius: 99px; background: #3a3a35; margin-top: 10px; overflow: hidden; }
+.datos-dia .dato i b { display: block; height: 100%; background: #98a268; border-radius: 99px; }
+.datos-dia .dato.alerta { background: #f6dcd8; }
+.datos-dia .dato.alerta strong { color: #b8392e; }
+.datos-dia .dato.oro strong { color: #798254; }
+@media (max-width: 899px) { .datos-dia { grid-template-columns: repeat(2, 1fr); } .datos-dia .dato.avanza { grid-column: 1 / -1; } }
 
 /* filtros */
 .mis-tareas .chip { font-size: 15px; padding: 9px 18px; border-width: 0; background: #fff; box-shadow: 0 1px 2px rgba(30,30,27,.12); }

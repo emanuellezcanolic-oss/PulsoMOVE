@@ -49,10 +49,10 @@ select, input:not([type=checkbox]):not([type=radio]) { min-height: 38px; }
 .mis-tareas .principal > .titulo { margin-top: 0; padding: 18px 22px 2px; font-size: 28px; }
 .mis-tareas .principal > .titulo + .bajada { margin-bottom: 8px; padding: 0 22px 12px; font-size: 14px; }
 .mis-tareas .datos-dia { margin: 8px 0 0; gap: 8px; }
-.mis-tareas .dato { padding: 10px 14px; }
-.mis-tareas .dato strong { font-size: 32px; }
-.mis-tareas .dato span { margin-top: 2px; }
-.mis-tareas .dato i { margin-top: 6px; }
+.mis-tareas .datos-dia .dato { padding: 10px 14px; }
+.mis-tareas .datos-dia .dato strong { font-size: 32px; }
+.mis-tareas .datos-dia .dato span { margin-top: 2px; }
+.mis-tareas .datos-dia .dato i { margin-top: 6px; }
 .mis-tareas .filtros { margin: 8px 0 0; }
 .mis-tareas .nivel { margin-top: 10px; }
 .mis-tareas .grupo { margin-top: 8px; }

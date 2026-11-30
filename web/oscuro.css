@@ -84,7 +84,8 @@ th.mes-actual, td.mes-actual { background-color: #1a3226; color: #f1efea; }
 .fr-evitar { background-color: #342c19; color: #f1efea; }
 
 html, body { background: #0f0f0e; color: var(--tinta); }
-body { background-image: linear-gradient(rgba(15,15,14,.93), rgba(15,15,14,.97)), url(fondos/mural.jpg); background-size: cover; background-position: center; background-attachment: fixed; }
+/* de fondo, la foto del cartel (la que eligió Emanuel, 30/11) */
+body { background-image: linear-gradient(rgba(12,12,11,.72), rgba(12,12,11,.84)), url(fondos/cartel.jpg); background-size: cover; background-position: center 32%; background-attachment: fixed; }
 
 /* encabezado */
 .barra { background: rgba(12,12,11,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--linea); }
@@ -121,13 +122,13 @@ input:focus, select:focus, textarea:focus { border-color: #8d9a5b !important; ou
   background: linear-gradient(90deg, rgba(10,10,9,.95), rgba(10,10,9,.6)); }
 
 /* tarjetas */
-.tarjeta, .mis-tareas .tarjeta, .dato, .grupo.espera-lista, .logros .logro, .coach, .medallas, .equipo, .ideas { background: rgba(28,28,26,.92) !important; border: 1px solid var(--linea) !important; color: var(--tinta); }
+.tarjeta, .mis-tareas .tarjeta, .datos-dia .dato, .grupo.espera-lista, .logros .logro, .coach, .medallas, .equipo, .ideas { background: rgba(28,28,26,.92) !important; border: 1px solid var(--linea) !important; color: var(--tinta); }
 .mis-tareas .tarjeta:hover { border-color: #6f7a47 !important; }
 .tarjeta > button.cabeza { color: var(--tinta); background: transparent; }
-.dato strong { color: #fff; } .dato span, .dato strong small { color: #ada5a1 !important; }
-.dato.avanza { background: linear-gradient(135deg, #2c3119, #191a14) !important; border-color: #4a5230 !important; }
-.dato.alerta { background: #2b1715 !important; border-color: #5e2c26 !important; } .dato.alerta strong { color: #ff8a7c; }
-.dato.oro strong { color: #c3cf8f; }
+.datos-dia .dato strong { color: #fff; } .datos-dia .dato span, .datos-dia .dato strong small { color: #ada5a1 !important; }
+.datos-dia .dato.avanza { background: linear-gradient(135deg, #2c3119, #191a14) !important; border-color: #4a5230 !important; }
+.datos-dia .dato.alerta { background: #2b1715 !important; border-color: #5e2c26 !important; } .datos-dia .dato.alerta strong { color: #ff8a7c; }
+.datos-dia .dato.oro strong { color: #c3cf8f; }
 .saludo { background: #1b1b19; color: #f4f3f2; border: 1px solid var(--linea); }
 dialog { background: #1b1b19; color: #f4f3f2; border: 1px solid var(--linea); }
 .cinta-practica { opacity: .85; }
@@ -143,3 +144,8 @@ dialog { background: #1b1b19; color: #f4f3f2; border: 1px solid var(--linea); }
 
 .boton-ranking { background: #26251f !important; color: #f4f3f2 !important; border: 1px solid #6a675f !important; border-radius: 999px; }
 .mis-tareas .principal > .titulo { background: linear-gradient(90deg, rgba(10,10,9,.82), rgba(10,10,9,.12)), url(fondos/cartel.jpg) center 22% / cover; }
+
+/* Sede, Rendimiento y Resumen semanal: números grandes y enteros en una sola línea */
+.datos { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)) !important; gap: 16px 12px; }
+.datos .dato strong { font-size: 24px; white-space: nowrap; color: #fff; }
+.datos .dato span { font-size: 13px; }
