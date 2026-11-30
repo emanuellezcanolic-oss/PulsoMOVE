@@ -2200,7 +2200,7 @@ function profePlanillaEditar(req, deps) {
   if (campo === 'condicion' && valor === 'LIBERADO') {
     const tareas = deps.repo.leer('tareas');
     let cambio = false;
-    tareas.forEach(t => { if (t.socio_id === socio && t.estado === 'pendiente' && TAREAS_DE_PAGO.test(t.tipo)) { t.estado = 'cerrada'; cambio = true; } });
+    tareas.forEach(t => { if (String(t.socio_id).replace(/^(antiguo|baja)-/, '') === socio && t.estado === 'pendiente' && TAREAS_DE_PAGO.test(t.tipo)) { t.estado = 'cerrada'; cambio = true; } });
     if (cambio) deps.repo.escribir('tareas', tareas);
   }
   const nueva = filasPlanilla(deps, hoy, usuarios, { [socio]: true })[0];

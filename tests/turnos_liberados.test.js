@@ -33,11 +33,11 @@ test('la planilla marca al staff', () => {
 
 test('liberado hasta fin de mes: no se pregunta, se retira lo de pago y después vuelve solo', () => {
   const d = entorno();
-  d.repo.hojas.tareas = [{ id: 't', socio_id: '1', tipo: 'Vencieron y no renovaron', estado: 'pendiente' }, { id: 'u', socio_id: '1', tipo: 'Completar ficha', estado: 'pendiente' }];
+  d.repo.hojas.tareas = [{ id: 't', socio_id: '1', tipo: 'Vencieron y no renovaron', estado: 'pendiente' }, { id: 'u', socio_id: '1', tipo: 'Completar ficha', estado: 'pendiente' }, { id: 'a', socio_id: 'antiguo-1', tipo: 'Socio antiguo: invitarlo a volver', estado: 'pendiente' }];
   const r = pedir(d, MANANA.dni, { accion: 'profe_planilla_editar', socio_id: '1', campo: 'condicion', valor: 'LIBERADO', hasta: '2026-12-31' });
   assert.equal(r.ok, true);
   assert.equal(r.data.fila.condicion, 'LIBERADO');
-  assert.deepEqual(d.repo.hojas.tareas.map(t => t.estado), ['cerrada', 'pendiente']);
+  assert.deepEqual(d.repo.hojas.tareas.map(t => t.estado), ['cerrada', 'pendiente', 'cerrada']);
   assert.deepEqual(preguntas(d, MANANA), []);
   assert.deepEqual(preguntas(Object.assign(d, { hoy: () => '2027-01-04' }), MANANA), ['1']);
 });
