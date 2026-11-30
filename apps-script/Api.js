@@ -123,7 +123,8 @@ function conDias(t, hoy) {
 }
 
 function misTareas(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
+  const esStaff = detectorStaff(usuarios);
   const hoy = deps.hoy();
   const todas = deps.repo.leer('tareas');
   const futuras = t => t.asignado_dni === usuario.dni && t.estado === 'pendiente' && String(t.fecha) > hoy;
@@ -133,6 +134,7 @@ function misTareas(req, deps) {
     .filter(t => t.estado !== 'cerrada')
     .sort(ordenTareas)
     .map(t => conDias(t, hoy))
+    .map(t => (esStaff(t.socio_nombre) ? Object.assign(t, { staff: true }) : t))
     .map(t => (enEspera(t, esperas) ? Object.assign(t, { en_espera: { hasta: esperas[t.id].hasta, detalle: esperas[t.id].detalle } }) : t));
   const historial = historialDeSocios(deps.repo.leer('registro'), deps.repo.leer('reservas_qr'));
   tareas.forEach(t => { t.historial = historial[idDeSocio(t.socio_id)] || []; });
@@ -934,6 +936,43 @@ function rachaDe(dni, tareas, hoy) {
   return n;
 }
 
+// ---------- Que nunca falten tareas (Emanuel, 30/11/2026) ----------
+// Si recepción tiene menos tareas que su meta del día, se completa con socios de la Planilla que se fueron hace un mes o más y a quienes
+// no se contactó hace poco. Primero los de los profes de su turno. Vale aunque la carga de la PC no haya corrido.
+const COMPLETAR_DIAS_SIN_VENIR = 30;
+const COMPLETAR_SIN_CONTACTO_DIAS = 60;
+
+function completarDia(req, deps) {
+  const { usuario, usuarios } = sesion(req, deps);
+  const hoy = deps.hoy(), dia = new Date(hoy + 'T12:00:00Z').getUTCDay();
+  if (!tieneRol(usuario, 'recepcion') || !usuario.sede || dia === 0 || dia === 6 || FERIADOS_SEMANA.indexOf(hoy) >= 0) return { nuevas: 0 };
+  const tareas = deps.repo.leer('tareas'), registro = deps.repo.leer('registro');
+  const cuenta = tareas.filter(t => t.asignado_dni === usuario.dni && t.estado !== 'cerrada' && !esRecordatorio(t.tipo) && !seVerificaEnMove(t.tipo)
+    && ((t.estado === 'pendiente' && String(t.fecha) <= hoy) || (t.estado === 'hecha' && fechaArgentina(t.hecha_en) === hoy))).length;
+  const falta = metaDe(usuario, tareas, hoy) - cuenta;
+  if (falta <= 0) return { nuevas: 0 };
+  const limpio = id => String(id).replace(/^(antiguo|baja)-/, '');
+  const fuera = {};
+  tareas.forEach(t => { if (t.estado === 'pendiente' || String(t.tipo).indexOf('Socio antiguo') === 0) fuera[limpio(t.socio_id)] = true; });
+  const desdeContacto = sumarDias(hoy, -COMPLETAR_SIN_CONTACTO_DIAS);
+  registro.forEach(r => { if (fechaArgentina(r.ts) >= desdeContacto) fuera[limpio(r.socio_id)] = true; });
+  deps.repo.leer('aviso_condicion').forEach(a => { if (a.respuesta === 'no_vuelve') fuera[a.socio_id] = true; });
+  const limite = sumarDias(hoy, -COMPLETAR_DIAS_SIN_VENIR);
+  const candidatos = filasPlanilla(deps, hoy, usuarios)
+    .filter(f => f.sede === usuario.sede && f.condicion === 'BAJA' && !f.staff && !fuera[f.socio_id] && fechaIsoValida(f.vence) && f.vence <= limite)
+    .sort((a, b) => String(b.vence).localeCompare(String(a.vence)))
+    .map(f => ({ socio_id: f.socio_id, nombre: f.nombre, profe: f.profe_nombre || '', vence: f.vence }));
+  const deMiTurno = avisosDeMiTurno(candidatos, usuario, usuarios, deps);
+  const elegidos = (deMiTurno.length ? deMiTurno : candidatos).slice(0, falta);
+  elegidos.forEach(c => deps.repo.agregar('tareas', {
+    id: 'ant-' + c.socio_id + '-' + hoy, fecha: hoy, sede: usuario.sede, socio_id: 'antiguo-' + c.socio_id, socio_nombre: c.nombre, profe: c.profe,
+    tipo: 'Socio antiguo: invitarlo a volver', prioridad: '95', situacion: 'Su plan venció el ' + c.vence.slice(8, 10) + '/' + c.vence.slice(5, 7) + '/' + c.vence.slice(0, 4) + ' y no volvió.',
+    accion: 'Mandale un audio corto: preguntale cómo anda, sin reproches ni cuotas, y ofrecele un turno.', ultima_anotacion: '', asignado_dni: usuario.dni,
+    pendiente_desde: hoy, estado: 'pendiente', hecha_en: '', intro: '',
+  }));
+  return { nuevas: elegidos.length };
+}
+
 function miDia(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   const hoy = deps.hoy(), mes = hoy.slice(0, 7);
@@ -1390,6 +1429,7 @@ const ACCIONES = {
   login: login,
   cambiar_pin: cambiarPin,
   mis_tareas: misTareas,
+  completar_dia: completarDia,
   marcar: marcar,
   contacto_extra: contactoExtra,
   aviso_condicion_responder: (r, d) => avisoCondicionResponder(r, d),

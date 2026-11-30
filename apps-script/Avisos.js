@@ -78,6 +78,21 @@ function listarAvisosCondicion(filas, hoy, desde, como) {
     .sort((a, b) => b.dias - a.dias || String(a.nombre).localeCompare(String(b.nombre)));
 }
 
+// Con dos turnos de recepción, cada una ve los socios de los profes que están más horas en el suyo (Emanuel, 30/11/2026).
+// Sin horarios cargados, o si el profe no coincide con nadie, lo ven todas: ningún socio queda sin preguntar.
+function avisosDeMiTurno(lista, usuario, usuarios, deps) {
+  const min = h => Number(String(h).slice(0, 2)) * 60 + Number(String(h).slice(3, 5));
+  const recs = usuarios.filter(u => u.sede === usuario.sede && esVerdad(u.activo) && tieneRol(u, 'recepcion') && u.hora_inicio && u.hora_fin);
+  if (recs.length < 2 || !recs.some(u => u.dni === usuario.dni)) return lista;
+  const horarios = deps.repo.leer('profe_horarios').map(filaHorario).filter(h => h.sede === usuario.sede);
+  return lista.filter(a => {
+    const suyos = horarios.filter(h => mismoProfe(h.profe, a.profe));
+    const comparte = u => suyos.reduce((t, h) => t + Math.max(0, Math.min(min(h.hasta), min(u.hora_fin)) - Math.max(min(h.desde), min(u.hora_inicio))), 0);
+    const mayor = Math.max.apply(null, recs.map(comparte));
+    return !mayor || comparte(usuario) === mayor;
+  });
+}
+
 // Los avisos de una persona para su pantalla de inicio. Antes de calcular, se descarta lo que no puede ser aviso (casi toda la planilla).
 function avisosCondicionDe(usuario, usuarios, deps, como) {
   const hoy = deps.hoy(), desde = deps.avisoDesde || AVISO_CONDICION_DESDE;
@@ -89,7 +104,8 @@ function avisosCondicionDe(usuario, usuarios, deps, como) {
   });
   if (!hay) return [];
   const filas = filasPlanilla(deps, hoy, usuarios, pre).filter(f => (como === 'profe' ? f.profe_dni === usuario.dni : f.sede === usuario.sede));
-  return listarAvisosCondicion(filas, hoy, desde, como);
+  const lista = listarAvisosCondicion(filas.filter(f => !f.staff), hoy, desde, como);
+  return como === 'recepcion' ? avisosDeMiTurno(lista, usuario, usuarios, deps) : lista;
 }
 
 function avisoCondicionResponder(req, deps) {

@@ -157,3 +157,5 @@ section .boton.rojo { color: #141413; }
 
 /* al saltar a la planilla, los títulos no quedan debajo de la barra */
 #pl-cuerpo { scroll-margin-top: 124px; }
+.staff { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; border: 1px solid #8a9a5b; color: #b9c98a; font-size: 11px; font-weight: 700; letter-spacing: .06em; }
+.pl-hasta { display: block; }

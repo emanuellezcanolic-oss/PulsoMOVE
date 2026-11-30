@@ -73,7 +73,7 @@
   const MOVE_ADMIN = 'https://admin.themoveclub.club/usuarios/';
   const linkSocio = (id, nombre, tab) => (/^\d+$/.test(String(id == null ? '' : id).trim())
     ? `<span class="socio-link" data-accion="ir-socio" data-s="${esc(String(id).trim())}"${tab ? ` data-t="${tab}"` : ''} role="link" tabindex="0" title="Abrir en MOVE">${esc(nombre)} ↗</span>` : esc(nombre));
-  const nomSocio = (o, tab) => linkSocio(o && o.socio_id, o && o.socio_nombre, tab);
+  const nomSocio = (o, tab) => linkSocio(o && o.socio_id, o && o.socio_nombre, tab) + (o && o.staff ? ' <span class="staff">STAFF</span>' : '');
   const conLinks = s => esc(s).replace(/https:\/\/docs\.google\.com\/forms\/[A-Za-z0-9_\-\/]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
   const historialSocio = t => (t.historial && t.historial.length ? `<details class="historial-socio"><summary>Lo que ya sabemos (${t.historial.length})</summary>${t.historial.map(h => `<span class="nota"><b>${esc(ddmmDe(h.ts))} · ${esc(h.tipo)}${h.resultado ? ' · ' + esc(NOMBRE_RESULTADO[h.resultado] || h.resultado) : ''}</b>${h.detalle ? ': “' + esc(h.detalle) + '”' : ''}</span>`).join('')}</details>` : '');
   const ddmmDe = ts => { const d = new Date(ts); return isNaN(d) ? '' : String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); };
@@ -2002,6 +2002,8 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
   // Lo arma la PC cada mañana con los datos de MOVE; acá se mira, se filtra y se corrige la condición y las observaciones.
   // La condición ya viene resuelta por el servidor (la edición a mano manda mientras siga vigente). Sin plata.
   const PL_GRUPOS = [['ACTIVO', 'Activos'], ['VACACIONES', 'Vacaciones'], ['DERIVADO', 'Derivados'], ['LIBERADO', 'Liberados'], ['ONLINE', 'Online'], ['BAJA', 'Bajas']];
+  // «por 1 mes» = hasta fin de este mes; 0 = sin fecha de fin
+  const finDeMes = (hoy, meses) => (meses ? new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)) - 1 + meses, 0)).toISOString().slice(0, 10) : '');
   const PL_CONDICIONES = ['ACTIVO', 'VACACIONES', 'DERIVADO', 'LIBERADO', 'ONLINE', 'BAJA'];
   const PL_VAC_DIAS = 60;     // vacaciones: como máximo 60 días desde el vencimiento (Emanuel, 24/11/2026)
   const PL_VAC_PLAZO = 7;     // y se cargan hasta 7 días corridos después del vencimiento (la ventana de baja)
@@ -2101,8 +2103,8 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     }).join('');
     const contacto = plContactoTxt(f);
     return `<tr class="pl-fila" data-accion="pl-ficha" data-id="${esc(f.socio_id)}" tabindex="0">
-      <td class="pl-socio${f.profe_move ? ' pl-socio-mal' : ''}"${f.profe_move ? ` title="${esc(plMalMove(f))}"` : ''}><span class="pl-n">${i}</span><b>${esc(f.nombre)}</b>${f.profe_move ? ' <span class="pl-mal" aria-label="Mal asignado en MOVE">⚠️</span>' : ''}${f.nombre_planilla ? ` <span class="pl-mal" title="${esc(plNombreViejo(f))}" aria-label="${esc(plNombreViejo(f))}">✏️</span>` : ''}${f.origen === 'move' ? ' <span class="pl-desde-move" title="Entró desde MOVE: no estaba en la planilla vieja">🆕 MOVE</span>' : ''}${f.plan_hecho_por ? ` <span class="pl-plan-por" title="${esc(plHechoPor(f))}">🛠️ Plan hecho por ${esc(f.plan_hecho_por)}</span>` : ''}${conProfe ? `<small>${esc(f.profe_nombre || 'Sin profe')}</small>` : ''}</td>
-      <td class="pl-c">${plCond(f.condicion)}${f.condicion_manual ? '<small class="pl-amano" title="Puesta a mano">✋</small>' : ''}</td>
+      <td class="pl-socio${f.profe_move ? ' pl-socio-mal' : ''}"${f.profe_move ? ` title="${esc(plMalMove(f))}"` : ''}><span class="pl-n">${i}</span><b>${esc(f.nombre)}</b>${f.staff ? ' <span class="staff">STAFF</span>' : ''}${f.profe_move ? ' <span class="pl-mal" aria-label="Mal asignado en MOVE">⚠️</span>' : ''}${f.nombre_planilla ? ` <span class="pl-mal" title="${esc(plNombreViejo(f))}" aria-label="${esc(plNombreViejo(f))}">✏️</span>` : ''}${f.origen === 'move' ? ' <span class="pl-desde-move" title="Entró desde MOVE: no estaba en la planilla vieja">🆕 MOVE</span>' : ''}${f.plan_hecho_por ? ` <span class="pl-plan-por" title="${esc(plHechoPor(f))}">🛠️ Plan hecho por ${esc(f.plan_hecho_por)}</span>` : ''}${conProfe ? `<small>${esc(f.profe_nombre || 'Sin profe')}</small>` : ''}</td>
+      <td class="pl-c">${plCond(f.condicion)}${f.condicion_manual ? '<small class="pl-amano" title="Puesta a mano">✋</small>' : ''}${f.condicion === 'LIBERADO' && f.condicion_manual && f.condicion_manual.hasta ? `<small class="pl-hasta">hasta ${esc(plFecha(f.condicion_manual.hasta))}</small>` : ''}</td>
       <td class="pl-fecha ${f.condicion === 'ACTIVO' ? plSemVence(dv) : ''}" title="${esc(f.vence ? 'Vence ' + plCuando(dv) : 'Sin vencimiento en MOVE')}">${esc(plFecha(f.vence)) || '—'}</td>
       <td class="pl-contacto" title="${esc(contacto)}">${f.contacto_fecha ? `${PL_CANAL[f.contacto_canal] || ''} ${esc(plFecha(f.contacto_fecha))}<small>${esc(f.contacto_resultado || '')}</small>` : '<span class="pl-nada">—</span>'}</td>
       <td class="pl-fecha ${plSemPlan(dp)}" title="${esc((f.plan_proximo ? 'Próximo cambio ' + plCuando(dp) : 'Sin fecha') + (ep ? ' · ' + ep[1] : ''))}">${esc(plFecha(f.plan_proximo)) || '—'}${ep && ep[0] ? ` <span class="pl-icono">${ep[0]}</span>` : ''}</td>
@@ -2221,6 +2223,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     const formEdit = f.editable ? `<form class="marca-form pl-editar" style="border:0;padding:0">
         <label class="campo">Condición<select name="condicion"><option value=""${!sel ? ' selected' : ''}>Automática (${esc(autoTxt)})</option>${PL_CONDICIONES.map(c => `<option value="${c}"${c === sel ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
         <label class="campo" data-hasta${sel === 'VACACIONES' ? '' : ' hidden'}>Vuelve el (hasta)<input type="date" name="hasta" min="${hoy}"${vacMax ? ` max="${esc(vacMax)}"` : ''} value="${esc(man && man.hasta ? man.hasta : '')}"></label>
+        <label class="campo" data-liberado${sel === 'LIBERADO' ? '' : ' hidden'}>Liberado por<select name="liberado">${sel === 'LIBERADO' ? `<option value="igual">Como está${man.hasta ? ' (hasta el ' + esc(plFecha(man.hasta)) + ')' : ' (sin fecha de fin)'}</option>` : ''}<option value="1">Solo este mes</option><option value="2">2 meses</option><option value="3">3 meses</option><option value="6">6 meses</option><option value="12">1 año</option><option value="0">Sin fecha de fin</option></select></label>
         <p class="aclara" data-aclara-cond>${sel === 'VACACIONES' ? esc(txtVac) : sel ? 'Puesta a mano, vale hasta que MOVE cambie el vencimiento (por ejemplo, cuando renueva).' : 'La calcula la planilla con los datos de MOVE. Cambiala solo si hace falta.'}</p>
         ${f.puede_profe && (P.equipo || []).length ? `<label class="campo">Profe (dueño del socio)<select name="profe_dni">${P.equipo.map(p => `<option value="${esc(p.dni)}"${p.dni === f.profe_dni ? ' selected' : ''}>${esc(p.nombre)}</option>`).join('')}${P.equipo.some(p => p.dni === f.profe_dni) ? '' : `<option value="" selected>${esc(f.profe_nombre || 'Sin profe')}</option>`}</select></label>` : ''}
         <label class="campo">Observaciones<textarea name="observaciones" maxlength="300" rows="3">${esc(f.observaciones || '')}</textarea></label>
@@ -2256,6 +2259,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
         const vac = selCond.value === 'VACACIONES';
         form.querySelector('[data-hasta]').hidden = !vac;
         form.querySelector('[name=hasta]').required = vac;
+        form.querySelector('[data-liberado]').hidden = selCond.value !== 'LIBERADO';
         form.querySelector('[data-aclara-cond]').textContent = vac ? (['vac_solo_recepcion', 'vac_vencida'].indexOf(motivoVac('2000-01-01')) >= 0 ? PulsoApi.mensaje(motivoVac('2000-01-01')) : txtVac) : selCond.value ? 'Puesta a mano, vale hasta que MOVE cambie el vencimiento (por ejemplo, cuando renueva).' : 'La calcula la planilla con los datos de MOVE. Cambiala solo si hace falta.';
       };
       form.querySelector('[name=hasta]').required = sel === 'VACACIONES';
@@ -2263,8 +2267,9 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
         ev.preventDefault();
         const fd = new FormData(form);
         const cambios = [];
-        const cond = String(fd.get('condicion') || ''), hasta = cond === 'VACACIONES' ? String(fd.get('hasta') || '') : '';
-        if (cond !== sel || (cond === 'VACACIONES' && hasta !== ((man && man.hasta) || ''))) {
+        const cond = String(fd.get('condicion') || ''), lib = String(fd.get('liberado') || '');
+        const hasta = cond === 'VACACIONES' ? String(fd.get('hasta') || '') : cond !== 'LIBERADO' ? '' : lib === 'igual' ? (man.hasta || '') : finDeMes(hoy, Number(lib));
+        if (cond !== sel || ((cond === 'VACACIONES' || cond === 'LIBERADO') && hasta !== ((man && man.hasta) || ''))) {
           const mv = cond === 'VACACIONES' ? motivoVac(hasta) : '';
           if (mv) { aviso(PulsoApi.mensaje(mv), true); return; }
           cambios.push({ campo: 'condicion', valor: cond, hasta: hasta });
@@ -3428,6 +3433,11 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
         (E.tareas || []).forEach(t => { if (t.resultado_local) locales[t.id] = t.resultado_local; });
         E.hoy = r.hoy;
         E.tareas = r.tareas.map(t => Object.assign(t, locales[t.id] ? { resultado_local: locales[t.id] } : {}));
+        // si tiene menos tareas que su meta, el servidor le suma socios para recuperar (se pide una vez por entrada y por día)
+        if (tiene('recepcion') && E.completado !== E.hoy) {
+          E.completado = E.hoy;
+          cliente.llamar('completar_dia').then(x => { if (x && x.nuevas && !E.abierta) { aviso(x.nuevas === 1 ? 'Te sumamos 1 socio para invitar a volver.' : `Te sumamos ${x.nuevas} socios para invitar a volver.`); cargarVista(); } }).catch(() => {});
+        }
       } else if (E.vista === 'sede' && E.personaDni) {
         E.persona = await cliente.llamar('tareas_de', { dni: E.personaDni });
       } else if (E.vista === 'sede') {

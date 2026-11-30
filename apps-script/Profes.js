@@ -2100,6 +2100,13 @@ function puedeEditarPlanilla(u, fila, campo) {
   return esProfe(u) && fila.profe_dni === u.dni;
 }
 
+// Es del equipo quien en la planilla figura con el nombre y apellido de un usuario activo de la app, en cualquier orden.
+function detectorStaff(usuarios) {
+  const palabras = n => normNombre(n).split(' ').filter(Boolean);
+  const equipo = usuarios.filter(u => esVerdad(u.activo)).map(u => palabras(u.nombre)).filter(p => p.length >= 2);
+  return nombre => { const s = palabras(nombre); return equipo.some(p => p.every(x => s.indexOf(x) >= 0)); };
+}
+
 // Las filas con la condición ya resuelta (y el dueño, si coordinación lo cambió)
 function filasPlanilla(deps, hoy, usuarios, socios) {
   const nombres = {};
@@ -2115,11 +2122,13 @@ function filasPlanilla(deps, hoy, usuarios, socios) {
     if (ids[r.socio_id]) ids[r.socio_id].push({ fecha: fechaLocalDe(r.ts), ts: r.ts, quien: nombres[r.dni] || '', canal: r.canal, resultado: r.resultado, nota: texto(r.detalle).slice(0, 200), tipo: r.tipo });
   });
   const extras = planExtraPorSocio(deps, ids, nombres);
+  const esStaff = detectorStaff(usuarios);
   return filas.map(f => {
     const c = ids[f.socio_id].sort((a, b) => (a.ts < b.ts ? 1 : -1)).slice(0, CONTACTOS_FICHA).map(x => ({ fecha: x.fecha, quien: x.quien, canal: x.canal, resultado: x.resultado, nota: x.nota, tipo: x.tipo }));
     const v = vistaFilaPlanilla(f, eds[f.socio_id], hoy, nombres, c);
     v.aviso_hist = historialAviso(avisos[f.socio_id], nombres).slice(0, AVISO_HISTORIAL_FICHA);
     v.plan_extra_hist = (extras[f.socio_id] || []).slice(0, 5);
+    v.staff = esStaff(v.nombre);
     v.plan_hecho_por = planHechoPor(extras[f.socio_id], v.profe_dni, hoy);
     return v;
   });
@@ -2155,6 +2164,8 @@ function profePlanilla(req, deps) {
     equipo: equipo, cargada: (deps.repo.leer('profe_planilla')[0] || {}).cargada || '', filas: filas };
 }
 
+const TAREAS_DE_PAGO = /^(Le vence|Se le venc|Venci|Pagó y no|Encuesta de baja|Socio antiguo)/;
+
 function profePlanillaEditar(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   const hoy = deps.hoy();
@@ -2172,6 +2183,8 @@ function profePlanillaEditar(req, deps) {
     if (valor === 'VACACIONES') {
       const motivo = motivoVacacionesInvalidas(usuario, fila, hasta, hoy);
       if (motivo) falla(motivo);
+    } else if (valor === 'LIBERADO') {
+      if (hasta && (!fechaIsoValida(hasta) || hasta < hoy || hasta > sumarDiasProfe(hoy, 800))) falla('datos_invalidos');
     } else if (hasta) falla('datos_invalidos');
   } else if (campo === 'observaciones') {
     if (valor.length > OBS_PLANILLA_MAX || hasta) falla('datos_invalidos');
@@ -2183,6 +2196,13 @@ function profePlanillaEditar(req, deps) {
   }
   deps.repo.agregar('profe_planilla_edit', { socio_id: socio, campo: campo, valor: valor, hasta: campo === 'condicion' ? hasta : '',
     vence_al_editar: fila.vence || '', ts: new Date(deps.ahora()).toISOString(), dni: usuario.dni });
+  // a un liberado no se le pide que pague ni que renueve: lo pendiente de eso se retira
+  if (campo === 'condicion' && valor === 'LIBERADO') {
+    const tareas = deps.repo.leer('tareas');
+    let cambio = false;
+    tareas.forEach(t => { if (t.socio_id === socio && t.estado === 'pendiente' && TAREAS_DE_PAGO.test(t.tipo)) { t.estado = 'cerrada'; cambio = true; } });
+    if (cambio) deps.repo.escribir('tareas', tareas);
+  }
   const nueva = filasPlanilla(deps, hoy, usuarios, { [socio]: true })[0];
   return { fila: Object.assign(nueva, { editable: puedeEditarPlanilla(usuario, nueva, 'condicion'), puede_profe: puedeEditarPlanilla(usuario, nueva, 'profe_dni') }) };
 }
