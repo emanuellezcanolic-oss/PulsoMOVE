@@ -607,7 +607,7 @@ function nombreCompleto(s) {
 
 function beneficioCrear(req, deps) {
   const { usuario } = sesion(req, deps);
-  if (!nombreCompleto(req.socio_nombre) || !nombreCompleto(req.nuevo_socio)) falla('datos_invalidos');
+  if (!nombreCompleto(req.socio_nombre) || !nombreCompleto(req.nuevo_socio) || texto(req.socio_nombre).toLowerCase() === texto(req.nuevo_socio).toLowerCase()) falla('datos_invalidos');
   const id = 'B-' + deps.aleatorio(6);
   deps.repo.agregar('beneficios', {
     id: id, ts: new Date(deps.ahora()).toISOString(), tipo: 'referido', sede: usuario.sede, socio_nombre: texto(req.socio_nombre), nuevo_socio: texto(req.nuevo_socio),

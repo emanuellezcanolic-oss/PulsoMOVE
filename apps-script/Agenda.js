@@ -40,7 +40,10 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
     mes: fecha.slice(0, 7), usuarios: usuarios, horarios: horarios, ausencias: deps.repo.leer('profe_ausencias'), coberturas: [], sabados: [],
     feriados: feriadosVista(deps, fecha, fecha),
   })[fecha];
-  if (cal.feriado && cal.feriado.se_trabaja === 'no') return { motivo: 'Feriado: ese día no se trabaja.', profes: [] };
+  const abierto = cal.feriado && cal.feriado.se_trabaja === 'si';
+  if ((cal.feriado && cal.feriado.se_trabaja === 'no') || (!abierto && FERIADOS_SEMANA.indexOf(fecha) >= 0)) return { motivo: 'Feriado: ese día no se trabaja.', profes: [] };
+  // hoy no se ofrecen las horas que ya pasaron (hora argentina)
+  const yaPaso = fecha === deps.hoy() ? hh(new Date(deps.ahora() - 3 * 3600 * 1000).getUTCHours()) : '';
   const franjas = deps.repo.leer('agenda_franjas').filter(f => f.sede === sede && Number(f.dia) === dia);
   const turnos = deps.repo.leer('agenda').filter(t => t.fecha === fecha && t.estado !== 'cancelado' && t.id !== ignorarId);
   const profes = profesDelEquipo(usuarios).map(p => {
@@ -57,7 +60,7 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
     // si el profe marcó horas para ese día, solo esas; si no marcó nada, las de su turno
     const base = elegidas.length ? elegidas.map(f => f.hora) : [].concat.apply([], trabaja.map(t => horasDe(t.desde, t.hasta)));
     const bloqueada = h => mias.some(f => f.hora === h && f.tipo === 'no');
-    const horas = usados + AGENDA_TIPOS[tipo].puntos > tope ? [] : base.filter((h, i) => base.indexOf(h) === i && !bloqueada(h) && !propios.some(t => t.hora === h))
+    const horas = usados + AGENDA_TIPOS[tipo].puntos > tope ? [] : base.filter((h, i) => base.indexOf(h) === i && h > yaPaso && !bloqueada(h) && !propios.some(t => t.hora === h))
       .sort().map(h => {
         const e = elegidas.find(f => f.hora === h);
         return { hora: h, pref: e ? e.tipo : 'turno', evitar: mias.some(f => f.hora === h && f.tipo === 'evitar') };
@@ -123,11 +126,14 @@ function agendaGuardar(req, deps) {
 function agendaEstado(req, deps) {
   const { usuario } = sesion(req, deps);
   const estado = texto(req.estado);
-  if (AGENDA_ESTADOS.indexOf(estado) < 0 || estado === 'agendado') falla('datos_invalidos');
+  if (AGENDA_ESTADOS.indexOf(estado) < 0) falla('datos_invalidos');
   const filas = deps.repo.leer('agenda');
   const t = filas.find(x => x.id === texto(req.id));
   if (!t) falla('no_encontrado');
   if (!agendaReserva(usuario) && !(t.profe_dni === usuario.dni && estado !== 'cancelado')) falla('prohibido');
+  const cerrado = t.estado === 'hecho' || t.estado === 'no_vino';
+  if (estado === 'agendado' && !cerrado) falla('datos_invalidos');      // solo se deshace «hecho» o «no vino»
+  if ((estado === 'hecho' || estado === 'no_vino') && t.fecha > deps.hoy()) falla('datos_invalidos');
   t.estado = estado;
   t.actualizado = new Date(deps.ahora()).toISOString();
   deps.repo.escribir('agenda', filas);
@@ -143,7 +149,8 @@ function agendaFranjasVer(req, deps) {
   const horarios = deps.repo.leer('profe_horarios').map(filaHorario).filter(h => h.sede === AGENDA_SEDES[0]);
   const deSede = p => p.sede === AGENDA_SEDES[0] || horarios.some(h => mismoProfe(h.profe, p.nombre));
   const profes = profesDelEquipo(usuarios).filter(p => (coord ? deSede(p) : p.dni === usuario.dni));
-  const dni = normalizarDni(req.profe_dni) || (esProfe(usuario) ? usuario.dni : (profes[0] || {}).dni);
+  const propio = profes.some(p => p.dni === usuario.dni);
+  const dni = normalizarDni(req.profe_dni) || (propio ? usuario.dni : (profes[0] || {}).dni);
   if (!profes.some(p => p.dni === dni)) falla('prohibido');
   const sede = AGENDA_SEDES[0];
   return {

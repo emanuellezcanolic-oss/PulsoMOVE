@@ -204,7 +204,7 @@ function liqEscalon(u, mes, hoy, filasLiq, nuevosApp) {
   return {
     mes: mes, nuevos: l.nuevos, tramo: l.tramo, etiqueta: l.etiqueta, tarifa: l.tarifa, metas: l.metas,
     proyeccion: proyeccion, tramo_proyectado: tramoProyectado, etiqueta_proyectada: tramoProyectado == null ? '' : LIQ_ETIQUETAS[tramoProyectado],
-    dias_restantes: restantes, siguiente: siguiente, maximo: l.tramo === 3,
+    dias_restantes: restantes, ultimo_dia: restantes === 0 && mes === hoy.slice(0, 7), siguiente: siguiente, maximo: l.tramo === 3,
   };
 }
 
@@ -464,6 +464,7 @@ function coberturaGuardar(req, deps) {
     descuenta: req.descuenta === false || req.descuenta === 'false' ? 'false' : 'true', motivo: motivo, nota: texto(req.nota).slice(0, 200),
     creado_por: usuario.dni, actualizado: new Date(deps.ahora()).toISOString(),
   };
+  if (!id && filas.some(c => c.fecha === fila.fecha && c.cubre_dni === fila.cubre_dni && c.titular_dni === fila.titular_dni)) falla('ya_anotado');
   if (id) {
     const i = filas.findIndex(c => c.id === id);
     if (i < 0) falla('no_encontrado');

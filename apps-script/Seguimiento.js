@@ -64,12 +64,12 @@ function consultaActualizar(req, deps) {
   // El próximo paso se vuelve tarea del día. Al cerrar la consulta, lo que quedaba pendiente se retira.
   const socio = 'consulta-' + id;
   const tareas = deps.repo.leer('tareas');
-  const quedan = tareas.filter(t => !(t.socio_id === socio && t.estado === 'pendiente' && (!abierta || String(t.id).indexOf(socio + '-') === 0)));
+  const quedan = tareas.filter(t => !(t.socio_id === socio && t.estado === 'pendiente' && (!abierta || fecha || String(t.id).indexOf(socio + '-') === 0)));
   if (quedan.length !== tareas.length) deps.repo.escribir('tareas', quedan);
   if (abierta && fecha) {
     const responsable = usuarios.find(u => u.dni === act.dni && esVerdad(u.activo) && tieneRol(u, 'recepcion')) || usuario;
     deps.repo.agregar('tareas', {
-      id: socio + '-' + fecha, fecha: fecha, sede: act.sede, socio_id: socio, socio_nombre: act.nombre, profe: '', tipo: 'Seguimiento de consulta',
+      id: quedan.some(t => t.id === socio + '-' + fecha) ? socio + '-' + fecha + '-' + deps.aleatorio(4) : socio + '-' + fecha, fecha: fecha, sede: act.sede, socio_id: socio, socio_nombre: act.nombre, profe: '', tipo: 'Seguimiento de consulta',
       prioridad: '2', situacion: 'Consulta de ' + act.canal + ' · ' + (estado === 'abierta' ? 'sigue abierta' : estado === 'visita' ? 'quedó en venir' : 'hizo la prueba'),
       accion: paso || 'Hacer el seguimiento y proponerle la visita', ultima_anotacion: nota, asignado_dni: responsable.dni, pendiente_desde: fecha, estado: 'pendiente', hecha_en: '', intro: '',
     });

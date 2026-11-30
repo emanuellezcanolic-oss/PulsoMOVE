@@ -342,6 +342,9 @@ function diasHabiles(desde, hasta) {
   return n;
 }
 
+// Feriados nacionales que caen de lunes a viernes: ese día no se agendan evaluaciones. La misma lista que automatizacion/feriados.py.
+const FERIADOS_SEMANA = ['2026-12-08', '2026-12-25', '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-24', '2027-03-26', '2027-04-02', '2027-05-25', '2027-07-09', '2027-12-08'];
+
 // ---------- Carga diaria ----------
 
 const DIAS_GUARDAR_TAREAS = 60;

@@ -448,7 +448,7 @@
       <div class="campos">
         <label class="campo">Canal<select name="canal" required><option value="">Elegí…</option>${opt(CANALES, NOMBRE_CANAL)}</select></label>
         <label class="campo">Resultado<select name="resultado" required data-accion="resultado"><option value="">Elegí…</option>${resultadosDe(t.tipo).map(g => `<optgroup label="${esc(g[0])}">${g[1].map(o => `<option value="${esc(o[0])}">${esc(o[0] === o[1] ? (NOMBRE_RESULTADO[o[0]] || o[1]) : o[1])}</option>`).join('')}</optgroup>`).join('')}</select></label>
-        <label class="campo" data-campo="fecha" hidden><span data-ayuda="fecha">Fecha</span><input name="fecha" type="date"></label>
+        <label class="campo" data-campo="fecha" hidden><span data-ayuda="fecha">Fecha</span><input name="fecha" type="date" min="${esc(E.hoy)}"></label>
         <label class="campo">Detalle <span class="opcional" data-ayuda="detalle">(opcional)</span><textarea name="detalle" maxlength="500" placeholder="Día y horario del turno, qué dijo…"></textarea></label>
       </div>
       ${E.errorForm ? `<div class="error-form">${esc(E.errorForm)}</div>` : ''}
@@ -597,7 +597,7 @@
     if (!V) return '';
     const e = V.resumen_espera, p = V.resumen_pedidos;
     const partes = [];
-    if (p) partes.push(`<div class="banda-ventas pide"><span>🔔 Tenés <b>${p.total}</b> ${p.total === 1 ? 'pedido de venta sin responder' : 'pedidos de venta sin responder'}${p.dias ? `, el más viejo hace ${p.dias} ${p.dias === 1 ? 'día' : 'días'}` : ''}. Hasta que respondas, esas ventas no se suman a quien las vendió.</span><button class="chip" data-accion="ir-ventas">Responder</button></div>`);
+    if (p) partes.push(`<div class="banda-ventas pide"><span>🔔 Tenés <b>${p.total}</b> ${p.total === 1 ? 'pedido de venta sin responder' : 'pedidos de venta sin responder'}${p.dias ? `, el más viejo hace ${p.dias} ${p.dias === 1 ? 'día' : 'días'}` : ', de hoy'}. Hasta que respondas, esas ventas no se suman a quien las vendió.</span><button class="chip" data-accion="ir-ventas">Responder</button></div>`);
     if (e) partes.push(`<div class="banda-ventas"><span>⏳ <b>${e.total}</b> ${e.total === 1 ? 'venta tuya espera' : 'ventas tuyas esperan'} la confirmación de ${esc((e.de_quienes || []).join(' y '))} (${e.nuevos} ${e.nuevos === 1 ? 'socio nuevo' : 'socios nuevos'} · ${e.largos} ${e.largos === 1 ? 'plan' : 'planes'} de 3 meses). La más vieja, hace ${e.dias} ${e.dias === 1 ? 'día' : 'días'}. No se actualizan por semana: se suman apenas las confirme.</span></div>`);
     return partes.join('');
   }
@@ -636,7 +636,7 @@
   function pedExcel(id) {
     const p = E.ped && E.ped.pedidos.find(x => x.id === id);
     if (!p) return;
-    const celda = v => { const s = String(v == null ? '' : v); return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const celda = v => { let s = String(v == null ? '' : v); if (typeof v === 'string' && /^[=+\-@\t]/.test(s)) s = "'" + s; return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const csv = '﻿' + PulsoPedidos.filasExcel(p).map(l => l.map(celda).join(';')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -2298,7 +2298,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     const filas = plVisibles();
     const anio = P.hoy.slice(0, 4);
     const cab = ['N°', 'Condición', 'Socio', 'Profe', 'Vence', 'Último contacto', 'Contacto', 'Próximo cambio de plan', 'Estado del plan', 'Última evaluación', 'Perfil', 'Última visita'].concat(MES_CORTO, ['Observaciones', 'En MOVE figura con', 'Nombre en la planilla vieja', 'Origen']);
-    const celda = v => { const s = String(v == null ? '' : v); return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const celda = v => { let s = String(v == null ? '' : v); if (typeof v === 'string' && /^[=+\-@\t]/.test(s)) s = "'" + s; return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const dmy = iso => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '');
     let n = 0;
     const orden = PL_CONDICIONES.concat(['']);
@@ -2505,7 +2505,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       : e.tramo_proyectado < e.tramo ? `Al ritmo de este mes terminarías en ${num(e.proyeccion)}: ojo, bajarías a ${esc(e.etiqueta_proyectada)}.`
         : `Al ritmo de este mes terminarías en ${num(e.proyeccion)}.`;
     const detalle = e.maximo ? `Estás en el máximo (${esc(e.etiqueta)}): cada socio nuevo vale ${plata(e.tarifa)}.`
-      : `Te faltan <b>${s.faltan}</b> para ${esc(s.etiqueta)} (${num(s.meta)}). ${e.dias_restantes ? `Quedan ${e.dias_restantes} días${s.por_dia ? (s.por_dia < 1 ? `: alcanza con uno cada ${Math.max(1, Math.round(1 / s.por_dia))} días` : `: son ${num(s.por_dia)} por día`) : ''}.` : 'El mes terminó.'} Tu comisión pasaría de ${plata(s.comision_hoy)} a ${plata(s.comision_al_llegar)}.`;
+      : `Te faltan <b>${s.faltan}</b> para ${esc(s.etiqueta)} (${num(s.meta)}). ${e.dias_restantes ? `Quedan ${e.dias_restantes} días${s.por_dia ? (s.por_dia < 1 ? `: alcanza con uno cada ${Math.max(1, Math.round(1 / s.por_dia))} días` : `: son ${num(s.por_dia)} por día`) : ''}.` : e.ultimo_dia ? 'Hoy es el último día del mes.' : 'El mes terminó.'} Tu comisión pasaría de ${plata(s.comision_hoy)} a ${plata(s.comision_al_llegar)}.`;
     return `<section class="bloque escalon"><div class="bloque-cab"><h2>🎯 Tu próximo escalón</h2><span class="sello">${esc(e.etiqueta)} · ${plata(e.tarifa)} c/u</span></div>
       <div class="metrica-fila"><span class="metrica-nombre">Socios nuevos de ${esc(nombreMes(e.mes))}</span><span class="metrica-valor"><b>${e.nuevos}</b>${s ? ' / ' + num(s.meta) : ''}</span></div>
       <div class="medidor"><i class="${avance >= 100 ? 'bien' : avance >= 50 ? 'cerca' : 'lejos'}" style="width:${avance}%"></i></div>
@@ -2898,7 +2898,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
           aviso(datos.tipo === 'consulta' ? 'Guardado. El seguimiento aparece en tus tareas cuando le toque.'
             : datos.tipo === 'encuesta' && datos.respondio === 'no' ? 'Guardado. La próxima vez, esperá a que responda antes de mandarla.' : 'Guardado.');
           E.rend = null;
-          if (E.vista === 'mes') cargarVista();
+          if (E.vista === 'mes' || E.vista === 'tareas') cargarVista();
         } catch (e) { btn.disabled = false; falla(e); }
       };
     });
@@ -3149,7 +3149,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       : '<div class="vacio">No hay pedidos de garantía pendientes.</div>';
     return `${selector}<h1 class="titulo">${esc(SEDES[S.sede])} <span>·</span> ${esc(tituloDia(S.hoy))}</h1>
       <p class="bajada">Avance del equipo, ventas, tareas atrasadas y pedidos de garantía.</p>
-      ${(S.pedidos_sin_responder || []).length ? `<div class="alerta-roja">⏳ Pedidos de venta sin responder: ${S.pedidos_sin_responder.map(p => `<b>${esc(p.nombre.split(' ')[0])}</b> ${p.total} (el más viejo hace ${p.dias} ${p.dias === 1 ? 'día' : 'días'})`).join(' · ')}. Mientras tanto, esas ventas no figuran en los números de quien las vendió.</div>` : ''}
+      ${(S.pedidos_sin_responder || []).length ? `<div class="alerta-roja">⏳ Pedidos de venta sin responder: ${S.pedidos_sin_responder.map(p => `<b>${esc(p.nombre.split(' ')[0])}</b> ${p.total} (${p.dias ? `el más viejo hace ${p.dias} ${p.dias === 1 ? 'día' : 'días'}` : 'de hoy'})`).join(' · ')}. Mientras tanto, esas ventas no figuran en los números de quien las vendió.</div>` : ''}
       ${S.personas.some(p => p.en_vivo && p.en_vivo.color === 'rojo') ? `<div class="alerta-roja">🔴 Para mirar: ${S.personas.filter(p => p.en_vivo && p.en_vivo.color === 'rojo').map(p => esc(p.nombre.split(' ')[0])).join(', ')}</div>` : ''}
       ${bloqueBeneficios(S)}
       ${personas}
@@ -3253,7 +3253,8 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
   async function dialogoFranjas(dni, origen) {
     let r;
     try { r = await cliente.llamar('agenda_franjas_ver', dni ? { profe_dni: dni } : {}); } catch (e) { falla(e); return; }
-    origen = origen || (r.coord && !tiene('profe') ? 'coord' : 'profe');
+    const mia = r.profes.some(p => p.dni === r.profe_dni && p.nombre === cliente.sesion().nombre);
+    origen = origen || (r.coord && !mia ? 'coord' : 'profe');
     const CICLO = origen === 'coord' ? ['', 'no', 'evitar'] : ['', 'p1', 'p2', 'evitar'];
     const TXT = { '': '', p1: '★ 1ª', p2: '2ª', evitar: '⚠️', no: '⛔' };
     const marcas = {};
@@ -4760,10 +4761,13 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     else if (a === 'prox-clase') detalleClase(el.dataset.id);
     else if (a === 'reasignar') {
       const dni = app.querySelector(`[data-reasignar="${CSS.escape(el.dataset.id)}"]`).value;
+      const sel = app.querySelector(`[data-reasignar="${CSS.escape(el.dataset.id)}"]`);
+      if (!confirm(`¿Pasarle esta tarea a ${sel.selectedOptions[0].text.replace(/^Pasar a /, '')}?`)) return;
       el.disabled = true;
       try { await cliente.llamar('reasignar', { tarea_id: el.dataset.id, dni }); aviso('Tarea reasignada.'); cargarVista(); } catch (e) { el.disabled = false; falla(e); }
     } else if (a === 'decidir') {
       const comentario = app.querySelector(`[data-comentario="${CSS.escape(el.dataset.id)}"]`).value;
+      if (el.dataset.estado === 'aprobada' && !confirm('¿Regalar el mes siguiente a este socio?')) return;
       el.disabled = true;
       try { await cliente.llamar('garantia_decidir', { id: el.dataset.id, estado: el.dataset.estado, comentario }); aviso('Decisión guardada.'); cargarVista(); } catch (e) { el.disabled = false; falla(e); }
     } else if (a === 'venta-dar' || a === 'venta-pedir' || a === 'venta-responder' || a === 'venta-decidir' || a === 'venta-confirmar') {
@@ -4796,6 +4800,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       try { await cliente.llamar('usuario_lectura', { dni: el.dataset.dni, activa: dar }); aviso('Guardado'); cargarVista(); } catch (e) { falla(e); }
     }
     else if (a === 'activo') {
+      if (el.dataset.activo !== '1' && !confirm('¿Desactivar a esta persona? No va a poder entrar hasta que la actives de nuevo.')) return;
       try { await cliente.llamar('usuario_activo', { dni: el.dataset.dni, activo: el.dataset.activo === '1' }); cargarVista(); } catch (e) { falla(e); }
     }
   });

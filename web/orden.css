@@ -154,3 +154,6 @@ section .boton.rojo { color: #141413; }
   header.barra .fila .boton-ranking { flex: 0 0 auto; min-width: 48px; min-height: 34px; padding: 6px 12px; }
   header.barra .fila .boton-ranking span { display: none; }
 }
+
+/* al saltar a la planilla, los títulos no quedan debajo de la barra */
+#pl-cuerpo { scroll-margin-top: 124px; }

@@ -22,7 +22,9 @@
     if (!lista.length && !reservar) return '';
     const boton = (t, e, txt) => `<button class="boton claro cal-mini" data-accion="cal-estado" data-id="${esc(t.id)}" data-e="${e}" data-socio="${esc(t.socio)}">${txt}</button>`;
     const filas = lista.map(t => `<li class="cal-turno"><span><b>${esc(t.hora)}</b> ${esc(t.socio)} · ${TIPOS[t.tipo] || esc(t.tipo)} · ${esc(t.profe)}${t.nota ? ' · ' + esc(t.nota) : ''} ${ESTADOS[t.estado] || ''}</span>${
-      t.estado === 'agendado' && (C.puede_reservar || t.mio) ? `<span class="cal-acciones">${boton(t, 'hecho', 'Hecho')}${boton(t, 'no_vino', 'No vino')}${C.puede_reservar ? boton(t, 'cancelado', 'Cancelar') : ''}</span>` : ''}</li>`).join('');
+      !(C.puede_reservar || t.mio) ? '' : t.estado === 'agendado'
+        ? `<span class="cal-acciones">${f <= C.hoy ? boton(t, 'hecho', 'Hecho') + boton(t, 'no_vino', 'No vino') : ''}${C.puede_reservar ? boton(t, 'cancelado', 'Cancelar') : ''}</span>`
+        : `<span class="cal-acciones">${boton(t, 'agendado', 'Deshacer')}</span>`}</li>`).join('');
     return `<h3>Evaluaciones</h3>${filas ? `<ul class="cal-turnos">${filas}</ul>` : '<p class="aclara">Todavía no hay evaluaciones este día.</p>'}${
       reservar ? `<button class="boton verde" data-accion="cal-reservar" data-f="${f}">➕ Reservar evaluación</button> <span class="aclara">Por ahora, en Lago Puelo.</span>` : ''}`;
   }

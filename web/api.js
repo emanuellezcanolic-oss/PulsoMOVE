@@ -80,6 +80,9 @@
     const guardarSesion = s => guardarJson(CLAVE_SESION, s);
     const cerrarSesion = () => { try { almacen.removeItem(CLAVE_SESION); } catch (e) { /* nada */ } };
     const cola = () => leerJson(CLAVE_COLA, []);
+    // En una PC compartida, lo que quedó sin enviar de otra persona espera a que vuelva a entrar ella
+    const quien = () => (sesion() || {}).nombre || '';
+    const esMia = m => !m.de || m.de === quien();
 
     // Un pedido colgado se corta para que la pantalla no quede esperando. No se repite solo porque pudo haberse hecho.
     async function pedir(cuerpo) {
@@ -114,7 +117,7 @@
     // Envía la cola en orden. Corta en el primer error que se puede reintentar.
     async function enviarCola() {
       const descartadas = [];
-      let pendientes = cola();
+      let pendientes = cola().filter(esMia);
       while (pendientes.length) {
         const m = pendientes[0];
         try {
@@ -123,15 +126,16 @@
           if (DEFINITIVOS.indexOf(e.codigo) < 0) break;
           descartadas.push({ marca: m, error: e.codigo });
         }
-        pendientes = cola().filter(x => x.id_marca !== m.id_marca);
-        guardarJson(CLAVE_COLA, pendientes);
+        const resto = cola().filter(x => x.id_marca !== m.id_marca);
+        guardarJson(CLAVE_COLA, resto);
+        pendientes = resto.filter(esMia);
       }
       return { descartadas: descartadas };
     }
 
     // Guarda la marca en la cola y trata de enviarla ya. enviada=false si quedó esperando conexión.
     async function marcar(datos) {
-      const m = Object.assign({ id_marca: nuevoId() }, datos);
+      const m = Object.assign({ id_marca: nuevoId() }, quien() ? { de: quien() } : {}, datos);
       guardarJson(CLAVE_COLA, cola().concat([m]));
       const r = await enviarCola();
       return { enviada: !cola().some(x => x.id_marca === m.id_marca) && !r.descartadas.some(d => d.marca.id_marca === m.id_marca),
@@ -140,7 +144,7 @@
 
     return {
       llamar, marcar, enviarCola, sesion, guardarSesion, cerrarSesion,
-      pendientesDeEnvio: () => cola().length,
+      pendientesDeEnvio: () => cola().filter(esMia).length,
     };
   }
 

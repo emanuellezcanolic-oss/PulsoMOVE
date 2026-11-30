@@ -714,7 +714,8 @@ function profePlanExtra(req, deps) {
     // El plan lo cuenta quien lo hizo (Emanuel, 24/11/2026). Si el dueño actual del socio es otro profe, se le pregunta si es su socio.
     const dueno = duenoActualDeSocio(deps, hoy, usuarios, c);
     const deOtro = !!dueno.dni && dueno.dni !== usuario.dni;
-    t = { id: 'px-' + c.socio_id + '-' + hoy, fecha: hoy, sede: c.sede, profe: nombreProfe, profe_dni: usuario.dni, socio_id: c.socio_id, socio_nombre: c.socio_nombre,
+    const base = 'px-' + c.socio_id + '-' + hoy;
+    t = { id: filas.some(x => x.id === base) ? base + '-' + deps.aleatorio(4) : base, fecha: hoy, sede: c.sede, profe: nombreProfe, profe_dni: usuario.dni, socio_id: c.socio_id, socio_nombre: c.socio_nombre,
       tipo: 'Plan extra', accion: 'Renovó el plan sin que estuviera en la lista', vence: '', alta: '', estado: 'hecha', hecha_en: ts, hecha_dni: usuario.dni,
       nota: NOTA_PLAN_EXTRA + (deOtro ? ' · figura como socio de ' + dueno.nombre : ''), cargada: hoy, cerrada_en: '' };
     filas.push(t);
@@ -1350,6 +1351,7 @@ function consejoTareasMes(hechas, total, dia, diasMes) {
   if (dia <= 10) return hechas ? `Vas ${hechas} de ${total}: seguí ahora que es principio de mes y el resto del mes te queda libre para tus planes.`
     : 'Aprovechá los primeros días del mes: si las hacés ahora, el resto del mes te queda libre para tus planes.';
   if (dia <= 20) return `Ya van ${dia} días del mes y te ${txtFaltan}. Elegí una y hacela esta semana.`;
+  if (!quedan) return `Hoy es el último día del mes y te ${txtFaltan}.`;
   return `Quedan ${quedan} ${quedan === 1 ? 'día' : 'días'} para cerrar el mes y te ${txtFaltan}. Que no te agarre el último día.`;
 }
 
