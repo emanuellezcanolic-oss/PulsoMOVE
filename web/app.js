@@ -1204,7 +1204,7 @@
     };
     return `<div class="detalle-dia"><div class="detalle-cab"><b>${esc(tituloDia(fecha))}</b>${cerrar}</div>
       ${filas.map(f => { const ok = f.items.filter(x => x.ok).length; return `<div class="detalle-profe"><b>${esc(f.profe)}</b>: ${ok} ${ok === 1 ? 'plan' : 'planes'}${f.items.length > ok ? ` <small>(+${f.items.length - ok} que no cuentan)</small>` : ''}<ul>${f.items.map(item).join('')}</ul></div>`; }).join('')}
-      <p class="aclara">Un plan cuenta si tiene al menos 2 rutinas (día A y día B). Lo ideal es que tenga tantos días como veces por semana viene el socio. El % compara con su plan anterior.</p></div>`;
+      <p class="aclara">Un plan cuenta si llega al mínimo de rutinas, contando las de casa: 3 para los armados desde el 01/12, 2 para los anteriores. Lo ideal es que tenga tantos días como veces por semana viene el socio. El % compara con su plan anterior.</p></div>`;
   }
 
   // Membresías: quiénes renovaron (para que el profe lo coteje con su planilla). Sin plata.
@@ -2011,7 +2011,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
   const ddIsoLocal = ts => { const t = Date.parse(ts); return isNaN(t) ? '' : new Date(t - 3 * 3600 * 1000).toISOString().slice(0, 10); };
   const PL_FILTROS = [['todos', 'Todos'], ['activos', 'Activos'], ['semana', 'Vence esta semana'], ['no_renovo', 'No renovó'], ['renovo', 'Renovó este mes'],
     ['nuevos', 'Nuevos'], ['vacaciones', 'Vacaciones'], ['derivados', 'Derivados'], ['bajas', 'Bajas'], ['bajas_mes', 'Bajas del mes'], ['mal_move', '⚠️ Mal asignado en MOVE'], ['nombre', '✏️ Nombre distinto'], ['desde_move', '🆕 Entró desde MOVE']];
-  const PL_ESTADO_PLAN = { incompleto: ['🧩', 'Plan incompleto: tiene menos de 2 rutinas'], fuera_rango: ['🎨', 'El último plan no quedó entre 30 y 80% de cambio'], sin_plan: ['∅', 'Sin plan en MOVE'], vencido: ['', 'Plan vencido'] };
+  const PL_ESTADO_PLAN = { incompleto: ['🧩', 'Plan incompleto: le faltan rutinas (mínimo 3 desde el 01/12, contando las de casa)'], fuera_rango: ['🎨', 'El último plan no quedó entre 30 y 80% de cambio'], sin_plan: ['∅', 'Sin plan en MOVE'], vencido: ['', 'Plan vencido'] };
   const PL_CANAL = { AU: '🎙️', MP: '💬', MG: '📣', LL: '📞', PR: '🙋', 'SIN CONTACTO': '🚫' };
   const plDias = (iso, hoy) => (iso ? Math.round((Date.parse(iso + 'T12:00:00Z') - Date.parse(hoy + 'T12:00:00Z')) / 864e5) : null);
   const plFecha = iso => (iso ? Number(iso.slice(8, 10)) + '/' + iso.slice(5, 7) : '');
@@ -2189,7 +2189,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       <div id="pl-cuerpo">${plTabla()}</div>
       <details class="catalogo pl-leyenda"><summary>Qué significa cada color</summary>
         <p><b>Vence:</b> <span class="pl-ley sem-amarillo">vence en 1 a 3 días</span> <span class="pl-ley sem-naranja">vencido hasta 4 días</span> <span class="pl-ley sem-rojo">vencido 5 días o más</span>. A los 7 días sin renovar pasa solo a BAJA, salvo que tenga otra condición puesta a mano (por ejemplo vacaciones). El color se muestra en los activos.</p>
-        <p><b>Cambio de plan:</b> <span class="pl-ley sem-amarillo">toca en 1 a 3 días</span> <span class="pl-ley sem-naranja">atrasado hasta 2 días</span> <span class="pl-ley sem-rojo">atrasado 3 días o más</span> · 🧩 incompleto (menos de 2 rutinas) · 🎨 fuera del 30–80% de cambio.</p>
+        <p><b>Cambio de plan:</b> <span class="pl-ley sem-amarillo">toca en 1 a 3 días</span> <span class="pl-ley sem-naranja">atrasado hasta 2 días</span> <span class="pl-ley sem-rojo">atrasado 3 días o más</span> · 🧩 incompleto (menos de 3 rutinas; antes del 01/12, menos de 2) · 🎨 fuera del 30–80% de cambio.</p>
         <p><b>Evaluación:</b> <span class="pl-ley sem-naranja">45 días o más</span> <span class="pl-ley sem-rojo">60 días o más</span>.</p>
         <p><b>Meses:</b> ${[['renueva', 'REN', 'renovó'], ['x2', 'X2', 'renovó doble'], ['nuevo', 'NUEVO', 'socio nuevo (o quién lo vendió)'], ['baja', 'BAJA', 'baja'], ['liberado', 'LIB', 'liberado'], ['vacaciones', 'VAC', 'vacaciones'], ['novino', 'NV', 'pagó y no vino'], ['derivado', 'DER', 'derivado'], ['online', 'OL', 'online']].map(([c, t, d]) => `<span class="pl-ley pl-mes mes-${c}">${t}</span> ${d}`).join(' · ')}</p>
         <p>⚠️ junto al nombre: en MOVE figura con otro profe. La planilla manda: hay que corregirlo en MOVE. ✏️: en la planilla vieja estaba escrito con otro nombre (se muestra el de MOVE). 🆕 MOVE: no estaba en la planilla vieja y entró desde MOVE. ✋: condición puesta a mano.</p>
