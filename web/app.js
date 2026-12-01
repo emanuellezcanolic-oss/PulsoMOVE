@@ -1198,7 +1198,7 @@
     if (!filas.length) return `<div class="detalle-dia"><div class="detalle-cab"><b>${esc(tituloDia(fecha))}</b>${cerrar}</div><p class="aclara">Ese día no se armó ningún plan.</p></div>`;
     const item = x => {
       const avisos = [];
-      if (!x.ok) avisos.push(`<span class="rojo">no cuenta: tiene ${x.r} rutina (mínimo 2)</span>`);
+      if (!x.ok) avisos.push(`<span class="rojo">no cuenta: tiene ${x.r} ${x.r === 1 ? 'rutina' : 'rutinas'} (mínimo ${fecha >= '2026-12-01' ? 3 : 2})</span>`);
       else if (x.f >= 1.5 && x.r < Math.round(x.f)) avisos.push(`<span class="amarillo">viene ${String(x.f).replace('.', ',')} veces por semana y el plan tiene ${x.r} días</span>`);
       return `<li><b>${esc(x.s)}</b> · ${x.t === 'nuevo' ? 'plan nuevo' : 'renovación'} · ${x.r} ${x.r === 1 ? 'rutina' : 'rutinas'}${x.pct != null ? ` · cambió ${x.pct}% <small>(${esc(BANDA_TXT[x.b] || '')})</small>` : ''}${x.f ? ` · viene ${String(x.f).replace('.', ',')}/semana` : ''}${avisos.length ? '<br>' + avisos.join(' · ') : ''}</li>`;
     };
