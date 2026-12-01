@@ -70,11 +70,16 @@ function psOrden(a, b) {
 
 // Lo del profe: abiertos (todos los días hasta resolverlos) y lo resuelto hoy / en el mes. Solo lee.
 function psDeProfe(usuario, deps, hoy) {
-  const filas = deps.repo.leer('socio_pendientes').filter(p => p.profe_dni === usuario.dni);
+  const todas = deps.repo.leer('socio_pendientes');
+  const filas = todas.filter(p => p.profe_dni === usuario.dni);
+  // lo que esta persona le pidió a otro: lo abierto y lo resuelto en la última semana (30/11/2026)
+  const semana = sumarDiasProfe(hoy, -7);
+  const pedidos = todas.filter(p => p.creado_dni === usuario.dni && p.profe_dni !== usuario.dni && (p.estado === 'pendiente' || fechaArgentina(p.resuelto_ts) >= semana)).sort(psOrden);
   const mes = hoy.slice(0, 7);
   const resueltos = filas.filter(p => p.estado !== 'pendiente' && p.resuelto_ts);
   return {
     abiertos: filas.filter(p => p.estado === 'pendiente').sort(psOrden).map(p => psVista(p, hoy)),
+    pedidos: pedidos.map(p => psVista(p, hoy)),
     resueltos_hoy: resueltos.filter(p => fechaArgentina(p.resuelto_ts) === hoy).map(p => psVista(p, hoy)),
     hechos_mes: resueltos.filter(p => p.estado === 'hecho' && fechaArgentina(p.resuelto_ts).slice(0, 7) === mes).length,
     dias_aviso: PS_DIAS_AVISO,
@@ -94,15 +99,16 @@ function socioPendienteSocios(req, deps) {
   const desde = sumarDiasProfe(hoy, -14);
   const anotados = deps.repo.leer('socio_pendientes').filter(p => p.creado_dni === usuario.dni && fechaArgentina(p.creado_ts) >= desde)
     .sort((a, b) => (String(a.creado_ts) < String(b.creado_ts) ? 1 : -1)).slice(0, 15).map(p => psVista(p, hoy));
-  const sedes = {};
+  const sedes = {};   // recepción elige entre los profes de sus sedes; un profe puede pedírselo a cualquiera
   psSociosDe(usuario, deps).forEach(s => { sedes[s.sede] = true; });
   if (usuario.sede) sedes[usuario.sede] = true;
-  const profes = usuarios.filter(u => esVerdad(u.activo) && esProfe(u) && (sedes[u.sede] || psCoordina(usuario))).map(u => ({ dni: u.dni, nombre: u.nombre, sede: u.sede }))
+  const profes = usuarios.filter(u => esVerdad(u.activo) && esProfe(u) && (esProfe(usuario) || sedes[u.sede] || psCoordina(usuario))).map(u => ({ dni: u.dni, nombre: u.nombre, sede: u.sede }))
     .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
-  return { socios: psSociosDe(usuario, deps), profes: profes, anotados: anotados, soy_profe: esProfe(usuario), dias_aviso: PS_DIAS_AVISO };
+  return { socios: psSociosDe(usuario, deps), profes: profes, anotados: anotados, soy_profe: esProfe(usuario), yo: usuario.dni, dias_aviso: PS_DIAS_AVISO };
 }
 
-// para: 'yo' (lo hago yo) | 'dueno' (se lo derivo al profe dueño del socio). Recepción: siempre al profe del socio (o al que elija).
+// profe_dni: a quién se le pide (cualquier profesional activo). Sin eso, para: 'yo' (lo hago yo) | 'dueno' (al profe dueño del socio).
+// Recepción: siempre al profe del socio (o al que elija).
 function socioPendienteAnotar(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   psAcceso(usuario);
@@ -116,13 +122,14 @@ function socioPendienteAnotar(req, deps) {
   const dueno = duenoActualDeSocio(deps, hoy, usuarios, { socio_id: s.socio_id, profe_dni: s.profe_dni, profe: s.profe });
   const duenoU = psProfeActivo(usuarios, dueno.dni);
   let para = null, derivadoDe = null;
+  const pedidoA = texto(req.profe_dni) ? psProfeActivo(usuarios, texto(req.profe_dni)) : null;
+  if (texto(req.profe_dni) && !pedidoA) falla('datos_invalidos');
   if (esProfe(usuario)) {
-    if (texto(req.para) === 'dueno' && duenoU && duenoU.dni !== usuario.dni) { para = duenoU; derivadoDe = usuario; }
+    if (pedidoA) { para = pedidoA; if (pedidoA.dni !== usuario.dni) derivadoDe = usuario; }
+    else if (texto(req.para) === 'dueno' && duenoU && duenoU.dni !== usuario.dni) { para = duenoU; derivadoDe = usuario; }
     else para = usuario;
   } else {
-    const elegido = texto(req.profe_dni) ? psProfeActivo(usuarios, texto(req.profe_dni)) : null;
-    if (texto(req.profe_dni) && !elegido) falla('datos_invalidos');
-    para = elegido || duenoU;
+    para = pedidoA || duenoU;
     if (!para) falla('pendiente_sin_profe');
   }
   const ts = new Date(deps.ahora()).toISOString();

@@ -1136,3 +1136,24 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .fr-p2 { background: var(--verde-claro); color: var(--verde-texto); }
 .fr-evitar { background: #f6e7c1; }
 .fr-no { background: var(--rojo-claro); }
+
+/* Panel de control (30/11/2026) */
+.pc-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+.pc-cuadro { background: var(--hoja); border: 1px solid var(--linea); border-top: 4px solid var(--linea); border-radius: var(--radio); padding: 12px 14px; box-shadow: var(--sombra); min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.pc-cuadro.pc-ancho { grid-column: 1 / -1; }
+.pc-cuadro.pc-ninguno { border-top-color: var(--rojo); }
+.pc-cuadro.pc-algunos { border-top-color: var(--naranja); }
+.pc-cuadro.pc-todo { border-top-color: var(--verde); }
+.pc-cuadro header { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; margin-bottom: 4px; }
+.pc-cuadro header b { display: block; font: 700 15px/1.2 var(--display); }
+.pc-cuadro header small, .pc-estado { font-size: 12px; color: var(--gris); }
+.pc-estado { font-weight: 700; text-align: right; }
+.pc-fila { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.pc-fila span { color: var(--gris); }
+.pc-fila b { text-align: right; }
+.pc-fila.pc-mal b { color: var(--rojo); }
+.pc-fila.pc-gris b { font-weight: 400; color: var(--gris); }
+.pc-barra { height: 6px; border-radius: 99px; background: var(--suave); overflow: hidden; }
+.pc-barra i { display: block; height: 100%; background: var(--verde); }
+.pc-botones { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
+.aviso-registro { margin: 8px 16px 0; font-size: 11.5px; color: var(--gris); text-align: center; }

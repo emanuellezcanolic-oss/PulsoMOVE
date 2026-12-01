@@ -157,3 +157,24 @@ test('la hoja socio_pendientes está en Hojas.js con las columnas que usa el có
   if (fs.existsSync(clasp)) assert.ok(JSON.parse(fs.readFileSync(clasp, 'utf8')).filePushOrder.includes('apps-script/Pendientes.js'));
   assert.match(fs.readFileSync(path.join(raiz, 'index.html'), 'utf8'), /apps-script\/Pendientes\.js/);
 });
+
+test('un profe puede pedírselo a cualquier profesional, de cualquier sede, y le queda anotado lo que pidió (30/11/2026)', () => {
+  const d = entorno();
+  const lista = pedir(d, SOL, { accion: 'socio_pendiente_socios' }).data.profes.map(p => p.dni);
+  assert.ok(lista.indexOf(ANA.dni) >= 0, 'también los de otra sede');
+  assert.equal(pedir(d, SOL, { accion: 'socio_pendiente_anotar', socio_id: '1', que: 'Cambiarle el plan', profe_dni: '99999999' }).error, 'datos_invalidos');
+  const r = pedir(d, SOL, { accion: 'socio_pendiente_anotar', socio_id: '1', que: 'Cambiarle el plan', profe_dni: ANA.dni }).data;
+  assert.equal(r.pendiente.profe_dni, ANA.dni);
+  assert.equal(r.pendiente.derivado_de_nombre, 'Sol Prueba');
+  assert.equal(mios(d, ANA).abiertos.length, 1);
+  let m = mios(d, SOL);
+  assert.equal(m.abiertos.length, 0);
+  assert.deepEqual(m.pedidos.map(p => [p.profe_nombre, p.estado]), [['Ana Prueba', 'pendiente']]);
+  assert.ok(pedir(d, ANA, { accion: 'socio_pendiente_resolver', id: r.pendiente.id, resultado: 'hecho' }).ok);
+  assert.equal(mios(d, SOL).pedidos[0].estado, 'hecho');
+  d.fecha('2026-12-10');
+  assert.equal(mios(d, SOL).pedidos.length, 0, 'lo resuelto se muestra una semana');
+  pedir(d, SOL, { accion: 'socio_pendiente_anotar', socio_id: '1', que: 'Llamarlo', profe_dni: SOL.dni });
+  m = mios(d, SOL);
+  assert.deepEqual([m.abiertos.length, m.pedidos.length], [1, 0], 'lo que es para uno mismo no figura como pedido a otro');
+});

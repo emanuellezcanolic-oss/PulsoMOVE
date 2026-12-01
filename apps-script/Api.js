@@ -53,7 +53,7 @@ function exigirClave(req, deps) {
 
 // ---------- Qué ve cada persona (Emanuel, 26/11/2026) ----------
 // Por defecto cada una ve lo que le da su rol; acá se guarda solo lo que se le ocultó. A un admin no se le oculta nada.
-const PESTANAS_OCULTABLES = ['planes', 'pmes', 'ppl', 'mes', 'sede', 'rend', 'consultas', 'pase', 'espera', 'reservas', 'liq', 'liqpro', 'pres', 'profes', 'phor', 'pliq', 'ped', 'chat', 'cal'];
+const PESTANAS_OCULTABLES = ['control', 'planes', 'pmes', 'ppl', 'mes', 'sede', 'rend', 'consultas', 'pase', 'espera', 'reservas', 'liq', 'liqpro', 'pres', 'profes', 'phor', 'pliq', 'ped', 'chat', 'cal'];
 
 function ocultasDe(u, deps) {
   if (tieneRol(u, 'admin')) return [];
@@ -840,10 +840,21 @@ function registrarUso(req, deps) {
   const { usuario } = sesion(req, deps);
   const fecha = texto(req.fecha);
   if (!fechaIsoValida(fecha)) falla('datos_invalidos');
-  const lista = x => (Array.isArray(x) ? x : []).map(Number).filter(m => m >= 0 && m < 1440).slice(0, 1440).join(',');
-  const fila = { ts: new Date(deps.ahora()).toISOString(), dni: usuario.dni, fecha: fecha, activos: lista(req.activos), quieta: lista(req.quieta), otra: lista(req.otra) };
-  if (fila.activos || fila.quieta || fila.otra) deps.repo.agregar('uso', fila);
-  return {};
+  // a quien no se le registran horas no se le guarda nada (la app igual pregunta para saber si avisarle)
+  if (!registraHoras(usuario, deps)) return { registra: false };
+  const lista = x => (Array.isArray(x) ? x : String(x || '').split(',')).filter(m => m !== '').map(Number).filter(m => m >= 0 && m < 1440);
+  const nuevos = { activos: lista(req.activos), quieta: lista(req.quieta), otra: lista(req.otra) };
+  if (!(nuevos.activos.length || nuevos.quieta.length || nuevos.otra.length)) return { registra: true };
+  // una sola fila por persona y día: con todo el equipo registrando, una fila cada 5 minutos haría enorme la hoja
+  const filas = deps.repo.leer('uso');
+  const suyas = filas.filter(f => f.dni === usuario.dni && f.fecha === fecha);
+  const fila = { ts: new Date(deps.ahora()).toISOString(), dni: usuario.dni, fecha: fecha };
+  Object.keys(nuevos).forEach(k => {
+    const todos = suyas.reduce((l, f) => l.concat(lista(f[k])), []).concat(nuevos[k]);
+    fila[k] = todos.filter((m, n) => todos.indexOf(m) === n).sort((a, b) => a - b).join(',');
+  });
+  deps.repo.escribir('uso', filas.filter(f => suyas.every(x => !(x.dni === f.dni && x.fecha === f.fecha))).concat([fila]));
+  return { registra: true };
 }
 
 function marcasDeTrabajo(registro, dni) {
@@ -1180,7 +1191,7 @@ function respaldo(req, deps) {
   exigirClave(req, deps);
   const usuarios = deps.repo.leer('usuarios').map(u => { const c = Object.assign({}, u); delete c.pin_hash; delete c.sal; return c; });
   const out = { usuarios: usuarios };
-  ['tareas', 'registro', 'garantia', 'actividad', 'rendimiento', 'objetivos', 'cierres', 'profes', 'fichajes', 'reservas_qr', 'avisos', 'uso', 'agenda', 'agenda_franjas', 'beneficios', 'stock', 'ventas', 'ventas_largas', 'ocupacion', 'proximas', 'liquidacion', 'liq_qr', 'coberturas', 'consulta_estado', 'pases', 'aviso_condicion', 'aviso_dueno', 'liqpro', 'liqpro_mov', 'liqpro_sesiones', 'permisos', 'lectura'].forEach(h => { out[h] = deps.repo.leer(h); });
+  ['tareas', 'registro', 'garantia', 'actividad', 'rendimiento', 'objetivos', 'cierres', 'profes', 'fichajes', 'reservas_qr', 'avisos', 'uso', 'agenda', 'agenda_franjas', 'beneficios', 'stock', 'ventas', 'ventas_largas', 'ocupacion', 'proximas', 'liquidacion', 'liq_qr', 'coberturas', 'consulta_estado', 'pases', 'aviso_condicion', 'aviso_dueno', 'liqpro', 'liqpro_mov', 'liqpro_sesiones', 'permisos', 'lectura', 'uso_config'].forEach(h => { out[h] = deps.repo.leer(h); });
   return out;
 }
 
@@ -1487,6 +1498,8 @@ const ACCIONES = {
   // PulsoMOVE Profes (Profes.js). Se llaman al momento del pedido: así no importa en qué orden carga Apps Script los archivos
   cargar_profe_tareas: (r, d) => cargarProfeTareas(r, d),
   profe_tareas: (r, d) => profeTareas(r, d),
+  panel_control: (r, d) => panelControl(r, d),
+  panel_registro: (r, d) => panelRegistro(r, d),
   profe_marcar: (r, d) => profeMarcar(r, d),
   cargar_profe_reeval: (r, d) => cargarProfeReeval(r, d),
   profe_pedir_reeval: (r, d) => profePedirReeval(r, d),
@@ -1603,7 +1616,7 @@ const ACCIONES = {
 
 // Las pantallas que solo miran no esperan turno: un pedido trabado no las frena. Lista cerrada: lo que no esté acá espera.
 // Respaldo, bajadas y lo que usan los procesos de la PC siguen con turno porque necesitan los datos completos y sin cambios a mitad.
-const SOLO_LECTURA = ['mis_tareas', 'mi_dia', 'contacto_extra_socios', 'sede', 'tareas_de', 'rendimiento', 'cierres_ver', 'profes_ver', 'fichajes_ver', 'usuarios_listar', 'servidor_ver', 'ocupacion_ver', 'profe_tareas', 'profe_estado', 'profe_planilla', 'liquidacion_ver', 'liqpro_ver', 'coberturas_ver', 'ranking_ver', 'ranking_profes', 'resumen_semanal', 'consultas_ver', 'pase_ver', 'chat_personas', 'chat_listar', 'chat_ver', 'chat_novedad', 'pedidos_mios', 'pedidos_ver', 'espera_ver', 'espera_mensaje', 'espera_historial', 'espera_candidatos', 'espera_beneficios_de', 'espera_metricas', 'socio_pendiente_socios', 'lectura', 'calendario_ver', 'agenda_dia', 'agenda_socios', 'agenda_franjas_ver'];
+const SOLO_LECTURA = ['panel_control', 'mis_tareas', 'mi_dia', 'contacto_extra_socios', 'sede', 'tareas_de', 'rendimiento', 'cierres_ver', 'profes_ver', 'fichajes_ver', 'usuarios_listar', 'servidor_ver', 'ocupacion_ver', 'profe_tareas', 'profe_estado', 'profe_planilla', 'liquidacion_ver', 'liqpro_ver', 'coberturas_ver', 'ranking_ver', 'ranking_profes', 'resumen_semanal', 'consultas_ver', 'pase_ver', 'chat_personas', 'chat_listar', 'chat_ver', 'chat_novedad', 'pedidos_mios', 'pedidos_ver', 'espera_ver', 'espera_mensaje', 'espera_historial', 'espera_candidatos', 'espera_beneficios_de', 'espera_metricas', 'socio_pendiente_socios', 'lectura', 'calendario_ver', 'agenda_dia', 'agenda_socios', 'agenda_franjas_ver'];
 const ESPERA_TURNO_MS = 20000;
 const PEDIDO_LENTO_MS = 15000;
 

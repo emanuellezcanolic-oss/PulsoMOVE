@@ -9,6 +9,7 @@ const COLUMNAS = {
   actividad: ['id', 'ts', 'dni', 'sede', 'tipo', 'nombre', 'categoria', 'canal', 'origen', 'interes', 'detalle'],
   rendimiento: ['mes', 'dni', 'datos', 'actualizado'],
   uso: ['ts', 'dni', 'fecha', 'activos', 'quieta', 'otra'],
+  uso_config: ['dni', 'registra', 'en', 'por_dni'],
   stock: ['ts', 'fecha', 'sede', 'dni', 'nombre', 'producto', 'cantidad'],
   ventas: ['fecha', 'sede', 'dni', 'nombre', 'planes', 'planes_monto', 'nuevos', 'renovaciones', 'largos', 'mostrador', 'mostrador_monto', 'efectivo', 'transferencia', 'mercadopago', 'otros_medios', 'productos', 'sin_clasificar'],
   ventas_largas: ['id', 'fecha', 'sede', 'dni_cobro', 'nombre_cobro', 'socio_id', 'socio_nombre', 'plan', 'tipo', 'largo', 'sugerido_dni', 'estado', 'pide_dni', 'responde_dni', 'hacia_dni', 'dni_vendio', 'ts_pedido', 'ts_decidido', 'decide_dni'],

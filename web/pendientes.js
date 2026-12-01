@@ -44,6 +44,12 @@
           ${p.puede_derivar ? `<button class="boton claro" data-accion="pds-derivar" data-id="${esc(p.id)}">Pasárselo a ${esc(p.puede_derivar)}</button>` : ''}</div></article>`;
     }
 
+    // Lo que le pedí a otro: para no perderlo de vista (30/11/2026)
+    function pedidosAOtros(lista) {
+      const como = p => (p.estado === 'pendiente' ? '⏳ pendiente' : p.estado === 'hecho' ? '✅ hecho el ' + dmy(p.resuelto) : '🚫 no corresponde: ' + p.motivo);
+      return `<ul class="pl-contactos">${lista.map(p => `<li><b>${esc(p.socio_nombre)}</b>${esc(p.que)} <small>→ ${esc(String(p.profe_nombre).split(' ')[0])} · ${esc(como(p))}</small></li>`).join('')}</ul>`;
+    }
+
     function bloqueProfe(M, hoy) {
       const P = M && M.pendientes_socio;
       if (!P) return '';
@@ -54,9 +60,10 @@
       return `<section class="grupo pds"><h2>📌 Pendientes con socios <span class="cuenta">${abiertos.length || 'al día'}</span></h2>
         <p class="intro-grupo">Lo que un socio te pidió y no querés olvidarte. Aparece todos los días hasta que lo marques «Hecho». No te baja nada mientras está pendiente y, cuando lo resolvés, suma como tarea hecha.</p>
         ${lista || '<div class="vacio">No tenés pedidos de socios pendientes. 🙌</div>'}
+        ${(P.pedidos || []).length ? `<details class="catalogo" open><summary>Lo que pediste a otros (${P.pedidos.length})</summary>${pedidosAOtros(P.pedidos)}</details>` : ''}
         ${hechos.length ? `<details class="catalogo"><summary>Resueltos hoy (${hechos.length})</summary>${hechos.map(p => `<div class="hecha-fila"><span><b>${esc(p.socio_nombre)}</b> · ${p.estado === 'hecho' ? '✅ Hecho' : '🚫 No corresponde: ' + esc(p.motivo)} · “${esc(p.que)}”</span>
           <button class="boton claro" data-accion="pds-deshacer" data-id="${esc(p.id)}">Deshacer</button></div>`).join('')}</details>` : ''}
-        <div class="fila-accion"><button class="boton claro" data-accion="pds-anotar">➕ Anotar pedido del socio</button>${P.hechos_mes ? `<span class="aclara">Este mes resolviste ${plural(P.hechos_mes, 'pedido', 'pedidos')}.</span>` : ''}</div></section>`;
+        <div class="fila-accion"><button class="boton claro" data-accion="pds-anotar">➕ Anotar un pedido</button>${P.hechos_mes ? `<span class="aclara">Este mes resolviste ${plural(P.hechos_mes, 'pedido', 'pedidos')}.</span>` : ''}</div></section>`;
     }
 
     // Panel lateral del profe: quién pidió qué, y anotar uno nuevo sin bajar hasta el final (Emanuel, 26/11/2026)
@@ -66,7 +73,8 @@
       const abiertos = P.abiertos || [];
       return `<div class="persona pds-lado"><b>📌 Pedidos de socios</b>
         ${abiertos.length ? `<ul class="pl-contactos">${abiertos.map(p => `<li><b>${esc(p.socio_nombre)}</b>${esc(p.que)}${p.limite ? ` <small>(para el ${esc(dmy(p.limite))})</small>` : ''}</li>`).join('')}</ul>` : '<span class="turno">¿Un socio te pidió algo? Anotalo con su nombre y para cuándo.</span>'}
-        <button class="boton verde ancho" data-accion="pds-anotar">➕ Anotar pedido de un socio</button></div>`;
+        ${(P.pedidos || []).length ? `<span class="turno">Pediste a otros:</span>${pedidosAOtros(P.pedidos)}` : ''}
+        <button class="boton verde ancho" data-accion="pds-anotar">➕ Anotar un pedido</button></div>`;
     }
 
     // ---------- Coordinación: lo que lleva más de 3 días hábiles ----------
@@ -82,13 +90,13 @@
     // ---------- Anotar (profe o recepción) ----------
     async function dialogoAnotar() {
       const esProfe = tiene('profe');
-      const d = dialogo(`<h3>📌 Anotar pedido del socio</h3>
-        <p class="bajada" style="margin:0">${esProfe ? 'Lo que un socio te pidió: queda en tu lista todos los días hasta que lo marques hecho.' : 'Lo que un socio le pidió a su profe: le llega al profe y queda en su lista hasta que lo resuelva.'}</p>
+      const d = dialogo(`<h3>📌 Anotar un pedido</h3>
+        <p class="bajada" style="margin:0">${esProfe ? 'Para vos o para otro profesional: queda en su lista todos los días hasta que lo marque hecho, y vos ves cómo va.' : 'Lo que un socio le pidió a su profe: le llega al profe y queda en su lista hasta que lo resuelva.'}</p>
         <form class="marca-form" style="border:0;padding:0">
           <label class="campo">Socio<input class="buscador" name="socio" list="socios-pds" autocomplete="off" placeholder="Escribí el nombre" required><span class="aclara" data-carga>Cargando los socios…</span></label>
           <datalist id="socios-pds"></datalist>
           <div data-para></div>
-          <label class="campo">¿Qué pidió?<input name="que" maxlength="200" required list="pds-ejemplos" placeholder="Ej.: ${esc(EJEMPLOS[0].toLowerCase())}"></label>
+          <label class="campo">¿Qué hay que hacer?<input name="que" maxlength="200" required list="pds-ejemplos" placeholder="Ej.: ${esc(EJEMPLOS[0].toLowerCase())}"></label>
           <datalist id="pds-ejemplos">${EJEMPLOS.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
           <label class="campo">Para cuándo <span class="opcional">(opcional)</span><input type="date" name="limite" min="${esc(E.hoy || '')}"></label>
           <p class="aclara" data-plan hidden>Si es un plan que hacés vos para un socio de otro profe, acordate de anotarlo también en «➕ Plan extra»: así te cuenta a vos.</p>
@@ -108,35 +116,41 @@
       const caja = d.querySelector('[data-para]');
       const pintarPara = () => {
         const s = elegirSocio(D.socios, form.socio.value);
+        if (esProfe) {
+          const yo = D.yo || '';
+          const tocado = form.profe_dni && form.profe_dni.dataset.tocado ? form.profe_dni.value : null;
+          const dueno = s && s.profe && s.profe_dni && s.profe_dni !== yo ? s.profe_dni : '';
+          const marcado = tocado != null ? tocado : dueno || yo;
+          const opcion = (dni, texto) => `<option value="${esc(dni)}" ${dni === marcado ? 'selected' : ''}>${esc(texto)}</option>`;
+          caja.innerHTML = `<label class="campo">¿Quién lo hace?<select name="profe_dni">${opcion(yo, 'Yo (queda en mi lista)')}${D.profes.filter(p => p.dni !== yo)
+            .map(p => opcion(p.dni, p.nombre + (p.dni === dueno ? ' (su profe)' : SEDES[p.sede] ? ' · ' + SEDES[p.sede] : ''))).join('')}</select></label>`;
+          if (tocado != null) form.profe_dni.dataset.tocado = '1';
+          return;
+        }
         if (!s) { caja.innerHTML = ''; return; }
-        if (esProfe && s.profe) {
-          caja.innerHTML = `<fieldset class="campo pds-para"><legend>${esc(s.nombre)} es socio de ${esc(s.profe)}</legend>
-            <label class="visto"><input type="radio" name="para" value="dueno" checked> Pasárselo a ${esc(s.profe.split(' ')[0])} (le llega a su lista)</label>
-            <label class="visto"><input type="radio" name="para" value="yo"> Lo hago yo</label></fieldset>`;
-        } else if (!esProfe) {
-          const otros = D.profes.filter(p => p.sede === s.sede || !s.sede);
-          caja.innerHTML = `<label class="campo">¿Para qué profe?<select name="profe_dni"><option value="">${s.profe ? esc(s.profe) + ' (su profe)' : 'Su profe'}</option>${otros.filter(p => p.dni !== s.profe_dni).map(p => `<option value="${esc(p.dni)}">${esc(p.nombre)}</option>`).join('')}</select></label>`;
-        } else caja.innerHTML = '';
+        const otros = D.profes.filter(p => p.sede === s.sede || !s.sede);
+        caja.innerHTML = `<label class="campo">¿Para qué profe?<select name="profe_dni"><option value="">${s.profe ? esc(s.profe) + ' (su profe)' : 'Su profe'}</option>${otros.filter(p => p.dni !== s.profe_dni).map(p => `<option value="${esc(p.dni)}">${esc(p.nombre)}</option>`).join('')}</select></label>`;
       };
       const pintarPlan = () => {
         const s = elegirSocio(D.socios, form.socio.value);
-        const r = form.querySelector('[name=para]:checked');
-        d.querySelector('[data-plan]').hidden = !(esProfe && s && s.profe && r && r.value === 'yo' && /\bplan|planific|rutina/i.test(form.que.value));
+        const mio = form.profe_dni && form.profe_dni.value === D.yo;
+        d.querySelector('[data-plan]').hidden = !(esProfe && s && s.profe && s.profe_dni !== D.yo && mio && /\bplan|planific|rutina/i.test(form.que.value));
       };
       form.socio.addEventListener('input', () => { pintarPara(); pintarPlan(); });
       form.socio.addEventListener('change', () => { pintarPara(); pintarPlan(); });
       form.que.addEventListener('input', pintarPlan);
-      caja.addEventListener('change', pintarPlan);
+      caja.addEventListener('change', ev => { ev.target.dataset.tocado = '1'; pintarPlan(); });
+      pintarPara();
       form.onsubmit = async ev => {
         ev.preventDefault();
         const s = elegirSocio(D.socios, form.socio.value);
         if (!s) { aviso('Elegí el socio de la lista: escribí su nombre y tocá la sugerencia.', true); return; }
         if (form.que.value.trim().length < 3) { aviso('Contá en pocas palabras qué pidió el socio.', true); return; }
-        const r = form.querySelector('[name=para]:checked'), pr = form.querySelector('[name=profe_dni]');
+        const pr = form.querySelector('[name=profe_dni]');
         const btn = form.querySelector('button.verde');
         btn.disabled = true;
         try {
-          const res = await cliente.llamar('socio_pendiente_anotar', { socio_id: s.socio_id, que: form.que.value.trim(), limite: form.limite.value || '', para: r ? r.value : 'yo', profe_dni: pr ? pr.value : '' });
+          const res = await cliente.llamar('socio_pendiente_anotar', { socio_id: s.socio_id, que: form.que.value.trim(), limite: form.limite.value || '', profe_dni: pr ? pr.value : '' });
           d.close();
           if (recargar) await recargar();
           aviso(res.recordar_plan_extra ? `📌 Anotado. Como el plan lo hacés vos, acordate de cargarlo también en «Plan extra».`

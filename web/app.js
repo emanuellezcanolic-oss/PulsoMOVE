@@ -205,6 +205,7 @@
     // Liquidación de profes y kinesiología (25/11/2026): cada profe ve solo la suya; coordinación ve a todos sin plata; admin con plata
     if (tiene('profe') || coord) p.push(['liqpro', tiene('admin') ? 'Liquidación de profes' : coord ? 'Liquidación (sin montos)' : '💰 Mi liquidación', coord ? 'Profes' : 'Mi día']);
     if (coord) p.push(['pres', 'Resumen', 'Profes'], ['profes', 'Planes y llegadas', 'Profes'], ['ppl', '📋 Planilla', 'Profes'], ['phor', 'Horarios y sábados', 'Profes'], ['pliq', tiene('admin') ? 'Comisiones y tareas' : 'Tareas del mes', 'Profes']);
+    if (tiene('admin') || (tiene('coordinador') && !tiene('recepcion'))) p.push(['control', '🎛️ Control', 'Gestión']);   // quién hizo qué y cuándo usó la app (30/11/2026)
     if (tiene('admin')) p.push(['resumen', 'Resumen semanal', 'Gestión'], ['admin', 'Equipo', 'Gestión']);
     p.push(['cal', '📅 Calendario', coord ? 'Gestión' : 'Mi día']);   // quién está, quién falta y quién cubre: todo el equipo (26/11/2026)
     if (coord) p.push(['ped', '📌 Pedidos', 'Gestión']);   // pedidos de coordinación a recepción y profes (18/11/2026)
@@ -235,6 +236,7 @@
         <button class="boton-salir" data-accion="salir">Salir</button>
       </div>
       ${navegacion(p)}
+      ${avisoRegistro()}
     </header>`;
   }
 
@@ -2714,11 +2716,11 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
 
   // Registro por minuto del uso de la app. Se manda cada 5 minutos: si no hay red, queda guardado y va después.
   let ultimaInteraccion = Date.now();
-  ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { ultimaInteraccion = Date.now(); }, { passive: true, capture: true }));
+  ['pointerdown', 'pointermove', 'keydown', 'input', 'wheel', 'scroll', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { ultimaInteraccion = Date.now(); }, { passive: true, capture: true }));
   const MINUTOS_GRACIA_USO = 3;
   const claveUso = () => 'pulso_uso_' + cliente.sesion().nombre;
   function tomarMinutoDeUso() {
-    if (!cliente.sesion() || !tiene('recepcion')) return;
+    if (!cliente.sesion() || E.registraUso === false) return;
     const iso = new Date(Date.now() - 3 * 3600000).toISOString();
     const fecha = iso.slice(0, 10), minuto = Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
     const alm = almacenSeguro();
@@ -2730,7 +2732,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     alm.setItem(claveUso(), JSON.stringify(q));
   }
   async function enviarUso() {
-    if (!cliente.sesion() || !tiene('recepcion')) return;
+    if (!cliente.sesion()) return;
     const clave = claveUso(), alm = almacenSeguro();
     let q = {};
     try { q = JSON.parse(alm.getItem(clave) || '{}'); } catch (e) { return; }
@@ -2746,6 +2748,21 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       alm.setItem(clave, JSON.stringify(ahora));
     }
   }
+  // Si a esta persona se le registran horas, tiene que saberlo: se pregunta al entrar y queda el aviso a la vista
+  async function preguntarRegistro() {
+    if (!cliente.sesion()) return;
+    const nombre = cliente.sesion().nombre;
+    if (E.registroDe === nombre) return;
+    E.registroDe = nombre; E.registraUso = undefined;
+    const iso = new Date(Date.now() - 3 * 3600000).toISOString();
+    try {
+      const r = await cliente.llamar('uso', { fecha: iso.slice(0, 10), activos: [], quieta: [], otra: [] });
+      E.registraUso = !!(r && r.registra);
+      if (E.registraUso) { tomarMinutoDeUso(); render(); }
+    } catch (e) { E.registroDe = ''; }
+  }
+  const avisoRegistro = () => (E.registraUso ? '<p class="aviso-registro">PulsoMOVE registra a qué hora abrís la app y los minutos usándola o sin tocar. No ve tu pantalla, lo que escribís en otros lados ni otras aplicaciones. Lo ven administración y coordinación y se guarda 40 días.</p>' : '');
+
   function revisarAvisos() {
     avisarVentas();
     const D = E.dia;
@@ -3483,6 +3500,8 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
         E.estado = await cliente.llamar('profe_estado', {});
       } else if (E.vista === 'admin') {
         E.usuarios = await cliente.llamar('usuarios_listar');
+      } else if (E.vista === 'control') {
+        E.panel = await cliente.llamar('panel_control', {});
       }
       fallasVista = 0;
     } catch (e) {
@@ -3804,6 +3823,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     if (disponibles.indexOf(E.vista) < 0) { E.vista = (!tiene('coordinador') && !tiene('admin') && disponibles.indexOf('hoy') >= 0 ? 'hoy' : disponibles[0]) || null; setTimeout(cargarVista); }
     const cuerpo = E.vista === 'hoy' ? vistaHoy() : E.vista === 'sede' ? vistaSede() : E.vista === 'admin' ? vistaAdmin() : E.vista === 'mes' ? vistaMes() : E.vista === 'rend' ? vistaRendimiento()
       : E.vista === 'reservas' ? vistaReservas()
+      : E.vista === 'control' ? PulsoPanel.vista(E.panel, { sede: E.panelSede, abierto: E.panelAbierto }, esc)
       : E.vista === 'liq' ? vistaLiquidacion()
       : E.vista === 'liqpro' ? PLP.vista()
       : E.vista === 'resumen' ? vistaResumen()
@@ -3819,13 +3839,14 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       : E.vista === 'phor' ? (E.planes ? vistaAgendaEquipo(true) : '<div class="cargando">Cargando…</div>')
       : E.vista === 'pliq' ? (E.planes ? `<h1 class="titulo">${tiene('admin') ? 'Comisiones y tareas del mes' : 'Tareas del mes'} <span>·</span> profes</h1>${vistaTareasMesCoord()}${tablaComisiones()}` : '<div class="cargando">Cargando…</div>')
       : '<div class="vacio">Tu usuario no tiene ninguna vista asignada. Avisale a Emanuel.</div>';
-    const sinDatos = { hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, espera: !E.esp, cal: !E.cal }[E.vista];
+    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, espera: !E.esp, cal: !E.cal }[E.vista];
     const mostrar = E.errorCarga && sinDatos ? `<div class="vacio" style="margin-top:18px"><p>${esc(E.errorCarga)}</p><p>La pantalla vuelve a intentarlo sola. Tus marcas no se pierden.</p><button class="boton" data-accion="reintentar">Reintentar ahora</button></div>` : cuerpo;
     const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() + bandaReservas() : E.vista === 'planes' ? bandaPedidos() : '';
     app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking();
     const abierto = app.querySelector('.marca-form select');
     if (abierto && !E.errorForm) abierto.focus({ preventScroll: true });
     chatDespuesDeRender();
+    preguntarRegistro();
     if (!E.chat && !E.chatPidiendo && E.vista !== 'chat') { E.chatPidiendo = true; revisarMensajes().finally(() => { E.chatPidiendo = false; }); }   // el numerito de la pestaña, apenas se entra
   }
 
@@ -4450,6 +4471,12 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
     }
     else if (a === 'planes-sede') { E.sedeElegida = el.dataset.s; E.planes = null; E.profeVer = null; render(); cargarVista(); }
+    else if (a === 'panel-sede') { E.panelSede = el.dataset.s; E.panelAbierto = ''; render(); }
+    else if (a === 'panel-abrir') { E.panelAbierto = E.panelAbierto === el.dataset.d ? '' : el.dataset.d; render(); }
+    else if (a === 'panel-registrar') {
+      el.disabled = true;
+      cliente.llamar('panel_registro', { dni: el.dataset.d, registra: !!el.dataset.r }).then(() => cargarVista()).catch(e => { el.disabled = false; falla(e); });
+    }
     else if (a === 'profe-ver') { E.profeVer = el.dataset.p; render(); window.scrollTo(0, 0); }
     else if (a === 'profe-volver') { E.profeVer = null; render(); }
     else if (a === 'tmes-abrir') { E.tmesVer = true; render(); window.scrollTo(0, 0); }
