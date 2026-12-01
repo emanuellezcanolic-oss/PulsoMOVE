@@ -21,7 +21,7 @@
     ya_avisado: 'Recepción ya tiene el aviso para cambiarle el profesor a este socio.',
     sin_lugar: 'Esa hora ya no está libre (o el profe llegó a su cupo del día). Elegí otra.',
     turno_repetido: 'Ese socio ya tiene un turno de ese tipo agendado. Cancelalo primero si querés cambiarlo.',
-    ya_anotado: 'Ese socio ya figura con el plan renovado hoy.',
+    ya_anotado: 'Ese plan ya está anotado: no hace falta cargarlo otra vez.',
     vac_solo_recepcion: 'Las vacaciones las carga recepción (o coordinación): pedíselo a recepción con la fecha de vuelta.',
     vac_sin_vuelta: 'Para cargar vacaciones hace falta la fecha de vuelta.',
     vac_vencida: 'Las vacaciones se cargan hasta 7 días después del vencimiento. Ya pasó ese plazo: si no renueva, cuenta como baja.',

@@ -150,3 +150,32 @@ test('el aviso no se repite por el mismo plan y se limpia a los 180 días', () =
   assert.equal(d.repo.hojas.aviso_dueno.length, 1);              // el viejo se borró, quedó el nuevo
   assert.equal(d.repo.hojas.aviso_dueno[0].tarea_id, 'px-5-2027-06-30');
 });
+
+// 01/12/2026: la PC detecta sola los planes y se los anota al profe del socio. Si otro lo marca como suyo, cuenta una sola vez.
+const detectado = (d, socio, dni, profe, fecha = HOY) => pedir(d, { accion: 'cargar_profe_planes_hechos', clave: PROPS.CLAVE_CARGA, hoy: d.dia,
+  filas: [{ socio_id: String(socio), socio_nombre: 'Socio ' + socio, sede: 'bolson', profe, profe_dni: dni, fecha, ts: fecha + 'T13:00:00.000Z' }] });
+const hechas = d => d.repo.leer('profe_tareas').filter(t => t.estado === 'hecha' || t.estado === 'cerrada').map(t => [t.id, t.profe_dni]);
+
+test('si el plan ya estaba detectado a nombre del dueño, pasa a quien lo hizo y no se cuenta dos veces', () => {
+  const d = entorno();
+  detectado(d, 5, '20111222', 'Agus Prueba');
+  assert.ok(anotar(d, 5).ok);
+  assert.deepEqual(hechas(d), [['px-5-' + HOY, '20333444']]);
+  assert.deepEqual(detectado(d, 5, '20111222', 'Agus Prueba').data, { anotados: 0, ya_estaban: 1 });   // la PC lo vuelve a mandar
+  assert.deepEqual(hechas(d), [['px-5-' + HOY, '20333444']]);
+});
+
+test('anotado hasta dos semanas después tampoco se duplica', () => {
+  const d = entorno();
+  detectado(d, 5, '20111222', 'Agus Prueba', '2026-11-13');
+  anotar(d, 5);
+  assert.deepEqual(hechas(d), [['px-5-' + HOY, '20333444']]);
+  assert.deepEqual(detectado(d, 5, '20111222', 'Agus Prueba', '2026-11-13').data, { anotados: 0, ya_estaban: 1 });
+});
+
+test('un socio mío que ya se detectó solo no se puede anotar otra vez', () => {
+  const d = entorno();
+  detectado(d, 6, '20333444', 'Emanuel Prueba');
+  assert.equal(anotar(d, 6).error, 'ya_anotado');
+  assert.deepEqual(hechas(d), [['md-6-' + HOY, '20333444']]);
+});

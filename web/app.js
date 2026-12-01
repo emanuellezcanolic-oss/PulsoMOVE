@@ -947,14 +947,19 @@
       <span class="para">${esc(m.para)}</span><span class="avance"><i style="width:${Math.min(100, Math.round(m.n / m.meta * 100))}%"></i></span><span class="cuenta">${m.n} de ${m.meta}${m.ganada ? ' · ¡ganada!' : ''}</span></div>`).join('')}</div>`;
   }
 
-  // Plan extra: renové el plan de un socio que no estaba en la lista de hoy
+  // Hice el plan de un socio de otro profe (tipo «Plan extra»). Los propios los detecta la PC solos (01/12/2026).
+  // solo los que figuran con otro profe: los propios vienen con `profe` vacío
+  function sociosDeOtros(M) {
+    return ((M && (M.extra || (M.reeval && M.reeval.socios))) || []).filter(x => x.profe);
+  }
+
   function bloquePlanExtra(M) {
-    const socios = M.extra || (M.reeval && M.reeval.socios) || [];
+    const socios = sociosDeOtros(M);
     if (!socios.length) return '';
-    return `<div class="persona plan-extra"><b>➕ Plan extra</b><span class="turno">¿Le renovaste el plan a un socio que no estaba en tu lista? Agregalo y te cuenta.</span>
-      <input class="buscador" list="socios-extra" data-extra-busca placeholder="Nombre del socio" aria-label="Socio al que le renovaste el plan">
-      <datalist id="socios-extra">${socios.map(x => `<option value="${esc(x.socio_nombre)}">${x.profe ? esc('Socio de ' + x.profe) : ''}</option>`).join('')}</datalist>
-      <button class="boton verde ancho" data-accion="plan-extra">Agregar plan extra</button></div>`;
+    return `<div class="persona plan-extra"><b>➕ Hice el plan de un socio de otro profe</b><span class="turno">Los de tus socios se anotan solos en la carga de la mañana. Si le hiciste el plan a un socio de otro profe, anotalo acá y te cuenta a vos.</span>
+      <input class="buscador" list="socios-extra" data-extra-busca placeholder="Nombre del socio" aria-label="Socio de otro profe al que le hiciste el plan">
+      <datalist id="socios-extra">${socios.map(x => `<option value="${esc(x.socio_nombre)}">${esc('Socio de ' + x.profe)}</option>`).join('')}</datalist>
+      <button class="boton verde ancho" data-accion="plan-extra">Anotar que lo hice yo</button></div>`;
   }
 
   // ---------- Aviso de condición del socio (Emanuel, 24/11/2026, Avisos.js) ----------
@@ -2018,7 +2023,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
   const ddIsoLocal = ts => { const t = Date.parse(ts); return isNaN(t) ? '' : new Date(t - 3 * 3600 * 1000).toISOString().slice(0, 10); };
   const PL_FILTROS = [['todos', 'Todos'], ['activos', 'Activos'], ['semana', 'Vence esta semana'], ['no_renovo', 'No renovó'], ['renovo', 'Renovó este mes'],
     ['nuevos', 'Nuevos'], ['vacaciones', 'Vacaciones'], ['derivados', 'Derivados'], ['bajas', 'Bajas'], ['bajas_mes', 'Bajas del mes'], ['mal_move', '⚠️ Mal asignado en MOVE'], ['nombre', '✏️ Nombre distinto'], ['desde_move', '🆕 Entró desde MOVE']];
-  const PL_ESTADO_PLAN = { incompleto: ['🧩', 'Plan incompleto: le faltan rutinas (mínimo 3 desde el 01/12, contando las de casa)'], fuera_rango: ['🎨', 'El último plan no quedó entre 30 y 80% de cambio'], sin_plan: ['∅', 'Sin plan en MOVE'], vencido: ['', 'Plan vencido'] };
+  const PL_ESTADO_PLAN = { incompleto: ['🧩', 'Plan incompleto: le faltan rutinas (mínimo 3 desde el 01/12, contando las de casa)'], fuera_rango: ['🎨', 'El último plan cambió menos del 30%'], sin_plan: ['∅', 'Sin plan en MOVE'], vencido: ['', 'Plan vencido'] };
   const PL_CANAL = { AU: '🎙️', MP: '💬', MG: '📣', LL: '📞', PR: '🙋', 'SIN CONTACTO': '🚫' };
   const plDias = (iso, hoy) => (iso ? Math.round((Date.parse(iso + 'T12:00:00Z') - Date.parse(hoy + 'T12:00:00Z')) / 864e5) : null);
   const plFecha = iso => (iso ? Number(iso.slice(8, 10)) + '/' + iso.slice(5, 7) : '');
@@ -2196,7 +2201,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       <div id="pl-cuerpo">${plTabla()}</div>
       <details class="catalogo pl-leyenda"><summary>Qué significa cada color</summary>
         <p><b>Vence:</b> <span class="pl-ley sem-amarillo">vence en 1 a 3 días</span> <span class="pl-ley sem-naranja">vencido hasta 4 días</span> <span class="pl-ley sem-rojo">vencido 5 días o más</span>. A los 7 días sin renovar pasa solo a BAJA, salvo que tenga otra condición puesta a mano (por ejemplo vacaciones). El color se muestra en los activos.</p>
-        <p><b>Cambio de plan:</b> <span class="pl-ley sem-amarillo">toca en 1 a 3 días</span> <span class="pl-ley sem-naranja">atrasado hasta 2 días</span> <span class="pl-ley sem-rojo">atrasado 3 días o más</span> · 🧩 incompleto (menos de 3 rutinas; antes del 01/12, menos de 2) · 🎨 fuera del 30–80% de cambio.</p>
+        <p><b>Cambio de plan:</b> <span class="pl-ley sem-amarillo">toca en 1 a 3 días</span> <span class="pl-ley sem-naranja">atrasado hasta 2 días</span> <span class="pl-ley sem-rojo">atrasado 3 días o más</span> · 🧩 incompleto (menos de 3 rutinas; antes del 01/12, menos de 2) · 🎨 cambió menos del 30%.</p>
         <p><b>Evaluación:</b> <span class="pl-ley sem-naranja">45 días o más</span> <span class="pl-ley sem-rojo">60 días o más</span>.</p>
         <p><b>Meses:</b> ${[['renueva', 'REN', 'renovó'], ['x2', 'X2', 'renovó doble'], ['nuevo', 'NUEVO', 'socio nuevo (o quién lo vendió)'], ['baja', 'BAJA', 'baja'], ['liberado', 'LIB', 'liberado'], ['vacaciones', 'VAC', 'vacaciones'], ['novino', 'NV', 'pagó y no vino'], ['derivado', 'DER', 'derivado'], ['online', 'OL', 'online']].map(([c, t, d]) => `<span class="pl-ley pl-mes mes-${c}">${t}</span> ${d}`).join(' · ')}</p>
         <p>⚠️ junto al nombre: en MOVE figura con otro profe. La planilla manda: hay que corregirlo en MOVE. ✏️: en la planilla vieja estaba escrito con otro nombre (se muestra el de MOVE). 🆕 MOVE: no estaba en la planilla vieja y entró desde MOVE. ✋: condición puesta a mano.</p>
@@ -4692,8 +4697,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     }
     else if (a === 'plan-extra') {
       const campo = app.querySelector('[data-extra-busca]');
-      const mio = (E.planes && E.planes.mio) || {};
-      const socios = mio.extra || (mio.reeval && mio.reeval.socios) || [];
+      const socios = sociosDeOtros((E.planes && E.planes.mio) || {});
       const nombre = (campo && campo.value || '').trim().toLowerCase();
       const s = socios.find(x => x.socio_nombre.toLowerCase() === nombre) || (nombre.length > 2 && socios.filter(x => x.socio_nombre.toLowerCase().indexOf(nombre) >= 0).length === 1 ? socios.find(x => x.socio_nombre.toLowerCase().indexOf(nombre) >= 0) : null);
       if (!s) { aviso('Elegí el socio de la lista: escribí su nombre y tocá la sugerencia.', true); return; }
@@ -4701,7 +4705,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       try {
         const r = await cliente.llamar('profe_plan_extra', { socio_id: s.socio_id });
         await cargarVista();
-        aviso(`✅ Anotado: le renovaste el plan a ${s.socio_nombre}. Te cuenta como hecho.` + (r.aviso_dueno ? ` Le preguntamos a ${r.aviso_dueno} si es su socio.` : ''));
+        aviso(`✅ Anotado: hiciste el plan de ${s.socio_nombre}. Te cuenta a vos.` + (r.aviso_dueno ? ` Le preguntamos a ${r.aviso_dueno} si es su socio.` : ''));
       } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
     }
     else if (a === 'no-es-mio') {

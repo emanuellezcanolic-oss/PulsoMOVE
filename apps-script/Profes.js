@@ -69,6 +69,7 @@ function cargarProfeTareas(req, deps) {
 // Planes que la PC detectó renovados en MOVE (también editando las rutinas que ya existían; Emanuel, 01/12/2026). Quedan como
 // tarea hecha el día del cambio aunque nadie haya tocado «Listo». hecha_dni va vacío: no es una marca hecha en la app.
 const DIAS_MISMO_PLAN = 7;
+const DIAS_ANOTAR_TARDE = 14;   // hasta cuándo un «hice el plan de otro profe» se toma como ese mismo plan (la PC reenvía 14 días)
 
 function cargarProfePlanesHechos(req, deps) {
   exigirClave(req, deps);
@@ -84,7 +85,9 @@ function cargarProfePlanesHechos(req, deps) {
   lista.forEach(x => {
     const id = 'md-' + x.socio_id + '-' + x.fecha;
     const desde = sumarDiasProfe(x.fecha, -DIAS_MISMO_PLAN), hasta = sumarDiasProfe(x.fecha, DIAS_MISMO_PLAN);
-    const ya = filas.some(t => t.id === id || (t.socio_id === x.socio_id && t.hecha_en && fechaArgentina(t.hecha_en) >= desde && fechaArgentina(t.hecha_en) <= hasta));
+    const tarde = sumarDiasProfe(x.fecha, DIAS_ANOTAR_TARDE);
+    const ya = filas.some(t => t.id === id || (t.socio_id === x.socio_id && t.hecha_en && fechaArgentina(t.hecha_en) >= desde
+      && fechaArgentina(t.hecha_en) <= (t.tipo === 'Plan extra' ? tarde : hasta)));
     if (ya) { estaban++; return; }
     filas.push({ id: id, fecha: x.fecha, sede: x.sede, profe: x.profe, profe_dni: x.profe_dni, socio_id: x.socio_id, socio_nombre: x.socio_nombre,
       tipo: 'Renovar plan', accion: 'Plan renovado en MOVE', vence: '', alta: '', estado: 'hecha', hecha_en: x.ts, hecha_dni: '',
@@ -733,8 +736,12 @@ function profePlanExtra(req, deps) {
   const nombreProfe = mia ? mia.profe : ((reeval.find(x => x.profe_dni === usuario.dni) || {}).profe || usuario.nombre);
   const hoy = deps.hoy();
   const ts = new Date(deps.ahora()).toISOString();
-  const filas = deps.repo.leer('profe_tareas');
+  let filas = deps.repo.leer('profe_tareas');
   if (filas.some(t => t.socio_id === c.socio_id && t.profe_dni === usuario.dni && t.estado === 'hecha' && fechaArgentina(t.hecha_en) === hoy)) falla('ya_anotado');
+  // Si la PC ya lo había detectado en MOVE (se lo anota al profe del socio), pasa a quien lo hizo: se cuenta una sola vez (01/12/2026)
+  const detectado = t => String(t.id).indexOf('md-') === 0 && t.socio_id === c.socio_id && t.hecha_en && fechaArgentina(t.hecha_en) >= sumarDiasProfe(hoy, -DIAS_ANOTAR_TARDE);
+  if (filas.some(t => detectado(t) && t.profe_dni === usuario.dni)) falla('ya_anotado');
+  filas = filas.filter(t => !detectado(t));
   let t = filas.find(x => x.socio_id === c.socio_id && x.profe_dni === usuario.dni && x.estado === 'pendiente');
   let aviso = null;
   if (t) {

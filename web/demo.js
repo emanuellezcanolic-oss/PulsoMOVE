@@ -265,6 +265,9 @@
     const profe_reeval = [['Marta Quiroga', 210, '1-08:00:6|3-08:00:5'], ['Juan Paz', 150, '2-10:00:4'], ['Lucía Fernández', 120, ''], ['Rosa Medina', 95, '0-15:00:3|4-15:00:3'],
       ['Diego Ayala', 70, '3-10:00:2'], ['Carla Benítez', 40, '1-08:00:7'], ['Andrés Rey', 20, '2-15:00:5']].map(([n, dias, h], k) => ({
       id: 're-R' + k, sede: 'bolson', profe: PM, profe_dni: B, socio_id: 'R' + k, socio_nombre: n, ultima_eval: atras(dias), dias: String(dias), habitos: h, cargada: hoy }));
+    // Socios de otro profe: para «Hice el plan de un socio de otro profe»
+    ['Inés Prueba', 'Tomás Ejemplo'].forEach((n, k) => profe_reeval.push({ id: 're-O' + k, sede: 'bolson', profe: 'Profe Tarde (práctica)', profe_dni: Z, socio_id: 'O' + k,
+      socio_nombre: n, ultima_eval: atras(30), dias: '30', habitos: '', cargada: hoy }));
     // Pendientes con socios (Pendientes.js): lo que un socio le pidió al profe. Uno con más de 3 días hábiles (coordinación lo ve).
     const tsAntes = n => diaHabilAntes(hoy, n) + 'T13:00:00.000Z';
     const ps = (id, socio, nombre, profeDni, profeNombre, que, desde, x) => Object.assign({ id: 'ps-demo' + id, sede: 'bolson', socio_id: socio, socio_nombre: nombre, profe_dni: profeDni, profe_nombre: profeNombre,

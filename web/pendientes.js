@@ -38,7 +38,7 @@
       return `<article class="pds-item${p.atrasado ? ' pds-atrasado' : ''}${p.vence_hoy ? ' pds-hoy' : ''}"><div class="pds-cab"><b>${esc(p.socio_nombre)}</b><span class="aclara">${esc(cuandoTxt(v))}</span></div>
         <p class="pds-que">“${esc(p.que)}”</p>
         ${p.atrasado ? `<p class="aclara pds-aviso">Lleva ${plural(p.dias_habiles, 'día hábil', 'días hábiles')} esperando: coordinación ya lo ve. Si no corresponde, marcalo así y listo.</p>` : ''}
-        ${p.es_plan && p.puede_derivar ? '<p class="aclara">Si es un plan de otro profe que hacés vos, anotalo también en «➕ Plan extra» así te cuenta.</p>' : ''}
+        ${p.es_plan && p.puede_derivar ? '<p class="aclara">Si es un plan de otro profe que hacés vos, anotalo también en «➕ Hice el plan de un socio de otro profe» así te cuenta.</p>' : ''}
         <div class="botones"><button class="boton verde" data-accion="pds-hecho" data-id="${esc(p.id)}">✅ Hecho</button>
           <button class="boton claro" data-accion="pds-no" data-id="${esc(p.id)}">No corresponde</button>
           ${p.puede_derivar ? `<button class="boton claro" data-accion="pds-derivar" data-id="${esc(p.id)}">Pasárselo a ${esc(p.puede_derivar)}</button>` : ''}</div></article>`;
@@ -99,7 +99,7 @@
           <label class="campo">¿Qué hay que hacer?<input name="que" maxlength="200" required list="pds-ejemplos" placeholder="Ej.: ${esc(EJEMPLOS[0].toLowerCase())}"></label>
           <datalist id="pds-ejemplos">${EJEMPLOS.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
           <label class="campo">Para cuándo <span class="opcional">(opcional)</span><input type="date" name="limite" min="${esc(E.hoy || '')}"></label>
-          <p class="aclara" data-plan hidden>Si es un plan que hacés vos para un socio de otro profe, acordate de anotarlo también en «➕ Plan extra»: así te cuenta a vos.</p>
+          <p class="aclara" data-plan hidden>Si es un plan que hacés vos para un socio de otro profe, acordate de anotarlo también en «➕ Hice el plan de un socio de otro profe»: así te cuenta a vos.</p>
           <div class="botones"><button class="boton verde">Anotar</button><button type="button" class="boton claro" data-cerrar>Cancelar</button></div>
         </form>
         <div data-anotados></div>`);
@@ -153,7 +153,7 @@
           const res = await cliente.llamar('socio_pendiente_anotar', { socio_id: s.socio_id, que: form.que.value.trim(), limite: form.limite.value || '', profe_dni: pr ? pr.value : '' });
           d.close();
           if (recargar) await recargar();
-          aviso(res.recordar_plan_extra ? `📌 Anotado. Como el plan lo hacés vos, acordate de cargarlo también en «Plan extra».`
+          aviso(res.recordar_plan_extra ? `📌 Anotado. Como el plan lo hacés vos, acordate de cargarlo también en «Hice el plan de un socio de otro profe».`
             : esProfe && res.pendiente.derivado_de_nombre ? `📌 Listo: se lo pasamos a ${res.para_nombre}. Le aparece en su lista hasta que lo resuelva.`
               : esProfe ? '📌 Anotado: te aparece todos los días hasta que lo marques hecho.'
                 : `📌 Listo: le anotamos el pedido a ${res.para_nombre}. Le aparece en su lista hasta que lo resuelva.`);
