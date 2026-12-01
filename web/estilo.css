@@ -1156,3 +1156,5 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .pc-barra { height: 6px; border-radius: 99px; background: var(--suave); overflow: hidden; }
 .pc-barra i { display: block; height: 100%; background: var(--verde); }
 .pc-botones { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
+
+.mensaje-listo { white-space: pre-line; margin: 4px 0 0; padding: 10px 12px; border: 1px dashed var(--linea); border-radius: 10px; font-size: 14px; user-select: text; }

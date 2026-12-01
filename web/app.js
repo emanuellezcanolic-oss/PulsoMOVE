@@ -713,6 +713,11 @@
     let i = 0;
     // «Lista de espera de hoy» va justo después del bloque que trae el checklist de apertura (la tarea principal); si no hay apertura pendiente, al final
     let esperaPendiente = true;
+    // el beneficio por avisar va en primer lugar, solo detrás del checklist de apertura
+    const avisar = bandaAvisarBeneficio();
+    const conApertura = porNivel.some(([, grupos]) => grupos.some(g => /^Apertura/.test(g[0])));
+    let avisado = false;
+    const conAvisar = tipo => { if (avisado || !/^Apertura/.test(tipo)) return ''; avisado = true; return avisar; };
     const listaDespuesDeApertura = (n, grupos) => { if (esperaPendiente && grupos.some(g => /^Apertura/.test(g[0]))) { esperaPendiente = false; return true; } return false; };
     const chip = (k, txt) => `<button class="chip" data-accion="filtro" data-f="${k}" aria-pressed="${E.filtro === k}">${txt}</button>`;
     const pend = todas.filter(t => t.estado === 'pendiente' && deHoy(t));
@@ -731,7 +736,8 @@
       </div>
       ${bloqueAvisosCondicion(E.dia && E.dia.avisos_condicion, 'dia')}
       ${primera ? `<button class="empeza" data-accion="abrir" data-id="${esc(primera.id)}"><b>👉 Empezá por acá</b><span>${esc(primera.socio_nombre)} · ${esc(primera.tipo)}</span></button>` : ''}
-      ${porNivel.length ? porNivel.map(([n, grupos]) => `<section class="nivel nivel-${n.n}">${n.titulo ? `<h2 class="nivel-titulo">${n.emoji} ${esc(n.titulo)}<small>${esc(n.ayuda)}</small></h2>` : ''}${grupos.map(grupoHtml).join('')}</section>` + (listaDespuesDeApertura(n, grupos) ? ESP.bandaHoy() : '')).join('') + (esperaPendiente ? ESP.bandaHoy() : '')
+      ${conApertura ? '' : avisar}
+      ${porNivel.length ? porNivel.map(([n, grupos]) => `<section class="nivel nivel-${n.n}">${n.titulo ? `<h2 class="nivel-titulo">${n.emoji} ${esc(n.titulo)}<small>${esc(n.ayuda)}</small></h2>` : ''}${grupos.map(g => grupoHtml(g) + conAvisar(g[0])).join('')}</section>` + (listaDespuesDeApertura(n, grupos) ? ESP.bandaHoy() : '')).join('') + (esperaPendiente ? ESP.bandaHoy() : '')
         : ESP.bandaHoy() + `<div class="vacio">${E.filtro === 'pendientes' ? '¡No te quedan tareas pendientes! Mirá qué más podés hacer hoy.' : 'No hay tareas para mostrar.'}</div>`}
       ${bloqueEspera(enEspera)}
       ${E.dia && !E.dia.hoy.pendientes && E.filtro === 'pendientes' ? bloqueIdeas(E.dia, 3) : ''}
@@ -3093,6 +3099,24 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     return `<details class="grupo"><summary><h2>📦 Stock</h2></summary><div class="envoltura-tabla"><table class="tabla compacta"><thead><tr><th>Sede</th><th>Producto</th><th>Hay</th><th>Contó</th><th>Fecha</th></tr></thead><tbody>${lista.map(f => `<tr><td>${esc(SEDES[f.sede] || f.sede)}</td><td>${esc(f.producto)}</td><td class="num"><b>${esc(f.cantidad)}</b></td><td>${esc(f.nombre)}</td><td>${ddmm(f.fecha)}</td></tr>`).join('')}</tbody></table></div></details>`;
   }
 
+  // Beneficio autorizado: va primero (después de la apertura) hasta que alguien de la sede le avise al socio
+  const primerNombre = n => { const x = String(n).trim().split(/\s+/)[0].toLowerCase(); return x.charAt(0).toUpperCase() + x.slice(1); };
+  const mensajeBeneficio = b => `¡Hola ${primerNombre(b.socio_nombre)}! 👋 Te escribimos de The Move Club ${SEDES[b.sede] || ''}.
+¡Gracias por traer a ${primerNombre(b.nuevo_socio)} a entrenar con nosotros! 💪 Por eso tenés un beneficio: en tu próxima renovación, contratando el plan de 3 meses, pagás 2.
+Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos en el gym!`;
+
+  function bandaAvisarBeneficio() {
+    const lista = (E.dia && E.dia.beneficios_avisar) || [];
+    if (!lista.length || E.filtro === 'hechas') return '';
+    return `<section class="grupo avisar-beneficio"><h2>🎁 Avisar beneficio autorizado <span class="cuenta">${lista.length}</span></h2>
+      <p class="intro-grupo">Copiá el mensaje, envialo desde el celular laboral y tocá «Ya le avisé». Con que lo haga una persona de recepción alcanza.</p>
+      ${lista.map(b => `<article class="tarjeta"><div class="cabeza" style="display:grid;gap:6px;padding:14px 18px">
+        <span class="socio">${esc(b.socio_nombre)}</span>
+        <span class="situacion">Trajo a ${esc(b.nuevo_socio)} · autorizado el ${ddmm(b.autorizado)}</span>
+        <p class="mensaje-listo">${esc(mensajeBeneficio(b))}</p></div>
+        <div class="fila-accion"><button class="boton claro" data-accion="ben-copiar" data-id="${esc(b.id)}">📋 Copiar mensaje</button><button class="boton verde" data-accion="ben-avisado" data-id="${esc(b.id)}">Ya le avisé</button></div></article>`).join('')}</section>`;
+  }
+
   // Solo llegan a Lucía y Emanuel
   function bloqueBeneficios(S) {
     const lista = S.beneficios || [];
@@ -4744,6 +4768,18 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     else if (a === 'cerrar') { E.abierta = null; E.errorForm = ''; render(); }
     else if (a === 'garantia') dialogoGarantia();
     else if (a === 'trajo-socio') dialogoTrajoSocio();
+    else if (a === 'ben-copiar' || a === 'ben-avisado') {
+      const b = ((E.dia && E.dia.beneficios_avisar) || []).find(x => x.id === el.dataset.id);
+      if (!b) return;
+      if (a === 'ben-copiar') {
+        try { await navigator.clipboard.writeText(mensajeBeneficio(b)); aviso('Mensaje copiado. Pegalo en el chat del socio.'); }
+        catch (e) { aviso('No se pudo copiar: seleccioná el texto y copialo a mano.', true); }
+        return;
+      }
+      el.disabled = true;
+      try { const r = await cliente.llamar('beneficio_avisado', { id: b.id }); aviso(r.ya ? 'Ya le habían avisado. 💛' : '✅ Anotado: aviso enviado.'); cargarVista(); }
+      catch (e) { el.disabled = false; falla(e); }
+    }
     else if (a === 'reintentar') { E.errorCarga = ''; render(); cargarVista(); }
     else if (a === 'registrar') dialogoRegistrar(el.dataset.tipo);
     else if (a === 'rend-mes') { E.rendMes = el.dataset.m; E.rend = null; render(); cargarVista(); }

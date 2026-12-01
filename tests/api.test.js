@@ -1229,3 +1229,18 @@ test('permisos: solo admin elige qué pestañas se ocultan, y llegan al entrar y
   assert.ok(pedir(d, { accion: 'ocupacion_ver', token: rec }).ok);
   assert.equal(d.repo.leer('permisos').length, 1);
 });
+
+test('beneficio autorizado: recepción de la sede lo ve primero, avisa una vez y se cierra para todas (Emanuel, 01/12/2026)', () => {
+  const d = equipo({ tareas: [] });
+  const ana = entrar(d), adm = entrar(d, '20000001', '0907');
+  const id = pedir(d, { accion: 'beneficio_crear', token: ana, socio_nombre: 'Marta Quiroga', nuevo_socio: 'Juan Paz' }).data.id;
+  const ver = () => pedir(d, { accion: 'mi_dia', token: ana }).data.beneficios_avisar;
+  assert.deepEqual(ver(), []);                                    // sin autorizar, nada
+  assert.equal(pedir(d, { accion: 'beneficio_avisado', token: ana, id }).error, 'datos_invalidos');
+  pedir(d, { accion: 'beneficio_decidir', token: adm, id, estado: 'aprobada' });
+  assert.equal(ver()[0].socio_nombre, 'Marta Quiroga');
+  assert.equal(pedir(d, { accion: 'beneficio_avisado', token: ana, id }).data.ya, false);
+  assert.deepEqual(ver(), []);
+  assert.equal(pedir(d, { accion: 'beneficio_avisado', token: ana, id }).data.ya, true);
+  assert.equal(d.repo.hojas.actividad.filter(a => a.nombre === 'Marta Quiroga' && a.tipo === 'mensaje').length, 1);
+});

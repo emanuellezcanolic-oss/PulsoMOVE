@@ -664,6 +664,40 @@ function beneficiosBorrar(req, deps) {
   return { borradas: filas.length - quedan.length };
 }
 
+// Una vez autorizado, hay que avisarle al socio que lo trajo (Emanuel, 01/12/2026). Le aparece primero a toda la recepción
+// de la sede y se cierra para todas cuando una avisa, así el socio no recibe el mensaje dos veces.
+const DIAS_AVISAR_BENEFICIO = 45;
+
+function beneficioPorAvisar(b, ahora) {
+  return b.tipo === 'referido' && (b.estado === 'aprobada' || b.estado === 'aplicada') && !b.avisado_en
+    && String(b.decidido_en) >= new Date(ahora - DIAS_AVISAR_BENEFICIO * 86400000).toISOString();
+}
+
+function beneficiosParaAvisar(usuario, deps) {
+  if (!tieneRol(usuario, 'recepcion')) return [];
+  return deps.repo.leer('beneficios').filter(b => b.sede === usuario.sede && beneficioPorAvisar(b, deps.ahora()))
+    .sort((x, y) => String(x.decidido_en).localeCompare(String(y.decidido_en)))
+    .map(b => ({ id: b.id, socio_nombre: b.socio_nombre, nuevo_socio: b.nuevo_socio, sede: b.sede, autorizado: fechaArgentina(b.decidido_en) }));
+}
+
+function beneficioAvisado(req, deps) {
+  const { usuario } = sesion(req, deps);
+  const filas = deps.repo.leer('beneficios');
+  const b = filas.find(x => x.id === texto(req.id));
+  if (!b) falla('no_existe');
+  if (!tieneRol(usuario, 'admin') && !(tieneRol(usuario, 'recepcion') && b.sede === usuario.sede)) falla('prohibido');
+  if (b.avisado_en) return { ya: true };
+  if (b.tipo !== 'referido' || (b.estado !== 'aprobada' && b.estado !== 'aplicada')) falla('datos_invalidos');
+  const ts = new Date(deps.ahora()).toISOString();
+  b.avisado_dni = usuario.dni;
+  b.avisado_en = ts;
+  deps.repo.escribir('beneficios', filas);
+  // cuenta como mensaje enviado de quien avisó
+  deps.repo.agregar('actividad', { id: 'AC-' + deps.aleatorio(8), ts: ts, dni: usuario.dni, sede: usuario.sede, tipo: 'mensaje', nombre: b.socio_nombre,
+    categoria: 'Información general', canal: 'MP', origen: '', interes: '', detalle: 'Aviso del beneficio por traer a ' + b.nuevo_socio });
+  return { ya: false };
+}
+
 function beneficiosParaAutorizar(usuario, deps) {
   if (!tieneRol(usuario, 'admin')) return [];
   const desde = new Date(deps.ahora() - DIAS_VER_BENEFICIOS * 86400000).toISOString();
@@ -1029,6 +1063,7 @@ function miDia(req, deps) {
     coach: mensajesCoach(valores, propios, { hoy: hoy, atrasadas: atrasadas, racha: racha }),
     ideas: ideasParaSumar({ valores: valores, objetivos: propios, fecha: hoy, hechoHoy: actividad.filter(a => a.dni === usuario.dni && fechaArgentina(a.ts) === hoy).reduce((o, a) => { o[a.tipo] = (o[a.tipo] || 0) + 1; return o; }, {}) }),
     avisos_condicion: tieneRol(usuario, 'recepcion') && usuario.sede ? avisosCondicionDe(usuario, usuarios, deps, 'recepcion') : [],
+    beneficios_avisar: beneficiosParaAvisar(usuario, deps),
     ventas_largas: ventasLargasDe(usuario, usuarios, deps), hora_fin: usuario.hora_fin || '', cierre_hecho: deps.repo.leer('cierres').some(c => c.dni === usuario.dni && c.fecha === hoy),
   };
 }
@@ -1487,6 +1522,7 @@ const ACCIONES = {
   uso: registrarUso,
   beneficio_crear: beneficioCrear,
   beneficio_decidir: beneficioDecidir,
+  beneficio_avisado: beneficioAvisado,
   beneficios_borrar: beneficiosBorrar,
   cargar_beneficios: cargarBeneficios,
   cargar_ventas: cargarVentas,
