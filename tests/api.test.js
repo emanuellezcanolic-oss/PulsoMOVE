@@ -1257,8 +1257,21 @@ test('tareas viejas: cierra las ya contactadas y pasa las atrasadas de a 5 a qui
   assert.deepEqual([r.cerradas, r.pasadas], [2, 5]);
   assert.equal(tareas.filter(t => t.asignado_dni === 'ara').length, 5);
   assert.equal(tareas.find(t => t.id === 'ap').asignado_dni, 'azul');
+  assert.equal(L.ordenarViejas(d).pasadas, 0);                 // otra carga el mismo día no supera el tope
+  d.fecha = '2026-12-02';
   assert.equal(L.ordenarViejas(d).pasadas, 4);                 // al día siguiente siguen, hasta emparejar (18 → 9 y 9)
   assert.equal(L.ordenarViejas(d).pasadas, 0);                 // y no vuelven para atrás
   d.usuarios[1].activo = 'false';
   assert.equal(L.ordenarViejas(d).pasadas, 0);                 // sin compañera en la sede no se mueve nada
+});
+
+test('tareas viejas: las que esperan confirmación no se mueven y un «no contesta» no las cierra', () => {
+  const u = dni => ({ dni, sede: 'puelo', roles: 'recepcion', activo: 'true' });
+  const t = (id, n) => ({ id, sede: 'puelo', socio_id: 'antiguo-' + n, socio_nombre: 'S ' + n, tipo: 'Socio antiguo: invitarlo', asignado_dni: 'azul', pendiente_desde: '2026-11-10', estado: 'pendiente' });
+  const d = { tareas: [t('a', 1), t('b', 2), t('c', 3)], fecha: '2026-12-01', usuarios: [u('azul'), u('ara')], ausencias: [], actividad: [],
+    registro: [{ tarea_id: 'a', sede: 'puelo', socio_id: 'antiguo-1', resultado: 'ESPERANDO', fecha_resultado: '2026-12-05', ts: '2026-11-20T15:00:00.000Z' },
+      { sede: 'puelo', socio_id: '2', resultado: 'NO CONTESTA', ts: '2026-11-20T15:00:00.000Z' }] };
+  assert.equal(L.ordenarViejas(d).cerradas, 0);
+  assert.equal(d.tareas[0].asignado_dni, 'azul');
+  assert.equal(d.tareas[1].estado, 'pendiente');
 });

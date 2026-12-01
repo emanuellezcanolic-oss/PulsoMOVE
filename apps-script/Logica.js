@@ -425,10 +425,12 @@ function ordenarViejas(d) {
   const limite = sumarDias(d.fecha, -DIAS_PARA_PASAR);
   const contactos = {};
   const anotar = (clave, f) => { if (!contactos[clave] || f > contactos[clave]) contactos[clave] = f; };
-  d.registro.forEach(m => { const n = numeroDeSocio(m.socio_id); if (n && m.resultado !== 'ESPERANDO') anotar(m.sede + '|' + n, fechaArgentina(m.ts)); });
+  // un «no contesta» o «teléfono mal» no es haberlo contactado: la tarea sigue
+  d.registro.forEach(m => { const n = numeroDeSocio(m.socio_id); if (n && ['ESPERANDO', 'NO CONTESTA', 'TEL MAL'].indexOf(m.resultado) < 0) anotar(m.sede + '|' + n, fechaArgentina(m.ts)); });
   d.actividad.forEach(a => { if (a.tipo === 'mensaje' || a.tipo === 'encuesta') anotar(a.sede + '|' + nombreSimple(a.nombre), fechaArgentina(a.ts)); });
 
   let cerradas = 0, pasadas = 0;
+  const esperas = esperasActivas(d.registro, d.fecha);
   const desde = t => String(t.pendiente_desde || t.fecha);
   d.tareas.forEach(t => {
     if (t.estado !== 'pendiente' || !SE_CIERRAN_SI_LO_CONTACTARON.test(String(t.tipo))) return;
@@ -438,9 +440,10 @@ function ordenarViejas(d) {
 
   const recepcion = d.usuarios.filter(u => esVerdad(u.activo) && String(u.roles).split(',').indexOf('recepcion') >= 0);
   const ausente = u => d.ausencias.some(a => a.profe_dni === u.dni && a.desde <= d.fecha && d.fecha <= a.hasta);
-  const vieja = t => t.estado === 'pendiente' && desde(t) <= limite && !NO_SE_PASAN.test(String(t.tipo));
+  const vieja = t => t.estado === 'pendiente' && !enEspera(t, esperas) && desde(t) <= limite && !NO_SE_PASAN.test(String(t.tipo));
   const carga = {}, recibidas = {};
   d.tareas.filter(vieja).forEach(t => { carga[t.asignado_dni] = (carga[t.asignado_dni] || 0) + 1; });
+  d.tareas.forEach(t => { if (t.pasada === d.fecha) recibidas[t.asignado_dni] = (recibidas[t.asignado_dni] || 0) + 1; });
   // primero lo que no es relleno, y dentro de cada grupo lo más viejo
   d.tareas.filter(t => vieja(t) && !t.pasada)
     .sort((a, b) => (/^Socio antiguo/.test(a.tipo) - /^Socio antiguo/.test(b.tipo)) || desde(a).localeCompare(desde(b)))

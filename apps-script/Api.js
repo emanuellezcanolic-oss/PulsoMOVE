@@ -756,7 +756,7 @@ function reasignarTareas(req, deps) {
   const tareas = deps.repo.leer('tareas');
   let n = 0;
   req.cambios.forEach(c => {
-    tareas.filter(t => t.sede === c.sede && t.socio_id === String(c.socio_id) && t.estado === 'pendiente').forEach(t => {
+    tareas.filter(t => t.sede === c.sede && t.socio_id === String(c.socio_id) && t.estado === 'pendiente' && !t.pasada).forEach(t => {
       t.asignado_dni = String(c.asignado_dni);
       n++;
     });
