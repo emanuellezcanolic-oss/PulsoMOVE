@@ -340,6 +340,7 @@ function reasignar(req, deps) {
   // Se puede pasar a cualquier persona del equipo, de la sede que sea (Emanuel, 19/11/2026)
   if (!destino || !esVerdad(destino.activo) || !(tieneRol(destino, 'recepcion') || tieneRol(destino, 'coordinador') || tieneRol(destino, 'admin'))) falla('datos_invalidos');
   t.asignado_dni = destino.dni;
+  t.pasada = deps.hoy();      // pasada a mano: la regla automática ya no la mueve
   deps.repo.escribir('tareas', tareas);
   return {};
 }
@@ -718,12 +719,16 @@ function cargarTareas(req, deps) {
   const completa = t => t && SEDES.indexOf(t.sede) >= 0 && texto(t.socio_id) && texto(t.asignado_dni);
   if (!nuevas.every(completa) || !cerrar.every(c => c && SEDES.indexOf(c.sede) >= 0 && texto(c.socio_id))) falla('datos_invalidos');
   const r = fusionarCargaDetalle(deps.repo.leer('tareas'), nuevas, cerrar, fecha);
+  const viejas = ordenarViejas({ tareas: r.filas, registro: deps.repo.leer('registro'), actividad: deps.repo.leer('actividad'), usuarios: deps.repo.leer('usuarios'),
+    ausencias: deps.repo.leer('profe_ausencias'), fecha: fecha });
   deps.repo.escribir('tareas', r.filas);
   registrarVerificadas(r.filas, cerrar, deps);
   const usoGuardado = deps.repo.leer('uso');
   const usoVigente = usoGuardado.filter(f => String(f.fecha) >= sumarDias(fecha, -DIAS_GUARDAR_USO));
   if (usoVigente.length < usoGuardado.length) deps.repo.escribir('uso', usoVigente);
-  return { nuevas: r.nuevas, actualizadas: r.actualizadas, cerradas: r.cerradas };
+  const out = { nuevas: r.nuevas, actualizadas: r.actualizadas, cerradas: r.cerradas };
+  if (viejas.cerradas || viejas.pasadas) Object.assign(out, { ya_contactadas: viejas.cerradas, pasadas: viejas.pasadas });
+  return out;
 }
 
 // La sede corregida recién cuenta cuando MOVE la muestra (Emanuel, 04/11/2026). Lo anota el proceso diario, nunca la persona.

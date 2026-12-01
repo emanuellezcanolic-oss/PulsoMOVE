@@ -409,6 +409,57 @@ function fusionarCarga(existentes, nuevas, cerrar, fecha) {
   return fusionarCargaDetalle(existentes, nuevas, cerrar, fecha).filas;
 }
 
+// Tareas viejas de recepción, todo automático (Emanuel, 01/12/2026). Corre con la carga diaria:
+// 1) si al socio ya lo contactaron por otro lado, la tarea de contacto se cierra sola;
+// 2) la que lleva 7 días sin hacer pasa a la compañera de la sede que tenga menos atrasadas, de a pocas por día y una sola vez.
+const DIAS_PARA_PASAR = 7;
+const PASAN_POR_DIA = 5;                                   // por persona que recibe: progresivo, no una avalancha
+const NO_SE_PASAN = /^(Apertura|Cierre|Profes de hoy|Controlar stock|Encargo|Cumpleaños)/;
+const SE_CIERRAN_SI_LO_CONTACTARON = /^(Socio antiguo|Preguntar cómo sigue|Para hablar cuando vengan|Pagó y no viene)/;
+
+function numeroDeSocio(id) { const m = /(\d+)$/.exec(String(id)); return m ? m[1] : ''; }
+function nombreSimple(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().split(' ').sort().join(' '); }
+
+// d: { tareas, registro, actividad, usuarios, ausencias, fecha }. Cambia las filas de `tareas` y devuelve los conteos.
+function ordenarViejas(d) {
+  const limite = sumarDias(d.fecha, -DIAS_PARA_PASAR);
+  const contactos = {};
+  const anotar = (clave, f) => { if (!contactos[clave] || f > contactos[clave]) contactos[clave] = f; };
+  d.registro.forEach(m => { const n = numeroDeSocio(m.socio_id); if (n && m.resultado !== 'ESPERANDO') anotar(m.sede + '|' + n, fechaArgentina(m.ts)); });
+  d.actividad.forEach(a => { if (a.tipo === 'mensaje' || a.tipo === 'encuesta') anotar(a.sede + '|' + nombreSimple(a.nombre), fechaArgentina(a.ts)); });
+
+  let cerradas = 0, pasadas = 0;
+  const desde = t => String(t.pendiente_desde || t.fecha);
+  d.tareas.forEach(t => {
+    if (t.estado !== 'pendiente' || !SE_CIERRAN_SI_LO_CONTACTARON.test(String(t.tipo))) return;
+    const f = [contactos[t.sede + '|' + numeroDeSocio(t.socio_id)], contactos[t.sede + '|' + nombreSimple(t.socio_nombre)]].filter(Boolean).sort().pop();
+    if (f && f > desde(t)) { t.estado = 'cerrada'; cerradas++; }
+  });
+
+  const recepcion = d.usuarios.filter(u => esVerdad(u.activo) && String(u.roles).split(',').indexOf('recepcion') >= 0);
+  const ausente = u => d.ausencias.some(a => a.profe_dni === u.dni && a.desde <= d.fecha && d.fecha <= a.hasta);
+  const vieja = t => t.estado === 'pendiente' && desde(t) <= limite && !NO_SE_PASAN.test(String(t.tipo));
+  const carga = {}, recibidas = {};
+  d.tareas.filter(vieja).forEach(t => { carga[t.asignado_dni] = (carga[t.asignado_dni] || 0) + 1; });
+  // primero lo que no es relleno, y dentro de cada grupo lo más viejo
+  d.tareas.filter(t => vieja(t) && !t.pasada)
+    .sort((a, b) => (/^Socio antiguo/.test(a.tipo) - /^Socio antiguo/.test(b.tipo)) || desde(a).localeCompare(desde(b)))
+    .forEach(t => {
+      const yo = recepcion.find(u => u.dni === t.asignado_dni);
+      if (!yo) return;
+      const otra = recepcion.filter(u => u.sede === t.sede && u.dni !== yo.dni && !ausente(u) && (recibidas[u.dni] || 0) < PASAN_POR_DIA)
+        .sort((a, b) => (carga[a.dni] || 0) - (carga[b.dni] || 0))[0];
+      // solo si quien recibe queda con menos que quien la tiene: así se empareja y no va y viene
+      if (!otra || (!ausente(yo) && (carga[otra.dni] || 0) + 1 >= (carga[yo.dni] || 0))) return;
+      carga[yo.dni]--; carga[otra.dni] = (carga[otra.dni] || 0) + 1;
+      recibidas[otra.dni] = (recibidas[otra.dni] || 0) + 1;
+      t.asignado_dni = otra.dni;
+      t.pasada = d.fecha;
+      pasadas++;
+    });
+  return { cerradas: cerradas, pasadas: pasadas };
+}
+
 // Fecha de Argentina (UTC-3, sin horario de verano) de un instante ISO
 function fechaArgentina(iso) {
   const ms = Date.parse(iso);

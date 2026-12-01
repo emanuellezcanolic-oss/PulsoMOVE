@@ -1244,3 +1244,21 @@ test('beneficio autorizado: recepción de la sede lo ve primero, avisa una vez y
   assert.equal(pedir(d, { accion: 'beneficio_avisado', token: ana, id }).data.ya, true);
   assert.equal(d.repo.hojas.actividad.filter(a => a.nombre === 'Marta Quiroga' && a.tipo === 'mensaje').length, 1);
 });
+
+test('tareas viejas: cierra las ya contactadas y pasa las atrasadas de a 5 a quien tiene menos (Emanuel, 01/12/2026)', () => {
+  const u = (dni, extra) => Object.assign({ dni, sede: 'puelo', roles: 'recepcion', activo: 'true' }, extra);
+  const tareas = [];
+  for (let i = 1; i <= 20; i++) tareas.push({ id: 't' + i, sede: 'puelo', socio_id: 'antiguo-' + i, socio_nombre: 'Socio ' + i, tipo: 'Socio antiguo: invitarlo', asignado_dni: 'azul', pendiente_desde: '2026-11-10', fecha: '2026-11-10', estado: 'pendiente' });
+  tareas.push({ id: 'ap', sede: 'puelo', socio_id: 'apertura', socio_nombre: 'Apertura', tipo: 'Apertura del turno', asignado_dni: 'azul', pendiente_desde: '2026-11-10', fecha: '2026-11-10', estado: 'pendiente' });
+  const d = { tareas, fecha: '2026-12-01', usuarios: [u('azul'), u('ara'), u('otraSede', { sede: 'bolson' })], ausencias: [],
+    registro: [{ sede: 'puelo', socio_id: '1', resultado: 'NOTIFICADO', ts: '2026-11-20T15:00:00.000Z' }],
+    actividad: [{ sede: 'puelo', tipo: 'mensaje', nombre: 'socio 2', ts: '2026-11-20T15:00:00.000Z' }] };
+  const r = L.ordenarViejas(d);
+  assert.deepEqual([r.cerradas, r.pasadas], [2, 5]);
+  assert.equal(tareas.filter(t => t.asignado_dni === 'ara').length, 5);
+  assert.equal(tareas.find(t => t.id === 'ap').asignado_dni, 'azul');
+  assert.equal(L.ordenarViejas(d).pasadas, 4);                 // al día siguiente siguen, hasta emparejar (18 → 9 y 9)
+  assert.equal(L.ordenarViejas(d).pasadas, 0);                 // y no vuelven para atrás
+  d.usuarios[1].activo = 'false';
+  assert.equal(L.ordenarViejas(d).pasadas, 0);                 // sin compañera en la sede no se mueve nada
+});
