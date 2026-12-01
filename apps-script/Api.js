@@ -1423,7 +1423,7 @@ function usuariosListar(req, deps) {
   const ahora = deps.ahora();
   return usuarios.map(u => ({
     dni: u.dni, nombre: u.nombre, sede: u.sede, turno: u.turno, roles: rolesDe(u),
-    activo: esVerdad(u.activo), bloqueado: Number(u.bloqueado_hasta) > ahora, ocultas: ocultasDe(u, deps), lectura: lectPuede(u, deps),
+    activo: esVerdad(u.activo), bloqueado: Number(u.bloqueado_hasta) > ahora, ocultas: ocultasDe(u, deps), lectura: lectPuede(u, deps), lectura_todas: lectTodas(u, deps),
   }));
 }
 

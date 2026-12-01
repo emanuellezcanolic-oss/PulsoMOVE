@@ -135,3 +135,23 @@ test('nada de dinero: ni las hojas de plata ni importes escritos en un texto', (
   assert.ok(crudo.includes('Cobrar deuda') && crudo.includes('Juntar'), 'el texto sigue estando');
   assert.ok(!/987[.]?654/.test(crudo), crudo);
 });
+
+test('con «todas las sedes» la coordinación ve las tres; al quitar el acceso se pierde (Emanuel, 01/12/2026)', () => {
+  const d = entorno();
+  const lucia = login(d, LUCIA);
+  const dar = extra => L.manejar(Object.assign({ accion: 'usuario_lectura', token: login(d, EMA), dni: LUCIA.dni, activa: true }, extra), d);
+  const entrar = () => L.manejar({ accion: 'lectura_entrar', dni: LUCIA.dni, pin: '4831' }, d).data.token;
+  assert.equal(dar({}).ok, true);
+  const t = entrar();
+  assert.equal(leer(d, t).data.sedes.length, 1);
+  assert.equal(dar({ todas: true }).ok, true);
+  assert.equal(leer(d, t).data.sedes.length, 3);
+  assert.deepEqual(leer(d, t, { sede: 'puelo' }).data.sedes, ['puelo']);
+  assert.equal(leer(d, t, { sede: 'marte' }).error, 'datos_invalidos');
+  assert.equal(L.manejar({ accion: 'usuario_lectura', token: lucia, dni: LUCIA.dni, activa: true, todas: true }, d).error, 'prohibido');
+  dar({});                                   // activar de nuevo sin decir nada conserva el alcance
+  assert.equal(leer(d, t).data.sedes.length, 3);
+  dar({ activa: false });
+  assert.equal(dar({}).ok, true);
+  assert.equal(leer(d, entrar()).data.sedes.length, 1);
+});

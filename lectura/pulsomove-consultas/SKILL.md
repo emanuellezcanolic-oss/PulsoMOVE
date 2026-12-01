@@ -21,7 +21,7 @@ python pulsolectura.py ver --desde 2026-11-01 --hasta 2026-11-30
 python pulsolectura.py ver --sede puelo --detalle           # qué le falta a cada persona
 python pulsolectura.py ver --json                           # para armar tablas
 ```
-El rango máximo es de 31 días. Coordinación ve solo su sede.
+El rango máximo es de 31 días. Coordinación ve su sede, o todas si Emanuel se lo habilitó.
 
 ## Cómo leer los números
 - **Hechas:** marcadas dentro del período pedido.

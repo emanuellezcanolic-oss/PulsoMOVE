@@ -17,6 +17,13 @@ function lectFila(u, deps) {
   return deps.repo.leer('lectura').find(f => f.dni === u.dni);
 }
 
+// El admin puede abrirle a una coordinación todas las sedes (Emanuel, 01/12/2026: Belén acompaña a todos los profes).
+// Sin eso, cada coordinación ve solo la suya.
+function lectTodas(u, deps) {
+  const f = lectFila(u, deps);
+  return tieneRol(u, 'admin') || (!!f && f.activa === 'true' && f.todas === 'true');
+}
+
 function lectPuede(u, deps) {
   if (tieneRol(u, 'admin')) return true;
   const f = lectFila(u, deps);
@@ -59,12 +66,14 @@ function usuarioLectura(req, deps) {
   const { usuario, usuarios } = exigirAdmin(req, deps);
   const u = usuarios.find(v => v.dni === normalizarDni(req.dni));
   if (!u) falla('no_existe');
-  if (!tieneRol(u, 'coordinador') || typeof req.activa !== 'boolean') falla('datos_invalidos');
+  if (!tieneRol(u, 'coordinador') || typeof req.activa !== 'boolean' || (req.todas !== undefined && typeof req.todas !== 'boolean')) falla('datos_invalidos');
   const filas = deps.repo.leer('lectura');
   const previa = filas.find(f => f.dni === u.dni);
   const version = Number((previa && previa.version) || 0) + (req.activa ? 0 : 1);
+  // al quitar el acceso también se pierde el de todas las sedes
+  const todas = req.activa && (req.todas !== undefined ? req.todas : !!previa && previa.todas === 'true');
   deps.repo.escribir('lectura', filas.filter(f => f.dni !== u.dni).concat([{
-    dni: u.dni, activa: String(req.activa), version: String(version),
+    dni: u.dni, activa: String(req.activa), version: String(version), todas: String(todas),
     actualizado: new Date(deps.ahora()).toISOString(), por_dni: usuario.dni,
   }]));
   return {};
@@ -94,8 +103,10 @@ function lecturaVer(req, deps) {
   const rango = lectRango(req, hoy);
   const pedida = texto(req.sede);
   let sedes;
-  if (tieneRol(yo, 'admin')) sedes = pedida ? [sedePermitida(yo, pedida)] : SEDES;
-  else sedes = [sedePermitida(yo, pedida)];
+  if (lectTodas(yo, deps)) {
+    if (pedida && SEDES.indexOf(pedida) < 0) falla('datos_invalidos');
+    sedes = pedida ? [pedida] : SEDES;
+  } else sedes = [sedePermitida(yo, pedida)];
   const equipo = rol => deps.repo.leer('usuarios')
     .filter(u => esVerdad(u.activo) && tieneRol(u, rol) && sedes.indexOf(u.sede) >= 0)
     .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
