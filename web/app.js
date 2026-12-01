@@ -236,7 +236,6 @@
         <button class="boton-salir" data-accion="salir">Salir</button>
       </div>
       ${navegacion(p)}
-      ${avisoRegistro()}
     </header>`;
   }
 
@@ -2748,7 +2747,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       alm.setItem(clave, JSON.stringify(ahora));
     }
   }
-  // Si a esta persona se le registran horas, tiene que saberlo: se pregunta al entrar y queda el aviso a la vista
+  // El servidor dice si a esta persona se le registran horas. Al equipo se le avisó por mensaje, sin cartel en la app (30/11/2026)
   async function preguntarRegistro() {
     if (!cliente.sesion()) return;
     const nombre = cliente.sesion().nombre;
@@ -2758,10 +2757,9 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     try {
       const r = await cliente.llamar('uso', { fecha: iso.slice(0, 10), activos: [], quieta: [], otra: [] });
       E.registraUso = !!(r && r.registra);
-      if (E.registraUso) { tomarMinutoDeUso(); render(); }
+      if (E.registraUso) tomarMinutoDeUso();
     } catch (e) { E.registroDe = ''; }
   }
-  const avisoRegistro = () => (E.registraUso ? '<p class="aviso-registro">PulsoMOVE registra a qué hora abrís la app y los minutos usándola o sin tocar. No ve tu pantalla, lo que escribís en otros lados ni otras aplicaciones. Lo ven administración y coordinación y se guarda 40 días.</p>' : '');
 
   function revisarAvisos() {
     avisarVentas();
