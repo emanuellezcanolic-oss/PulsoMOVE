@@ -4899,6 +4899,29 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   setInterval(revisarFichajes, 60000);
   setInterval(tomarMinutoDeUso, 60000);
   setInterval(enviarUso, 5 * 60000);
+
+  // Versión nueva: quien deja la app abierta (o en el celu sin cerrarla) sigue días con el código viejo. Por eso el panel decía que
+  // Agustina no entró (01/12/2026): su app era anterior al registro de uso. Se mira al volver a la app y cada 10 minutos, y recién
+  // se recarga cuando no hay nada abierto ni escrito; lo pendiente y las marcas de uso están guardados y se mandan antes.
+  const versionCargada = (/web\/config\.js\?v=([0-9a-z]+)/.exec((document.querySelector('script[src*="web/config.js?v="]') || {}).src || '') || [])[1] || '';
+  let buscandoVersion = false;
+  async function buscarVersionNueva() {
+    if (!versionCargada || DEMO || buscandoVersion) return;
+    buscandoVersion = true;
+    try {
+      const r = await fetch(new URL('index.html', location.href).href + '?_=' + Date.now(), { cache: 'no-store' });
+      const m = /web\/config\.js\?v=([0-9a-z]+)/.exec(await r.text());
+      if (!m || m[1] === versionCargada) return;
+      const escribiendo = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+      if (E.abierta || escribiendo || document.querySelector('dialog')) return;   // no pisar lo que se está haciendo: se reintenta
+      await enviarUso();
+      location.reload();
+    } catch (e) { /* sin conexión: se reintenta */ } finally { buscandoVersion = false; }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) buscarVersionNueva(); });
+  window.addEventListener('focus', buscarVersionNueva);
+  setInterval(buscarVersionNueva, 10 * 60000);
+
   setInterval(() => { if (cliente.sesion() && !E.abierta && !document.querySelector('dialog') && document.visibilityState === 'visible') cargarVista(); }, 5 * 60000);
 
   render();
