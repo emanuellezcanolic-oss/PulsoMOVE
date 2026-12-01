@@ -66,6 +66,35 @@ function cargarProfeTareas(req, deps) {
   return { nuevas: r.nuevas, cerradas: r.cerradas, total: lista.length };
 }
 
+// Planes que la PC detectó renovados en MOVE (también editando las rutinas que ya existían; Emanuel, 01/12/2026). Quedan como
+// tarea hecha el día del cambio aunque nadie haya tocado «Listo». hecha_dni va vacío: no es una marca hecha en la app.
+const DIAS_MISMO_PLAN = 7;
+
+function cargarProfePlanesHechos(req, deps) {
+  exigirClave(req, deps);
+  const hoy = texto(req.hoy) || deps.hoy();
+  if (!fechaIsoValida(hoy) || !Array.isArray(req.filas)) falla('datos_invalidos');
+  const lista = req.filas.map(x => ({
+    socio_id: texto(x && x.socio_id), socio_nombre: texto(x && x.socio_nombre), sede: texto(x && x.sede), profe: texto(x && x.profe),
+    profe_dni: normalizarDni(x && x.profe_dni), fecha: texto(x && x.fecha), ts: texto(x && x.ts),
+  }));
+  if (!lista.every(x => x.socio_id && x.profe && x.profe_dni && SEDES.indexOf(x.sede) >= 0 && fechaIsoValida(x.fecha) && !isNaN(Date.parse(x.ts)))) falla('datos_invalidos');
+  const filas = deps.repo.leer('profe_tareas');
+  let anotados = 0, estaban = 0;
+  lista.forEach(x => {
+    const id = 'md-' + x.socio_id + '-' + x.fecha;
+    const desde = sumarDiasProfe(x.fecha, -DIAS_MISMO_PLAN), hasta = sumarDiasProfe(x.fecha, DIAS_MISMO_PLAN);
+    const ya = filas.some(t => t.id === id || (t.socio_id === x.socio_id && t.hecha_en && fechaArgentina(t.hecha_en) >= desde && fechaArgentina(t.hecha_en) <= hasta));
+    if (ya) { estaban++; return; }
+    filas.push({ id: id, fecha: x.fecha, sede: x.sede, profe: x.profe, profe_dni: x.profe_dni, socio_id: x.socio_id, socio_nombre: x.socio_nombre,
+      tipo: 'Renovar plan', accion: 'Plan renovado en MOVE', vence: '', alta: '', estado: 'hecha', hecha_en: x.ts, hecha_dni: '',
+      nota: NOTA_COMPROBADO + ' · se anotó solo', cargada: hoy, cerrada_en: '' });
+    anotados++;
+  });
+  if (anotados) deps.repo.escribir('profe_tareas', filas);
+  return { anotados: anotados, ya_estaban: estaban };
+}
+
 function vistaTareaProfe(t, hoy) {
   const dias = t.fecha < hoy ? Math.round((Date.parse(hoy) - Date.parse(t.fecha)) / 86400000) : 0;
   return {

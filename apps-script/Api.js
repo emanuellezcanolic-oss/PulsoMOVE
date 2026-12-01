@@ -1497,6 +1497,7 @@ const ACCIONES = {
   venta_larga_decidir: ventaLargaDecidir,
   // PulsoMOVE Profes (Profes.js). Se llaman al momento del pedido: así no importa en qué orden carga Apps Script los archivos
   cargar_profe_tareas: (r, d) => cargarProfeTareas(r, d),
+  cargar_profe_planes_hechos: (r, d) => cargarProfePlanesHechos(r, d),
   profe_tareas: (r, d) => profeTareas(r, d),
   panel_control: (r, d) => panelControl(r, d),
   panel_registro: (r, d) => panelRegistro(r, d),
