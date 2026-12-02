@@ -1075,7 +1075,7 @@ function miDia(req, deps) {
 
 // El cartel de que desde el lunes se mide: lo ve cada recepcionista hasta que lo marca como visto (no lo ven quienes administran).
 function cartelDe(usuario, deps) {
-  if (!tieneRol(usuario, 'recepcion') || tieneRol(usuario, 'admin')) return null;
+  if (!tieneRol(usuario, 'recepcion') || tieneRol(usuario, 'admin') || deps.hoy() > CARTEL_HASTA) return null;
   return { clave: CARTEL_INICIO, visto: deps.repo.leer('avisos').some(a => a.dni === usuario.dni && a.clave === CARTEL_INICIO) };
 }
 

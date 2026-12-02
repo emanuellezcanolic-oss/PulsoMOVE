@@ -3346,14 +3346,10 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   // Aviso de que desde el lunes 09/11 se miden las estadísticas. Se marca como visto y no vuelve.
   function cartelInicio(clave) {
     if (document.querySelector('dialog')) return;
-    dialogo(`<h3>Desde el lunes 9/11 empezamos a medir</h3>
-      <p>La primera semana fue de práctica: tus estadísticas empiezan de cero el lunes y nada de la práctica cuenta en tu contra.</p>
-      <p><b>Lo importante, todos los días:</b></p>
-      <ul>
-        <li>Hacé el checklist de apertura al llegar y el de cierre antes de irte.</li>
-        <li>Cumplí todas las tareas del día: es lo que más ayuda a los socios y a MOVE.</li>
-        <li>Si no llegaste a la meta y te quedaron varias, en el cierre te vamos a preguntar qué pasó.</li>
-      </ul>
+    dialogo(`<h3>Esta semana: ofrecé el plan de 3 meses</h3>
+      <p>Tratemos de vender la mayor cantidad de planes de 3 meses. Ofrecelo a cada socio que renueve y a cada socio nuevo.</p>
+      <p><b>¿Por qué?</b> Quien se compromete por 3 meses tiene tiempo de armar el hábito y ver resultados: se queda más, falta menos y es mucho más difícil que se vaya al segundo mes. Es lo que más cuida la adherencia de los socios.</p>
+      <p>Además, cada plan de 3 meses te suma 10 puntos, el doble que un socio nuevo.</p>
       <label class="visto"><input type="checkbox" id="cartel-visto"> Lo leí y lo entendí</label>
       <div class="botones"><button class="boton" id="cartel-ok" disabled>Listo</button></div>`, d => {
       const caja = d.querySelector('#cartel-visto'), boton = d.querySelector('#cartel-ok');

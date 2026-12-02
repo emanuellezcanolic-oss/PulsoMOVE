@@ -999,10 +999,10 @@ test('las estadísticas arrancan de cero el 09/11: la práctica no cuenta ni pen
 test('cartel de inicio: lo ve quien atiende recepción hasta marcarlo visto, y no lo ve quien administra', () => {
   const d = entorno([usuario(), ADMIN]);
   const cartel = tk => pedir(d, { accion: 'mi_dia', token: tk }).data.cartel;
-  assert.deepEqual(cartel(entrar(d)), { clave: 'inicio-estadisticas-2026-11', visto: false });
+  assert.deepEqual(cartel(entrar(d)), { clave: 'plan-3-meses-2026-12', visto: false });
   assert.equal(pedir(d, { accion: 'aviso_visto', token: entrar(d), clave: 'otra' }).error, 'datos_invalidos');
-  assert.ok(pedir(d, { accion: 'aviso_visto', token: entrar(d), clave: 'inicio-estadisticas-2026-11' }).ok);
-  pedir(d, { accion: 'aviso_visto', token: entrar(d), clave: 'inicio-estadisticas-2026-11' });   // repetirlo no duplica
+  assert.ok(pedir(d, { accion: 'aviso_visto', token: entrar(d), clave: 'plan-3-meses-2026-12' }).ok);
+  pedir(d, { accion: 'aviso_visto', token: entrar(d), clave: 'plan-3-meses-2026-12' });   // repetirlo no duplica
   assert.equal(cartel(entrar(d)).visto, true);
   assert.equal(d.repo.leer('avisos').length, 1);
   assert.equal(cartel(entrar(d, ADMIN.dni, '0907')), null);

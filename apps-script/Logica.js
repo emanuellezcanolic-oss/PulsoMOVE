@@ -542,7 +542,9 @@ function pendienteDesde(t) {
   const p = String(t.pendiente_desde);
   return p < INICIO_REAL ? INICIO_REAL : p;
 }
-const CARTEL_INICIO = 'inicio-estadisticas-2026-11';
+// Cartel de recepción: desde el 01/12/2026, una semana, "ofrecé el plan de 3 meses" (Emanuel). Reemplazó al de inicio de estadísticas.
+const CARTEL_INICIO = 'plan-3-meses-2026-12';
+const CARTEL_HASTA = '2026-12-07';
 
 // Lo que quedó de 2 días o más sube un escalón: lo no hecho no se pierde al fondo de la lista. El cierre siempre va al final.
 function nivelDeTarea(t) {
