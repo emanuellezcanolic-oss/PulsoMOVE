@@ -107,6 +107,14 @@ test('fusionarCarga: lo hecho hoy no reaparece; lo hecho otro día sí', () => {
   assert.equal(f.length, 2);
 });
 
+test('fusionarCarga: una fila nueva nunca repite el id de una vieja ya hecha', () => {
+  const hecha = { ...L.fusionarCarga([], [nueva({})], [], '2026-11-09')[0], estado: 'hecha', fecha: '2026-11-02' };
+  const f = L.fusionarCarga([hecha], [nueva({})], [], '2026-11-09');
+  assert.equal(f.length, 2);
+  assert.notEqual(f[0].id, f[1].id);
+  assert.equal(new Set(f.map(t => t.id)).size, 2);
+});
+
 test('fusionarCarga: cerrar y limpiar viejas', () => {
   const base = L.fusionarCarga([], [nueva({}), nueva({ socio_id: '502' })], [], '2026-11-09');
   const f = L.fusionarCarga(base, [], [{ sede: 'bolson', socio_id: '502' }], '2026-11-09');

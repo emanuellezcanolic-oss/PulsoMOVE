@@ -134,6 +134,14 @@ test('marcar: ajena, inexistente, válida', () => {
   assert.ok(d.repo.hojas.tareas[0].hecha_en);
 });
 
+test('marcar: con dos filas del mismo id (datos viejos) cierra la pendiente, no la hecha', () => {
+  const d = entorno([usuario()], { tareas: [tarea({ estado: 'hecha', hecha_en: '2026-11-24T15:00:00.000Z' }), tarea({})], registro: [] });
+  const m = { accion: 'marcar', token: entrar(d), tarea_id: 'T1', canal: 'LL', resultado: 'RESERVA', id_marca: 'dup1' };
+  assert.ok(pedir(d, m).ok);
+  assert.deepEqual(d.repo.hojas.tareas.map(t => t.estado), ['hecha', 'hecha']);
+  assert.notEqual(d.repo.hojas.tareas[1].hecha_en, '');
+});
+
 test('marcar: mismo id_marca dos veces → una fila; corrección agrega otra', () => {
   const d = entorno([usuario()], { tareas: [tarea({})], registro: [] });
   const m = { accion: 'marcar', token: entrar(d), tarea_id: 'T1', canal: 'LL', resultado: 'RESERVA' };

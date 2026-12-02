@@ -379,8 +379,12 @@ function fusionarCargaDetalle(existentes, nuevas, cerrar, fecha) {
       act++;
       continue;
     }
+    // Dos filas nunca comparten id: si no, marcar cerraba la vieja ya hecha y la nueva seguía pendiente (02/12/2026)
+    const idBase = fechaTarea + '-' + nv.sede + '-' + nv.socio_id;
+    let idNuevo = idBase, repetido = 1;
+    while (filas.some(t => t.id === idNuevo)) idNuevo = idBase + '-' + (++repetido);
     filas.push({
-      id: fechaTarea + '-' + nv.sede + '-' + nv.socio_id, fecha: fechaTarea, sede: nv.sede, socio_id: String(nv.socio_id),
+      id: idNuevo, fecha: fechaTarea, sede: nv.sede, socio_id: String(nv.socio_id),
       socio_nombre: String(nv.socio_nombre || ''), profe: String(nv.profe || ''), tipo: String(nv.tipo || ''),
       prioridad: String(nv.prioridad == null ? '' : nv.prioridad), situacion: String(nv.situacion || ''),
       accion: String(nv.accion || ''), ultima_anotacion: String(nv.ultima_anotacion || ''),

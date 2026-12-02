@@ -147,7 +147,8 @@ function marcar(req, deps) {
   const marca = { canal: texto(req.canal), resultado: texto(req.resultado), fecha: texto(req.fecha), detalle: texto(req.detalle) };
   if (!idMarca || validarMarca(marca)) falla('datos_invalidos');
   const tareas = deps.repo.leer('tareas');
-  const t = tareas.find(x => x.id === texto(req.tarea_id));
+  // Si hay filas viejas con el mismo id, se marca la pendiente: la que ve la persona (02/12/2026)
+  const t = tareas.find(x => x.id === texto(req.tarea_id) && x.estado === 'pendiente') || tareas.find(x => x.id === texto(req.tarea_id));
   if (!t) falla('no_existe');
   if (t.asignado_dni !== usuario.dni) falla('prohibido');
   if (esRecordatorio(t.tipo) || (seVerificaEnMove(t.tipo) && (marca.resultado !== 'CORREGIDO' || marca.canal !== 'SIN CONTACTO'))) falla('datos_invalidos');
