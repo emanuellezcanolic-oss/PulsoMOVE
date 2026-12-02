@@ -3447,6 +3447,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
 
   async function cargarVista() {
     clearTimeout(relojVista);
+    E.ultimaCarga = Date.now();
     revisarFichajes();
     E.errorCarga = '';
     try {
@@ -4109,6 +4110,20 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarMensajes(); });
   window.addEventListener('focus', () => revisarMensajes());
   setTimeout(revisarMensajes, 2500);
+
+  // Pestaña abierta todo el día (Emanuel, 01/12/2026): la pantalla se actualiza sola cada 5 minutos y al volver a ella.
+  // Nunca pisa lo que se está escribiendo ni un cuadro abierto.
+  const VISTAS_AUTO = ['hoy', 'sede', 'control', 'cal', 'pase', 'consultas', 'reservas', 'mes', 'rend', 'planes'];
+  const CADA_AUTO = 5 * 60 * 1000;
+  function refrescarSola() {
+    if (document.hidden || !cliente.sesion() || VISTAS_AUTO.indexOf(E.vista) < 0) return;
+    if (Date.now() - (E.ultimaCarga || 0) < CADA_AUTO - 5000) return;
+    const a = document.activeElement;
+    if (E.abierta || E.pedForm || document.querySelector('dialog[open]') || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+    cargarVista();
+  }
+  setInterval(refrescarSola, 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(refrescarSola, 400); });
 
   // la fila de la planilla también se abre con el teclado
   app.addEventListener('keydown', ev => {
