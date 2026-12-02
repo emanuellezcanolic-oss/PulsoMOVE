@@ -243,6 +243,18 @@ function ambienteGoogle() {
   return {
     ahora: () => Date.now(),
     deps: depsGoogle,
+    // Cuenta de intentos de entrar en la memoria del script. Si falla, no frena y nunca rompe un pedido.
+    contador: {
+      leer: k => { try { return Number(cache.get('c:' + k)) || 0; } catch (e) { return 0; } },
+      sumar: (k, ttlSeg) => {
+        try {
+          const n = (Number(cache.get('c:' + k)) || 0) + 1;
+          cache.put('c:' + k, String(n), ttlSeg);
+          return n;
+        } catch (e) { return 0; }
+      },
+      borrar: k => { try { cache.remove('c:' + k); } catch (e) { /* nada */ } },
+    },
     tomarTurno: () => lock.tryLock(ESPERA_TURNO_MS),
     soltarTurno: () => { cache.remove('turno'); lock.releaseLock(); },
     guardar: () => SpreadsheetApp.flush(),   // antes de soltar el turno, para que el siguiente ya vea lo guardado
@@ -280,6 +292,13 @@ function iniciarClave(req) {
 }
 
 // ---------- Para correr a mano desde el editor ----------
+
+// Dice qué está puesto y qué falta (sin mostrar los valores). Mientras falte CLAVE_CARGA, cualquiera que conozca la URL puede fijarla primero.
+function revisarInstalacion() {
+  const p = propiedades();
+  ['ID_PLANILLA', 'SECRETO_TOKEN', 'PIMIENTA', 'CLAVE_CARGA'].forEach(k => Logger.log(k + ': ' + (p.getProperty(k) ? 'puesta' : 'FALTA')));
+  if (!p.getProperty('CLAVE_CARGA')) Logger.log('AVISO: falta CLAVE_CARGA. Mandarla con iniciar_clave (paso 7 de docs/instalar-backend.md) antes de que lo haga otra persona.');
+}
 
 // Crea la planilla privada y los secretos internos. Se puede volver a correr sin romper nada.
 function instalar() {

@@ -13,6 +13,9 @@ El código de `apps-script/` se sube a Google con [clasp](https://github.com/goo
 6. En el editor de Apps Script, ejecutar `instalar` una vez y autorizar los permisos (crea la planilla privada).
 7. Generar la clave de carga en `%USERPROFILE%\.move\pulso_clave.txt` (64 caracteres hex) y mandarla una sola vez
    con la acción `iniciar_clave`. Después la web ya no permite cambiarla.
+   Ojo: hasta que se manda la clave, cualquiera que conozca la URL del script puede fijarla primero.
+8. En el editor de Apps Script, ejecutar `revisarInstalacion` y mirar el registro: `ID_PLANILLA`, `SECRETO_TOKEN`, `PIMIENTA` y
+   `CLAVE_CARGA` tienen que decir «puesta». Si dice AVISO, falta mandar la clave.
 
 ## Cada vez que cambia el código
 
@@ -22,3 +25,9 @@ npx @google/clasp@3.4.1 update-deployment <id> --description "PulsoMOVE vN"
 ```
 
 Así la URL no cambia.
+
+## Frenos de entrada
+
+Los intentos de entrar (`login` y `lectura_entrar`) escriben en la planilla y piden el turno global, así que una avalancha dejaba a todas las sedes esperando.
+Ahora, antes de pedir turno, el servidor cuenta en su memoria: un DNI con 5 fallos seguidos responde `bloqueado` durante 15 minutos, y más de 120 intentos por minuto
+responden `ocupado`. Un ingreso correcto borra los fallos de ese DNI, y si la memoria falla no se frena nada.

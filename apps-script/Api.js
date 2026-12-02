@@ -1660,6 +1660,10 @@ const ACCIONES = {
 // Respaldo, bajadas y lo que usan los procesos de la PC siguen con turno porque necesitan los datos completos y sin cambios a mitad.
 const SOLO_LECTURA = ['panel_control', 'mis_tareas', 'mi_dia', 'contacto_extra_socios', 'sede', 'tareas_de', 'rendimiento', 'cierres_ver', 'profes_ver', 'fichajes_ver', 'usuarios_listar', 'servidor_ver', 'ocupacion_ver', 'profe_tareas', 'profe_estado', 'profe_planilla', 'liquidacion_ver', 'liqpro_ver', 'coberturas_ver', 'ranking_ver', 'ranking_profes', 'resumen_semanal', 'consultas_ver', 'pase_ver', 'chat_personas', 'chat_listar', 'chat_ver', 'chat_novedad', 'pedidos_mios', 'pedidos_ver', 'espera_ver', 'espera_mensaje', 'espera_historial', 'espera_candidatos', 'espera_beneficios_de', 'espera_metricas', 'socio_pendiente_socios', 'lectura', 'calendario_ver', 'agenda_dia', 'agenda_socios', 'agenda_franjas_ver'];
 const ESPERA_TURNO_MS = 20000;
+// Freno a los intentos de entrar: no pueden dejar a todas las sedes esperando turno
+const ACCIONES_ENTRADA = ['login', 'lectura_entrar'];
+const MAX_ENTRADAS_MINUTO = 120;
+const FALLOS_TTL_SEG = 15 * 60;
 const PEDIDO_LENTO_MS = 15000;
 
 function accionesDeLectura() {
@@ -1683,6 +1687,16 @@ function atenderPedido(req, am) {
       anotarSiTardo();
     }
   }
+  // Entradas: se frenan antes de pedir turno (sin contador en el entorno no se aplica nada)
+  const frenar = !!am.contador && ACCIONES_ENTRADA.indexOf(accion) >= 0;
+  const dniEntrada = frenar ? normalizarDni(req.dni).slice(0, 12) : '';
+  if (frenar) {
+    if (dniEntrada && am.contador.leer('fallos:' + dniEntrada) >= MAX_INTENTOS) return { ok: false, error: 'bloqueado' };
+    if (am.contador.sumar('entradas:' + Math.floor(inicio / 60000), 120) > MAX_ENTRADAS_MINUTO) {
+      am.anotar({ evento: 'ocupado', accion: accion, dueno: 'tope de entradas por minuto', ms: am.ahora() - inicio });
+      return { ok: false, error: 'ocupado' };
+    }
+  }
   if (!am.tomarTurno()) {
     am.anotar({ evento: 'ocupado', accion: accion, dueno: am.dueno(), ms: am.ahora() - inicio });
     return { ok: false, error: 'ocupado' };
@@ -1691,6 +1705,10 @@ function atenderPedido(req, am) {
     am.marcarDueno(accion);
     const r = manejar(req, am.deps());
     am.guardar();
+    if (frenar && dniEntrada) {
+      if (r.ok) am.contador.borrar('fallos:' + dniEntrada);
+      else if (r.error === 'credenciales') am.contador.sumar('fallos:' + dniEntrada, FALLOS_TTL_SEG);
+    }
     return r;
   } catch (e) {
     return { ok: false, error: 'interno' };
