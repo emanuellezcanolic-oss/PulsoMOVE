@@ -81,7 +81,8 @@ const COLUMNAS = {
   // tarea_id = el Plan extra en profe_tareas. Se borran solas a los 180 días.
   aviso_dueno: ['id', 'tarea_id', 'socio_id', 'socio_nombre', 'sede', 'hizo_dni', 'hizo_nombre', 'dueno_dni', 'dueno_nombre', 'estado', 'ts', 'respondida_ts', 'respondio_dni'],
   // Agenda de evaluaciones (Agenda.js): los turnos, y las horas que marca cada profe (origen 'profe') o bloquea coordinación ('coord')
-  agenda: ['id', 'tipo', 'sede', 'fecha', 'hora', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'estado', 'nota', 'creado_por', 'creado', 'actualizado'],
+  agenda: ['id', 'tipo', 'sede', 'fecha', 'hora', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'estado', 'nota', 'creado_por', 'creado', 'actualizado',
+           'google_estado', 'google_evento', 'google_calendario', 'google_intentos', 'google_error'],   // AgendaGoogle.js: pendiente | ok | error | sin_calendario
   agenda_franjas: ['profe_dni', 'sede', 'dia', 'hora', 'tipo', 'origen', 'por_dni', 'en'],
   chat_conv: ['id', 'tipo', 'nombre', 'miembros', 'creada_por', 'creada', 'ultimo_ts'],
   chat_msg: ['id', 'conv_id', 'ts', 'dni', 'nombre', 'texto', 'ref'],
@@ -156,7 +157,8 @@ function repoHojas() {
     if (nombre in valores) return valores[nombre];
     const h = buscarHoja(nombre);
     const n = h ? h.getLastRow() - 1 : 0;
-    valores[nombre] = n < 1 ? [] : h.getRange(2, 1, n, COLUMNAS[nombre].length).getDisplayValues();
+    // Si la hoja todavía tiene menos columnas que las nuevas (antes de correr instalar), se lee lo que hay y lo demás queda vacío
+    valores[nombre] = n < 1 ? [] : h.getRange(2, 1, n, Math.min(COLUMNAS[nombre].length, h.getMaxColumns())).getDisplayValues();
     return valores[nombre];
   };
   const aFilas = (nombre, objetos) => objetos.map(o => COLUMNAS[nombre].map(c => (o[c] == null ? '' : String(o[c]))));
@@ -167,7 +169,7 @@ function repoHojas() {
       const cols = COLUMNAS[nombre];
       return leerValores(nombre).map(fila => {
         const o = {};
-        cols.forEach((c, i) => { o[c] = fila[i]; });
+        cols.forEach((c, i) => { o[c] = fila[i] == null ? '' : fila[i]; });
         return o;
       });
     },
@@ -298,6 +300,102 @@ function revisarInstalacion() {
   const p = propiedades();
   ['ID_PLANILLA', 'SECRETO_TOKEN', 'PIMIENTA', 'CLAVE_CARGA'].forEach(k => Logger.log(k + ': ' + (p.getProperty(k) ? 'puesta' : 'FALTA')));
   if (!p.getProperty('CLAVE_CARGA')) Logger.log('AVISO: falta CLAVE_CARGA. Mandarla con iniciar_clave (paso 7 de docs/instalar-backend.md) antes de que lo haga otra persona.');
+}
+
+// ---------- Agenda → Google Calendar (AgendaGoogle.js) ----------
+
+// El Calendario de Google como lo pide AgendaGoogle.js. Sin invitados: no se manda ningún mail.
+function calendarioGoogle() {
+  const buscarCal = id => { const c = CalendarApp.getCalendarById(id); if (!c) throw new Error('No se puede abrir el calendario (¿falta compartirlo con esta cuenta?)'); return c; };
+  return {
+    resolver: (nombre, descripcion) => {
+      const cs = CalendarApp.getCalendarsByName(nombre).filter(c => !descripcion || c.getDescription() === descripcion);
+      if (cs.length !== 1) throw new Error('Calendario «' + nombre + '»: se encontraron ' + cs.length + ' (tiene que ser uno)');
+      return cs[0].getId();
+    },
+    // el evento se reconoce por su marca, en el día del turno
+    buscar: (calId, pulsoId, fecha) => {
+      const ini = new Date(fecha + 'T00:00:00-03:00'), fin = new Date(fecha + 'T23:59:59-03:00');
+      const ev = buscarCal(calId).getEvents(ini, fin).find(e => e.getTag('pulso_id') === pulsoId);
+      return ev ? ev.getId() : '';
+    },
+    crear: (calId, e) => {
+      const ev = buscarCal(calId).createEvent(e.titulo, new Date(e.desde), new Date(e.hasta), { description: e.descripcion, location: e.lugar });
+      ev.setTag('pulso_id', e.pulsoId);
+      return ev.getId();
+    },
+    borrar: (calId, eventoId) => {
+      const cal = buscarCal(calId);
+      try {
+        const ev = cal.getEventById(eventoId);
+        if (ev) ev.deleteEvent();
+      } catch (e) {
+        // si ya no está (lo borraron a mano), no hay nada que borrar: no es un error
+        if (!/no existe|ya se ha eliminado|not exist|already been deleted|not found/i.test(String((e && e.message) || e))) throw e;
+      }
+    },
+  };
+}
+
+// La tarea programada (cada 5 minutos). Las llamadas a Google van fuera del turno; solo anotar el resultado lo toma.
+function sincronizarAgendaGoogle() {
+  const trabajos = agendaGoogleTrabajos(depsGoogle());
+  if (!trabajos.length) return;
+  const cal = calendarioGoogle();
+  const resultados = trabajos.map(t => agendaGoogleEjecutar(t, cal));
+  const am = ambienteGoogle();
+  if (!am.tomarTurno()) { console.warn('PulsoMOVE agenda_google sin turno: se reintenta en la próxima vuelta'); return; }
+  try {
+    am.marcarDueno('agenda_google');
+    const r = agendaGoogleAplicar(depsGoogle(), resultados);
+    am.guardar();
+    if (r.errores) console.warn('PulsoMOVE agenda_google con errores: ' + r.errores);
+  } finally {
+    am.soltarTurno();
+  }
+}
+
+// A mano, una sola vez: deja la tarea programada cada 5 minutos (si ya estaba, no la duplica).
+function instalarSincronizacionAgenda() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'sincronizarAgendaGoogle').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('sincronizarAgendaGoogle').timeBased().everyMinutes(5).create();
+  Logger.log('Listo: sincronizarAgendaGoogle corre cada 5 minutos.');
+}
+
+// A mano, una sola vez: comprueba que se encuentren los calendarios y, si está todo bien, deja la tarea cada 5 minutos.
+function activarAgendaGoogle() {
+  const r = agendaGoogleProbar(depsGoogle(), calendarioGoogle());
+  r.forEach(x => Logger.log((x.ok ? 'OK    ' : 'FALTA ') + x.sede + ' · ' + x.profe + (x.calendario ? ' → ' + x.calendario : '') + (x.motivo ? ' · ' + x.motivo : '')));
+  if (r.some(x => x.calendario && !x.ok)) { Logger.log('NO se activó: falta encontrar algún calendario (compartirlo con esta cuenta).'); return; }
+  instalarSincronizacionAgenda();
+}
+
+// A mano, para probar: crea un turno de prueba (Eliana Almada, reevaluación, viernes 4/12 a las 17:00, en Turnero Ema) y lo manda a Google ya.
+// Para ver cómo se borra, cancelar ese turno en la Agenda de PulsoMOVE: a los 5 minutos desaparece del calendario.
+function pruebaAgendaGoogle() {
+  const deps = depsGoogle();
+  const u = deps.repo.leer('usuarios').find(x => mismoProfe('Emanuel Lezcano', x.nombre));
+  if (!u) { Logger.log('No encuentro a Emanuel Lezcano en los usuarios.'); return; }
+  const am = ambienteGoogle();
+  if (!am.tomarTurno()) { Logger.log('El servidor está ocupado: probar de nuevo en un minuto.'); return; }
+  try {
+    const filas = deps.repo.leer('agenda');
+    if (!filas.some(f => f.id === 'ag-prueba-eliana')) {
+      const ts = new Date().toISOString();
+      filas.push({ id: 'ag-prueba-eliana', tipo: 'reevaluacion', sede: 'puelo', fecha: '2026-12-04', hora: '17:00', profe: u.nombre, profe_dni: u.dni,
+        socio_id: '', socio_nombre: 'Eliana Almada', estado: 'agendado', nota: 'PRUEBA de PulsoMOVE: se puede cancelar', creado_por: u.dni, creado: ts, actualizado: ts, google_estado: 'pendiente' });
+      deps.repo.escribir('agenda', filas);
+      am.guardar();
+    }
+  } finally { am.soltarTurno(); }
+  sincronizarAgendaGoogle();
+  const f = depsGoogle().repo.leer('agenda').find(x => x.id === 'ag-prueba-eliana');
+  Logger.log('Turno de prueba: ' + f.google_estado + (f.google_error ? ' · ' + f.google_error : '') + (f.google_evento ? ' · evento creado en Google' : ''));
+}
+
+// A mano, antes de activar: dice si se encuentra el calendario de cada profe. No crea ni cambia nada.
+function probarCalendariosAgenda() {
+  agendaGoogleProbar(depsGoogle(), calendarioGoogle()).forEach(r => Logger.log((r.ok ? 'OK    ' : 'FALTA ') + r.sede + ' · ' + r.profe + (r.calendario ? ' → ' + r.calendario : '') + (r.motivo ? ' · ' + r.motivo : '')));
 }
 
 // Crea la planilla privada y los secretos internos. Se puede volver a correr sin romper nada.

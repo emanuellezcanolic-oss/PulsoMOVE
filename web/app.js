@@ -3250,10 +3250,14 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   // ---------- Diálogos ----------
 
   // Reservar una evaluación: tipo → hora libre de un profe → socio
-  function dialogoTurno(fecha) {
+  function dialogoTurno(fecha, sedePedida, sedesTxt) {
+    const sedes = String(sedesTxt || 'puelo').split(',').filter(Boolean);
+    const propia = sedes.indexOf(cliente.sesion().sede) >= 0 ? cliente.sesion().sede : sedes[0];
+    let sede = sedes.indexOf(sedePedida) >= 0 ? sedePedida : propia;
     const d = dialogo(`<h3>Reservar evaluación</h3>
       <form class="marca-form" style="border:0;padding:0">
-        <p class="bajada" style="margin:0">${esc(ddmm(fecha))} · Lago Puelo · turnos en punto</p>
+        <p class="bajada" style="margin:0">${esc(ddmm(fecha))} · turnos en punto</p>
+        <label class="campo">Sede<select name="sede">${sedes.map(s => `<option value="${esc(s)}" ${s === sede ? 'selected' : ''}>${esc(SEDES[s] || s)}</option>`).join('')}</select></label>
         <label class="campo">Qué es<select name="tipo"><option value="reevaluacion">Reevaluación (30 min · 1 punto)</option><option value="ingreso">Evaluación de ingreso (60 min · 2 puntos)</option></select></label>
         <label class="campo">Profe y hora<select name="hueco" required><option value="">Cargando…</option></select><span class="aclara" data-cupo></span></label>
         <label class="campo">Socio<input name="socio" list="ag-socios" autocomplete="off" required placeholder="Escribí el nombre"><span class="aclara">Si todavía no es socio, escribí nombre y apellido.</span></label>
@@ -3266,7 +3270,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const cargarHuecos = async () => {
       hueco.innerHTML = '<option value="">Cargando…</option>';
       try {
-        const r = await cliente.llamar('agenda_dia', { fecha: fecha, sede: 'puelo', tipo: form.querySelector('[name=tipo]').value });
+        const r = await cliente.llamar('agenda_dia', { fecha: fecha, sede: sede, tipo: form.querySelector('[name=tipo]').value });
         const PREF = { p1: '★ preferida', p2: 'segunda opción', turno: 'en su turno' };
         const grupos = r.profes.filter(p => p.horas.length).map(p => `<optgroup label="${esc(p.nombre)} · ${p.usados} de ${p.tope} puntos">${p.horas.map(h => `<option value="${esc(p.dni)}|${h.hora}">${h.hora} · ${esc(p.nombre.split(' ')[0])} · ${PREF[h.pref]}${h.evitar ? ' · ⚠️ mejor no' : ''}</option>`).join('')}</optgroup>`).join('');
         hueco.innerHTML = grupos ? '<option value="">Elegí…</option>' + grupos : '<option value="">No hay horas libres</option>';
@@ -3274,14 +3278,20 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       } catch (e) { falla(e); }
     };
     form.querySelector('[name=tipo]').onchange = cargarHuecos;
+    const cargarSocios = () => {
+      Object.keys(porNombre).forEach(k => { delete porNombre[k]; });
+      d.querySelector('#ag-socios').innerHTML = '';
+      cliente.llamar('agenda_socios', { sede: sede }).then(r => {
+        const rep = {};
+        r.socios.forEach(s => { rep[s.nombre] = (rep[s.nombre] || 0) + 1; });
+        const etiqueta = s => (rep[s.nombre] > 1 ? `${s.nombre} (n.° ${s.socio_id})` : s.nombre);
+        r.socios.forEach(s => { porNombre[etiqueta(s).toLowerCase()] = s; });
+        d.querySelector('#ag-socios').innerHTML = r.socios.map(s => `<option value="${esc(etiqueta(s))}">`).join('');
+      }).catch(falla);
+    };
+    form.querySelector('[name=sede]').onchange = ev => { sede = ev.target.value; cargarHuecos(); cargarSocios(); };
     cargarHuecos();
-    cliente.llamar('agenda_socios', {}).then(r => {
-      const rep = {};
-      r.socios.forEach(s => { rep[s.nombre] = (rep[s.nombre] || 0) + 1; });
-      const etiqueta = s => (rep[s.nombre] > 1 ? `${s.nombre} (n.° ${s.socio_id})` : s.nombre);
-      r.socios.forEach(s => { porNombre[etiqueta(s).toLowerCase()] = s; });
-      d.querySelector('#ag-socios').innerHTML = r.socios.map(s => `<option value="${esc(etiqueta(s))}">`).join('');
-    }).catch(falla);
+    cargarSocios();
     form.onsubmit = async ev => {
       ev.preventDefault();
       const f = new FormData(form), escrito = String(f.get('socio')).trim(), s = porNombre[escrito.toLowerCase()];
@@ -3290,7 +3300,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       const btn = form.querySelector('button.verde');
       btn.disabled = true;
       try {
-        await cliente.llamar('agenda_guardar', { fecha: fecha, sede: 'puelo', tipo: f.get('tipo'), hora: hora, profe_dni: profe, socio_id: s ? s.socio_id : '', socio_nombre: s ? s.nombre : escrito, nota: String(f.get('nota') || '') });
+        await cliente.llamar('agenda_guardar', { fecha: fecha, sede: sede, tipo: f.get('tipo'), hora: hora, profe_dni: profe, socio_id: s ? s.socio_id : '', socio_nombre: s ? s.nombre : escrito, nota: String(f.get('nota') || '') });
         d.close();
         aviso(`✅ Reservado: ${s ? s.nombre : escrito}, ${ddmm(fecha)} a las ${hora}.`);
         cargarVista();
@@ -3299,9 +3309,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   }
 
   // La grilla de horas para evaluar: cada toque cambia la marca. El profe marca preferencias; coordinación, bloqueos.
-  async function dialogoFranjas(dni, origen) {
+  async function dialogoFranjas(dni, origen, sedeElegida) {
     let r;
-    try { r = await cliente.llamar('agenda_franjas_ver', dni ? { profe_dni: dni } : {}); } catch (e) { falla(e); return; }
+    try { r = await cliente.llamar('agenda_franjas_ver', Object.assign(dni ? { profe_dni: dni } : {}, sedeElegida ? { sede: sedeElegida } : {})); } catch (e) { falla(e); return; }
     const mia = r.profes.some(p => p.dni === r.profe_dni && p.nombre === cliente.sesion().nombre);
     origen = origen || (r.coord && !mia ? 'coord' : 'profe');
     const CICLO = origen === 'coord' ? ['', 'no', 'evitar'] : ['', 'p1', 'p2', 'evitar'];
@@ -3310,7 +3320,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     r.franjas.filter(f => f.origen === origen).forEach(f => { marcas[f.dia + '|' + f.hora] = f.tipo; });
     const horas = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map(n => (n < 10 ? '0' : '') + n + ':00');
     const celda = (dia, h) => { const v = marcas[dia + '|' + h] || ''; return `<button type="button" class="fr-celda fr-${v || 'libre'}" data-k="${dia}|${h}" aria-label="${['lunes', 'martes', 'miércoles', 'jueves', 'viernes'][dia]} ${h}">${TXT[v]}</button>`; };
-    const d = dialogo(`<h3>Horas para evaluar · Lago Puelo</h3>
+    const d = dialogo(`<h3>Horas para evaluar · ${esc(SEDES[r.sede] || r.sede)}</h3>
+      ${r.coord && (r.sedes || []).length > 1 ? `<label class="campo">Sede<select data-sede>${r.sedes.map(s => `<option value="${esc(s)}" ${s === r.sede ? 'selected' : ''}>${esc(SEDES[s] || s)}</option>`).join('')}</select></label>` : ''}
       ${r.coord ? `<label class="campo">Profe<select data-profe>${r.profes.map(p => `<option value="${esc(p.dni)}" ${p.dni === r.profe_dni ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select></label>
       <label class="campo">Qué estás marcando<select data-origen><option value="profe" ${origen === 'profe' ? 'selected' : ''}>Preferencias del profe</option><option value="coord" ${origen === 'coord' ? 'selected' : ''}>Bloqueos de coordinación</option></select></label>` : ''}
       <p class="aclara">${origen === 'coord' ? 'Tocá cada hora: ⛔ no se puede agendar · ⚠️ mejor no.' : 'Tocá cada hora: ★ primera opción · 2ª segunda · ⚠️ mejor no. Si un día no marcás nada, se ofrece todo tu turno.'}</p>
@@ -3322,8 +3333,10 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       marcas[b.dataset.k] = v; b.className = 'fr-celda fr-' + (v || 'libre'); b.textContent = TXT[v];
     }; });
     const sp = d.querySelector('[data-profe]'), so = d.querySelector('[data-origen]');
-    if (sp) sp.onchange = () => { d.close(); dialogoFranjas(sp.value, origen); };
-    if (so) so.onchange = () => { d.close(); dialogoFranjas(r.profe_dni, so.value); };
+    const ss = d.querySelector('[data-sede]');
+    if (sp) sp.onchange = () => { d.close(); dialogoFranjas(sp.value, origen, r.sede); };
+    if (so) so.onchange = () => { d.close(); dialogoFranjas(r.profe_dni, so.value, r.sede); };
+    if (ss) ss.onchange = () => { d.close(); dialogoFranjas('', origen, ss.value); };
     d.querySelector('[data-guardar]').onclick = async ev => {
       ev.target.disabled = true;
       const franjas = Object.keys(marcas).filter(k => marcas[k]).map(k => ({ dia: Number(k.split('|')[0]), hora: k.split('|')[1], tipo: marcas[k] }));
@@ -4449,7 +4462,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const el = ev.target.closest('[data-accion]');
     if (!el || el.tagName === 'SELECT') return;
     const a = el.dataset.accion;
-    if (a === 'cal-reservar') { dialogoTurno(el.dataset.f); return; }
+    if (a === 'cal-reservar') { dialogoTurno(el.dataset.f, el.dataset.s, el.dataset.ss); return; }
     if (a === 'cal-franjas') { dialogoFranjas(); return; }
     if (a === 'cal-estado') {
       if (el.dataset.e === 'cancelado' && !confirm(`¿Cancelar la evaluación de ${el.dataset.socio}?`)) return;

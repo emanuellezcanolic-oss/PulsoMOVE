@@ -1,8 +1,8 @@
 // Agenda de evaluaciones (Emanuel, 27/11/2026): cada profe marca sus horas para evaluar, recepción reserva solo en huecos libres.
 // Turnos en punto (7, 8, 9…). Ingreso 2 puntos, reevaluación 1; tope 5 puntos por turno de 6 horas. El profe evalúa estando en sala.
-// Empieza en Lago Puelo.
+// Empezó en Lago Puelo; desde el 02/12/2026 también Bariloche (Emanuel).
 
-const AGENDA_SEDES = ['puelo'];
+const AGENDA_SEDES = ['puelo', 'bariloche'];
 const AGENDA_TIPOS = { ingreso: { nombre: 'Evaluación de ingreso', puntos: 2 }, reevaluacion: { nombre: 'Reevaluación', puntos: 1 } };
 const AGENDA_ESTADOS = ['agendado', 'hecho', 'no_vino', 'cancelado'];
 const AGENDA_PUNTOS_POR_6H = 5;
@@ -93,9 +93,10 @@ function agendaSocios(req, deps) {
   const { usuario } = sesion(req, deps);
   if (!agendaReserva(usuario)) falla('prohibido');
   const vistos = {}, out = [];
+  const sede = texto(req.sede);      // la de la reserva; sin sede, los de todas las que tienen agenda
   deps.repo.leer('profe_planilla').forEach(f => {
     const id = texto(f.socio_id);
-    if (!id || vistos[id] || !texto(f.nombre) || AGENDA_SEDES.indexOf(f.sede) < 0) return;
+    if (!id || vistos[id] || !texto(f.nombre) || AGENDA_SEDES.indexOf(f.sede) < 0 || (sede && f.sede !== sede)) return;
     vistos[id] = true;
     out.push({ socio_id: id, nombre: texto(f.nombre) });
   });
@@ -116,7 +117,8 @@ function agendaGuardar(req, deps) {
   if (filas.some(t => t.estado === 'agendado' && t.tipo === p.tipo && t.fecha >= deps.hoy() && mismo(t))) falla('turno_repetido');
   const ts = new Date(deps.ahora()).toISOString();
   const fila = { id: 'ag-' + deps.aleatorio(8), tipo: p.tipo, sede: p.sede, fecha: p.fecha, hora: hora, profe: profe.nombre, profe_dni: dni,
-    socio_id: socioId, socio_nombre: nombre, estado: 'agendado', nota: texto(req.nota).slice(0, 200), creado_por: usuario.dni, creado: ts, actualizado: ts };
+    socio_id: socioId, socio_nombre: nombre, estado: 'agendado', nota: texto(req.nota).slice(0, 200), creado_por: usuario.dni, creado: ts, actualizado: ts,
+    google_estado: agendaGoogleMarca(p.sede) };      // AgendaGoogle.js: la tarea programada lo escribe en el calendario del profe
   filas.push(fila);
   deps.repo.escribir('agenda', filas);
   return { id: fila.id };
@@ -135,6 +137,7 @@ function agendaEstado(req, deps) {
   if (estado === 'agendado' && !cerrado) falla('datos_invalidos');      // solo se deshace «hecho» o «no vino»
   if ((estado === 'hecho' || estado === 'no_vino') && t.fecha > deps.hoy()) falla('datos_invalidos');
   t.estado = estado;
+  if (estado === 'cancelado' && t.google_evento) t.google_estado = 'pendiente';      // se borra del calendario del profe
   t.actualizado = new Date(deps.ahora()).toISOString();
   deps.repo.escribir('agenda', filas);
   return { id: t.id, estado: estado };
@@ -145,16 +148,18 @@ function agendaFranjasVer(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   const coord = agendaCoordina(usuario);
   if (!coord && !esProfe(usuario)) falla('prohibido');
+  // la sede: la pedida; si no, la propia (si tiene agenda) o la primera
+  const pedida = texto(req.sede);
+  const sede = AGENDA_SEDES.indexOf(pedida) >= 0 ? pedida : (AGENDA_SEDES.indexOf(usuario.sede) >= 0 ? usuario.sede : AGENDA_SEDES[0]);
   // los de la sede: por su horario cargado o por su usuario
-  const horarios = deps.repo.leer('profe_horarios').map(filaHorario).filter(h => h.sede === AGENDA_SEDES[0]);
-  const deSede = p => p.sede === AGENDA_SEDES[0] || horarios.some(h => mismoProfe(h.profe, p.nombre));
+  const horarios = deps.repo.leer('profe_horarios').map(filaHorario).filter(h => h.sede === sede);
+  const deSede = p => p.sede === sede || horarios.some(h => mismoProfe(h.profe, p.nombre));
   const profes = profesDelEquipo(usuarios).filter(p => (coord ? deSede(p) : p.dni === usuario.dni));
   const propio = profes.some(p => p.dni === usuario.dni);
   const dni = normalizarDni(req.profe_dni) || (propio ? usuario.dni : (profes[0] || {}).dni);
   if (!profes.some(p => p.dni === dni)) falla('prohibido');
-  const sede = AGENDA_SEDES[0];
   return {
-    coord: coord, profe_dni: dni, sede: sede, profes: profes.map(p => ({ dni: p.dni, nombre: p.nombre })),
+    coord: coord, profe_dni: dni, sede: sede, sedes: AGENDA_SEDES, profes: profes.map(p => ({ dni: p.dni, nombre: p.nombre })),
     franjas: deps.repo.leer('agenda_franjas').filter(f => f.profe_dni === dni && f.sede === sede).map(f => ({ dia: Number(f.dia), hora: f.hora, tipo: f.tipo, origen: f.origen })),
   };
 }
