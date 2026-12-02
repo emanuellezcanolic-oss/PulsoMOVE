@@ -3345,6 +3345,25 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     };
   }
 
+  // Calendario: trae el mes del día elegido y, si la semana cruza de mes, también el otro
+  async function cargarCalendario() {
+    const modo = E.calModo || 'semana';
+    const pedir = m => cliente.llamar('calendario_ver', m ? { mes: m } : {});
+    let C = await pedir(modo === 'mes' ? E.calMes : (E.calDia || '').slice(0, 7));
+    if (modo === 'mes') return C;
+    if (!E.calDia) E.calDia = C.hoy;
+    const ini = modo === 'semana' ? PulsoCalendario.lunesDe(E.calDia) : E.calDia;
+    const fin = modo === 'semana' ? PulsoCalendario.sumar(ini, 6) : E.calDia;
+    for (const m of [ini.slice(0, 7), fin.slice(0, 7)]) {
+      if (m === C.mes || (C.otros || []).indexOf(m) >= 0) continue;
+      const o = await pedir(m);
+      C.turnos = C.turnos.concat(o.turnos);
+      Object.assign(C.dias, o.dias);
+      C.otros = (C.otros || []).concat(m);
+    }
+    return C;
+  }
+
   function dialogo(html, alAbrir) {
     const d = document.createElement('dialog');
     d.innerHTML = `<div class="dentro">${html}</div>`;
@@ -3467,7 +3486,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       if (E.vista === 'hoy' || E.vista === 'planes') cargarPedidosMios();   // por detrás: la pantalla no espera
       if (E.vista === 'hoy' && tiene('recepcion')) ESP.cargarHoy(() => { if (E.vista === 'hoy' && !document.activeElement.closest('.esp-banda')) render(); });
       if (E.vista === 'espera') { await ESP.cargar(); if (E.espSede === 'metricas' && coordinaEsp()) E.espMetricas = await cliente.llamar('espera_metricas', {}); }
-      if (E.vista === 'cal') E.cal = await cliente.llamar('calendario_ver', E.calMes ? { mes: E.calMes } : {});
+      if (E.vista === 'cal') E.cal = await cargarCalendario();
       if (E.vista === 'ped') {
         if (E.pedForm) return;   // se está escribiendo un pedido: no pisarlo
         E.ped = await cliente.llamar('pedidos_ver');
@@ -3870,7 +3889,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'planes' ? vistaPlanes() : E.vista === 'profes' ? vistaProfes() : E.vista === 'pmes' ? vistaMesProfe()
       : E.vista === 'pres' ? vistaResumenProfes()
       : E.vista === 'ppl' ? vistaPlanilla()
-      : E.vista === 'cal' ? PulsoCalendario.vista(E.cal, E.calSede || '', E.calDia, esc)
+      : E.vista === 'cal' ? PulsoCalendario.vista(E.cal, E.calSede || '', E.calDia, esc, E.calModo || 'semana')
       : E.vista === 'ped' ? PulsoPedidos.vistaCoord(E.ped, E.pedForm, esc)
       : E.vista === 'espera' ? ESP.vista()
       : E.vista === 'phor' ? (E.planes ? vistaAgendaEquipo(true) : '<div class="cargando">Cargando…</div>')
@@ -3879,7 +3898,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, espera: !E.esp, cal: !E.cal }[E.vista];
     const mostrar = E.errorCarga && sinDatos ? `<div class="vacio" style="margin-top:18px"><p>${esc(E.errorCarga)}</p><p>La pantalla vuelve a intentarlo sola. Tus marcas no se pierden.</p><button class="boton" data-accion="reintentar">Reintentar ahora</button></div>` : cuerpo;
     const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() + bandaReservas() : E.vista === 'planes' ? bandaPedidos() : '';
+    const sc0 = app.querySelector('.cal-scroll'); if (sc0) E.calScroll = sc0.scrollTop;
     app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking();
+    const sc = app.querySelector('.cal-scroll'); if (sc) sc.scrollTop = E.calScroll != null ? E.calScroll : Number(sc.dataset.ini) || 0;
     const abierto = app.querySelector('.marca-form select');
     if (abierto && !E.errorForm) abierto.focus({ preventScroll: true });
     chatDespuesDeRender();
@@ -4466,6 +4487,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     if (a === 'cal-franjas') { dialogoFranjas(); return; }
     if (a === 'cal-estado') {
       if (el.dataset.e === 'cancelado' && !confirm(`¿Cancelar la evaluación de ${el.dataset.socio}?`)) return;
+      const dlg = el.closest('dialog'); if (dlg) dlg.close();
       el.disabled = true;
       try { await cliente.llamar('agenda_estado', { id: el.dataset.id, estado: el.dataset.e }); cargarVista(); } catch (e) { el.disabled = false; falla(e); }
       return;
@@ -4473,6 +4495,31 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     if (a === 'cal-sede') { E.calSede = el.dataset.s; render(); return; }
     if (a === 'cal-dia') { E.calDia = el.dataset.f; render(); const d = app.querySelector('.cal-detalle'); if (d) d.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
     if (a === 'cal-mes') { E.calMes = el.dataset.m; E.calDia = ''; cargarVista(); return; }
+    if (a === 'cal-nav') { E.calDia = el.dataset.d; if (el.dataset.modo) E.calModo = el.dataset.modo; cargarVista(); return; }
+    if (a === 'cal-modo') {
+      const nuevo = el.dataset.modo, c = E.cal;
+      if (nuevo === 'mes') { E.calMes = (E.calDia || (c && c.hoy) || '').slice(0, 7) || E.calMes; }
+      else if (!E.calDia || E.calDia.slice(0, 7) !== (c ? c.mes : '')) E.calDia = (c && c.hoy && c.hoy.slice(0, 7) === (E.calMes || c.mes)) ? c.hoy : ((E.calMes || (c && c.mes)) + '-01');
+      E.calModo = nuevo; cargarVista(); return;
+    }
+    if (a === 'cal-evento') {
+      const h = PulsoCalendario.detalleTurno(E.cal, el.dataset.id, esc);
+      if (h) dialogo(h, d => {
+        d.addEventListener('click', async ev2 => {
+          if (tocoAfuera(ev2, d)) { d.close(); return; }
+          const b = ev2.target.closest('[data-accion]');
+          if (!b) return;
+          if (b.dataset.accion === 'cerrar-dialogo') { d.close(); return; }
+          if (b.dataset.accion !== 'cal-estado') return;
+          if (b.dataset.e === 'cancelado' && !confirm(`¿Cancelar la evaluación de ${b.dataset.socio}?`)) return;
+          b.disabled = true;
+          try { await cliente.llamar('agenda_estado', { id: b.dataset.id, estado: b.dataset.e }); d.close(); cargarVista(); } catch (e) { b.disabled = false; falla(e); }
+        });
+      });
+      return;
+    }
+    if (a === 'cal-hueco') { if (ev.target === el && E.cal && E.cal.puede_reservar && el.dataset.f >= E.cal.hoy && (new Date(el.dataset.f + 'T12:00:00Z').getUTCDay() % 6)) dialogoTurno(el.dataset.f, el.dataset.s, (E.cal.agenda_sedes || []).join(',')); return; }
+    if (a === 'cerrar-dialogo') { const d = el.closest('dialog'); if (d) d.close(); return; }
     if (a === 'ir-socio') {
       ev.preventDefault(); ev.stopPropagation();
       window.open(MOVE_ADMIN + encodeURIComponent(el.dataset.s) + (el.dataset.t ? '?tab=' + encodeURIComponent(el.dataset.t) : ''), '_blank', 'noopener');

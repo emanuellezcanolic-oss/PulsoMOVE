@@ -1158,3 +1158,39 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .pc-botones { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
 
 .mensaje-listo { white-space: pre-line; margin: 4px 0 0; padding: 10px 12px; border: 1px dashed var(--linea); border-radius: 10px; font-size: 14px; user-select: text; }
+
+/* Calendario estilo Google: día (columna por profe) y semana (columna por día) */
+.cal-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
+.cal-nav { display: flex; gap: 4px; }
+.cal-titulo { flex: 1; min-width: 150px; font-size: 1.05rem; } .cal-titulo::first-letter { text-transform: uppercase; }
+.cal-modos { display: flex; gap: 4px; }
+.cal-agenda { border: 1px solid var(--linea); border-radius: var(--radio); background: var(--hoja); overflow: hidden; }
+.cal-scroll { overflow: auto; max-height: 68vh; position: relative; }
+.cal-cab, .cal-dia-entero, .cal-cuerpo { display: grid; min-width: min-content; }
+.cal-cab { position: sticky; top: 0; z-index: 4; background: var(--hoja); border-bottom: 1px solid var(--linea); }
+.cal-dia-entero { border-bottom: 1px solid var(--linea); background: var(--hoja); }
+.cal-cab-esq { position: sticky; left: 0; z-index: 3; background: var(--hoja); }
+.cal-cab-dia { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; background: none; border: 0; border-left: 1px solid var(--linea); color: var(--tinta); cursor: pointer; text-transform: uppercase; }
+.cal-cab-dia small { font-size: 11px; color: var(--gris); font-weight: 700; }
+.cal-cab-dia b { font-size: 1.15rem; width: 34px; height: 34px; line-height: 34px; border-radius: 50%; text-align: center; }
+.cal-cab-dia.hoy b { background: var(--verde); color: #fff; }
+.cal-cab-dia.elegido:not(.hoy) b { background: var(--suave); }
+.cal-cab-prof { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-left: 1px solid var(--linea); font-weight: 700; }
+.cal-cab-prof i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+.cal-cab-prof small { color: var(--gris); font-weight: 400; font-size: 11px; }
+.cal-dia-celda { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-left: 1px solid var(--linea); font-size: 11px; min-height: 8px; }
+.cal-dia-celda span { border-radius: 4px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cal-eje { position: sticky; left: 0; z-index: 2; background: var(--hoja); }
+.cal-hora { position: relative; font-size: 10.5px; color: var(--gris); text-align: right; padding-right: 6px; }
+.cal-hora span { position: relative; top: -6px; background: var(--hoja); }
+.cal-col { position: relative; border-left: 1px solid var(--linea); background-image: linear-gradient(var(--linea) 1px, transparent 1px); background-size: 100% 52px; cursor: pointer; }
+.cal-col.con-turnos { background-color: var(--suave); }
+.cal-col.hoy:not(.con-turnos) { background-color: rgba(121, 130, 84, .16); }
+.cal-turno-bg { position: absolute; left: 0; right: 0; background-color: var(--hoja); background-image: linear-gradient(var(--linea) 1px, transparent 1px); background-size: 100% 52px; pointer-events: none; }
+.cal-ev { position: absolute; z-index: 1; display: block; overflow: hidden; text-align: left; border: 0; border-left: 3px solid rgba(0,0,0,.25); border-radius: 5px; color: #fff; padding: 2px 5px; font-size: 11.5px; line-height: 1.25; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.cal-ev span { display: block; opacity: .9; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-ev-hecho { opacity: .6; }
+.cal-ev-nov { opacity: .55; text-decoration: line-through; }
+.cal-ahora { position: absolute; left: 0; right: 0; height: 2px; background: #ea4335; z-index: 2; pointer-events: none; }
+.cal-ahora::before { content: ''; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #ea4335; }
+.cal-acciones { flex-wrap: wrap; }
