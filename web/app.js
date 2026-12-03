@@ -4792,7 +4792,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     else if (a === 'tmes-abrir') { E.tmesVer = true; render(); window.scrollTo(0, 0); }
     else if (a === 'tmes-cerrar') { E.tmesVer = false; render(); }
     else if (a === 'tmes-cual') { E.tmesCual = el.dataset.c; render(); }
-    else if (a === 'liq-mes') { E.liqMes = el.dataset.m; render(); }
+    else if (a === 'liq-mes') { E.liqMes = el.dataset.m; if (E.vista === 'liq') { E.liq = null; E.liqBorrador = null; render(); cargarVista(); } else render(); }   // en Liquidación hay que pedir el mes al servidor (este caso tapaba al de más abajo y noviembre no abría)
     else if (a === 'estado-mes') { E.estadoMes = el.dataset.m; render(); }
     else if (a === 'alm-dia') { E.almDia = E.almDia === el.dataset.f ? '' : el.dataset.f; render(); }
     else if (a === 'memb-mes') { E.membMes = el.dataset.m; render(); }
