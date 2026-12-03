@@ -233,14 +233,31 @@ function agendaMensajeAviso(t) {
     '. ¿Nos confirmás si vas a poder venir? Si no podés, avisanos y te damos otro horario. ¡Te esperamos!';
 }
 
+// El turno de la recepción que le toca: el del profe que evalúa, según su horario ese día en esa sede (Emanuel, 03/12/2026).
+// Si el profe no tiene horario cargado, la hora del turno. Devuelve 'manana' o 'tarde'.
+function agendaTurnoDelProfe(deps, t) {
+  const dia = agendaDiaSemana(t.fecha);
+  const hs = deps.repo.leer('profe_horarios').map(filaHorario).filter(h => h.sede === t.sede && mismoProfe(h.profe, t.profe) && diasDeHorario(h.dias).indexOf(dia) >= 0);
+  const desde = hs.length ? hs.map(h => h.desde).sort()[0] : t.hora;
+  return desde < '14:00' ? 'manana' : 'tarde';
+}
+
+// Le toca a quien es del mismo turno que el profe; si en esa sede no hay nadie de ese turno, a todos los de la sede. Coordinación ve todo.
+function agendaLeToca(deps, usuarios, usuario, t) {
+  if (agendaCoordina(usuario)) return true;
+  const turno = agendaTurnoDelProfe(deps, t);
+  const hay = usuarios.some(u => esVerdad(u.activo) && tieneRol(u, 'recepcion') && u.sede === t.sede && u.turno === turno);
+  return !hay || usuario.turno === turno;
+}
+
 function agendaAvisos(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
   const hoy = deps.hoy(), mañana = sumarDiasProfe(hoy, 1);
   const turnos = deps.repo.leer('agenda').filter(t => t.estado === 'agendado' && (t.tipo === 'ingreso' || t.tipo === 'reevaluacion'));
   const out = {};
   if (agendaReserva(usuario)) {
     const propia = AGENDA_SEDES.indexOf(usuario.sede) >= 0 && !agendaCoordina(usuario) ? usuario.sede : '';
-    const lista = turnos.filter(t => t.fecha >= hoy && agendaFechaAviso(t.fecha) <= hoy && (!propia || t.sede === propia) && t.aviso !== 'avisado')
+    const lista = turnos.filter(t => t.fecha >= hoy && agendaFechaAviso(t.fecha) <= hoy && (!propia || t.sede === propia) && t.aviso !== 'avisado' && agendaLeToca(deps, usuarios, usuario, t))
       .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))
       .map(t => {
         const celular = leNormalizarCelular(t.telefono);
@@ -252,7 +269,7 @@ function agendaAvisos(req, deps) {
     // los ingresos de hoy: recibirlo, cargarlo en MOVE (cuenta como acción de recepción) y, si hay café, invitarle uno
     const ahoraAr = new Date(deps.ahora() - 3 * 3600 * 1000).toISOString().slice(11, 16);
     const minutos = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
-    const ingresosHoy = deps.repo.leer('agenda').filter(t => t.tipo === 'ingreso' && t.fecha === hoy && t.estado !== 'cancelado' && (!propia || t.sede === propia))
+    const ingresosHoy = deps.repo.leer('agenda').filter(t => t.tipo === 'ingreso' && t.fecha === hoy && t.estado !== 'cancelado' && (!propia || t.sede === propia) && agendaLeToca(deps, usuarios, usuario, t))
       .sort((a, b) => a.hora.localeCompare(b.hora))
       .map(t => ({ id: t.id, sede: t.sede, hora: t.hora, socio: t.socio_nombre, profe: t.profe, cargado: t.ingreso === 'cargado', cafe: t.cafe || '', en_hora: minutos(ahoraAr) >= minutos(t.hora) - AGENDA_ANTES_INGRESO, hay_cafe: AGENDA_SEDES_CON_CAFE.indexOf(t.sede) >= 0, no_vino: t.estado === 'no_vino' }));
     out.recepcion = { avisos: lista, avisados_hoy: avisados, ingresos_hoy: ingresosHoy };

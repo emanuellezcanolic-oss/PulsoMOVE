@@ -118,3 +118,22 @@ test('café del ingreso: se anota si se lo ofreció y si lo tomó; la tarjeta ap
   assert.equal(pedir(d, TANI, { accion: 'agenda_ingreso', id, paso: 'cafe', respuesta: 'tomo' }).ok, true);      // se puede corregir
   assert.equal(repo.hojas.agenda[0].cafe, 'tomo');
 });
+
+test('el aviso le toca a la recepción del mismo turno que el profe que evalúa; coordinación ve todo; sin nadie de ese turno, todos', () => {
+  const AGUS = usuario({ dni: '20333444', nombre: 'Agus Sol', roles: 'profe', sede: 'puelo' });
+  const MANANA = usuario({ dni: '20555666', nombre: 'Ara Stettler', roles: 'recepcion', sede: 'puelo', turno: 'manana' });
+  const TARDE = usuario({ dni: '20888999', nombre: 'Lucía Paz', roles: 'recepcion', sede: 'puelo', turno: 'tarde' });
+  const COORD = usuario({ dni: '20777888', nombre: 'Coord Uno', roles: 'coordinador', sede: 'puelo' });
+  const repo = repoFalso({ usuarios: [PROFE, AGUS, MANANA, TARDE, COORD] });
+  repo.hojas.profe_horarios = [{ profe: 'Javier Luna', sede: 'puelo', dias: '0-4', desde: '08:00', hasta: '15:00' }, { profe: 'Agus Sol', sede: 'puelo', dias: '0-4', desde: '15:00', hasta: '22:00' }];
+  const res = (dni, extra) => pedir(en(repo, '2026-11-25'), dni, Object.assign({ accion: 'agenda_guardar', fecha: LUNES, sede: 'puelo', tipo: 'reevaluacion', hora: '16:00', profe_dni: AGUS.dni, socio_id: '1', socio_nombre: 'Ana Paz' }, extra));
+  assert.equal(res(MANANA.dni).ok, true);                                                          // con Agus (tarde)
+  assert.equal(res(MANANA.dni, { hora: '09:00', profe_dni: PROFE.dni, socio_id: '2', socio_nombre: 'Beto Gil' }).ok, true);   // con Javier (mañana)
+  const ve = dni => pedir(en(repo, '2026-11-27'), dni, { accion: 'agenda_avisos' }).data.recepcion.avisos.map(a => a.socio).sort();
+  assert.deepEqual(ve(MANANA.dni), ['Beto Gil']);
+  assert.deepEqual(ve(TARDE.dni), ['Ana Paz']);
+  assert.deepEqual(ve(COORD.dni), ['Ana Paz', 'Beto Gil']);
+  // si se va la recepción de la tarde, le toca a la de la mañana
+  repo.hojas.usuarios.find(u => u.dni === TARDE.dni).activo = 'no';
+  assert.deepEqual(ve(MANANA.dni), ['Ana Paz', 'Beto Gil']);
+});
