@@ -3,10 +3,10 @@
 const COLUMNAS = {
   usuarios: ['dni', 'nombre', 'sede', 'turno', 'roles', 'pin_hash', 'sal', 'debe_cambiar_pin', 'intentos', 'bloqueado_hasta', 'activo', 'hora_inicio', 'hora_fin'],
   tareas: ['id', 'fecha', 'sede', 'socio_id', 'socio_nombre', 'profe', 'tipo', 'prioridad', 'situacion', 'accion',
-           'ultima_anotacion', 'asignado_dni', 'pendiente_desde', 'estado', 'hecha_en', 'intro', 'pasada'],
+           'ultima_anotacion', 'asignado_dni', 'pendiente_desde', 'estado', 'hecha_en', 'intro', 'pasada', 'telefono'],
   registro: ['id_marca', 'ts', 'tarea_id', 'fecha_tarea', 'sede', 'socio_id', 'socio_nombre', 'tipo', 'dni', 'canal',
              'resultado', 'fecha_resultado', 'detalle', 'segundos', 'adelantada'],
-  actividad: ['id', 'ts', 'dni', 'sede', 'tipo', 'nombre', 'categoria', 'canal', 'origen', 'interes', 'detalle'],
+  actividad: ['id', 'ts', 'dni', 'sede', 'tipo', 'nombre', 'categoria', 'canal', 'origen', 'interes', 'detalle', 'telefono'],
   rendimiento: ['mes', 'dni', 'datos', 'actualizado'],
   uso: ['ts', 'dni', 'fecha', 'activos', 'quieta', 'otra'],
   uso_config: ['dni', 'registra', 'en', 'por_dni'],

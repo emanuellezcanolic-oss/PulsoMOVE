@@ -32,7 +32,7 @@ function consultasVer(req, deps) {
     const estado = SEG_ESTADOS.indexOf(e.estado) >= 0 ? e.estado : 'abierta';
     const abierta = SEG_ABIERTOS.indexOf(estado) >= 0;
     return {
-      id: a.id, nombre: a.nombre, canal: a.canal, origen: a.origen, interes: a.interes, detalle: a.detalle, fecha: String(a.ts).slice(0, 10), quien: nombreDe(a.dni),
+      id: a.id, nombre: a.nombre, telefono: a.telefono || '', canal: a.canal, origen: a.origen, interes: a.interes, detalle: a.detalle, fecha: String(a.ts).slice(0, 10), quien: nombreDe(a.dni),
       estado: estado, proximo_fecha: e.proximo_fecha || '', proximo_paso: e.proximo_paso || '', nota: e.nota || '',
       vencida: abierta && !!e.proximo_fecha && e.proximo_fecha <= hoy,
     };
@@ -71,7 +71,7 @@ function consultaActualizar(req, deps) {
     deps.repo.agregar('tareas', {
       id: quedan.some(t => t.id === socio + '-' + fecha) ? socio + '-' + fecha + '-' + deps.aleatorio(4) : socio + '-' + fecha, fecha: fecha, sede: act.sede, socio_id: socio, socio_nombre: act.nombre, profe: '', tipo: 'Seguimiento de consulta',
       prioridad: '2', situacion: 'Consulta de ' + act.canal + ' · ' + (estado === 'abierta' ? 'sigue abierta' : estado === 'visita' ? 'quedó en venir' : 'hizo la prueba'),
-      accion: paso || 'Hacer el seguimiento y proponerle la visita', ultima_anotacion: nota, asignado_dni: responsable.dni, pendiente_desde: fecha, estado: 'pendiente', hecha_en: '', intro: '',
+      accion: paso || 'Hacer el seguimiento y proponerle la visita', ultima_anotacion: nota, asignado_dni: responsable.dni, pendiente_desde: fecha, estado: 'pendiente', hecha_en: '', intro: '', telefono: act.telefono || '',
     });
   }
   return {};

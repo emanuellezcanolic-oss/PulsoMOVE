@@ -440,11 +440,24 @@
     </form>`;
   }
 
+  // 549294412345 → +54 9 2944 12-345 (solo para leerlo; el enlace usa el número entero)
+  const telefonoLindo = n => { const d = String(n || '').replace(/\D/g, ''); return d.length === 13 ? `+54 9 ${d.slice(3, 7)} ${d.slice(7)}` : d; };
+
+  // Seguimiento de consulta (Emanuel, 03/12/2026): nombre y apellido arriba y el celular a un toque; si falta, se agrega ahí mismo
+  function bloqueContactoConsulta(t) {
+    if (String(t.tipo).indexOf('Seguimiento de consulta') !== 0) return '';
+    const cambiar = `<label class="campo">${t.telefono ? 'Cambiar el celular' : 'Celular de ' + esc(t.socio_nombre)} <span class="opcional">(con código de área, sin 0 ni 15)</span><input type="tel" inputmode="tel" data-tel-consulta placeholder="2944 123456" autocomplete="off"></label>
+      <div class="botones"><button type="button" class="boton claro" data-accion="tarea-telefono" data-id="${esc(t.id)}">Guardar celular</button></div>`;
+    return `<div class="guia-audio" style="margin-bottom:10px"><b>${esc(t.socio_nombre)}</b>
+      ${t.telefono ? `<div class="botones"><a class="boton verde" href="https://wa.me/${esc(t.telefono)}" target="_blank" rel="noopener">💬 Abrir WhatsApp · ${esc(telefonoLindo(t.telefono))}</a></div>` : '<p class="aclara" style="margin:4px 0">Todavía no tiene celular cargado: agregalo para escribirle con un clic.</p>'}
+      ${t.telefono ? `<details><summary>Cambiar el celular</summary>${cambiar}</details>` : cambiar}</div>`;
+  }
+
   function formularioMarca(t) {
     const simple = formularioDe(t.tipo);
-    if (simple) return formularioSimple(t, simple);
+    if (simple) return bloqueContactoConsulta(t) + formularioSimple(t, simple);
     const opt = (lista, nombres) => lista.map(v => `<option value="${esc(v)}">${esc(nombres ? nombres[v] || v : v)}</option>`).join('');
-    return `<form class="marca-form" data-form="marcar" data-id="${esc(t.id)}">
+    return `${bloqueContactoConsulta(t)}<form class="marca-form" data-form="marcar" data-id="${esc(t.id)}">
       ${avisoDeCanal(t)}
       ${String(t.tipo).indexOf('Socio antiguo') === 0 ? `<div class="guia-audio"><b>Ideas para tu audio, con tus palabras</b><ol>${GUIA_ANTIGUO.map(g => `<li>${esc(g)}</li>`).join('')}</ol></div>` : ''}
       <div class="campos">
@@ -795,6 +808,19 @@
       await cliente.llamar('agenda_aviso', Object.assign({ id: el.dataset.id, resultado: el.dataset.r }, cel && celularWa(cel.value) ? { celular: cel.value } : {}));
       aviso(el.dataset.r === 'avisado' ? '✅ Anotado: ya le avisaste.' : 'Anotado: no puede venir. Cancelá el turno y reservale otro.');
       cargarTurnosAviso();
+    } catch (e) { el.disabled = false; falla(e); }
+  }
+
+  async function accionTareaTelefono(el) {
+    const campo = el.closest('.guia-audio').querySelector('[data-tel-consulta]');
+    if (!celularWa(campo.value)) { aviso('Escribí el celular con código de área (ej. 2944 123456).', true); campo.focus(); return; }
+    el.disabled = true;
+    try {
+      const r = await cliente.llamar('tarea_telefono', { id: el.dataset.id, telefono: campo.value });
+      const t = (E.tareas || []).find(x => x.id === el.dataset.id);
+      if (t) (E.tareas || []).forEach(x => { if (x.socio_id === t.socio_id) x.telefono = r.telefono; });
+      aviso('Celular guardado.');
+      render();
     } catch (e) { el.disabled = false; falla(e); }
   }
 
@@ -3026,7 +3052,8 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
           <option value="mensaje">Mensaje a un socio, fuera de mis tareas</option><option value="consulta">Consulta de alguien interesado</option>
           <option value="encuesta">Encuesta de bienvenida o de baja a un socio</option>
           <option value="prueba">Día de prueba</option><option value="resena">Pedí una reseña de Google</option><option value="referido">Me pasaron un referido</option></select></label>
-        <label class="campo">Nombre y apellido de la persona<input name="nombre" required></label>
+        <label class="campo"><span data-nombre-txt>Nombre y apellido de la persona</span><input name="nombre" required></label>
+        <label class="campo" data-solo="consulta">Celular <span class="opcional">(obligatorio · con código de área, sin 0 ni 15)</span><input name="telefono" type="tel" inputmode="tel" autocomplete="off" placeholder="2944 123456"></label>
         <label class="campo" data-solo="mensaje">Categoría<select name="categoria">${opciones(CATEGORIA)}</select></label>
         <label class="campo" data-solo="encuesta">Cuál le mandaste<select name="cual"><option value="Bienvenida">Encuesta de bienvenida</option><option value="Baja">Encuesta de baja</option></select></label>
         <label class="campo" data-solo="encuesta">¿Respondió tu mensaje antes?<select name="respondio"><option value="si">Sí, respondió</option><option value="no">Todavía no respondió</option></select></label>
@@ -3035,11 +3062,14 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
         <label class="campo" data-solo="consulta">Interés<select name="interes"><option value="alto">Alto: seguimiento hoy</option><option value="medio">Medio: seguimiento en 48 horas</option><option value="exploratorio">Exploratorio: seguimiento en una semana</option></select></label>
         <label class="campo" data-solo="consulta prueba referido">Cómo llegó<select name="origen">${opciones(ORIGEN)}</select></label>
         <label class="campo">Detalle <span class="opcional">(opcional)</span><textarea name="detalle" maxlength="300"></textarea></label>
-        <p class="aclara" style="margin:0">Solo el nombre: el teléfono queda en el celular laboral.</p>
+        <p class="aclara" data-solo="mensaje encuesta prueba resena referido" style="margin:0">Solo el nombre: el teléfono queda en el celular laboral.</p>
         <div class="botones"><button class="boton verde">Guardar</button><button type="button" class="boton claro" data-cerrar>Cancelar</button></div>
       </form>`, d => {
       const form = d.querySelector('form');
-      const mostrar = () => d.querySelectorAll('[data-solo]').forEach(l => { l.hidden = l.dataset.solo.split(' ').indexOf(form.tipo.value) < 0; });
+      const mostrar = () => {
+        d.querySelectorAll('[data-solo]').forEach(l => { l.hidden = l.dataset.solo.split(' ').indexOf(form.tipo.value) < 0; });
+        form.telefono.required = form.tipo.value === 'consulta';
+      };
       // Si todavía no respondió, el aviso se marca: la encuesta va después de la conversación, no en lugar de ella (Emanuel, 10/11/2026)
       const aviso_enc = d.querySelector('[data-aviso-encuesta]');
       const marcarAviso = () => { aviso_enc.classList.toggle('alerta', form.respondio.value === 'no'); };
@@ -3055,7 +3085,11 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
         const datos = { id: (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random()), tipo: f.get('tipo'), nombre: String(f.get('nombre')).trim(), detalle: String(f.get('detalle') || '').trim() };
         if (datos.tipo === 'mensaje') { datos.categoria = f.get('categoria'); datos.canal = f.get('canal'); }
         if (datos.tipo === 'encuesta') { datos.categoria = f.get('cual'); datos.canal = f.get('canal'); datos.respondio = f.get('respondio'); }
-        if (datos.tipo === 'consulta') datos.interes = f.get('interes');
+        if (datos.tipo === 'consulta') {
+          if (datos.nombre.split(/\s+/).length < 2) { aviso('Falta el apellido: anotá nombre y apellido.', true); return; }
+          if (!celularWa(f.get('telefono'))) { aviso('Escribí el celular con código de área (ej. 2944 123456).', true); return; }
+          datos.interes = f.get('interes'); datos.telefono = String(f.get('telefono')).trim();
+        }
         if (['consulta', 'prueba', 'referido'].indexOf(datos.tipo) >= 0) datos.origen = f.get('origen');
         const btn = form.querySelector('button');
         btn.disabled = true;
@@ -3827,6 +3861,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       return `<article class="tarjeta cons ${c.vencida ? 'vencida' : ''}"><div class="cabeza" style="display:grid;gap:2px;padding:12px 14px">
           <span class="socio">${esc(c.nombre)} <span class="sello">${esc(ESTADOS_CONSULTA[c.estado] || c.estado)}</span></span>
           <span class="profe">${esc(c.canal || '')} · ${esc(INTERES_TXT[c.interes] || c.interes || '')} · ${ddmm(c.fecha)}${c.quien ? ' · ' + esc(c.quien) : ''}${c.detalle ? ' · ' + esc(c.detalle) : ''}</span>
+          ${c.telefono ? `<a class="boton verde" style="justify-self:start" href="https://wa.me/${esc(c.telefono)}" target="_blank" rel="noopener">💬 WhatsApp · ${esc(telefonoLindo(c.telefono))}</a>` : '<span class="aclara">Sin celular: agregalo desde su tarea de seguimiento.</span>'}
           ${c.proximo_fecha ? `<span class="situacion">${c.vencida ? '⏰ Para hoy o atrasado' : 'Próximo paso'} · ${ddmm(c.proximo_fecha)}${c.proximo_paso ? ': ' + esc(c.proximo_paso) : ''}</span>` : ''}
           ${c.nota ? `<span class="aclara">${esc(c.nota)}</span>` : ''}</div>
         <details class="liq-dias"><summary>${abierta ? 'Actualizar' : 'Reabrir o corregir'}</summary>
@@ -4649,6 +4684,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     if (!el || el.tagName === 'SELECT') return;
     const a = el.dataset.accion;
     if (a === 'turno-wa' || a === 'turno-aviso') { accionTurnoAviso(el); return; }
+    if (a === 'tarea-telefono') { accionTareaTelefono(el); return; }
     if (a === 'turno-ingreso') { accionTurnoIngreso(el); return; }
     if (a === 'cal-reservar') { dialogoTurno(el.dataset.f, el.dataset.s, el.dataset.ss); return; }
     if (a === 'cal-franjas') { dialogoFranjas(); return; }

@@ -758,7 +758,7 @@ function reasignarTareas(req, deps) {
   const tareas = deps.repo.leer('tareas');
   let n = 0;
   req.cambios.forEach(c => {
-    tareas.filter(t => t.sede === c.sede && t.socio_id === String(c.socio_id) && t.estado === 'pendiente' && !t.pasada).forEach(t => {
+    tareas.filter(t => (c.tarea_id ? t.id === String(c.tarea_id) : t.sede === c.sede && t.socio_id === String(c.socio_id)) && t.estado === 'pendiente' && (c.forzar || !t.pasada)).forEach(t => {   // forzar: corrección ordenada por Emanuel, pisa también lo pasado a mano
       t.asignado_dni = String(c.asignado_dni);
       n++;
     });
@@ -807,21 +807,49 @@ function registrar(req, deps) {
   if (tipo === 'consulta' && !Object.prototype.hasOwnProperty.call(DIAS_SEGUIMIENTO, interes)) falla('datos_invalidos');
   const respondio = texto(req.respondio);
   if (tipo === 'encuesta' && (CATEGORIAS_ENCUESTA.indexOf(texto(req.categoria)) < 0 || ['si', 'no'].indexOf(respondio) < 0)) falla('datos_invalidos');
+  // Consulta de alguien que todavía no es socio (Emanuel, 03/12/2026): nombre y apellido, y el celular para escribirle por WhatsApp con un clic
+  let telefono = '';
+  if (tipo === 'consulta') {
+    if (nombre.split(/\s+/).length < 2) falla('nombre_incompleto');
+    telefono = leNormalizarCelular(req.telefono);
+    if (!telefono) falla('celular_invalido');
+  }
   if (deps.repo.leer('actividad').some(a => a.id === id)) return {};
   const hoy = deps.hoy();
   deps.repo.agregar('actividad', {
     id: id, ts: new Date(deps.ahora()).toISOString(), dni: usuario.dni, sede: usuario.sede, tipo: tipo, nombre: nombre,
-    categoria: texto(req.categoria), canal: texto(req.canal), origen: texto(req.origen), interes: tipo === 'encuesta' ? respondio : interes, detalle: texto(req.detalle),
+    categoria: texto(req.categoria), canal: texto(req.canal), origen: texto(req.origen), interes: tipo === 'encuesta' ? respondio : interes, detalle: texto(req.detalle), telefono: telefono,
   });
   if (tipo === 'consulta') {
     const fecha = sumarDias(hoy, DIAS_SEGUIMIENTO[interes]);
     deps.repo.agregar('tareas', {
       id: 'consulta-' + id, fecha: fecha, sede: usuario.sede, socio_id: 'consulta-' + id, socio_nombre: nombre, profe: '', tipo: 'Seguimiento de consulta',
       prioridad: '2', situacion: 'Consultó' + (texto(req.detalle) ? ': ' + texto(req.detalle) : '') + ' · interés ' + interes, accion: 'Hacer el seguimiento y proponerle la visita',
-      ultima_anotacion: '', asignado_dni: usuario.dni, pendiente_desde: fecha, estado: 'pendiente', hecha_en: '', intro: '',
+      ultima_anotacion: '', asignado_dni: usuario.dni, pendiente_desde: fecha, estado: 'pendiente', hecha_en: '', intro: '', telefono: telefono,
     });
   }
   return {};
+}
+
+// El celular de una consulta se agrega o se corrige desde la tarea de seguimiento (consultas viejas, o número mal escrito).
+// Queda en la tarea y en la consulta, para que los próximos seguimientos ya lo traigan.
+function tareaTelefono(req, deps) {
+  const { usuario } = sesion(req, deps);
+  const celular = leNormalizarCelular(req.telefono);
+  if (!celular) falla('celular_invalido');
+  const tareas = deps.repo.leer('tareas');
+  const t = tareas.find(x => x.id === texto(req.id));
+  if (!t || String(t.tipo).indexOf('Seguimiento de consulta') !== 0) falla('no_existe');
+  if (t.asignado_dni !== usuario.dni) sedePermitida(usuario, t.sede);
+  const consulta = String(t.socio_id).indexOf('consulta-') === 0 ? String(t.socio_id).slice(9) : '';
+  tareas.forEach(x => { if (x.socio_id === t.socio_id && x.estado === 'pendiente') x.telefono = celular; });
+  deps.repo.escribir('tareas', tareas);
+  if (consulta) {
+    const actividad = deps.repo.leer('actividad');
+    const a = actividad.find(x => x.id === consulta);
+    if (a) { a.telefono = celular; deps.repo.escribir('actividad', actividad); }
+  }
+  return { telefono: celular };
 }
 
 // ---------- Rendimiento ----------
@@ -1594,6 +1622,7 @@ const ACCIONES = {
   ranking_profes: (r, d) => rankingProfes(r, d),
   consultas_ver: (r, d) => consultasVer(r, d),
   consulta_actualizar: (r, d) => consultaActualizar(r, d),
+  tarea_telefono: (r, d) => tareaTelefono(r, d),
   pase_ver: (r, d) => paseVer(r, d),
   pase_guardar: (r, d) => paseGuardar(r, d),
   pase_leido: (r, d) => paseLeido(r, d),

@@ -28,6 +28,7 @@
     vac_larga: 'Las vacaciones son de 60 días como máximo desde que vence la membresía. Elegí una fecha de vuelta más cercana.',
     aviso_sin_fecha: 'Poné la fecha en que va a renovar así lo volvemos a mirar ese día.',
     aviso_fecha_lejos: 'La fecha de renovación puede ser hasta 10 días desde hoy. Si es más lejos, tocá "Todavía no sé" y lo volvemos a mirar.',
+    nombre_incompleto: 'Falta el apellido: anotá nombre y apellido (al menos dos palabras).',
     celular_invalido: 'Ese celular no parece válido. Escribilo con el código de área (por ejemplo 2944 123456).',
     espera_semana: 'A esa persona ya se le escribió esta semana. Esperá unos días para no ser pesados.',
     espera_baja_pedida: 'Esa persona pidió la baja de la lista: no se la puede volver a poner sin que lo pida ella.',

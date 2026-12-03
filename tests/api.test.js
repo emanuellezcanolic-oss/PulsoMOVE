@@ -535,8 +535,10 @@ test('registrar: valida, no duplica y una consulta crea su seguimiento', () => {
   assert.ok(pedir(d, { accion: 'registrar', token, id: 'm1', tipo: 'mensaje', nombre: 'Socio', categoria: 'Deuda', canal: 'MP' }).ok);
   assert.ok(pedir(d, { accion: 'registrar', token, id: 'm1', tipo: 'mensaje', nombre: 'Socio', categoria: 'Deuda', canal: 'MP' }).ok);
   assert.equal(d.repo.hojas.actividad.length, 1);
-  assert.equal(pedir(d, { accion: 'registrar', token, id: 'c0', tipo: 'consulta', nombre: 'Ana' }).error, 'datos_invalidos');
-  assert.ok(pedir(d, { accion: 'registrar', token, id: 'c1', tipo: 'consulta', nombre: 'Ana', interes: 'medio', origen: 'Instagram', detalle: 'Kine' }).ok);
+  assert.equal(pedir(d, { accion: 'registrar', token, id: 'c0', tipo: 'consulta', nombre: 'Ana Pérez', telefono: '2944 123456' }).error, 'datos_invalidos');
+  assert.equal(pedir(d, { accion: 'registrar', token, id: 'c0', tipo: 'consulta', nombre: 'Ana', telefono: '2944 123456', interes: 'medio' }).error, 'nombre_incompleto');
+  assert.equal(pedir(d, { accion: 'registrar', token, id: 'c0', tipo: 'consulta', nombre: 'Ana Pérez', interes: 'medio' }).error, 'celular_invalido');
+  assert.ok(pedir(d, { accion: 'registrar', token, id: 'c1', tipo: 'consulta', nombre: 'Ana Pérez', telefono: '2944 123456', interes: 'medio', origen: 'Instagram', detalle: 'Kine' }).ok);
   const t = d.repo.hojas.tareas[0];
   assert.equal(t.tipo, 'Seguimiento de consulta');
   assert.equal(t.fecha, '2026-11-11');          // medio: a las 48 horas
