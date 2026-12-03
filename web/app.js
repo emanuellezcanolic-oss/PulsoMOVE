@@ -4318,7 +4318,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
 
   async function revisarMensajes() {
     clearTimeout(relojMensajes);
-    relojMensajes = setTimeout(revisarMensajes, document.hidden ? 60000 : 20000);
+    relojMensajes = setTimeout(revisarMensajes, document.hidden ? 120000 : 60000);
     const s = cliente.sesion();
     if (!s || s.debe_cambiar_pin) return;
     try {
@@ -5195,7 +5195,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   setInterval(enviarPendientes, 30000);
   setInterval(revisarCierre, 60000);
   setInterval(revisarAvisos, 60000);
-  setInterval(revisarFichajes, 60000);
+  setInterval(revisarFichajes, 180000);
   setInterval(tomarMinutoDeUso, 60000);
   setInterval(enviarUso, 5 * 60000);
 
