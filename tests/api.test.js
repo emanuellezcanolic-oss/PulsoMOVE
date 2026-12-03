@@ -1299,3 +1299,25 @@ test('uso_compactar junta las filas viejas por persona y día sin perder minutos
   assert.equal(a.quieta, '9');
   assert.equal(a.ts, '2026-11-10T13:00:00Z');
 });
+
+test('marcar y registrar uso cambian solo su fila (no reescriben la hoja entera)', () => {
+  const d = equipo({ tareas: [], actividad: [], uso: [] });
+  const token = entrar(d);
+  let escrituras = 0;
+  const escribir = d.repo.escribir;
+  d.repo.escribir = (h, f) => { if (h === 'tareas' || h === 'uso') escrituras++; return escribir(h, f); };
+  d.repo.hojas.tareas = [
+    { id: 'T1', fecha: '2026-11-09', sede: 'bolson', socio_id: '1', socio_nombre: 'A B', profe: '', tipo: 'Le vence el plan', prioridad: '1', situacion: '', accion: '', ultima_anotacion: '', asignado_dni: '30123456', pendiente_desde: '2026-11-09', estado: 'pendiente', hecha_en: '', intro: '' },
+    { id: 'T2', fecha: '2026-11-09', sede: 'bolson', socio_id: '2', socio_nombre: 'C D', profe: '', tipo: 'Le vence el plan', prioridad: '1', situacion: '', accion: '', ultima_anotacion: '', asignado_dni: '30123456', pendiente_desde: '2026-11-09', estado: 'pendiente', hecha_en: '', intro: '' },
+  ];
+  const r = pedir(d, { accion: 'marcar', token, id_marca: 'm1', tarea_id: 'T2', canal: 'LL', resultado: 'RESERVA', detalle: 'x' });
+  assert.ok(r.ok, r.error);
+  assert.equal(d.repo.hojas.tareas[1].estado, 'hecha');
+  assert.equal(d.repo.hojas.tareas[0].estado, 'pendiente');
+  assert.equal(escrituras, 0, 'marcar no debe reescribir toda la hoja de tareas');
+  pedir(d, { accion: 'uso', token, fecha: '2026-11-09', activos: [1, 2] });
+  pedir(d, { accion: 'uso', token, fecha: '2026-11-09', activos: [2, 3] });
+  assert.equal(escrituras, 0);
+  assert.equal(d.repo.hojas.uso.length, 1);
+  assert.equal(d.repo.hojas.uso[0].activos, '1,2,3');
+});

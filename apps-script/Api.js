@@ -169,7 +169,7 @@ function marcar(req, deps) {
   if (esperando) return {};      // sigue pendiente: solo se anotó de quién espera la respuesta
   t.estado = 'hecha';
   t.hecha_en = ts;
-  deps.repo.escribir('tareas', tareas);
+  deps.repo.actualizar('tareas', tareas.indexOf(t), t);   // solo esa fila: antes se reescribían las ~5000 tareas en cada marca
   anotarEleccion(t, marca, deps);
   guardarStock(t, req.stock, usuario, ts, deps);
   return {};
@@ -924,7 +924,9 @@ function registrarUso(req, deps) {
     const todos = suyas.reduce((l, f) => l.concat(lista(f[k])), []).concat(nuevos[k]);
     fila[k] = todos.filter((m, n) => todos.indexOf(m) === n).sort((a, b) => a - b).join(',');
   });
-  deps.repo.escribir('uso', filas.filter(f => suyas.every(x => !(x.dni === f.dni && x.fecha === f.fecha))).concat([fila]));
+  if (suyas.length === 1) deps.repo.actualizar('uso', filas.indexOf(suyas[0]), fila);        // lo normal: una fila por persona y día, se cambia solo esa
+  else if (!suyas.length) deps.repo.agregar('uso', fila);
+  else deps.repo.escribir('uso', filas.filter(f => suyas.every(x => !(x.dni === f.dni && x.fecha === f.fecha))).concat([fila]));   // filas repetidas de antes: se juntan
   return { registra: true };
 }
 

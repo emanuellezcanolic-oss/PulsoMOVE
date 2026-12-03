@@ -192,6 +192,16 @@ function repoHojas() {
       if (objetos.length) h.getRange(2, 1, objetos.length, cols).setNumberFormat('@').setValues(aFilas(nombre, objetos));
       if (habia > objetos.length) h.getRange(2 + objetos.length, 1, habia - objetos.length, cols).clearContent();
     },
+    // Cambia UNA fila (indice = su posición en lo que devolvió leer, desde 0) sin reescribir la hoja entera: con miles de filas
+    // reescribir todo ocupaba el turno y hacía esperar a todos (03/12/2026).
+    actualizar: function (nombre, indice, objeto) {
+      const h = hoja(nombre);
+      const cols = COLUMNAS[nombre].length;
+      if (!(indice >= 0) || indice >= h.getLastRow() - 1) throw new Error('Fila inexistente en ' + nombre);
+      const fila = aFilas(nombre, [objeto])[0];
+      h.getRange(2 + indice, 1, 1, cols).setNumberFormat('@').setValues([fila]);
+      if (nombre in valores) valores[nombre][indice] = fila;
+    },
     agregar: function (nombre, objeto) {
       delete valores[nombre];
       const h = hoja(nombre);

@@ -504,6 +504,7 @@
         leer: h => copia(hojas[h] || []),
         escribir: (h, filas) => { hojas[h] = copia(filas); },
         agregar: (h, fila) => { (hojas[h] = hojas[h] || []).push(copia(fila)); },
+        actualizar: (h, indice, fila) => { hojas[h][indice] = copia(fila); },
       },
       ahora: () => Date.now(),
       hoy: hoyIso,

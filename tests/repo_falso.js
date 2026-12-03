@@ -12,6 +12,7 @@ function repoFalso(semilla = {}) {
     leer: h => copia(hojas[h] || []),
     escribir: (h, filas) => { hojas[h] = copia(filas); },
     agregar: (h, fila) => { (hojas[h] = hojas[h] || []).push(copia(fila)); },
+    actualizar: (h, indice, fila) => { if (!hojas[h] || indice < 0 || indice >= hojas[h].length) throw new Error('fila inexistente'); hojas[h][indice] = copia(fila); },
   };
 }
 
