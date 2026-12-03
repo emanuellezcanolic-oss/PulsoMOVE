@@ -5221,7 +5221,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   window.addEventListener('focus', buscarVersionNueva);
   setInterval(buscarVersionNueva, 10 * 60000);
 
-  setInterval(() => { if (cliente.sesion() && !E.abierta && !document.querySelector('dialog') && document.visibilityState === 'visible') cargarVista(); }, 5 * 60000);
+  // (el refresco de cada 5 minutos ya lo hace refrescarSola: no se repite acá, duplicaba los pedidos)
 
   render();
 })();

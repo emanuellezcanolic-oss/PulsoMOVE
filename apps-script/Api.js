@@ -928,6 +928,29 @@ function registrarUso(req, deps) {
   return { registra: true };
 }
 
+// Mantenimiento, una sola vez: juntar en una fila por persona y día las filas viejas de `uso` (de cuando se guardaba una cada 5 minutos).
+// Los minutos son exactamente los mismos; solo baja la cantidad de filas, y con eso lo que lee y reescribe cada registro de uso.
+function usoCompactar(req, deps) {
+  exigirClave(req, deps);
+  const filas = deps.repo.leer('uso');
+  const lista = x => String(x || '').split(',').filter(m => m !== '').map(Number);
+  const por = {}, orden = [];
+  filas.forEach(f => {
+    const k = f.dni + '|' + f.fecha;
+    if (!por[k]) { por[k] = { ts: f.ts, dni: f.dni, fecha: f.fecha, activos: [], quieta: [], otra: [] }; orden.push(k); }
+    const g = por[k];
+    if (String(f.ts) > String(g.ts)) g.ts = f.ts;
+    ['activos', 'quieta', 'otra'].forEach(c => { g[c] = g[c].concat(lista(f[c])); });
+  });
+  const nuevas = orden.map(k => {
+    const g = por[k];
+    ['activos', 'quieta', 'otra'].forEach(c => { g[c] = g[c].filter((m, n) => g[c].indexOf(m) === n).sort((a, b) => a - b).join(','); });
+    return g;
+  });
+  if (nuevas.length < filas.length) deps.repo.escribir('uso', nuevas);
+  return { antes: filas.length, despues: nuevas.length };
+}
+
 function marcasDeTrabajo(registro, dni) {
   return registro.filter(r => r.dni === dni && r.resultado !== 'VERIFICADO EN MOVE');
 }
@@ -1623,6 +1646,7 @@ const ACCIONES = {
   consultas_ver: (r, d) => consultasVer(r, d),
   consulta_actualizar: (r, d) => consultaActualizar(r, d),
   tarea_telefono: (r, d) => tareaTelefono(r, d),
+  uso_compactar: (r, d) => usoCompactar(r, d),
   pase_ver: (r, d) => paseVer(r, d),
   pase_guardar: (r, d) => paseGuardar(r, d),
   pase_leido: (r, d) => paseLeido(r, d),
@@ -1702,7 +1726,7 @@ const ACCIONES = {
 
 // Las pantallas que solo miran no esperan turno: un pedido trabado no las frena. Lista cerrada: lo que no esté acá espera.
 // Respaldo, bajadas y lo que usan los procesos de la PC siguen con turno porque necesitan los datos completos y sin cambios a mitad.
-const SOLO_LECTURA = ['panel_control', 'mis_tareas', 'mi_dia', 'contacto_extra_socios', 'sede', 'tareas_de', 'rendimiento', 'cierres_ver', 'profes_ver', 'fichajes_ver', 'usuarios_listar', 'servidor_ver', 'ocupacion_ver', 'profe_tareas', 'profe_estado', 'profe_planilla', 'liquidacion_ver', 'liqpro_ver', 'coberturas_ver', 'ranking_ver', 'ranking_profes', 'resumen_semanal', 'consultas_ver', 'pase_ver', 'chat_personas', 'chat_listar', 'chat_ver', 'chat_novedad', 'pedidos_mios', 'pedidos_ver', 'mejoras_mias', 'mejoras_ver', 'espera_ver', 'espera_mensaje', 'espera_historial', 'espera_candidatos', 'espera_beneficios_de', 'espera_metricas', 'socio_pendiente_socios', 'lectura', 'calendario_ver', 'agenda_dia', 'agenda_socios', 'agenda_franjas_ver'];
+const SOLO_LECTURA = ['panel_control', 'mis_tareas', 'mi_dia', 'contacto_extra_socios', 'sede', 'tareas_de', 'rendimiento', 'cierres_ver', 'profes_ver', 'fichajes_ver', 'usuarios_listar', 'servidor_ver', 'ocupacion_ver', 'profe_tareas', 'profe_estado', 'profe_planilla', 'liquidacion_ver', 'liqpro_ver', 'coberturas_ver', 'ranking_ver', 'ranking_profes', 'resumen_semanal', 'consultas_ver', 'pase_ver', 'chat_personas', 'chat_listar', 'chat_ver', 'chat_novedad', 'pedidos_mios', 'pedidos_ver', 'mejoras_mias', 'mejoras_ver', 'espera_ver', 'espera_mensaje', 'espera_historial', 'espera_candidatos', 'espera_beneficios_de', 'espera_metricas', 'socio_pendiente_socios', 'lectura', 'calendario_ver', 'agenda_dia', 'agenda_socios', 'agenda_franjas_ver', 'agenda_avisos'];   // agenda_avisos solo lee (la web la pide en cada carga de Hoy): no tiene que hacer cola
 const ESPERA_TURNO_MS = 20000;
 // Freno a los intentos de entrar: no pueden dejar a todas las sedes esperando turno
 const ACCIONES_ENTRADA = ['login', 'lectura_entrar'];

@@ -1285,3 +1285,17 @@ test('tareas viejas: las que esperan confirmación no se mueven y un «no contes
   assert.equal(d.tareas[0].asignado_dni, 'azul');
   assert.equal(d.tareas[1].estado, 'pendiente');
 });
+
+test('uso_compactar junta las filas viejas por persona y día sin perder minutos', () => {
+  const d = equipo({ uso: [
+    { ts: '2026-11-10T12:00:00Z', dni: 'a', fecha: '2026-11-10', activos: '1,2', quieta: '', otra: '' },
+    { ts: '2026-11-10T13:00:00Z', dni: 'a', fecha: '2026-11-10', activos: '2,3', quieta: '9', otra: '' },
+    { ts: '2026-11-10T13:00:00Z', dni: 'b', fecha: '2026-11-10', activos: '5', quieta: '', otra: '' },
+  ] });
+  const r = pedir(d, { accion: 'uso_compactar', clave: 'clave-prueba' });
+  assert.deepEqual(r.data, { antes: 3, despues: 2 });
+  const a = d.repo.hojas.uso.find(f => f.dni === 'a');
+  assert.equal(a.activos, '1,2,3');
+  assert.equal(a.quieta, '9');
+  assert.equal(a.ts, '2026-11-10T13:00:00Z');
+});
