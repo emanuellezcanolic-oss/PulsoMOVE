@@ -115,6 +115,26 @@ test('fusionarCarga: una fila nueva nunca repite el id de una vieja ya hecha', (
   assert.equal(new Set(f.map(t => t.id)).size, 2);
 });
 
+const marcaPromesa = (o) => ({ ts: '2026-11-30T15:00:00.000Z', sede: 'bolson', socio_id: '501', tipo: 'Le vence el plan esta semana', resultado: 'PAGA', fecha_resultado: '2026-12-04', ...o });
+
+test('promesas: la tarea espera hasta la fecha prometida y ese día pregunta por qué no lo hizo', () => {
+  const promesas = L.promesasVigentes([marcaPromesa({})]);
+  const antes = L.fusionarCargaDetalle([], [nueva({ tipo: 'Le vence el plan esta semana' })], [], '2026-12-03', promesas);
+  assert.equal(antes.filas.length, 0);
+  assert.equal(antes.esperando, 1);
+  const dia = L.fusionarCargaDetalle([], [nueva({ tipo: 'Le vence el plan esta semana' })], [], '2026-12-04', promesas);
+  assert.equal(dia.filas.length, 1);
+  assert.match(dia.filas[0].intro, /Quedó en pagar el 04\/12 y no lo hizo/);
+});
+
+test('promesas: otra marca posterior, o un tipo sin promesas, no se esperan', () => {
+  const despues = L.promesasVigentes([marcaPromesa({}), marcaPromesa({ ts: '2026-12-01T15:00:00.000Z', resultado: 'NOTIFICADO', fecha_resultado: '' })]);
+  assert.deepEqual(despues, {});
+  const p = L.promesasVigentes([marcaPromesa({})]);
+  assert.equal(L.fusionarCargaDetalle([], [nueva({ tipo: 'Apertura del turno' })], [], '2026-12-03', p).filas.length, 1);
+  assert.equal(L.promesasVigentes([marcaPromesa({ socio_id: 'antiguo-501', tipo: 'Socio antiguo: invitarlo a volver' })])['bolson|501'].hasta, '2026-12-04');
+});
+
 test('fusionarCarga: cerrar y limpiar viejas', () => {
   const base = L.fusionarCarga([], [nueva({}), nueva({ socio_id: '502' })], [], '2026-11-09');
   const f = L.fusionarCarga(base, [], [{ sede: 'bolson', socio_id: '502' }], '2026-11-09');

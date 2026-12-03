@@ -358,7 +358,9 @@ function sumarDias(iso, n) {
 
 // Mezcla la carga del día con lo que ya hay. Devuelve {filas, nuevas, actualizadas, cerradas}.
 // Una pendiente del mismo socio conserva id, persona y pendiente_desde; lo hecho hoy no reaparece.
-function fusionarCargaDetalle(existentes, nuevas, cerrar, fecha) {
+function fusionarCargaDetalle(existentes, nuevas, cerrar, fecha, promesas) {
+  promesas = promesas || {};
+  let esperando = 0;
   const limite = sumarDias(fecha, -DIAS_GUARDAR_TAREAS);
   const filas = existentes
     .filter(t => t.estado === 'pendiente' || String(t.fecha) >= limite)
@@ -379,6 +381,13 @@ function fusionarCargaDetalle(existentes, nuevas, cerrar, fecha) {
       act++;
       continue;
     }
+    // El socio quedó en una fecha (paga, vuelve, vuelve de vacaciones): la tarea espera hasta esa fecha y ese día
+    // pregunta por qué no lo hizo (Emanuel, 02/12/2026)
+    const prometio = SE_ESPERAN_PROMESAS.test(String(nv.tipo || '')) ? promesas[nv.sede + '|' + numeroDeSocio(nv.socio_id)] : null;
+    if (prometio && String(prometio.hasta) > fechaTarea) {
+      esperando++;
+      continue;
+    }
     // Dos filas nunca comparten id: si no, marcar cerraba la vieja ya hecha y la nueva seguía pendiente (02/12/2026)
     const idBase = fechaTarea + '-' + nv.sede + '-' + nv.socio_id;
     let idNuevo = idBase, repetido = 1;
@@ -388,7 +397,8 @@ function fusionarCargaDetalle(existentes, nuevas, cerrar, fecha) {
       socio_nombre: String(nv.socio_nombre || ''), profe: String(nv.profe || ''), tipo: String(nv.tipo || ''),
       prioridad: String(nv.prioridad == null ? '' : nv.prioridad), situacion: String(nv.situacion || ''),
       accion: String(nv.accion || ''), ultima_anotacion: String(nv.ultima_anotacion || ''),
-      asignado_dni: String(nv.asignado_dni || ''), pendiente_desde: fechaTarea, estado: 'pendiente', hecha_en: '', intro: String(nv.intro || ''),
+      asignado_dni: String(nv.asignado_dni || ''), pendiente_desde: fechaTarea, estado: 'pendiente', hecha_en: '',
+      intro: prometio ? textoPromesaVencida(prometio) : String(nv.intro || ''),
     });
     n++;
   }
@@ -406,7 +416,35 @@ function fusionarCargaDetalle(existentes, nuevas, cerrar, fecha) {
       }
     }
   }
-  return { filas: filas, nuevas: n, actualizadas: act, cerradas: cer };
+  return { filas: filas, nuevas: n, actualizadas: act, cerradas: cer, esperando: esperando };
+}
+
+// Promesas de fecha (Emanuel, 02/12/2026): lo último que se anotó del socio, si fue «va a pagar», «vuelve» o «vacaciones» con fecha.
+// Si después hubo otra marca (renovó, volvió, lo avisaron...), esa manda y no hay promesa.
+const MARCAS_PROMESA = ['PAGA', 'VUELVE', 'VACACIONES'];
+const SE_ESPERAN_PROMESAS = /^(Le vence el plan|Vence|Vencieron|Socio antiguo|De vacaciones|Riesgo alto|Pagó y no viene|Faltó|Viene menos)/;
+const VERBO_PROMESA = { PAGA: 'pagar', VUELVE: 'volver', VACACIONES: 'volver de vacaciones' };
+
+function promesasVigentes(registro) {
+  const ultima = {};
+  (registro || []).forEach(r => {
+    if (r.resultado === 'ESPERANDO' || !SE_ESPERAN_PROMESAS.test(String(r.tipo || ''))) return;
+    const n = numeroDeSocio(r.socio_id);
+    if (!n) return;
+    const k = r.sede + '|' + n;
+    if (!ultima[k] || String(r.ts) > String(ultima[k].ts)) ultima[k] = r;
+  });
+  const out = {};
+  Object.keys(ultima).forEach(k => {
+    const r = ultima[k];
+    if (MARCAS_PROMESA.indexOf(r.resultado) >= 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(r.fecha_resultado || ''))) out[k] = { hasta: r.fecha_resultado, resultado: r.resultado };
+  });
+  return out;
+}
+
+function textoPromesaVencida(p) {
+  const f = String(p.hasta);
+  return `Quedó en ${VERBO_PROMESA[p.resultado]} el ${f.slice(8, 10)}/${f.slice(5, 7)} y no lo hizo: preguntale qué pasó.`;
 }
 
 function fusionarCarga(existentes, nuevas, cerrar, fecha) {

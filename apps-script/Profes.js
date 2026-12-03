@@ -329,12 +329,47 @@ function reevalYaPedida(tareas, c) {
   return tareas.some(t => t.sede === c.sede && t.estado === 'pendiente' && (t.socio_id === 'eval-' + c.socio_id || t.socio_id === 'reeval-' + c.socio_id));
 }
 
-function vistaReeval(c, p, pedida, usuarios) {
+function vistaReeval(c, p, pedida, usuarios, pospuesta, hoy) {
   const r = p && usuarios ? recepcionistaPara(usuarios, c.sede, p.hora) : null;
+  const vista = { motivo: pospuesta ? pospuesta.motivo : '', hasta: pospuesta ? pospuesta.hasta : '' };
+  const vigente = !!pospuesta && String(pospuesta.hasta) > hoy;
   return {
     socio_id: c.socio_id, socio_nombre: c.socio_nombre, sede: c.sede, ultima_eval: c.ultima_eval, dias: c.dias === '' ? null : Number(c.dias),
     pedida: pedida, propuesta: p, sugerida_dni: r ? r.dni : '',
+    pospuesta: vigente ? vista : null, estuvo_pospuesta: pospuesta && !vigente ? vista : null,
   };
+}
+
+// Posponer una reevaluación (Emanuel, 02/12/2026): hubo un impasse, una lesión, vacaciones... El socio no se recomienda hasta esa
+// fecha; ese día vuelve y se ve por qué se había pospuesto. El profe puede volver a mostrarlo antes.
+const MOTIVOS_POSPONER = ['Hubo un impasse', 'Lesión o salud', 'Vacaciones o viaje', 'No está en condiciones', 'Otro'];
+const MAX_DIAS_POSPONER = 180;
+
+function profePosponerReeval(req, deps) {
+  const { usuario } = sesion(req, deps);
+  if (!esProfe(usuario)) falla('prohibido');
+  const hoy = deps.hoy();
+  const c = deps.repo.leer('profe_reeval').find(x => x.profe_dni === usuario.dni && x.socio_id === texto(req.socio_id));
+  if (!c) falla('no_existe');
+  const motivo = texto(req.motivo), hasta = texto(req.fecha), nota = texto(req.nota).slice(0, 200);
+  if (MOTIVOS_POSPONER.indexOf(motivo) < 0 || !fechaIsoValida(hasta) || hasta <= hoy || hasta > sumarDiasProfe(hoy, MAX_DIAS_POSPONER)) falla('datos_invalidos');
+  if (motivo === 'Otro' && !nota) falla('datos_invalidos');
+  const filas = deps.repo.leer('reeval_pospuestas').filter(x => !(x.profe_dni === usuario.dni && x.socio_id === c.socio_id));
+  filas.push({ id: hoy + '-' + c.sede + '-' + c.socio_id, sede: c.sede, socio_id: c.socio_id, socio_nombre: c.socio_nombre, profe_dni: usuario.dni, profe: c.profe,
+    motivo: motivo, hasta: hasta, creada: new Date(deps.ahora()).toISOString(), nota: nota });
+  deps.repo.escribir('reeval_pospuestas', filas);
+  return { socio_id: c.socio_id, motivo: motivo, hasta: hasta };
+}
+
+// Volver a mostrarlo antes de la fecha
+function profeReevalQuitar(req, deps) {
+  const { usuario } = sesion(req, deps);
+  if (!esProfe(usuario)) falla('prohibido');
+  const todas = deps.repo.leer('reeval_pospuestas');
+  const filas = todas.filter(x => !(x.profe_dni === usuario.dni && x.socio_id === texto(req.socio_id)));
+  if (filas.length === todas.length) falla('no_existe');
+  deps.repo.escribir('reeval_pospuestas', filas);
+  return {};
 }
 
 function reevalDeProfe(usuario, deps, hoy, usuarios) {
@@ -344,7 +379,10 @@ function reevalDeProfe(usuario, deps, hoy, usuarios) {
   const ctx = { proximas: deps.repo.leer('proximas'), patron: deps.repo.leer('ocupacion'), horarios: deps.repo.leer('profe_horarios') };
   const pedida = c => reevalYaPedida(tareas, c);
   const noEsMio = c => avisadoNoEsMio(tareas, c);
-  const atrasados = filas.filter(c => c.dias !== '' && Number(c.dias) >= DIAS_REEVAL && !pedida(c) && !noEsMio(c));
+  const pospuestas = deps.repo.leer('reeval_pospuestas').filter(x => x.profe_dni === usuario.dni);
+  const pospuesta = c => pospuestas.find(x => x.socio_id === c.socio_id && x.sede === c.sede) || null;
+  const dormida = c => { const p = pospuesta(c); return !!p && String(p.hasta) > hoy; };
+  const atrasados = filas.filter(c => c.dias !== '' && Number(c.dias) >= DIAS_REEVAL && !pedida(c) && !noEsMio(c) && !dormida(c));
   const usados = {};
   const recomendadas = [];
   const semana = habilesDespues(hoy, RECOMENDADAS_SEMANA);
@@ -359,7 +397,7 @@ function reevalDeProfe(usuario, deps, hoy, usuarios) {
     if (!elegido) for (const c of libres) { p = propuestaDia(c, d, ctx, false); if (p) { elegido = c; break; } }
     if (!elegido) return;
     usados[elegido.socio_id] = true;
-    recomendadas.push(vistaReeval(elegido, p, false, usuarios));
+    recomendadas.push(vistaReeval(elegido, p, false, usuarios, pospuesta(elegido), hoy));
   });
   const dias = habilesDespues(hoy, DIAS_PROPUESTA);
   // a quién de recepción se le puede pedir, por sede (Emanuel cubre socios de dos sedes)
@@ -368,7 +406,7 @@ function reevalDeProfe(usuario, deps, hoy, usuarios) {
   return {
     meta_dias: DIAS_REEVAL,
     recomendadas: recomendadas,
-    socios: filas.filter(c => !noEsMio(c)).map(c => vistaReeval(c, pedida(c) ? null : mejorPropuesta(c, dias, ctx), pedida(c), usuarios)),
+    socios: filas.filter(c => !noEsMio(c)).map(c => vistaReeval(c, pedida(c) || dormida(c) ? null : mejorPropuesta(c, dias, ctx), pedida(c), usuarios, pospuesta(c), hoy)),
     recepcion: recepcion,
   };
 }

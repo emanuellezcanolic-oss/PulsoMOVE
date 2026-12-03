@@ -154,3 +154,40 @@ test('sin horario cargado sigue mirando el profe de la clase de MOVE', () => {
   pedir(d, { accion: 'cargar_profe_horarios', clave: PROPS.CLAVE_CARGA, filas: [{ profe: 'Otra Persona', sede: 'bolson', dias: '0-4', desde: '08:00', hasta: '10:00' }] });
   assert.equal(reeval(d).recomendadas[0].propuesta.hora, '14:00');
 });
+
+test('posponer: el socio sale de las recomendadas hasta la fecha, con motivo; ese día vuelve y se ve por qué', () => {
+  const d = entorno([socio(1, 300), socio(2, 200)], todasLasFranjas());
+  const tk = entrar(d);
+  assert.deepEqual(reeval(d).recomendadas.map(x => x.socio_id), ['1', '2']);
+  const r = pedir(d, { accion: 'profe_posponer_reeval', token: tk, socio_id: '1', motivo: 'Hubo un impasse', fecha: '2026-11-17' });
+  assert.ok(r.ok, JSON.stringify(r));
+  const v = reeval(d);
+  assert.ok(!v.recomendadas.some(x => x.socio_id === '1'));
+  const s1 = v.socios.find(x => x.socio_id === '1');
+  assert.deepEqual([s1.pospuesta.motivo, s1.pospuesta.hasta, s1.propuesta], ['Hubo un impasse', '2026-11-17', null]);
+  // llegada la fecha: vuelve a recomendarse y queda a la vista por qué se había pospuesto
+  const d2 = entorno([socio(1, 300), socio(2, 200)], todasLasFranjas());
+  d2.repo.hojas.reeval_pospuestas = d.repo.hojas.reeval_pospuestas;
+  d2.hoy = () => '2026-11-17';
+  const despues = pedir(d2, { accion: 'profe_tareas', token: entrar(d2) }).data.mio.reeval;
+  const s = despues.socios.find(x => x.socio_id === '1');
+  assert.equal(s.pospuesta, null);
+  assert.equal(s.estuvo_pospuesta.motivo, 'Hubo un impasse');
+});
+
+test('posponer: datos inválidos, "Otro" pide nota, solo el profe de ese socio, y se puede volver a mostrar', () => {
+  const d = entorno([socio(1, 300)], todasLasFranjas());
+  const tk = entrar(d);
+  const m = { accion: 'profe_posponer_reeval', token: tk, socio_id: '1', motivo: 'Lesión o salud', fecha: '2026-11-24' };
+  assert.equal(pedir(d, { ...m, motivo: 'porque sí' }).error, 'datos_invalidos');
+  assert.equal(pedir(d, { ...m, fecha: '2026-11-10' }).error, 'datos_invalidos');          // hoy no sirve: tiene que ser a futuro
+  assert.equal(pedir(d, { ...m, motivo: 'Otro' }).error, 'datos_invalidos');
+  assert.equal(pedir(d, { ...m, socio_id: '99' }).error, 'no_existe');
+  assert.ok(pedir(d, { ...m, motivo: 'Otro', nota: 'Cirugía de rodilla' }).ok);
+  assert.equal(d.repo.hojas.reeval_pospuestas.length, 1);
+  assert.ok(pedir(d, m).ok);                                                              // se reemplaza, no se duplica
+  assert.equal(d.repo.hojas.reeval_pospuestas.length, 1);
+  assert.ok(pedir(d, { accion: 'profe_reeval_quitar', token: tk, socio_id: '1' }).ok);
+  assert.equal(reeval(d).recomendadas[0].socio_id, '1');
+  assert.equal(pedir(d, { accion: 'profe_reeval_quitar', token: tk, socio_id: '1' }).error, 'no_existe');
+});

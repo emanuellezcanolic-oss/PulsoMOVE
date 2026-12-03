@@ -719,7 +719,7 @@ function cargarTareas(req, deps) {
   if (!fechaIsoValida(fecha) || !Array.isArray(nuevas) || !Array.isArray(cerrar)) falla('datos_invalidos');
   const completa = t => t && SEDES.indexOf(t.sede) >= 0 && texto(t.socio_id) && texto(t.asignado_dni);
   if (!nuevas.every(completa) || !cerrar.every(c => c && SEDES.indexOf(c.sede) >= 0 && texto(c.socio_id))) falla('datos_invalidos');
-  const r = fusionarCargaDetalle(deps.repo.leer('tareas'), nuevas, cerrar, fecha);
+  const r = fusionarCargaDetalle(deps.repo.leer('tareas'), nuevas, cerrar, fecha, promesasVigentes(deps.repo.leer('registro')));
   const viejas = ordenarViejas({ tareas: r.filas, registro: deps.repo.leer('registro'), actividad: deps.repo.leer('actividad'), usuarios: deps.repo.leer('usuarios'),
     ausencias: deps.repo.leer('profe_ausencias'), fecha: fecha });
   deps.repo.escribir('tareas', r.filas);
@@ -728,6 +728,7 @@ function cargarTareas(req, deps) {
   const usoVigente = usoGuardado.filter(f => String(f.fecha) >= sumarDias(fecha, -DIAS_GUARDAR_USO));
   if (usoVigente.length < usoGuardado.length) deps.repo.escribir('uso', usoVigente);
   const out = { nuevas: r.nuevas, actualizadas: r.actualizadas, cerradas: r.cerradas };
+  if (r.esperando) out.esperando_fecha = r.esperando;
   if (viejas.cerradas || viejas.pasadas) Object.assign(out, { ya_contactadas: viejas.cerradas, pasadas: viejas.pasadas });
   return out;
 }
@@ -1546,6 +1547,8 @@ const ACCIONES = {
   profe_marcar: (r, d) => profeMarcar(r, d),
   cargar_profe_reeval: (r, d) => cargarProfeReeval(r, d),
   profe_pedir_reeval: (r, d) => profePedirReeval(r, d),
+  profe_posponer_reeval: (r, d) => profePosponerReeval(r, d),
+  profe_reeval_quitar: (r, d) => profeReevalQuitar(r, d),
   cargar_profe_revision: (r, d) => cargarProfeRevision(r, d),
   profe_responder_revision: (r, d) => profeResponderRevision(r, d),
   profe_otra_situacion: (r, d) => profeOtraSituacion(r, d),

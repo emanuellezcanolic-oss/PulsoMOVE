@@ -822,13 +822,35 @@
       <button class="boton verde" data-accion="reeval-pedir" data-s="${esc(x.socio_id)}" data-f="${esc(x.propuesta.fecha)}" data-h="${esc(x.propuesta.hora)}">${equipo.length === 1 ? 'Pedírsela a ' + esc(equipo[0].nombre.split(' ')[0]) : 'Pedírsela a recepción'}</button>`;
   }
 
+  // Posponer (Emanuel, 02/12/2026): por qué y hasta cuándo; ese día vuelve a recomendarse
+  const MOTIVOS_POSPONER = ['Hubo un impasse', 'Lesión o salud', 'Vacaciones o viaje', 'No está en condiciones', 'Otro'];
+  function fechaEn(dias) {
+    const d = new Date((E.hoy || new Date().toISOString().slice(0, 10)) + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() + dias);
+    return d.toISOString().slice(0, 10);
+  }
+  function posponerSocio(x) {
+    return `<details class="otra-situacion"><summary>Posponer la reevaluación</summary>
+      <div class="fila-accion"><span class="aclara">Se pospone por</span>
+        <select data-pos-motivo="${esc(x.socio_id)}" aria-label="Motivo">${MOTIVOS_POSPONER.map(m => `<option>${esc(m)}</option>`).join('')}</select>
+        <span class="aclara">· volvérmela a mostrar el</span>
+        <input type="date" data-pos-fecha="${esc(x.socio_id)}" value="${fechaEn(28)}" min="${fechaEn(1)}" aria-label="Fecha para volver a mostrarla">
+      </div>
+      <div class="fila-accion"><input type="text" data-pos-nota="${esc(x.socio_id)}" maxlength="200" placeholder="Detalle (obligatorio si elegís Otro)" aria-label="Detalle">
+        <button class="boton claro" data-accion="reeval-posponer" data-s="${esc(x.socio_id)}">Posponer</button></div>
+    </details>`;
+  }
+
   function tarjetaReeval(x, i) {
     const p = x.propuesta;
+    const pos = x.pospuesta, antes = x.estuvo_pospuesta;
+    const estado = pos ? `<span class="estado adelanto">⏸ Pospuesta hasta el ${esc(ddmm(pos.hasta))} · ${esc(pos.motivo)}</span>` : (x.dias != null && x.dias >= (E.planes.mio.reeval.meta_dias || 56) ? '<span class="estado atrasada">Toca reevaluar</span>' : '');
     return `<article class="tarjeta${x.pedida ? ' hecha' : ''}" style="--i:${i}"><div class="cabeza">
-        <span class="socio">${nomSocio(x, 'routines')}</span>${x.dias != null && x.dias >= (E.planes.mio.reeval.meta_dias || 56) ? '<span class="estado atrasada">Toca reevaluar</span>' : ''}
+        <span class="socio">${nomSocio(x, 'routines')}</span>${estado}
         <span class="situacion">${esc(haceCuanto(x))}</span>
+        ${antes && !x.pedida ? `<span class="nota">Se había pospuesto por: ${esc(antes.motivo)} (hasta el ${esc(ddmm(antes.hasta))}).</span>` : ''}
         ${p ? `<span class="accion">${esc(tituloDia(p.fecha))} a las ${esc(p.hora)}</span><span class="nota">${esc(p.motivo)}</span>` : ''}
-      </div><div class="fila-accion">${botonPedir(x)}</div>${x.pedida ? '' : noEsMioSocio(x)}</article>`;
+      </div><div class="fila-accion">${pos ? `<button class="boton claro" data-accion="reeval-quitar" data-s="${esc(x.socio_id)}">Volver a mostrarla ya</button>` : botonPedir(x)}</div>${x.pedida || pos ? '' : posponerSocio(x) + noEsMioSocio(x)}</article>`;
   }
 
   function bloqueReeval(M) {
@@ -4832,6 +4854,22 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         if (R) [].concat(R.recomendadas, R.socios).forEach(x => { if (x.socio_id === el.dataset.s) x.pedida = true; });
         render();
         aviso(`✅ Listo: se lo pediste a ${r.recepcionista}. Le aparece como tarea importante.`);
+      } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
+    }
+    else if (a === 'reeval-posponer' || a === 'reeval-quitar') {
+      const art = el.closest('article'), campo = c => art && art.querySelector(`[data-pos-${c}="${el.dataset.s}"]`);
+      el.disabled = true;
+      try {
+        if (a === 'reeval-posponer') {
+          const motivo = campo('motivo').value, fecha = campo('fecha').value, nota = campo('nota').value.trim();
+          if (motivo === 'Otro' && !nota) { el.disabled = false; aviso('Si elegís «Otro», contanos el motivo en el detalle.', true); return; }
+          await cliente.llamar('profe_posponer_reeval', { socio_id: el.dataset.s, motivo: motivo, fecha: fecha, nota: nota });
+          aviso(`⏸ Listo: te la vuelvo a mostrar el ${ddmm(fecha)}.`);
+        } else {
+          await cliente.llamar('profe_reeval_quitar', { socio_id: el.dataset.s });
+          aviso('✅ Listo: vuelve a aparecer.');
+        }
+        cargarVista();
       } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
     }
     else if (a === 'filtro') { E.filtro = el.dataset.f; E.abierta = null; render(); }
