@@ -4116,10 +4116,16 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     E.anclaId = null; E.anclaSaltear = null;
     E.vistaDibujada = E.vista;
     app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
+    app.classList.toggle('sin-entrada', mismaVista);   // la entrada animada (sube 6 px) solo al cambiar de pantalla, no al tocar una tarjeta
     const sc = app.querySelector('.cal-scroll'); if (sc) sc.scrollTop = E.calScroll != null ? E.calScroll : Number(sc.dataset.ini) || 0;
     if (mismaVista) {
-      const n = ancla && [...app.querySelectorAll('button.cabeza[data-accion="abrir"][data-id]')].find(h => h.dataset.id === ancla.id);
-      if (n) window.scrollBy(0, n.getBoundingClientRect().top - ancla.top); else window.scrollTo(0, y0);
+      // Se vuelve a poner en su lugar ahora y otra vez apenas el navegador termina de acomodar (si no, queda corrida)
+      const ponerEnLugar = (repaso) => {
+        const n = ancla && [...app.querySelectorAll('button.cabeza[data-accion="abrir"][data-id]')].find(h => h.dataset.id === ancla.id);
+        if (n) { const d = n.getBoundingClientRect().top - ancla.top; if (Math.abs(d) > 0.5) window.scrollBy(0, d); } else if (!repaso) window.scrollTo(0, y0);
+      };
+      ponerEnLugar();
+      if (ancla) { requestAnimationFrame(() => ponerEnLugar(true)); [40, 90, 150, 300].forEach(ms => setTimeout(() => ponerEnLugar(true), ms)); }
     }
     const abierto = app.querySelector('.marca-form select');
     if (abierto && !E.errorForm) abierto.focus({ preventScroll: true });

@@ -97,6 +97,7 @@ button { cursor: pointer; }
   background: var(--hoja); border: 1px solid var(--linea); border-radius: var(--radio); margin-bottom: 8px; box-shadow: var(--sombra);
   animation: entra .35s both cubic-bezier(.2, .8, .2, 1); animation-delay: calc(min(var(--i, 0), 6) * 30ms);
 }
+#app.sin-entrada .tarjeta { animation: none; }
 @keyframes entra { from { opacity: 0; transform: translateY(6px); } }
 .tarjeta > button.cabeza {
   all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 12px 14px;
