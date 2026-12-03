@@ -4653,19 +4653,27 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       if (conteo.length) marca.stock = conteo;
       const t = E.tareas.find(x => x.id === form.dataset.id);
       btn.disabled = true;
-      const r = await cliente.marcar(Object.assign({ tarea_id: t.id, abierta_en: E.abiertaEn }, marca));
-      if (r.descartadas.length) {
-        aviso(PulsoApi.mensaje(r.descartadas[0].error), true);
-        btn.disabled = false;
-        return;
-      }
+      // La pantalla responde al toque: se muestra como hecha ya mismo y el envío sigue en segundo plano (la marca queda guardada en el equipo antes de enviarse, así que no se pierde).
+      // Si el servidor la rechaza, se vuelve atrás y se avisa.
+      const antes = { estado: t.estado, resultado_local: t.resultado_local, en_espera: t.en_espera };
       if (marca.resultado === 'ESPERANDO') t.en_espera = { hasta: marca.fecha, detalle: marca.detalle };   // sigue pendiente, pero en espera
       else { t.estado = 'hecha'; t.resultado_local = marca.resultado; }
       E.abierta = null;
       E.errorForm = '';
       E.anclaSaltear = t.id;
       render();
-      aviso(marca.resultado === 'ESPERANDO' ? `Listo: vuelve a aparecer el ${ddmm(marca.fecha)}.` : r.enviada ? 'Guardado.' : 'Guardado en este equipo. Se envía solo cuando vuelva la conexión.', !r.enviada);
+      const pendiente = cliente.marcar(Object.assign({ tarea_id: t.id, abierta_en: E.abiertaEn }, marca));
+      aviso(marca.resultado === 'ESPERANDO' ? `Listo: vuelve a aparecer el ${ddmm(marca.fecha)}.` : 'Guardando…');
+      const r = await pendiente;
+      if (r.descartadas.length) {
+        Object.assign(t, antes);
+        E.abierta = t.id;
+        render();
+        aviso(PulsoApi.mensaje(r.descartadas[0].error), true);
+        return;
+      }
+      if (marca.resultado !== 'ESPERANDO') aviso(r.enviada ? 'Guardado.' : 'Guardado en este equipo. Se envía solo cuando vuelva la conexión.', !r.enviada);
+      else if (!r.enviada) aviso('Guardado en este equipo. Se envía solo cuando vuelva la conexión.', true);
       E.ultimaMarca = Date.now();
       if (marca.resultado !== 'ESPERANDO') revisarLogros();
       cliente.llamar('mi_dia').then(d => { E.dia = d; if (!E.abierta) render(); revisarAvisos(); }).catch(() => {});
