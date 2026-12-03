@@ -151,3 +151,15 @@ test('los mensajes de demora no prometen lo que no pasa', () => {
   for (const k of ['ocupado', 'demora', 'interno']) assert.ok(!/reintenta solo/i.test(mensaje(k)), k);
   assert.ok(mensaje('demora').length > 10);
 });
+
+test('lecturas idénticas en camino se juntan en un solo pedido; las escrituras no', async () => {
+  const fetch = fetchFalso(() => ({ ok: true, data: 1 }));
+  const c = crearCliente({ url: 'u', fetch, almacen: almacenFalso() });
+  c.guardarSesion({ token: 'tk', nombre: 'Ana', roles: ['recepcion'] });
+  await Promise.all([c.llamar('mis_tareas'), c.llamar('mis_tareas'), c.llamar('mis_tareas')]);
+  assert.equal(fetch.pedidos.length, 1);
+  await c.llamar('mis_tareas');
+  assert.equal(fetch.pedidos.length, 2);
+  await Promise.all([c.llamar('marcar', { id: 1 }), c.llamar('marcar', { id: 1 })]);
+  assert.equal(fetch.pedidos.length, 4);
+});
