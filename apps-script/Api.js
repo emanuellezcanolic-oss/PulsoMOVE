@@ -847,7 +847,9 @@ function valoresEnApp(dni, mes, tareas, registro, actividad, hoy) {
   const cuenta = t => act.filter(a => a.tipo === t).length;
   const encuestas = suyas.filter(t => String(t.tipo).indexOf('Encuesta de baja') === 0);
   const v = {
-    mensajes: contactos.length + cuenta('mensaje') + cuenta('encuesta'), consultas: cuenta('consulta'), dias_prueba: cuenta('prueba'), resenas: cuenta('resena'), referidos: cuenta('referido'),
+    mensajes: contactos.length + cuenta('mensaje') + cuenta('encuesta') + cuenta('aviso_turno'), consultas: cuenta('consulta'),
+    dias_prueba: cuenta('prueba'), resenas: cuenta('resena'), referidos: cuenta('referido'),
+    avisos_turno: cuenta('aviso_turno'), ingresos: cuenta('ingreso_cargado'),      // turnos de evaluación (03/12/2026)
     tareas_total: suyas.length, tareas_hechas: hechas.length + extras.length, tareas_extra: extras.length, adelantadas: marcas.filter(r => r.adelantada === '1').length,
     audios: marcas.filter(r => r.canal === 'AU').length,
   };
@@ -1095,7 +1097,7 @@ function valoresEnAppDia(dni, hoy, tareas, registro, actividad) {
   return {
     hechas: tareas.filter(t => t.asignado_dni === dni && t.estado === 'hecha' && esHoy(t.hecha_en)).length,
     mensajes: registro.filter(r => r.dni === dni && esHoy(r.ts) && esContactoConSocio(r)).length
-      + actividad.filter(a => a.dni === dni && a.tipo === 'mensaje' && esHoy(a.ts)).length,
+      + actividad.filter(a => a.dni === dni && (a.tipo === 'mensaje' || a.tipo === 'aviso_turno') && esHoy(a.ts)).length,
     consultas: actividad.filter(a => a.dni === dni && a.tipo === 'consulta' && esHoy(a.ts)).length,
   };
 }
@@ -1633,6 +1635,9 @@ const ACCIONES = {
   cargar_socios_sede: (r, d) => cargarSociosSede(r, d),
   agenda_guardar: (r, d) => agendaGuardar(r, d),
   agenda_estado: (r, d) => agendaEstado(r, d),
+  agenda_avisos: (r, d) => agendaAvisos(r, d),
+  agenda_aviso: (r, d) => agendaAviso(r, d),
+  agenda_ingreso: (r, d) => agendaIngreso(r, d),
   agenda_franjas_ver: (r, d) => agendaFranjasVer(r, d),
   agenda_franjas_guardar: (r, d) => agendaFranjasGuardar(r, d),
   pedido_guardar: (r, d) => pedidoGuardar(r, d),

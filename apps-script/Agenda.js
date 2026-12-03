@@ -206,3 +206,114 @@ function cargarSociosSede(req, deps) {
   deps.repo.escribir('socios_sede', filas);
   return { filas: filas.length };
 }
+
+// ---------- Recordatorio del turno (Emanuel, 03/12/2026) ----------
+// Recepción le escribe por WhatsApp al socio 2 días antes (los fines de semana pasan al viernes) y marca si avisó o si no puede venir.
+// El profe ve en la app las evaluaciones de hoy y de mañana; la app no manda nada sola ni notifica fuera de PulsoMOVE.
+const AGENDA_AVISO_DIAS = 2;
+const AGENDA_CAFE_RESPUESTAS = ['tomo', 'no_quiso', 'no_ofrecido'];      // se lo ofreció y lo tomó · se lo ofreció y no quiso · no se lo ofreció
+const AGENDA_ANTES_INGRESO = 30;      // la tarjeta del ingreso aparece 30 minutos antes de la hora
+const AGENDA_SEDES_CON_CAFE = ['bolson', 'bariloche'];      // Lago Puelo todavía no tiene café (Emanuel, 03/12/2026)
+const AGENDA_DIAS_TXT = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+
+// Desde cuándo se avisa: 2 días antes; si cae sábado o domingo, el viernes
+function agendaFechaAviso(fecha) {
+  let f = sumarDiasProfe(fecha, -AGENDA_AVISO_DIAS);
+  const d = agendaDiaSemana(f);
+  if (d === 5) f = sumarDiasProfe(f, -1);
+  if (d === 6) f = sumarDiasProfe(f, -2);
+  return f;
+}
+
+function agendaMensajeAviso(t) {
+  const dd = t.fecha.slice(8, 10) + '/' + t.fecha.slice(5, 7);
+  const que = t.tipo === 'ingreso' ? 'tu evaluación de ingreso' : 'tu reevaluación';
+  const nombre = texto(t.socio_nombre).split(/\s+/)[0] || '';
+  return 'Hola' + (nombre ? ' ' + nombre : '') + '! Te escribimos de MOVE para recordarte que tenés ' + que + ' con ' + t.profe + ' el ' + AGENDA_DIAS_TXT[agendaDiaSemana(t.fecha)] + ' ' + dd + ' a las ' + t.hora +
+    '. ¿Nos confirmás si vas a poder venir? Si no podés, avisanos y te damos otro horario. ¡Te esperamos!';
+}
+
+function agendaAvisos(req, deps) {
+  const { usuario } = sesion(req, deps);
+  const hoy = deps.hoy(), mañana = sumarDiasProfe(hoy, 1);
+  const turnos = deps.repo.leer('agenda').filter(t => t.estado === 'agendado' && (t.tipo === 'ingreso' || t.tipo === 'reevaluacion'));
+  const out = {};
+  if (agendaReserva(usuario)) {
+    const propia = AGENDA_SEDES.indexOf(usuario.sede) >= 0 && !agendaCoordina(usuario) ? usuario.sede : '';
+    const lista = turnos.filter(t => t.fecha >= hoy && agendaFechaAviso(t.fecha) <= hoy && (!propia || t.sede === propia) && t.aviso !== 'avisado')
+      .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))
+      .map(t => {
+        const celular = leNormalizarCelular(t.telefono);
+        const mensaje = agendaMensajeAviso(t);
+        return { id: t.id, tipo: t.tipo, sede: t.sede, fecha: t.fecha, hora: t.hora, profe: t.profe, socio: t.socio_nombre, celular: celular, mensaje: mensaje,
+          wa: celular ? 'https://wa.me/' + celular + '?text=' + encodeURIComponent(mensaje) : '', no_puede: t.aviso === 'no_puede' };
+      });
+    const avisados = turnos.filter(t => t.aviso === 'avisado' && String(t.aviso_en).slice(0, 10) === hoy && (!propia || t.sede === propia)).length;
+    // los ingresos de hoy: recibirlo, cargarlo en MOVE (cuenta como acción de recepción) y, si hay café, invitarle uno
+    const ahoraAr = new Date(deps.ahora() - 3 * 3600 * 1000).toISOString().slice(11, 16);
+    const minutos = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+    const ingresosHoy = deps.repo.leer('agenda').filter(t => t.tipo === 'ingreso' && t.fecha === hoy && t.estado !== 'cancelado' && (!propia || t.sede === propia))
+      .sort((a, b) => a.hora.localeCompare(b.hora))
+      .map(t => ({ id: t.id, sede: t.sede, hora: t.hora, socio: t.socio_nombre, profe: t.profe, cargado: t.ingreso === 'cargado', cafe: t.cafe || '', en_hora: minutos(ahoraAr) >= minutos(t.hora) - AGENDA_ANTES_INGRESO, hay_cafe: AGENDA_SEDES_CON_CAFE.indexOf(t.sede) >= 0, no_vino: t.estado === 'no_vino' }));
+    out.recepcion = { avisos: lista, avisados_hoy: avisados, ingresos_hoy: ingresosHoy };
+  }
+  if (esProfe(usuario)) {
+    const mios = turnos.filter(t => t.profe_dni === usuario.dni && (t.fecha === hoy || t.fecha === mañana)).sort((a, b) => a.hora.localeCompare(b.hora))
+      .map(t => ({ id: t.id, tipo: t.tipo, sede: t.sede, fecha: t.fecha, hora: t.hora, socio: t.socio_nombre, no_puede: t.aviso === 'no_puede', avisado: t.aviso === 'avisado' }));
+    out.profe = { hoy: mios.filter(t => t.fecha === hoy), manana: mios.filter(t => t.fecha === mañana) };
+  }
+  return out;
+}
+
+// Recepción anota qué pasó con el aviso. «celular» solo se pide cuando no está (reevaluaciones): queda guardado en el turno.
+function agendaAviso(req, deps) {
+  const { usuario } = sesion(req, deps);
+  if (!agendaReserva(usuario)) falla('prohibido');
+  const resultado = texto(req.resultado);
+  if (['avisado', 'no_puede', ''].indexOf(resultado) < 0) falla('datos_invalidos');
+  const filas = deps.repo.leer('agenda');
+  const t = filas.find(x => x.id === texto(req.id));
+  if (!t || t.estado !== 'agendado') falla('no_encontrado');
+  if (!agendaCoordina(usuario) && AGENDA_SEDES.indexOf(usuario.sede) >= 0 && t.sede !== usuario.sede) falla('prohibido');
+  if (req.celular) {
+    const cel = leNormalizarCelular(req.celular);
+    if (!cel) falla('celular_invalido');
+    t.telefono = cel;
+  }
+  const ts = new Date(deps.ahora()).toISOString();
+  t.aviso = resultado; t.aviso_en = resultado ? ts : ''; t.aviso_por = resultado ? usuario.dni : '';
+  t.actualizado = ts;
+  deps.repo.escribir('agenda', filas);
+  if (resultado) agendaActividad(deps, usuario, 'aviso_turno', t);      // cuenta como mensaje enviado y suma puntos
+  return { id: t.id, aviso: resultado };
+}
+
+// Lo que hace recepción con un turno cuenta en su rendimiento (una sola vez por turno): el aviso y la carga del ingreso en MOVE
+function agendaActividad(deps, usuario, tipo, t) {
+  const id = (tipo === 'aviso_turno' ? 'avt-' : 'igc-') + t.id;
+  if (deps.repo.leer('actividad').some(a => a.id === id)) return;
+  deps.repo.agregar('actividad', { id: id, ts: new Date(deps.ahora()).toISOString(), dni: usuario.dni, sede: t.sede, tipo: tipo, nombre: t.socio_nombre, categoria: '', canal: tipo === 'aviso_turno' ? 'WhatsApp' : '', origen: '', interes: '', detalle: t.tipo + ' ' + t.fecha + ' ' + t.hora });
+}
+
+// El día del ingreso: «cargado» = lo recibió y lo cargó en MOVE; «cafe» = si se lo ofreció y si lo tomó (tomo | no_quiso | no_ofrecido). Solo el día del turno.
+function agendaIngreso(req, deps) {
+  const { usuario } = sesion(req, deps);
+  if (!agendaReserva(usuario)) falla('prohibido');
+  const paso = texto(req.paso);
+  if (['cargado', 'cafe'].indexOf(paso) < 0) falla('datos_invalidos');
+  const filas = deps.repo.leer('agenda');
+  const t = filas.find(x => x.id === texto(req.id));
+  if (!t || t.tipo !== 'ingreso' || t.estado === 'cancelado') falla('no_encontrado');
+  if (t.fecha !== deps.hoy()) falla('datos_invalidos');
+  if (!agendaCoordina(usuario) && AGENDA_SEDES.indexOf(usuario.sede) >= 0 && t.sede !== usuario.sede) falla('prohibido');
+  const ts = new Date(deps.ahora()).toISOString();
+  if (paso === 'cargado') { t.ingreso = 'cargado'; t.ingreso_en = ts; t.ingreso_por = usuario.dni; }
+  else {
+    if (AGENDA_SEDES_CON_CAFE.indexOf(t.sede) < 0 || AGENDA_CAFE_RESPUESTAS.indexOf(texto(req.respuesta)) < 0) falla('datos_invalidos');
+    t.cafe = texto(req.respuesta);
+  }
+  t.actualizado = ts;
+  deps.repo.escribir('agenda', filas);
+  if (paso === 'cargado') agendaActividad(deps, usuario, 'ingreso_cargado', t);
+  return { id: t.id, paso: paso };
+}

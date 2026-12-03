@@ -696,6 +696,83 @@
     } catch (e) { btn.disabled = false; falla(e); }
   }
 
+  // ---------- 📅 Turnos de evaluación: recordatorio por WhatsApp (recepción) y lo de hoy (profe) · 03/12/2026 ----------
+  // Recepción le escribe al socio 2 días antes (el celular de las reevaluaciones se escribe una vez y queda en el turno). Nada se manda solo.
+  const DIA_TURNO = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const fechaLarga = iso => DIA_TURNO[new Date(iso + 'T12:00:00Z').getUTCDay()] + ' ' + ddmm(iso);
+  const celularWa = txt => { let d = String(txt || '').replace(/\D/g, '').replace(/^00/, ''); if (d.indexOf('54') === 0 && d.length >= 12) return d.indexOf('549') === 0 ? d : '549' + d.slice(2); d = d.replace(/^0/, ''); return d.length >= 10 ? '549' + d : ''; };
+  async function cargarTurnosAviso() {
+    try {
+      const r = await cliente.llamar('agenda_avisos', {});
+      const igual = E.turnosAv && JSON.stringify(E.turnosAv) === JSON.stringify(r);
+      E.turnosAv = r;
+      if (!igual && (E.vista === 'hoy' || E.vista === 'planes') && !document.activeElement.closest('.turnos-aviso')) render();
+    } catch (e) { /* la banda no aparece y listo */ }
+  }
+  function tarjetaTurnoAviso(a, i) {
+    const que = a.tipo === 'ingreso' ? 'Evaluación de ingreso' : 'Reevaluación';
+    const celular = a.celular ? '' : `<label class="campo">Celular del socio <span class="opcional">(con código de área, sin 0 ni 15)</span><input type="tel" inputmode="tel" data-cel placeholder="2944 123456" autocomplete="off"></label>`;
+    return `<article class="tarjeta turno-aviso" style="--i:${i}" data-turno="${esc(a.id)}"><div class="cabeza" style="display:grid;gap:3px;padding:12px 14px">
+      <span class="socio">${esc(a.socio)}</span><span class="situacion"><b>📅 ${esc(que)}</b> · ${esc(fechaLarga(a.fecha))} a las ${esc(a.hora)} · ${esc(a.profe)}</span>
+      ${a.no_puede ? '<span class="profe">⚠️ Dijo que no puede venir: cancelá el turno y reservale otro.</span>' : ''}</div>
+      <div class="esp-cuerpo"><p class="aclara">Mandale este recordatorio por WhatsApp. Si no puede venir, avisanos y le damos otro horario.</p>
+      <textarea rows="4" aria-label="Mensaje para el socio" data-texto>${esc(a.mensaje)}</textarea>${celular}
+      <div class="botones"><button type="button" class="boton verde" data-accion="turno-wa" data-id="${esc(a.id)}" data-wa="${esc(a.wa || '')}">💬 Abrir WhatsApp</button>
+      <button type="button" class="boton claro" data-accion="turno-aviso" data-id="${esc(a.id)}" data-r="avisado">✔ Ya le avisé</button>
+      ${a.no_puede ? `<button type="button" class="boton claro" data-accion="cal-estado" data-id="${esc(a.id)}" data-e="cancelado" data-socio="${esc(a.socio)}">Cancelar turno</button>` : `<button type="button" class="boton claro" data-accion="turno-aviso" data-id="${esc(a.id)}" data-r="no_puede">No puede venir</button>`}</div></div></article>`;
+  }
+  // El día del ingreso: recibirlo y cargarlo en MOVE cuenta como acción de recepción; si la sede tiene café, invitárselo
+  const CAFE_TXT = { tomo: 'se lo ofreciste y lo tomó', no_quiso: 'se lo ofreciste y no quiso', no_ofrecido: 'no se lo ofreciste' };
+  const CAFE_BOTON = { tomo: 'Sí, lo tomó', no_quiso: 'Se lo ofrecí y no quiso', no_ofrecido: 'No se lo ofrecí' };
+  function tarjetaIngresoHoy(x, i) {
+    const cafe = x.hay_cafe ? `☕ <b>Recordá invitarle un café.</b> Es parte de la bienvenida.` : `☕ Acá todavía no hay café, pero ya lo vamos a tener: cuando abra, invitale uno.`;
+    return `<article class="tarjeta turno-ingreso" style="--i:${i}"><div class="cabeza" style="display:grid;gap:3px;padding:12px 14px">
+      <span class="socio">${esc(x.socio)}</span><span class="situacion"><b>🌟 Hoy se evalúa por primera vez</b> · a las ${esc(x.hora)} con ${esc(x.profe)}${x.no_vino ? ' · no vino' : ''}</span></div>
+      <div class="esp-cuerpo"><p class="aclara">${cafe}</p>
+      <div class="botones"><button type="button" class="boton ${x.cargado ? 'claro' : 'verde'}" data-accion="turno-ingreso" data-id="${esc(x.id)}" data-p="cargado" ${x.cargado ? 'disabled' : ''}>${x.cargado ? '✔ Ya lo cargaste en MOVE' : 'Ya lo recibí y lo cargué en MOVE'}</button></div>
+      ${x.hay_cafe ? `<p class="aclara"><b>☕ ¿Le invitaste un café?</b>${x.cafe ? ' Anotado: ' + esc(CAFE_TXT[x.cafe]) + '.' : ''}</p><div class="botones">${Object.keys(CAFE_TXT).map(k => `<button type="button" class="boton ${x.cafe === k ? 'verde' : 'claro'}" data-accion="turno-ingreso" data-id="${esc(x.id)}" data-p="cafe" data-r="${k}">${esc(CAFE_BOTON[k])}</button>`).join('')}</div>` : ''}</div></article>`;
+  }
+  function bandaTurnos() {
+    const R = E.turnosAv && E.turnosAv.recepcion;
+    if (!R || !tiene('recepcion')) return '';
+    const hoyIng = (R.ingresos_hoy || []).filter(x => x.en_hora || x.cargado);
+    const luego = (R.ingresos_hoy || []).filter(x => !x.en_hora && !x.cargado);
+    const ingresos = hoyIng.length ? `<section class="grupo turnos-aviso"><h2>🌟 Ingresos de hoy <span class="cuenta">${hoyIng.length}</span></h2>
+      <p class="intro-grupo">Recibirlo y cargarlo en MOVE lleva su tiempo: marcalo y cuenta en tus puntos y en tus ingresos del mes.</p>${hoyIng.map(tarjetaIngresoHoy).join('')}</section>` : (luego.length ? `<p class="aclara">🌟 Hoy se evalúa más tarde: ${luego.map(x => esc(x.hora) + ' ' + esc(x.socio)).join(' · ')}. Un rato antes te aparece acá para recibirlo.</p>` : '');
+    if (!R.avisos.length) return ingresos + (R.avisados_hoy ? `<section class="grupo turnos-aviso"><h2>📅 Turnos de evaluación <span class="cuenta">al día</span></h2><p class="intro-grupo">Ya avisaste a ${plural(R.avisados_hoy, 'socio', 'socios')} hoy.</p></section>` : '');
+    return ingresos + `<section class="grupo turnos-aviso"><h2>📅 Avisar turnos de evaluación <span class="cuenta">${R.avisos.length}</span></h2>
+      <p class="intro-grupo">Se avisa 2 días antes por WhatsApp. Abrí el mensaje, mandalo y marcá qué pasó. Cada aviso cuenta como mensaje y suma un punto. Nada se manda solo.</p>${R.avisos.map(tarjetaTurnoAviso).join('')}</section>`;
+  }
+  function bandaTurnosProfe() {
+    const P = E.turnosAv && E.turnosAv.profe;
+    if (!P || (!P.hoy.length && !P.manana.length)) return '';
+    const fila = t => `<li><b>${esc(t.hora)}</b> · ${esc(t.socio)} <small>${t.tipo === 'ingreso' ? 'evaluación de ingreso' : 'reevaluación'}${t.no_puede ? ' · ⚠️ avisó que no puede' : t.avisado ? ' · ya confirmado' : ''}</small></li>`;
+    return `<section class="grupo turnos-aviso"><h2>📅 Tus evaluaciones <span class="cuenta">${P.hoy.length + P.manana.length}</span></h2>
+      ${P.hoy.length ? `<p class="intro-grupo"><b>Hoy</b></p><ul class="lista-turnos">${P.hoy.map(fila).join('')}</ul>` : '<p class="intro-grupo">Hoy no tenés evaluaciones.</p>'}
+      ${P.manana.length ? `<p class="intro-grupo"><b>Mañana</b></p><ul class="lista-turnos">${P.manana.map(fila).join('')}</ul>` : ''}</section>`;
+  }
+  async function accionTurnoIngreso(el) {
+    el.disabled = true;
+    try { await cliente.llamar('agenda_ingreso', Object.assign({ id: el.dataset.id, paso: el.dataset.p }, el.dataset.r ? { respuesta: el.dataset.r } : {})); aviso(el.dataset.p === 'cargado' ? '✅ Anotado: ingreso cargado. Suma a tus puntos.' : '☕ Anotado.'); cargarTurnosAviso(); cargarVista(); } catch (e) { el.disabled = false; falla(e); }
+  }
+  async function accionTurnoAviso(el) {
+    const caja = el.closest('[data-turno]');
+    const cel = caja && caja.querySelector('[data-cel]');
+    if (el.dataset.accion === 'turno-wa') {
+      let url = (el.dataset.wa || '').split('?')[0];
+      const texto = (caja.querySelector('[data-texto]') || {}).value || '';
+      if (cel) { const n = celularWa(cel.value); if (!n) { aviso('Escribí el celular del socio con código de área (ej. 2944 123456).', true); cel.focus(); return; } url = 'https://wa.me/' + n; }
+      window.open(url + '?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+      return;
+    }
+    el.disabled = true;
+    try {
+      await cliente.llamar('agenda_aviso', Object.assign({ id: el.dataset.id, resultado: el.dataset.r }, cel && celularWa(cel.value) ? { celular: cel.value } : {}));
+      aviso(el.dataset.r === 'avisado' ? '✅ Anotado: ya le avisaste.' : 'Anotado: no puede venir. Cancelá el turno y reservale otro.');
+      cargarTurnosAviso();
+    } catch (e) { el.disabled = false; falla(e); }
+  }
+
   function vistaHoy() {
     if (!E.tareas) return '<div class="cargando">Cargando tus tareas…</div>';
     const profes = E.tareas.filter(t => esRecordatorio(t.tipo));
@@ -737,8 +814,8 @@
       ${bloqueAvisosCondicion(E.dia && E.dia.avisos_condicion, 'dia')}
       ${primera ? `<button class="empeza" data-accion="abrir" data-id="${esc(primera.id)}"><b>👉 Empezá por acá</b><span>${esc(primera.socio_nombre)} · ${esc(primera.tipo)}</span></button>` : ''}
       ${conApertura ? '' : avisar}
-      ${porNivel.length ? porNivel.map(([n, grupos]) => `<section class="nivel nivel-${n.n}">${n.titulo ? `<h2 class="nivel-titulo">${n.emoji} ${esc(n.titulo)}<small>${esc(n.ayuda)}</small></h2>` : ''}${grupos.map(g => grupoHtml(g) + conAvisar(g[0])).join('')}</section>` + (listaDespuesDeApertura(n, grupos) ? ESP.bandaHoy() : '')).join('') + (esperaPendiente ? ESP.bandaHoy() : '')
-        : ESP.bandaHoy() + `<div class="vacio">${E.filtro === 'pendientes' ? '¡No te quedan tareas pendientes! Mirá qué más podés hacer hoy.' : 'No hay tareas para mostrar.'}</div>`}
+      ${porNivel.length ? porNivel.map(([n, grupos]) => `<section class="nivel nivel-${n.n}">${n.titulo ? `<h2 class="nivel-titulo">${n.emoji} ${esc(n.titulo)}<small>${esc(n.ayuda)}</small></h2>` : ''}${grupos.map(g => grupoHtml(g) + conAvisar(g[0])).join('')}</section>` + (listaDespuesDeApertura(n, grupos) ? bandaTurnos() + ESP.bandaHoy() : '')).join('') + (esperaPendiente ? bandaTurnos() + ESP.bandaHoy() : '')
+        : bandaTurnos() + ESP.bandaHoy() + `<div class="vacio">${E.filtro === 'pendientes' ? '¡No te quedan tareas pendientes! Mirá qué más podés hacer hoy.' : 'No hay tareas para mostrar.'}</div>`}
       ${bloqueEspera(enEspera)}
       ${E.dia && !E.dia.hoy.pendientes && E.filtro === 'pendientes' ? bloqueIdeas(E.dia, 3) : ''}
     </div></div>`;
@@ -1350,6 +1427,7 @@
         ${PDS.bloqueLado(M)}${bloqueTareasMes(M)}${bloquePlanExtra(M)}${proximosSabados(M)}${resumenVacaciones(M.vacaciones)}</aside>
       <div class="principal">
       <h1 class="titulo">${esc(tituloDia(E.planes.hoy))} <span>·</span> tus planes</h1>
+      ${bandaTurnosProfe()}
       ${bloqueAvisosDueno(M.avisos_dueno)}
       ${bloqueAvisosCondicion(M.avisos_condicion, 'planes')}
       ${avisoCubrir(M)}
@@ -2449,7 +2527,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
           const [c3, i3, t3] = estadoDe(f.cumple);
           const det = DETALLE[f.clave] ? DETALLE[f.clave](v) : '';
           return `<div class="metrica"><div class="metrica-fila"><span class="metrica-nombre">${esc(f.nombre)}</span>
-              <span class="metrica-valor"><b>${formato(f.valor, f.formato)}</b> / ${formato(f.objetivo, f.formato)}</span></div>
+              <span class="metrica-valor"><b>${formato(f.valor, f.formato)}</b>${f.objetivo > 0 ? ' / ' + formato(f.objetivo, f.formato) : ''}</span></div>
             <div class="medidor" title="${esc(f.nombre)}: ${formato(f.valor, f.formato)} de ${formato(f.objetivo, f.formato)}${det ? ' (' + esc(det) + ')' : ''}"><i class="${c3}" style="width:${Math.round((f.cumple || 0) * 100)}%"></i></div>
             <div class="metrica-pie"><span class="estado-txt ${c3}">${i3} ${t3}</span>${det ? `<span>${esc(det)}</span>` : ''}
               ${editable ? `<label class="objetivo-edit">Objetivo <input type="number" min="0" step="any" data-objetivo="${f.clave}" data-pct="${f.formato === 'pct' ? 1 : 0}" value="${f.formato === 'pct' ? Math.round(f.objetivo * 100) : f.objetivo}">${f.formato === 'pct' ? '%' : ''}</label>` : ''}</div></div>`;
@@ -3521,6 +3599,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     E.errorCarga = '';
     try {
       if (E.vista === 'hoy' || E.vista === 'planes') cargarPedidosMios();   // por detrás: la pantalla no espera
+      if (E.vista === 'hoy' || E.vista === 'planes') cargarTurnosAviso();
       if (E.vista === 'hoy' && tiene('recepcion')) ESP.cargarHoy(() => { if (E.vista === 'hoy' && !document.activeElement.closest('.esp-banda')) render(); });
       if (E.vista === 'espera') { await ESP.cargar(); if (E.espSede === 'metricas' && coordinaEsp()) E.espMetricas = await cliente.llamar('espera_metricas', {}); }
       if (E.vista === 'cal') E.cal = await cargarCalendario();
@@ -4520,6 +4599,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const el = ev.target.closest('[data-accion]');
     if (!el || el.tagName === 'SELECT') return;
     const a = el.dataset.accion;
+    if (a === 'turno-wa' || a === 'turno-aviso') { accionTurnoAviso(el); return; }
+    if (a === 'turno-ingreso') { accionTurnoIngreso(el); return; }
     if (a === 'cal-reservar') { dialogoTurno(el.dataset.f, el.dataset.s, el.dataset.ss); return; }
     if (a === 'cal-franjas') { dialogoFranjas(); return; }
     if (a === 'cal-estado') {

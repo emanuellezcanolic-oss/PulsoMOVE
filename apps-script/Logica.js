@@ -532,6 +532,7 @@ const METRICAS = [
   { clave: 'conversion', nombre: 'Conversión de consultas', grupo: 'Ventas', objetivo: 0.6, peso: 4, formato: 'pct' },
   { clave: 'tienda', nombre: 'Indumentaria y suplementos', grupo: 'Ventas', objetivo: 5, peso: 4, formato: 'num' },
   { clave: 'mensajes', nombre: 'Mensajes enviados', grupo: 'Ventas', objetivo: 100, peso: 4, formato: 'num' },
+  { clave: 'ingresos', nombre: 'Ingresos atendidos y cargados en MOVE', grupo: 'Ventas', objetivo: 0, peso: 0, formato: 'num' },   // solo se mira: sin objetivo ni peso (03/12/2026)
   { clave: 'encuestas_pct', nombre: 'Encuestas de baja enviadas', grupo: 'Experiencia', objetivo: 0.9, peso: 5, formato: 'pct' },
   { clave: 'resenas', nombre: 'Reseñas de Google pedidas', grupo: 'Experiencia', objetivo: 8, peso: 5, formato: 'num' },
   { clave: 'referidos', nombre: 'Referidos conseguidos', grupo: 'Experiencia', objetivo: 4, peso: 5, formato: 'num' },
@@ -600,7 +601,7 @@ function nivelDeTarea(t) {
 // ---------- Motivación ----------
 // Metas cercanas, avance visible y reconocimiento inmediato. Nada de textos para mandarles a los socios: eso lo escribe cada persona.
 
-const PUNTOS = { tareas_hechas: 1, adelantadas: 1, nuevos: 5, planes_largos: 10, reenganches: 10, tienda: 2, resenas: 2, referidos: 3, consultas: 1 };
+const PUNTOS = { tareas_hechas: 1, adelantadas: 1, nuevos: 5, planes_largos: 10, reenganches: 10, tienda: 2, resenas: 2, referidos: 3, consultas: 1, avisos_turno: 1, ingresos: 3 };   // avisos de turno e ingresos cargados: 03/12/2026
 
 function calcularPuntos(v) {
   return Object.keys(PUNTOS).reduce((a, k) => a + (Number(v[k]) || 0) * PUNTOS[k], 0);
