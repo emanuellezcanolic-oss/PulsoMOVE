@@ -798,6 +798,17 @@
     } catch (e) { el.disabled = false; falla(e); }
   }
 
+  // Para qué es cada mensaje de socio nuevo y qué mandar (Emanuel, 03/12/2026: recepción no sabía el motivo). Semana 2 = mensaje personal; semana 3 = encuesta, solo si respondió.
+  const MOTIVOS_NUEVOS = [
+    ['Socio nuevo · semana 1', 'Para que el socio arranque bien: con la rutina y los turnos fijos ya reservados es mucho más probable que siga viniendo.', 'Confirmale que tenga su rutina y sus turnos de la semana. Si falta algo, resolvelo en el momento.'],
+    ['Socio nuevo · semana 2', 'Para saber, con una pregunta simple, cómo se siente en su primera semana y arreglar a tiempo lo que no le guste. Es un mensaje tuyo, personal: todavía no es una encuesta.', 'Escribile con tus palabras, por ejemplo: «¿Cómo te sentiste en tu primera semana? ¿Hay algo que podamos mejorar?». No le hables de encuestas. Si responde, anotá «Respondió»: la semana que viene (semana 3) se le manda la encuesta. Si hablaron en persona en vez de por mensaje, en Canal elegí «En persona» y en Resultado «Lo hablamos en persona».'],
+    ['Socio nuevo · semana 3', 'Es la encuesta de satisfacción: cuenta cómo le fue en el primer tiempo y nos deja mejorar. Solo se le manda a quien respondió el mensaje de la semana 2.', 'Si respondió el mensaje de la semana 2, mandale la encuesta. Si no respondió, no se la mandes.'],
+    ['Socio nuevo · semana 4', 'Una revisión corta de 10 minutos con su profe ayuda a ajustar el plan antes de que pierda el ritmo.', 'Reservale 10 minutos con su profe esta semana.'],
+  ];
+  function motivoDeTipo(tipo) {
+    const m = MOTIVOS_NUEVOS.find(x => String(tipo).indexOf(x[0]) === 0);
+    return m ? `<div class="motivo-tipo" style="margin:6px 0 10px;padding:10px 12px;border-left:3px solid var(--acento,#16a34a);background:rgba(127,127,127,.08);border-radius:6px"><p style="margin:0 0 4px"><b>💡 Para qué es:</b> ${esc(m[1])}</p><p style="margin:0"><b>✉️ Qué mandarle:</b> ${esc(m[2])}</p></div>` : '';
+  }
   function vistaHoy() {
     if (!E.tareas) return '<div class="cargando">Cargando tus tareas…</div>';
     const profes = E.tareas.filter(t => esRecordatorio(t.tipo));
@@ -811,7 +822,7 @@
     const visibles = todas.filter(t => (E.filtro === 'todas' || (E.filtro === 'hechas') === (t.estado === 'hecha')) && (!E.tipo || t.tipo === E.tipo));
     const porNivel = NIVELES.map(n => [n, tipos.map(tipo => [tipo, visibles.filter(t => t.tipo === tipo && nivelDeTarea(t) === n.n)]).filter(g => g[1].length)]).filter(x => x[1].length);
     const primera = E.filtro === 'pendientes' ? visibles.find(t => t.estado === 'pendiente' && deHoy(t) && !String(t.tipo).startsWith('Cierre')) : null;
-    const grupoHtml = ([tipo, lista]) => `<section class="grupo"><h2>${esc(tipo)} <span class="cuenta">${lista.length}</span></h2>${lista[0].intro ? `<p class="intro-grupo">${esc(lista[0].intro)}</p>` : ''}${lista.map(t => tarjeta(t, i++)).join('')}</section>`;
+    const grupoHtml = ([tipo, lista]) => `<section class="grupo"><h2>${esc(tipo)} <span class="cuenta">${lista.length}</span></h2>${lista[0].intro ? `<p class="intro-grupo">${esc(lista[0].intro)}</p>` : ''}${motivoDeTipo(tipo)}${lista.map(t => tarjeta(t, i++)).join('')}</section>`;
     let i = 0;
     // «Lista de espera de hoy» va justo después del bloque que trae el checklist de apertura (la tarea principal); si no hay apertura pendiente, al final
     let esperaPendiente = true;
@@ -4044,8 +4055,17 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const mostrar = E.errorCarga && sinDatos ? `<div class="vacio" style="margin-top:18px"><p>${esc(E.errorCarga)}</p><p>La pantalla vuelve a intentarlo sola. Tus marcas no se pierden.</p><button class="boton" data-accion="reintentar">Reintentar ahora</button></div>` : cuerpo;
     const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() + bandaReservas() : E.vista === 'planes' ? bandaPedidos() : '';
     const sc0 = app.querySelector('.cal-scroll'); if (sc0) E.calScroll = sc0.scrollTop;
+    // La pantalla no se corre al marcar ni al abrir una tarea (Emanuel, 03/12/2026): se guarda dónde estaba la primera tarjeta a la vista y, al redibujar, se vuelve a ese lugar
+    const mismaVista = E.vistaDibujada === E.vista, y0 = window.scrollY;
+    let ancla = null;
+    if (mismaVista) for (const h of app.querySelectorAll('button.cabeza[data-accion="abrir"][data-id]')) { const r = h.getBoundingClientRect(); if (r.bottom > 0) { ancla = { id: h.dataset.id, top: r.top }; break; } }
+    E.vistaDibujada = E.vista;
     app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
     const sc = app.querySelector('.cal-scroll'); if (sc) sc.scrollTop = E.calScroll != null ? E.calScroll : Number(sc.dataset.ini) || 0;
+    if (mismaVista) {
+      const n = ancla && [...app.querySelectorAll('button.cabeza[data-accion="abrir"][data-id]')].find(h => h.dataset.id === ancla.id);
+      if (n) window.scrollBy(0, n.getBoundingClientRect().top - ancla.top); else window.scrollTo(0, y0);
+    }
     const abierto = app.querySelector('.marca-form select');
     if (abierto && !E.errorForm) abierto.focus({ preventScroll: true });
     chatDespuesDeRender();
