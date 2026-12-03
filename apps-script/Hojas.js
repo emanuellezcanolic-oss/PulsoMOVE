@@ -39,7 +39,7 @@ const COLUMNAS = {
   // PulsoMOVE Profes: planes a renovar por profe. No confundir con `profes`, que es la llegada por QR
   profe_tareas: ['id', 'fecha', 'sede', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'tipo', 'accion', 'vence', 'alta', 'estado', 'hecha_en', 'hecha_dni', 'nota', 'cargada', 'cerrada_en'],
   // Socios activos de cada profe con su última evaluación y los horarios en que suelen venir (pulso_profes.py)
-  profe_reeval: ['id', 'sede', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'ultima_eval', 'dias', 'habitos', 'cargada'],
+  profe_reeval: ['id', 'sede', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'ultima_eval', 'dias', 'habitos', 'cargada', 'sin_objetivo'],
   // Reevaluaciones pospuestas por el profe (impasse, lesión, vacaciones...): hasta qué fecha y por qué (Emanuel, 02/12/2026)
   reeval_pospuestas: ['id', 'sede', 'socio_id', 'socio_nombre', 'profe_dni', 'profe', 'motivo', 'hasta', 'creada', 'nota'],
   // Revisión del plan renovado contra el anterior: % customizado, saltos de escalón, RPE y la respuesta del profe

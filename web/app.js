@@ -1474,6 +1474,15 @@
         <button class="boton claro" data-accion="plan-deshacer" data-id="${esc(t.id)}">Deshacer</button></div>`).join('')}</details>`;
   }
 
+  // Socios sin objetivo cargado en MOVE: preguntarlo y cargarlo es del profe (Emanuel, 03/12/2026)
+  function bloqueSinObjetivo(M) {
+    const L = M.sin_objetivo || [];
+    if (!L.length) return '';
+    return `<details class="catalogo sin-objetivo"><summary>🎯 Socios sin objetivo cargado (${L.length}): preguntales qué quieren lograr y cargalo en MOVE</summary>
+      <p class="aclara">Se cierra solo cuando MOVE muestra el objetivo del socio.</p>
+      ${L.map(s => `<div class="hecha-fila"><span><b>${esc(s.socio_nombre)}</b>${s.sede ? ' · ' + esc(SEDES[s.sede] || s.sede) : ''}</span></div>`).join('')}</details>`;
+  }
+
   function vistaPlanes() {
     if (!E.planes) return '<div class="cargando">Cargando tus planes…</div>';
     const M = E.planes.mio;
@@ -1492,6 +1501,7 @@
       ${bandaTurnosProfe()}
       ${bloqueAvisosDueno(M.avisos_dueno)}
       ${bloqueAvisosCondicion(M.avisos_condicion, 'planes')}
+      ${bloqueSinObjetivo(M)}
       ${avisoCubrir(M)}
       ${avisoSabado(M)}
       ${avisoAusencia(M)}

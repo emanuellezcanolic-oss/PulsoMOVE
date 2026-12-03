@@ -191,3 +191,16 @@ test('posponer: datos inválidos, "Otro" pide nota, solo el profe de ese socio, 
   assert.equal(reeval(d).recomendadas[0].socio_id, '1');
   assert.equal(pedir(d, { accion: 'profe_reeval_quitar', token: tk, socio_id: '1' }).error, 'no_existe');
 });
+
+test('el profe ve solo sus socios sin objetivo; la PC los marca al cargar', () => {
+  const d = entorno([
+    socio(1, 300, '', { sin_objetivo: 'true', socio_nombre: 'Zeta' }), socio(2, 300, '', { sin_objetivo: 'false' }),
+    socio(3, 300, '', { sin_objetivo: 'true', socio_nombre: 'Alfa' }), socio(4, 300, '', { sin_objetivo: 'true', profe_dni: '99999999' }),
+  ], []);
+  const v = pedir(d, { accion: 'profe_tareas', token: entrar(d) }).data.mio.sin_objetivo;
+  assert.deepEqual(v.map(x => x.socio_nombre), ['Alfa', 'Zeta']);            // solo los suyos, ordenados
+  const d2 = entorno([], []);
+  pedir(d2, { accion: 'cargar_profe_reeval', clave: PROPS.CLAVE_CARGA, hoy: HOY, filas: [socio(1, 300, '', { sin_objetivo: 1 }), socio(2, 300, '', { sin_objetivo: 0 })] });
+  assert.deepEqual(d2.repo.hojas.profe_reeval.map(x => x.sin_objetivo), ['true', 'false']);
+  assert.deepEqual(pedir(d2, { accion: 'profe_tareas', token: entrar(d2) }).data.mio.sin_objetivo.map(x => x.socio_id), ['1']);
+});

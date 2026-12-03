@@ -146,6 +146,7 @@ function profeTareas(req, deps) {
   if (esProfe(usuario)) {
     out.mio = agendaDeProfe(filas.filter(t => t.profe_dni === usuario.dni), hoy);
     out.mio.reeval = reevalDeProfe(usuario, deps, hoy, usuarios);
+    out.mio.sin_objetivo = sociosSinObjetivo(usuario, deps);
     out.mio.extra = sociosPlanExtra(usuario, deps);
     out.mio.avisos_condicion = avisosCondicionDe(usuario, usuarios, deps, 'profe');
     out.mio.avisos_dueno = avisosDuenoDe(usuario, deps, usuarios);
@@ -411,6 +412,15 @@ function reevalDeProfe(usuario, deps, hoy, usuarios) {
   };
 }
 
+// Socios del profe que no tienen objetivo en MOVE (Emanuel, 03/12/2026): preguntarlo y cargarlo es del profe, no de recepción.
+// La lista la arma la PC cada día; el socio sale solo cuando MOVE ya muestra su objetivo.
+function sociosSinObjetivo(usuario, deps) {
+  return deps.repo.leer('profe_reeval')
+    .filter(c => c.profe_dni === usuario.dni && esVerdad(c.sin_objetivo))
+    .map(c => ({ socio_id: c.socio_id, socio_nombre: c.socio_nombre, sede: c.sede }))
+    .sort((a, b) => a.socio_nombre.localeCompare(b.socio_nombre));
+}
+
 function cargarProfeReeval(req, deps) {
   exigirClave(req, deps);
   if (!Array.isArray(req.filas)) falla('datos_invalidos');
@@ -418,6 +428,7 @@ function cargarProfeReeval(req, deps) {
     id: texto(x && x.id), sede: texto(x && x.sede), profe: texto(x && x.profe), profe_dni: normalizarDni(x && x.profe_dni),
     socio_id: texto(x && x.socio_id), socio_nombre: texto(x && x.socio_nombre), ultima_eval: texto(x && x.ultima_eval),
     dias: texto(x && x.dias), habitos: texto(x && x.habitos), cargada: texto(req.hoy) || deps.hoy(),
+    sin_objetivo: x && x.sin_objetivo ? 'true' : 'false',   // el socio no tiene objetivo cargado en MOVE: lo pregunta y lo carga su profe
   }));
   if (!filas.every(x => x.id && SEDES.indexOf(x.sede) >= 0 && x.profe && x.socio_id)) falla('datos_invalidos');
   deps.repo.escribir('profe_reeval', filas);
