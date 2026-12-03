@@ -197,9 +197,10 @@ test('la comprobación previa dice qué calendarios se encuentran y qué profes 
   assert.equal(r.some(x => x.profe === 'Rita Sosa'), false);
 });
 
-test('las demás sedes no se marcan para Google', () => {
+test('las sedes con agenda se marcan para Google; las demás no', () => {
   assert.equal(L.agendaGoogleMarca('puelo'), 'pendiente');
-  assert.equal(L.agendaGoogleMarca('bolson'), '');
+  assert.equal(L.agendaGoogleMarca('bolson'), 'pendiente');
+  assert.equal(L.agendaGoogleMarca('otra'), '');
 });
 
 test('la franja ocupada termina bien aunque pase de la hora y nunca pasa de medianoche', () => {

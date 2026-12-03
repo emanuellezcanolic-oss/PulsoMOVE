@@ -48,3 +48,5 @@ Antes de subir (una sola vez):
 Los turnos reservados antes de activarlo no se copian a Google. Cambiar un calendario o sumar un profe: `AGENDA_CALENDARIOS` en `AgendaGoogle.js`.
 
 Bariloche (desde 02/12/2026): se reserva igual desde la Agenda. Solo Sol tiene calendario (`Sol`, que `movebariloche@gmail.com` debe compartir con «Hacer cambios en eventos»); los turnos de Camila, Hugo y Estefanía quedan `sin_calendario` hasta que se agregue su calendario en `AGENDA_CALENDARIOS`.
+
+El Bolsón (desde 02/12/2026): calendarios `Evaluaciones Belen`, `Evaluaciones Enzo`, `Sofi Bertinotti Evaluaciones` y el `Turnero Ema` sin descripción (el de Puelo lleva `LAGOPUELO`; en `AGENDA_CALENDARIOS` la descripción `'-'` significa «sin descripción»). Daniel El Khazen está mapeado a `Pacientes Nutri` pero solo recibe turnos cuando tenga rol `profe` y un horario en `profe_horarios`.

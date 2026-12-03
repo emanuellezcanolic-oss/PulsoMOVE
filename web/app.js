@@ -3911,7 +3911,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'planes' ? vistaPlanes() : E.vista === 'profes' ? vistaProfes() : E.vista === 'pmes' ? vistaMesProfe()
       : E.vista === 'pres' ? vistaResumenProfes()
       : E.vista === 'ppl' ? vistaPlanilla()
-      : E.vista === 'cal' ? PulsoCalendario.vista(E.cal, E.calSede || '', E.calDia, esc, E.calModo || 'semana')
+      : E.vista === 'cal' ? PulsoCalendario.vista(E.cal, E.calSede || '', E.calDia, esc, E.calModo || 'semana', E.calOcultos || (E.calOcultos = (() => { try { const v = JSON.parse(localStorage.getItem('pulso_cal_ocultos') || '[]'); return Array.isArray(v) ? v : []; } catch (e3) { return []; } })()))
       : E.vista === 'ped' ? PulsoPedidos.vistaCoord(E.ped, E.pedForm, esc)
       : E.vista === 'espera' ? ESP.vista()
       : E.vista === 'phor' ? (E.planes ? vistaAgendaEquipo(true) : '<div class="cargando">Cargando…</div>')
@@ -4515,6 +4515,14 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       return;
     }
     if (a === 'cal-sede') { E.calSede = el.dataset.s; render(); return; }
+    if (a === 'cal-prof' || a === 'cal-prof-todos' || a === 'cal-prof-nadie') {
+      const nombres = Array.prototype.map.call(app.querySelectorAll('[data-accion="cal-prof"]'), x => x.dataset.p);
+      const oc = (E.calOcultos || []).slice();
+      if (a === 'cal-prof') { const i = oc.indexOf(el.dataset.p); if (i >= 0) oc.splice(i, 1); else oc.push(el.dataset.p); }
+      E.calOcultos = a === 'cal-prof-todos' ? [] : a === 'cal-prof-nadie' ? nombres : oc;
+      try { localStorage.setItem('pulso_cal_ocultos', JSON.stringify(E.calOcultos)); } catch (e2) { /* sin guardar */ }
+      render(); return;
+    }
     if (a === 'cal-dia') { E.calDia = el.dataset.f; render(); const d = app.querySelector('.cal-detalle'); if (d) d.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
     if (a === 'cal-mes') { E.calMes = el.dataset.m; E.calDia = ''; cargarVista(); return; }
     if (a === 'cal-nav') { E.calDia = el.dataset.d; if (el.dataset.modo) E.calModo = el.dataset.modo; cargarVista(); return; }

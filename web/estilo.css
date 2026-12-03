@@ -1194,3 +1194,8 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .cal-ahora { position: absolute; left: 0; right: 0; height: 2px; background: #ea4335; z-index: 2; pointer-events: none; }
 .cal-ahora::before { content: ''; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #ea4335; }
 .cal-acciones { flex-wrap: wrap; }
+
+/* Profesionales tildables del calendario (02/12/2026) */
+.cal-profes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 6px 0 2px; }
+.cal-prof { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: .92rem; }
+.cal-prof i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }

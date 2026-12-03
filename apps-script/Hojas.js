@@ -311,7 +311,7 @@ function calendarioGoogle() {
   const buscarCal = id => { const c = CalendarApp.getCalendarById(id); if (!c) throw new Error('No se puede abrir el calendario (¿falta compartirlo con esta cuenta?)'); return c; };
   return {
     resolver: (nombre, descripcion) => {
-      const cs = CalendarApp.getCalendarsByName(nombre).filter(c => !descripcion || c.getDescription() === descripcion);
+      const cs = CalendarApp.getCalendarsByName(nombre).filter(c => !descripcion || (descripcion === '-' ? !c.getDescription() : c.getDescription() === descripcion));
       if (cs.length !== 1) throw new Error('Calendario «' + nombre + '»: se encontraron ' + cs.length + ' (tiene que ser uno)');
       return cs[0].getId();
     },

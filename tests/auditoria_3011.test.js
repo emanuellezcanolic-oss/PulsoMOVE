@@ -40,7 +40,8 @@ test('«hecho» no se marca antes de la fecha y se puede deshacer', () => {
 });
 
 test('coordinador que es profe de otra sede abre las horas para evaluar', () => {
-  const r = pedir(entorno('2026-12-01'), AFUERA.dni, { accion: 'agenda_franjas_ver' });
+  // desde el 02/12 Bolsón también tiene agenda: sin pedir sede abre la suya, y pidiendo Puelo ve a su profe
+  const r = pedir(entorno('2026-12-01'), AFUERA.dni, { accion: 'agenda_franjas_ver', sede: 'puelo' });
   assert.equal(r.ok, true);
   assert.equal(r.data.profe_dni, PROFE.dni);
 });

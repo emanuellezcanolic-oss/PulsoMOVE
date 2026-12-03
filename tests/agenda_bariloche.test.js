@@ -50,7 +50,7 @@ test('las horas para evaluar se ven por sede, y coordinación elige cuál', () =
   const d = entorno();
   const b = pedir(d, COORD.dni, { accion: 'agenda_franjas_ver', sede: 'bariloche' }).data;
   assert.equal(b.sede, 'bariloche');
-  assert.deepEqual(b.sedes, ['puelo', 'bariloche']);
+  assert.deepEqual(b.sedes, ['puelo', 'bariloche', 'bolson']);
   assert.deepEqual(b.profes.map(p => p.nombre).sort(), ['Camila Paz', 'Sol Carballo']);
   assert.equal(pedir(d, COORD.dni, { accion: 'agenda_franjas_ver' }).data.sede, 'puelo');
 });

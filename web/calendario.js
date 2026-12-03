@@ -10,9 +10,12 @@
   const otroMes = (m, n) => { const d = new Date(m + '-15T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
   const deSede = (sede, x) => !sede || x === sede;
 
-  const TIPOS = { ingreso: 'Ingreso', reevaluacion: 'Reevaluación' };
+  const TIPOS = { ingreso: 'Ingreso', reevaluacion: 'Reevaluación', otro: 'Turno' };
   const ESTADOS = { agendado: '', hecho: '✅ hecho', no_vino: '🚫 no vino' };
-  const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && deSede(sede, t.sede));
+  // Profesionales que se ven (Emanuel, 02/12/2026): los tildados en la barra de arriba; el resto no aparece en ninguna vista
+let OCULTOS = [];
+const oculto = nombre => OCULTOS.some(o => { const x = String(o).toLowerCase(), y = String(nombre || '').toLowerCase(); return x === y; });
+const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && deSede(sede, t.sede) && !oculto(t.profe));
 
   function bloqueTurnos(C, sede, f, esc) {
     const lista = turnosDe(C, sede, f);
@@ -84,7 +87,7 @@
   const hm = h => { const p = String(h || '0:0').split(':'); return Number(p[0]) * 60 + Number(p[1] || 0); };
   const sumar = (f, n) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const lunesDe = f => sumar(f, -diaSemana(f));
-  const durDe = t => (t.tipo === 'ingreso' ? 60 : 45);
+  const durDe = t => (t.tipo === 'reevaluacion' ? 45 : 60);
   const sinTilde = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
   const mismo = (a, b) => { const x = sinTilde(a), y = sinTilde(b); return !!x && !!y && (x === y || x.indexOf(y) === 0 || y.indexOf(x) === 0); };
   const corto = f => Number(f.slice(8)) + ' ' + MESES[Number(f.slice(5, 7)) - 1].slice(0, 3);
@@ -113,7 +116,7 @@
     let a = 7, b = 22;
     fechas.forEach(f => {
       turnosDe(C, sede, f).forEach(t => { a = Math.min(a, Math.floor(hm(t.hora) / 60)); b = Math.max(b, Math.ceil((hm(t.hora) + durDe(t)) / 60)); });
-      (C.dias[f] ? C.dias[f].trabajan : []).filter(x => deSede(sede, x.sede)).forEach(x => { a = Math.min(a, Math.floor(hm(x.desde) / 60)); b = Math.max(b, Math.ceil(hm(x.hasta) / 60)); });
+      (C.dias[f] ? C.dias[f].trabajan : []).filter(x => deSede(sede, x.sede) && !oculto(x.nombre)).forEach(x => { a = Math.min(a, Math.floor(hm(x.desde) / 60)); b = Math.max(b, Math.ceil(hm(x.hasta) / 60)); });
     });
     return [a, Math.min(b, 24)];
   }
@@ -173,11 +176,11 @@
       if (trabajo) c.trabajo.push(trabajo);
       return c;
     };
-    d.trabajan.forEach(x => poner(x.nombre, x));
-    d.sabado.filter(x => !x.ausente).forEach(x => poner(x.nombre, null));
+    d.trabajan.filter(x => !oculto(x.nombre)).forEach(x => poner(x.nombre, x));
+    d.sabado.filter(x => !x.ausente && !oculto(x.nombre)).forEach(x => poner(x.nombre, null));
     turnosDe(C, sede, f).forEach(t => poner(t.profe, null).turnos.push(t));
     const aviso = d.feriado || d.ausentes.length ? `<div class="cal-dia-celda">${chipsAusentes(d, esc)}</div>` : '';
-    if (!cols.length) return `<p class="vacio">Nadie tiene horario ni evaluaciones este día.</p>${aviso}`;
+    if (!cols.length) return `<p class="vacio">${OCULTOS.length ? 'No hay nadie para mostrar con los profesionales tildados.' : 'Nadie tiene horario ni evaluaciones este día.'}</p>${aviso}`;
     const [h0, h1] = rango(C, [f], sede), color = colores(C);
     const cab = cols.map(c => `<div class="cal-cab-prof"><i style="background:${color(c.nombre)}"></i>${esc(c.nombre.split(' ')[0])}<small>${c.trabajo.length ? c.trabajo.map(x => x.desde + '–' + x.hasta).join(' · ') : ''}</small></div>`);
     const html = cols.map(c => columna(C, f, c.turnos, c.trabajo.length ? c.trabajo : null, h0, h1, sede, () => color(c.nombre), esc, false));
@@ -211,16 +214,30 @@
     return `<div class="cal-barra"><div class="cal-nav">${nav}</div><b class="cal-titulo">${tituloRango(modo, C, f)}</b><div class="cal-modos">${modos}</div></div>`;
   }
 
+  // Los profesionales de la sede elegida, para tildarlos o destildarlos (cada uno con su color)
+  function panelProfes(C, sede, esc) {
+    const nombres = [];
+    const sumarN = n => { if (n && !nombres.some(x => x.toLowerCase() === String(n).toLowerCase())) nombres.push(n); };
+    (C.turnos || []).filter(t => deSede(sede, t.sede)).forEach(t => sumarN(t.profe));
+    Object.keys(C.dias).forEach(f => C.dias[f].trabajan.filter(x => deSede(sede, x.sede)).forEach(x => sumarN(x.nombre)));
+    nombres.sort((a, b) => a.localeCompare(b));
+    if (nombres.length < 2) return '';
+    const color = colores(C);
+    const items = nombres.map(n => `<label class="cal-prof"><input type="checkbox" data-accion="cal-prof" data-p="${esc(n)}"${oculto(n) ? '' : ' checked'}><i style="background:${color(n)}"></i>${esc(n)}</label>`).join('');
+    return `<div class="cal-profes" role="group" aria-label="Profesionales"><span class="aclara">Profesionales</span>${items}<button class="chip" data-accion="cal-prof-todos">Todos</button><button class="chip" data-accion="cal-prof-nadie">Ninguno</button></div>`;
+  }
+
   // C = lo que devuelve calendario_ver; sede '' = todas; modo: dia | semana | mes (sin modo, el mes de siempre)
-  function vista(C, sede, elegido, esc, modo) {
+  function vista(C, sede, elegido, esc, modo, ocultos) {
     if (!C) return '<div class="cargando">Cargando…</div>';
+    OCULTOS = ocultos || [];
     modo = modo || 'mes';
     const f = C.dias[elegido] ? elegido : (C.dias[C.hoy] ? C.hoy : C.mes + '-01');
     const chips = [['', 'Todas las sedes']].concat(Object.keys(SEDES).map(k => [k, SEDES[k]]))
       .map(([k, n]) => `<button class="chip" data-accion="cal-sede" data-s="${k}" aria-pressed="${sede === k}">${n}</button>`).join('');
     const cabeza = `<h1 class="titulo">Calendario</h1>
       ${C.puede_franjas ? '<button class="boton claro" data-accion="cal-franjas">🕒 Horas para evaluar</button>' : ''}
-      <div class="filtros">${chips}</div>${barra(C, modo, f)}`;
+      <div class="filtros">${chips}</div>${panelProfes(C, sede, esc)}${barra(C, modo, f)}`;
     if (modo === 'mes') {
       return `${cabeza}<p class="bajada">Tocá un día para ver el detalle y reservar.</p>${grilla(C, sede, f, esc)}${detalle(C, sede, f, esc)}`;
     }

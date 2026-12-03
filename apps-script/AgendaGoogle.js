@@ -18,6 +18,15 @@ const AGENDA_CALENDARIOS = {
   bariloche: [
     { profe: ['Sol Carballo', 'Sol'], calendario: 'Sol', descripcion: 'Kinesiologia' },
   ],
+  // El Bolsón (02/12/2026). «Turnero Ema» existe dos veces (la de Puelo lleva LAGOPUELO): la de Bolsón es la que no tiene descripción ('-').
+  // Daniel El Khazen: su calendario sería «Pacientes Nutri»; todavía no recibe turnos porque no tiene horario en la sede (ver docs).
+  bolson: [
+    { profe: ['Belén Juárez', 'Belén', 'Belu'], calendario: 'Evaluaciones Belen' },
+    { profe: ['Enzo Legammari', 'Enzo'], calendario: 'Evaluaciones Enzo' },
+    { profe: ['Sofía Bertinotti', 'Sofi', 'Sofía'], calendario: 'Sofi Bertinotti Evaluaciones' },
+    { profe: ['Emanuel Lezcano', 'Emanuel'], calendario: 'Turnero Ema', descripcion: '-' },
+    { profe: ['Daniel El Khazen', 'Daniel'], calendario: 'Pacientes Nutri' },
+  ],
 };
 const GOOGLE_TIPOS = { ingreso: 'Evaluación inicial', reevaluacion: 'Reevaluación' };
 // Lo que dura cada una en el calendario (la reevaluación lleva entre 30 y 45 minutos: se reserva el máximo, Emanuel 02/12/2026)

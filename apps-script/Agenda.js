@@ -2,8 +2,9 @@
 // Turnos en punto (7, 8, 9…). Ingreso 2 puntos, reevaluación 1; tope 5 puntos por turno de 6 horas. El profe evalúa estando en sala.
 // Empezó en Lago Puelo; desde el 02/12/2026 también Bariloche (Emanuel).
 
-const AGENDA_SEDES = ['puelo', 'bariloche'];
-const AGENDA_TIPOS = { ingreso: { nombre: 'Evaluación de ingreso', puntos: 2 }, reevaluacion: { nombre: 'Reevaluación', puntos: 1 } };
+const AGENDA_SEDES = ['puelo', 'bariloche', 'bolson'];      // El Bolsón desde el 02/12/2026 (Emanuel)
+const AGENDA_TIPOS = { ingreso: { nombre: 'Evaluación de ingreso', puntos: 2 }, reevaluacion: { nombre: 'Reevaluación', puntos: 1 },
+  otro: { nombre: 'Otro turno', puntos: 0 } };      // otro: solo lo que viene importado del Google Calendar (readaptación, nutrición…); no se reserva desde la app
 const AGENDA_ESTADOS = ['agendado', 'hecho', 'no_vino', 'cancelado'];
 const AGENDA_PUNTOS_POR_6H = 5;
 const AGENDA_DIAS_ADELANTE = 60;
@@ -78,7 +79,7 @@ function agendaFechaValida(deps, fecha) {
 
 function agendaPedido(req, deps) {
   const fecha = texto(req.fecha), sede = texto(req.sede), tipo = texto(req.tipo);
-  if (!agendaFechaValida(deps, fecha) || AGENDA_SEDES.indexOf(sede) < 0 || !AGENDA_TIPOS[tipo]) falla('datos_invalidos');
+  if (!agendaFechaValida(deps, fecha) || AGENDA_SEDES.indexOf(sede) < 0 || !AGENDA_TIPOS[tipo] || tipo === 'otro') falla('datos_invalidos');
   return { fecha: fecha, sede: sede, tipo: tipo };
 }
 
