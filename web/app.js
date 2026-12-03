@@ -3819,7 +3819,21 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const fila = r => `<div class="fichaje"><div><b>${esc(r.socio)}</b><span>${esc(r.clase)} de las ${esc(r.hora)}. ${textoReserva(r)}</span><input class="reserva-detalle" data-id="${esc(r.id)}" maxlength="300" placeholder="Si ya te contó qué pasó, anotalo (opcional)" aria-label="Qué pasó con ${esc(r.socio)}"></div><div class="fichaje-botones">${botones(r)}</div></div>`;
     return `<section id="banda-reservas" class="fichajes"><button class="reservas-titulo" data-accion="reservas-plegar" aria-expanded="${E.reservasPlegadas ? 'false' : 'true'}">Reservaron y no escanearon: ${R.length} <span>${E.reservasPlegadas ? 'Ver' : 'Ocultar'}</span></button>${E.reservasPlegadas ? '' : R.map(fila).join('')}</section>`;
   }
+  // Las bandas de arriba (fichajes, reservas) se redibujan solas: si cambian de alto, la lista de tareas se corría sola.
+  // Se guarda dónde estaba la primera tarjeta a la vista y se vuelve a ese lugar.
+  function conservarLugar(fn) {
+    const cab = [...app.querySelectorAll('button.cabeza[data-accion="abrir"][data-id]')].find(h => h.getBoundingClientRect().bottom > 0);
+    const top = cab ? cab.getBoundingClientRect().top : 0, id = cab ? cab.dataset.id : null;
+    fn();
+    if (!id) return;
+    const n = [...app.querySelectorAll('button.cabeza[data-accion="abrir"][data-id]')].find(h => h.dataset.id === id);
+    if (n) { const d = n.getBoundingClientRect().top - top; if (Math.abs(d) > 1) window.scrollBy(0, d); }
+  }
+
   function mostrarFichajes(F) {
+    conservarLugar(() => mostrarFichajesSinLugar(F));
+  }
+  function mostrarFichajesSinLugar(F) {
     E.fichajes = F;
     const banda = document.getElementById('banda-fichajes');
     if (banda) banda.outerHTML = bandaFichajes();
@@ -4093,7 +4107,13 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     // La pantalla no se corre al marcar ni al abrir una tarea (Emanuel, 03/12/2026): se guarda dónde estaba la primera tarjeta a la vista y, al redibujar, se vuelve a ese lugar
     const mismaVista = E.vistaDibujada === E.vista, y0 = window.scrollY;
     let ancla = null;
-    if (mismaVista) for (const h of app.querySelectorAll('button.cabeza[data-accion="abrir"][data-id]')) { const r = h.getBoundingClientRect(); if (r.bottom > 0) { ancla = { id: h.dataset.id, top: r.top }; break; } }
+    // Se ancla a la tarjeta que se tocó (no se mueve al abrirla) o, si se acaba de marcar, a otra a la vista: la marcada se va de lugar y arrastraría la pantalla
+    if (mismaVista) {
+      const cab = [...app.querySelectorAll('button.cabeza[data-accion="abrir"][data-id]')].filter(h => h.getBoundingClientRect().bottom > 0);
+      const h = (E.anclaId && cab.find(x => x.dataset.id === E.anclaId)) || cab.find(x => x.dataset.id !== E.anclaSaltear);
+      if (h) ancla = { id: h.dataset.id, top: h.getBoundingClientRect().top };
+    }
+    E.anclaId = null; E.anclaSaltear = null;
     E.vistaDibujada = E.vista;
     app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
     const sc = app.querySelector('.cal-scroll'); if (sc) sc.scrollTop = E.calScroll != null ? E.calScroll : Number(sc.dataset.ini) || 0;
@@ -4637,6 +4657,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       else { t.estado = 'hecha'; t.resultado_local = marca.resultado; }
       E.abierta = null;
       E.errorForm = '';
+      E.anclaSaltear = t.id;
       render();
       aviso(marca.resultado === 'ESPERANDO' ? `Listo: vuelve a aparecer el ${ddmm(marca.fecha)}.` : r.enviada ? 'Guardado.' : 'Guardado en este equipo. Se envía solo cuando vuelva la conexión.', !r.enviada);
       E.ultimaMarca = Date.now();
@@ -4761,7 +4782,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         mostrarFichajes(Object.assign({}, E.fichajes, { reservas: r.reservas }));
       } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
     }
-    else if (a === 'reservas-plegar') { E.reservasPlegadas = !E.reservasPlegadas; document.getElementById('banda-reservas').outerHTML = bandaReservas(); }
+    else if (a === 'reservas-plegar') { E.reservasPlegadas = !E.reservasPlegadas; conservarLugar(() => { document.getElementById('banda-reservas').outerHTML = bandaReservas(); }); }
     else if (a === 'vista') irA(el.dataset.v);
     else if (a === 'grupo') { const x = pestanasDisponibles().find(q => q[2] === el.dataset.g); if (x) irA(x[0]); }
     else if (a === 'plan-marcar') {
@@ -5063,7 +5084,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
     }
     else if (a === 'filtro') { E.filtro = el.dataset.f; E.abierta = null; render(); }
-    else if (a === 'abrir') { E.abierta = E.abierta === el.dataset.id ? null : el.dataset.id; E.abiertaEn = new Date().toISOString(); E.errorForm = ''; render(); }
+    else if (a === 'abrir') { E.anclaId = el.dataset.id; E.abierta = E.abierta === el.dataset.id ? null : el.dataset.id; E.abiertaEn = new Date().toISOString(); E.errorForm = ''; render(); }
     else if (a === 'adelantar') { E.adelantar = !E.adelantar; cargarVista(); }
     else if (a === 'activar-avisos') { Notification.requestPermission().then(() => { render(); if (Notification.permission === 'granted') push('¡Listo!', 'Los avisos de PulsoMOVE van a aparecer acá.'); }); }
     else if (a === 'probar-cierre' || a === 'probar-cierre-real') dialogoCierre(true);
