@@ -1630,6 +1630,7 @@ const ACCIONES = {
   calendario_ver: (r, d) => calendarioVer(r, d),
   agenda_dia: (r, d) => agendaDia(r, d),
   agenda_socios: (r, d) => agendaSocios(r, d),
+  cargar_socios_sede: (r, d) => cargarSociosSede(r, d),
   agenda_guardar: (r, d) => agendaGuardar(r, d),
   agenda_estado: (r, d) => agendaEstado(r, d),
   agenda_franjas_ver: (r, d) => agendaFranjasVer(r, d),

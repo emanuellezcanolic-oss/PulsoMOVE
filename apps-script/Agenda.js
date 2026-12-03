@@ -95,7 +95,10 @@ function agendaSocios(req, deps) {
   if (!agendaReserva(usuario)) falla('prohibido');
   const vistos = {}, out = [];
   const sede = texto(req.sede);      // la de la reserva; sin sede, los de todas las que tienen agenda
-  deps.repo.leer('profe_planilla').forEach(f => {
+  // todos los socios de la sede (hoja socios_sede, de la API de MOVE); si todavía no se cargó, los de las planillas de los profes
+  const todos = deps.repo.leer('socios_sede');
+  const fuente = todos.length ? todos : deps.repo.leer('profe_planilla');
+  fuente.forEach(f => {
     const id = texto(f.socio_id);
     if (!id || vistos[id] || !texto(f.nombre) || AGENDA_SEDES.indexOf(f.sede) < 0 || (sede && f.sede !== sede)) return;
     vistos[id] = true;
@@ -111,6 +114,10 @@ function agendaGuardar(req, deps) {
   const hora = texto(req.hora), dni = normalizarDni(req.profe_dni);
   const socioId = texto(req.socio_id).slice(0, 20), nombre = texto(req.socio_nombre).slice(0, 80);
   if (!horaEntera(hora) || !dni || nombre.length < 3) falla('datos_invalidos');
+  // ingreso: el celular es obligatorio (todavía no es socio, es la única forma de avisarle). Reevaluación: tiene que ser uno de los socios de la sede.
+  let telefono = '';
+  if (p.tipo === 'ingreso') { telefono = leNormalizarCelular(req.telefono); if (!telefono) falla('celular_invalido'); }
+  else if (deps.repo.leer('socios_sede').some(s => s.sede === p.sede) && !deps.repo.leer('socios_sede').some(s => s.sede === p.sede && texto(s.socio_id) === socioId)) falla('datos_invalidos');
   const profe = agendaDisponibles(deps, usuarios, p.fecha, p.sede, p.tipo).profes.find(x => x.dni === dni);
   if (!profe || !profe.horas.some(h => h.hora === hora)) falla('sin_lugar');
   const filas = deps.repo.leer('agenda');
@@ -119,7 +126,7 @@ function agendaGuardar(req, deps) {
   const ts = new Date(deps.ahora()).toISOString();
   const fila = { id: 'ag-' + deps.aleatorio(8), tipo: p.tipo, sede: p.sede, fecha: p.fecha, hora: hora, profe: profe.nombre, profe_dni: dni,
     socio_id: socioId, socio_nombre: nombre, estado: 'agendado', nota: texto(req.nota).slice(0, 200), creado_por: usuario.dni, creado: ts, actualizado: ts,
-    google_estado: agendaGoogleMarca(p.sede) };      // AgendaGoogle.js: la tarea programada lo escribe en el calendario del profe
+    google_estado: agendaGoogleMarca(p.sede), telefono: telefono };      // AgendaGoogle.js: la tarea programada lo escribe en el calendario del profe
   filas.push(fila);
   deps.repo.escribir('agenda', filas);
   return { id: fila.id };
@@ -187,4 +194,15 @@ function agendaDelMes(deps, mes, usuario) {
   return deps.repo.leer('agenda').filter(t => t.estado !== 'cancelado' && String(t.fecha).slice(0, 7) === mes)
     .map(t => ({ id: t.id, fecha: t.fecha, hora: t.hora, sede: t.sede, tipo: t.tipo, profe: t.profe, socio: t.socio_nombre, estado: t.estado, nota: t.nota, mio: t.profe_dni === usuario.dni }))
     .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
+}
+
+// La PC (pulso_socios_sede.py) sube todos los socios de cada sede, de la API de MOVE. Reemplaza la hoja entera; sin DNI ni plata.
+function cargarSociosSede(req, deps) {
+  exigirClave(req, deps);
+  if (!Array.isArray(req.filas)) falla('datos_invalidos');
+  const vistos = {};
+  const filas = req.filas.map(x => ({ socio_id: texto(x && x.socio_id), sede: texto(x && x.sede), nombre: texto(x && x.nombre).replace(/\s+/g, ' ').slice(0, 80) }));
+  if (!filas.every(f => f.socio_id && f.nombre && AGENDA_SEDES.indexOf(f.sede) >= 0 && !vistos[f.sede + '|' + f.socio_id] && (vistos[f.sede + '|' + f.socio_id] = true))) falla('datos_invalidos');
+  deps.repo.escribir('socios_sede', filas);
+  return { filas: filas.length };
 }

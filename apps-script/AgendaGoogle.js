@@ -69,7 +69,7 @@ function agendaGoogleEjecutar(t, cal) {
     const evento = cal.buscar(calId, f.id, f.fecha) || cal.crear(calId, {
       pulsoId: f.id,
       titulo: f.socio_nombre + ' - ' + (GOOGLE_TIPOS[f.tipo] || 'Evaluación') + ' (' + (GOOGLE_SEDES[f.sede] || f.sede) + ')',
-      descripcion: 'Agendado desde PulsoMOVE. Sede: ' + (GOOGLE_SEDES[f.sede] || f.sede) + '.' + (f.nota ? '\n' + f.nota : ''),
+      descripcion: 'Agendado desde PulsoMOVE. Sede: ' + (GOOGLE_SEDES[f.sede] || f.sede) + '.' + (f.telefono ? '\nTel: ' + f.telefono : '') + (f.nota ? '\n' + f.nota : ''),
       lugar: 'MOVE - ' + (GOOGLE_SEDES[f.sede] || f.sede),
       desde: f.fecha + 'T' + f.hora + ':00-03:00',
       hasta: agendaGoogleHasta(f.fecha, f.hora, GOOGLE_MINUTOS[f.tipo] || 60),

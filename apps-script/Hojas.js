@@ -84,7 +84,10 @@ const COLUMNAS = {
   aviso_dueno: ['id', 'tarea_id', 'socio_id', 'socio_nombre', 'sede', 'hizo_dni', 'hizo_nombre', 'dueno_dni', 'dueno_nombre', 'estado', 'ts', 'respondida_ts', 'respondio_dni'],
   // Agenda de evaluaciones (Agenda.js): los turnos, y las horas que marca cada profe (origen 'profe') o bloquea coordinación ('coord')
   agenda: ['id', 'tipo', 'sede', 'fecha', 'hora', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'estado', 'nota', 'creado_por', 'creado', 'actualizado',
-           'google_estado', 'google_evento', 'google_calendario', 'google_intentos', 'google_error'],   // AgendaGoogle.js: pendiente | ok | error | sin_calendario
+           'google_estado', 'google_evento', 'google_calendario', 'google_intentos', 'google_error',   // AgendaGoogle.js: pendiente | ok | error | sin_calendario
+           'telefono'],      // obligatorio en las evaluaciones de ingreso (03/12/2026)
+  // Todos los socios de cada sede (de la API de MOVE, 03/12/2026): de acá sale la lista de las reevaluaciones. Sin DNI ni plata. La PC la reemplaza entera.
+  socios_sede: ['socio_id', 'sede', 'nombre'],
   agenda_franjas: ['profe_dni', 'sede', 'dia', 'hora', 'tipo', 'origen', 'por_dni', 'en'],
   chat_conv: ['id', 'tipo', 'nombre', 'miembros', 'creada_por', 'creada', 'ultimo_ts'],
   chat_msg: ['id', 'conv_id', 'ts', 'dni', 'nombre', 'texto', 'ref'],

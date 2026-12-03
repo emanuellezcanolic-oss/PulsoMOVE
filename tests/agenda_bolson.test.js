@@ -13,7 +13,7 @@ function entorno() {
   return d;
 }
 const pedir = (d, dni, req) => L.manejar(Object.assign({ token: L.manejar({ accion: 'login', dni, pin: '4831' }, d).data.token }, req), d);
-const reservar = (d, extra) => pedir(d, RECE.dni, Object.assign({ accion: 'agenda_guardar', fecha: LUNES, sede: 'bolson', tipo: 'ingreso', hora: '09:00', profe_dni: BELEN.dni, socio_id: '1', socio_nombre: 'Juan Testeo' }, extra));
+const reservar = (d, extra) => pedir(d, RECE.dni, Object.assign({ accion: 'agenda_guardar', fecha: LUNES, sede: 'bolson', tipo: 'ingreso', hora: '09:00', profe_dni: BELEN.dni, socio_id: '1', socio_nombre: 'Juan Testeo', telefono: '2944 123456' }, extra));
 
 test('El Bolsón tiene agenda: se reserva y queda marcado para Google', () => {
   const d = entorno();
@@ -53,4 +53,28 @@ test('el calendario oculta a los profesionales destildados', () => {
   assert.ok(sinEnzo.includes('Ana Uno') && !sinEnzo.includes('Beto Dos'));
   const dia = globalThis.PulsoCalendario.vista(C, 'bolson', '2026-12-03', esc, 'dia', ['Belén Juárez']);
   assert.ok(!dia.includes('Ana Uno') && dia.includes('Beto Dos'));
+});
+
+test('evaluación de ingreso: el celular es obligatorio; reevaluación: solo socios de la sede', () => {
+  const d = entorno();
+  assert.equal(reservar(d, { telefono: '' }).error, 'celular_invalido');
+  assert.equal(reservar(d, { telefono: '12' }).error, 'celular_invalido');
+  const ok = reservar(d, { telefono: '2944 123456' });
+  assert.equal(ok.ok, true);
+  assert.equal(d.repo.leer('agenda').find(f => f.id === ok.data.id).telefono.length > 7, true);
+  // sin lista de la sede cargada se acepta cualquiera; con lista, solo los de esa sede
+  d.repo.hojas.socios_sede = [{ socio_id: '7', sede: 'bolson', nombre: 'Ana Paz' }, { socio_id: '8', sede: 'puelo', nombre: 'Beto Gil' }];
+  assert.equal(reservar(d, { tipo: 'reevaluacion', hora: '10:00', socio_id: '8', socio_nombre: 'Beto Gil' }).error, 'datos_invalidos');
+  assert.equal(reservar(d, { tipo: 'reevaluacion', hora: '10:00', socio_id: '7', socio_nombre: 'Ana Paz' }).ok, true);
+  const lista = pedir(d, RECE.dni, { accion: 'agenda_socios', sede: 'bolson' }).data.socios;
+  assert.deepEqual(lista.map(s => s.nombre), ['Ana Paz']);
+});
+
+test('la PC sube los socios de cada sede y reemplaza la lista; sin clave no entra', () => {
+  const d = entorno();
+  const filas = [{ socio_id: '1', sede: 'bolson', nombre: '  Ana   Paz ' }, { socio_id: '2', sede: 'puelo', nombre: 'Beto Gil' }];
+  assert.notEqual(L.manejar({ accion: 'cargar_socios_sede', clave: 'mala', filas }, d).ok, true);
+  assert.equal(L.manejar({ accion: 'cargar_socios_sede', clave: 'clave-prueba', filas }, d).ok, true);
+  assert.deepEqual(d.repo.leer('socios_sede').map(f => f.nombre), ['Ana Paz', 'Beto Gil']);
+  assert.equal(L.manejar({ accion: 'cargar_socios_sede', clave: 'clave-prueba', filas: [filas[0], filas[0]] }, d).ok, false);
 });

@@ -29,10 +29,10 @@ test('sin horas marcadas se ofrecen las de su turno, en punto, con tope de 5 pun
 
 test('2 ingresos y 1 reevaluación llenan el día; no se pisa la hora ni se repite el socio', () => {
   const d = entorno();
-  assert.equal(reservar(d, { tipo: 'ingreso', hora: '08:00' }).ok, true);
+  assert.equal(reservar(d, { tipo: 'ingreso', hora: '08:00', telefono: '2944 123456' }).ok, true);
   assert.equal(reservar(d, { hora: '08:00', socio_id: '2' }).error, 'sin_lugar');
-  assert.equal(reservar(d, { tipo: 'ingreso', hora: '10:00' }).error, 'turno_repetido');
-  assert.equal(reservar(d, { tipo: 'ingreso', hora: '10:00', socio_id: '2', socio_nombre: 'Beto Gil' }).ok, true);
+  assert.equal(reservar(d, { tipo: 'ingreso', hora: '10:00', telefono: '2944 123456' }).error, 'turno_repetido');
+  assert.equal(reservar(d, { tipo: 'ingreso', hora: '10:00', socio_id: '2', socio_nombre: 'Beto Gil', telefono: '2944 123456' }).ok, true);
   assert.equal(javier(d, 'ingreso').horas.length, 0);
   assert.equal(reservar(d, { hora: '12:00', socio_id: '3', socio_nombre: 'Caro Luz' }).ok, true);
   assert.equal(reservar(d, { hora: '13:00', socio_id: '4', socio_nombre: 'Dani Ruiz' }).error, 'sin_lugar');

@@ -30,7 +30,7 @@ test('hoy no se ofrecen las horas que ya pasaron', () => {
 
 test('«hecho» no se marca antes de la fecha y se puede deshacer', () => {
   const d = entorno('2026-12-01');
-  const id = pedir(d, RECE.dni, { accion: 'agenda_guardar', fecha: '2026-12-02', sede: 'puelo', tipo: 'ingreso', hora: '09:00', profe_dni: PROFE.dni, socio_id: '1', socio_nombre: 'Ana Paz' }).data.id;
+  const id = pedir(d, RECE.dni, { accion: 'agenda_guardar', fecha: '2026-12-02', sede: 'puelo', tipo: 'ingreso', hora: '09:00', profe_dni: PROFE.dni, socio_id: '1', socio_nombre: 'Ana Paz', telefono: '2944 123456' }).data.id;
   const estado = e => pedir(d, RECE.dni, { accion: 'agenda_estado', id, estado: e });
   assert.equal(estado('hecho').error, 'datos_invalidos');
   assert.equal(estado('agendado').error, 'datos_invalidos');

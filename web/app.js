@@ -3282,8 +3282,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         <label class="campo">Sede<select name="sede">${sedes.map(s => `<option value="${esc(s)}" ${s === sede ? 'selected' : ''}>${esc(SEDES[s] || s)}</option>`).join('')}</select></label>
         <label class="campo">Qué es<select name="tipo"><option value="reevaluacion">Reevaluación (30 min · 1 punto)</option><option value="ingreso">Evaluación de ingreso (60 min · 2 puntos)</option></select></label>
         <label class="campo">Profe y hora<select name="hueco" required><option value="">Cargando…</option></select><span class="aclara" data-cupo></span></label>
-        <label class="campo">Socio<input name="socio" list="ag-socios" autocomplete="off" required placeholder="Escribí el nombre"><span class="aclara">Si todavía no es socio, escribí nombre y apellido.</span></label>
+        <label class="campo">Socio<input name="socio" list="ag-socios" autocomplete="off" required placeholder="Escribí el nombre"><span class="aclara" data-ayuda-socio></span></label>
         <datalist id="ag-socios"></datalist>
+        <label class="campo" data-telefono hidden>Celular <span class="opcional">(obligatorio)</span><input name="telefono" type="tel" inputmode="tel" autocomplete="off" placeholder="Con código de área, ej. 2944 123456"></label>
         <label class="campo">Nota <span class="opcional">(opcional)</span><input name="nota" maxlength="200"></label>
         <div class="botones"><button class="boton verde">Reservar</button><button type="button" class="boton claro" data-cerrar>Cancelar</button></div>
       </form>`);
@@ -3299,10 +3300,20 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         d.querySelector('[data-cupo]').textContent = grupos ? '' : (r.motivo || 'Los profes de ese día ya llegaron a su cupo. Probá otro día.');
       } catch (e) { falla(e); }
     };
-    form.querySelector('[name=tipo]').onchange = cargarHuecos;
+    // Ingreso: todavía no es socio → nombre libre y celular obligatorio. Reevaluación: se elige de los socios de la sede.
+    const esIngreso = () => form.querySelector('[name=tipo]').value === 'ingreso';
+    const ajustarTipo = () => {
+      const ing = esIngreso();
+      form.querySelector('[data-telefono]').hidden = !ing;
+      form.querySelector('[name=telefono]').required = ing;
+      form.querySelector('[data-ayuda-socio]').textContent = ing ? 'Nombre y apellido de quien viene a evaluarse.' : 'Elegí al socio de la lista de la sede.';
+      form.querySelector('[name=socio]').placeholder = ing ? 'Nombre y apellido' : 'Escribí el nombre y elegilo de la lista';
+    };
+    form.querySelector('[name=tipo]').onchange = () => { ajustarTipo(); cargarHuecos(); cargarSocios(); };
     const cargarSocios = () => {
       Object.keys(porNombre).forEach(k => { delete porNombre[k]; });
       d.querySelector('#ag-socios').innerHTML = '';
+      if (esIngreso()) return;
       cliente.llamar('agenda_socios', { sede: sede }).then(r => {
         const rep = {};
         r.socios.forEach(s => { rep[s.nombre] = (rep[s.nombre] || 0) + 1; });
@@ -3312,17 +3323,21 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       }).catch(falla);
     };
     form.querySelector('[name=sede]').onchange = ev => { sede = ev.target.value; cargarHuecos(); cargarSocios(); };
+    ajustarTipo();
     cargarHuecos();
     cargarSocios();
     form.onsubmit = async ev => {
       ev.preventDefault();
       const f = new FormData(form), escrito = String(f.get('socio')).trim(), s = porNombre[escrito.toLowerCase()];
       const [profe, hora] = String(f.get('hueco')).split('|');
-      if (!s && escrito.split(/\s+/).length < 2) { aviso('Hace falta nombre y apellido.', true); return; }
+      if (esIngreso()) {
+        if (escrito.split(/\s+/).length < 2) { aviso('Hace falta nombre y apellido.', true); return; }
+        if (String(f.get('telefono') || '').replace(/\D/g, '').length < 8) { aviso('El celular es obligatorio en una evaluación de ingreso.', true); return; }
+      } else if (!s) { aviso('Elegí al socio de la lista de la sede.', true); return; }
       const btn = form.querySelector('button.verde');
       btn.disabled = true;
       try {
-        await cliente.llamar('agenda_guardar', { fecha: fecha, sede: sede, tipo: f.get('tipo'), hora: hora, profe_dni: profe, socio_id: s ? s.socio_id : '', socio_nombre: s ? s.nombre : escrito, nota: String(f.get('nota') || '') });
+        await cliente.llamar('agenda_guardar', { fecha: fecha, sede: sede, tipo: f.get('tipo'), hora: hora, profe_dni: profe, socio_id: !esIngreso() && s ? s.socio_id : '', socio_nombre: !esIngreso() && s ? s.nombre : escrito, telefono: esIngreso() ? String(f.get('telefono')).trim() : '', nota: String(f.get('nota') || '') });
         d.close();
         aviso(`✅ Reservado: ${s ? s.nombre : escrito}, ${ddmm(fecha)} a las ${hora}.`);
         cargarVista();
