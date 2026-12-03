@@ -209,6 +209,7 @@
     if (tiene('admin')) p.push(['resumen', 'Resumen semanal', 'Gestión'], ['admin', 'Equipo', 'Gestión']);
     p.push(['cal', '📅 Calendario', coord ? 'Gestión' : 'Mi día']);   // quién está, quién falta y quién cubre: todo el equipo (26/11/2026)
     if (coord) p.push(['ped', '📌 Pedidos', 'Gestión']);   // pedidos de coordinación a recepción y profes (18/11/2026)
+    if (coord) p.push(['mej', '💡 Mejoras', 'Gestión']);   // propuestas de mejora del equipo (03/12/2026)
     p.push(['chat', chatEtiqueta(), coord ? 'Gestión' : 'Mi día']);   // mensajes entre el equipo: todos
     return p;
   }
@@ -646,6 +647,30 @@
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     aviso('⬇️ Pedido bajado para Excel.');
+  }
+
+  // ---------- Propuestas de mejora (Emanuel, 03/12/2026, Mejoras.js / web/mejoras.js) ----------
+  // Botón flotante abajo a la izquierda (el del ranking está a la derecha). En modo práctica también va, con lo inventado.
+  function botonMejora() {
+    if (!cliente.sesion()) return '';
+    return PulsoMejoras.botonFlotante(esc, DEMO);
+  }
+
+  async function accionMejora(a, el) {
+    try {
+      if (a === 'mej-abrir') {
+        const etiqueta = (pestanasDisponibles().find(x => x[0] === E.vista) || [])[1] || '';
+        PulsoMejoras.abrir({ dialogo: dialogo, llamar: (acc, d) => cliente.llamar(acc, d), aviso: aviso, falla: falla, esc: esc, vista: E.vista,
+          pantallas: pestanasDisponibles().map(x => [x[0], String(x[1]).replace(/^[^\p{L}\p{N}]+/u, '').trim()]).filter(x => x[1]),
+          info: () => ({ equipo: window.innerWidth < 760 ? 'celular' : 'compu', version: versionCargada }) });
+      } else if (a === 'mej-filtro') { E.mejFiltro = el.dataset.f; render(); }
+      else if (a === 'mej-estado') {
+        const campo = [...app.querySelectorAll('[data-mej-resp]')].find(x => x.dataset.mejResp === el.dataset.id);
+        el.disabled = true;
+        E.mej = await cliente.llamar('mejora_resolver', { id: el.dataset.id, estado: el.dataset.e, respuesta: campo ? campo.value : undefined });
+        render();
+      }
+    } catch (e) { el.disabled = false; falla(e); }
   }
 
   async function accionPedido(a, el) {
@@ -3606,6 +3631,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       if (E.vista === 'ped') {
         if (E.pedForm) return;   // se está escribiendo un pedido: no pisarlo
         E.ped = await cliente.llamar('pedidos_ver');
+      } else if (E.vista === 'mej') {
+        if (document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-mej-resp]')) return;   // se está contestando: no pisarlo
+        E.mej = await cliente.llamar('mejoras_ver');
       } else if (E.vista === 'hoy') {
         // los dos pedidos a la vez: antes uno esperaba al otro
         const [r, dia] = await Promise.all([cliente.llamar('mis_tareas', E.adelantar ? { adelantar: true } : {}), cliente.llamar('mi_dia')]);
@@ -4007,15 +4035,16 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'ppl' ? vistaPlanilla()
       : E.vista === 'cal' ? PulsoCalendario.vista(E.cal, E.calSede || '', E.calDia, esc, E.calModo || 'semana', E.calOcultos || (E.calOcultos = (() => { try { const v = JSON.parse(localStorage.getItem('pulso_cal_ocultos') || '[]'); return Array.isArray(v) ? v : []; } catch (e3) { return []; } })()))
       : E.vista === 'ped' ? PulsoPedidos.vistaCoord(E.ped, E.pedForm, esc)
+      : E.vista === 'mej' ? PulsoMejoras.vistaBandeja(E.mej, E.mejFiltro || 'abiertas', esc)
       : E.vista === 'espera' ? ESP.vista()
       : E.vista === 'phor' ? (E.planes ? vistaAgendaEquipo(true) : '<div class="cargando">Cargando…</div>')
       : E.vista === 'pliq' ? (E.planes ? `<h1 class="titulo">${tiene('admin') ? 'Comisiones y tareas del mes' : 'Tareas del mes'} <span>·</span> profes</h1>${vistaTareasMesCoord()}${tablaComisiones()}` : '<div class="cargando">Cargando…</div>')
       : '<div class="vacio">Tu usuario no tiene ninguna vista asignada. Avisale a Emanuel.</div>';
-    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, espera: !E.esp, cal: !E.cal }[E.vista];
+    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
     const mostrar = E.errorCarga && sinDatos ? `<div class="vacio" style="margin-top:18px"><p>${esc(E.errorCarga)}</p><p>La pantalla vuelve a intentarlo sola. Tus marcas no se pierden.</p><button class="boton" data-accion="reintentar">Reintentar ahora</button></div>` : cuerpo;
     const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() + bandaReservas() : E.vista === 'planes' ? bandaPedidos() : '';
     const sc0 = app.querySelector('.cal-scroll'); if (sc0) E.calScroll = sc0.scrollTop;
-    app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking();
+    app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
     const sc = app.querySelector('.cal-scroll'); if (sc) sc.scrollTop = E.calScroll != null ? E.calScroll : Number(sc.dataset.ini) || 0;
     const abierto = app.querySelector('.marca-form select');
     if (abierto && !E.errorForm) abierto.focus({ preventScroll: true });
@@ -4657,6 +4686,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     } else if (a === 'cerrar-app') cerrarApp();
     else if (a.indexOf('chat-') === 0) accionChat(a, el);
     else if (a.indexOf('ped-') === 0) await accionPedido(a, el);
+    else if (a.indexOf('mej-') === 0) await accionMejora(a, el);
     else if (a.indexOf('esp-') === 0) await ESP.accion(a, el);
     else if (a.indexOf('pds-') === 0) await PDS.accion(a, el);
     else if (a.indexOf('lp-') === 0) await PLP.accion(a, el);

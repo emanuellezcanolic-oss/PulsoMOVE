@@ -149,3 +149,6 @@ dialog { background: #1b1b19; color: #f4f3f2; border: 1px solid var(--linea); }
 .datos { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)) !important; gap: 16px 12px; }
 .datos .dato strong { font-size: 24px; white-space: nowrap; color: #fff; }
 .datos .dato span { font-size: 13px; }
+
+/* Propuestas de mejora (03/12/2026) */
+.boton-mejora { background: #26251f !important; color: #f4f3f2 !important; border: 1px solid #6a675f !important; border-radius: 999px; }

@@ -79,6 +79,8 @@ const COLUMNAS = {
   // Aviso "¿Cómo viene?" (Avisos.js): una fila por respuesta. vence = el vencimiento al que respondían; hasta = fecha de renovación o de vuelta.
   // respuesta: renueva | vacaciones | vacaciones_pedida (la pidió un profe) | no_vuelve | no_se. Se borran solas a los 180 días.
   aviso_condicion: ['id', 'socio_id', 'sede', 'profe_dni', 'vence', 'respuesta', 'hasta', 'nota', 'dni', 'nombre', 'ts'],
+  // Propuestas de mejora (Mejoras.js, 03/12/2026): lo que el equipo cuenta que no funciona o que se puede mejorar. estado: nueva | vista | resuelta | no_se_hace.
+  mejoras: ['id', 'ts', 'fecha', 'dni', 'nombre', 'sede', 'roles', 'tipo', 'donde', 'quien', 'texto', 'esperaba', 'equipo', 'version', 'estado', 'respuesta', 'resp_dni', 'resp_nombre', 'resp_ts'],
   // Aviso al dueño (Avisos.js, 24/11/2026): un profe anotó un Plan extra de un socio que figura como de otro. estado: pendiente | si | no.
   // tarea_id = el Plan extra en profe_tareas. Se borran solas a los 180 días.
   aviso_dueno: ['id', 'tarea_id', 'socio_id', 'socio_nombre', 'sede', 'hizo_dni', 'hizo_nombre', 'dueno_dni', 'dueno_nombre', 'estado', 'ts', 'respondida_ts', 'respondio_dni'],

@@ -1199,3 +1199,42 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .cal-profes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 6px 0 2px; }
 .cal-prof { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: .92rem; }
 .cal-prof i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+/* Propuestas de mejora (03/12/2026): botón flotante, formulario guiado y bandeja de coordinación */
+.boton-mejora { position: fixed; left: 14px; bottom: 74px; z-index: 40; border: 0; border-radius: 999px; padding: 10px 14px; background: var(--tinta); color: #fff; font: 700 12px/1 var(--display); letter-spacing: .05em; text-transform: uppercase; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.boton-mejora.con-cinta { bottom: 108px; }
+@media (max-width: 520px) { .boton-mejora { padding: 10px 12px; } .boton-mejora span { display: none; } }
+.mej-form { display: grid; gap: 10px; }
+.mej-form h3 { margin: 0; }
+.mej-tipos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mej-tipo { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--radio); font-weight: 700; font-size: 13px; cursor: pointer; background: var(--hoja); }
+.mej-tipo.activo { border-color: var(--verde); background: var(--verde-claro); color: var(--verde-texto); }
+.mej-tipo input { accent-color: var(--verde); }
+.mej-form textarea { min-height: 96px; }
+.mej-form textarea.corta { min-height: 56px; }
+.mej-cuenta { color: var(--gris); margin-top: -4px; }
+.mej-cuenta.ok { color: var(--verde-texto); font-weight: 700; }
+.mej-guia { font-size: 13px; color: var(--gris); }
+.mej-guia summary { cursor: pointer; font-weight: 700; }
+.mej-guia p { margin: 6px 0 0; }
+.mej-sub { font: 800 12px/1 var(--display); letter-spacing: .05em; text-transform: uppercase; }
+.mej-mias { display: grid; gap: 8px; border-top: 1px dashed var(--linea); padding-top: 10px; }
+.mej-mia, .mej-card { border: 1px solid var(--linea); border-radius: var(--radio); padding: 10px 12px; background: var(--hoja); display: grid; gap: 6px; }
+.mej-mia p, .mej-card p { margin: 0; }
+.mej-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mej-fila small { color: var(--gris); margin-left: auto; }
+.mej-estado { font: 700 12px/1 var(--display); padding: 4px 8px; border-radius: 999px; background: var(--suave); }
+.mej-estado.nueva { background: var(--naranja-claro); color: var(--naranja); }
+.mej-estado.resuelta { background: var(--verde-claro); color: var(--verde-texto); }
+.mej-resp { background: var(--verde-claro); color: var(--verde-texto); border-radius: 8px; padding: 6px 8px; font-size: 13.5px; }
+.mej-card { margin: 10px 0; }
+.mej-card.nueva { border-left: 4px solid var(--naranja); }
+.mej-card.resuelta, .mej-card.no_se_hace { opacity: .8; }
+.mej-quien { font-size: 14px; }
+.mej-tipo-chip { font-size: 12px; font-weight: 700; color: var(--gris); }
+.mej-dato { font-size: 13px; color: var(--gris); }
+.mej-texto { font-size: 15px; white-space: pre-wrap; }
+.mej-acciones { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mej-acciones input { flex: 1 1 220px; padding: 8px 10px; border: 1px solid var(--linea); border-radius: 8px; background: var(--hoja); }
+.mej-filtros { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.mej-filtros .chip.activo { background: var(--tinta); color: #fff; }
