@@ -39,7 +39,8 @@ test('«pedir más tareas» suma hasta 10 más con plazos cortos, y solo del tur
     { socio_id: '2', nombre: 'Reciente de Agustina', sede: 'puelo', condicion_auto: 'BAJA', vence: '2026-11-10', profe_nombre: 'Agustina Ostarriecht' }];
   d.repo.hojas.profe_horarios = [{ profe: 'Javier Larramendy', sede: 'puelo', dias: '0-4', desde: '08:00', hasta: '15:00' }, { profe: 'Agustina Ostarriecht', sede: 'puelo', dias: '0-4', desde: '15:00', hasta: '22:00' }];
   const token = L.manejar({ accion: 'login', dni: ARA.dni, pin: '4831' }, d).data.token;
-  assert.equal(L.manejar({ accion: 'completar_dia', token }, d).data.nuevas, 0);                // el que venció hace 21 días todavía no cuenta
-  assert.equal(L.manejar({ accion: 'completar_dia', token, mas: true }, d).data.nuevas, 1);     // pidiéndolo sí, pero solo el de Javier
+  // con los plazos normales (30 días) no hay nadie, pero la meta del día no se cumple: se acortan los plazos (15 días) y entra solo el de Javier
+  assert.equal(L.manejar({ accion: 'completar_dia', token }, d).data.nuevas, 1);
   assert.equal(d.repo.hojas.tareas[0].socio_id, 'antiguo-1');
+  assert.equal(L.manejar({ accion: 'completar_dia', token, mas: true }, d).data.nuevas, 0);     // el de Agustina nunca, aunque lo pida
 });

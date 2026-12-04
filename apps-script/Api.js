@@ -1062,19 +1062,29 @@ function completarDia(req, deps) {
   const falta = mas ? MAS_TAREAS : metaDe(usuario, tareas, hoy) - cuenta;
   if (falta <= 0) return { nuevas: 0 };
   const limpio = id => String(id).replace(/^(antiguo|baja)-/, '');
-  const fuera = {};
-  tareas.forEach(t => { if (t.estado === 'pendiente' || String(t.tipo).indexOf('Socio antiguo') === 0) fuera[limpio(t.socio_id)] = true; });
-  const desdeContacto = sumarDias(hoy, -(mas ? 30 : COMPLETAR_SIN_CONTACTO_DIAS));
-  registro.forEach(r => { if (fechaArgentina(r.ts) >= desdeContacto) fuera[limpio(r.socio_id)] = true; });
-  deps.repo.leer('aviso_condicion').forEach(a => { if (a.respuesta === 'no_vuelve') fuera[a.socio_id] = true; });
-  const limite = sumarDias(hoy, -(mas ? 15 : COMPLETAR_DIAS_SIN_VENIR));
-  const candidatos = filasPlanilla(deps, hoy, usuarios)
-    .filter(f => f.sede === usuario.sede && f.condicion === 'BAJA' && !f.staff && !fuera[f.socio_id] && fechaIsoValida(f.vence) && f.vence <= limite)
-    .sort((a, b) => String(b.vence).localeCompare(String(a.vence)))
-    .map(f => ({ socio_id: f.socio_id, nombre: f.nombre, profe: f.profe_nombre || '', vence: f.vence }));
-  // Emanuel, 04/12/2026: nunca socios de un profe de otro turno. Antes, si no quedaban del suyo, se completaba con cualquiera
-  // (a Ara, de la mañana, le llegaban los de Agustina, de la tarde). Si no hay del turno, se queda con menos tareas.
-  const elegidos = avisosDeMiTurno(candidatos, usuario, usuarios, deps).slice(0, falta);
+  const filas = filasPlanilla(deps, hoy, usuarios);
+  const aviso = deps.repo.leer('aviso_condicion');
+  // Candidatos con plazos (días sin venir, días sin contacto). Emanuel, 04/12/2026: nunca socios de un profe de otro turno
+  // (a Ara, de la mañana, le llegaban los de Agustina, de la tarde); y si con los plazos normales no alcanza para la meta del día,
+  // se acortan: con una meta de 46 y pocos candidatos nunca podía cumplirla.
+  const candidatosCon = (diasSinVenir, diasSinContacto) => {
+    const fuera = {};
+    tareas.forEach(t => { if (t.estado === 'pendiente' || String(t.tipo).indexOf('Socio antiguo') === 0) fuera[limpio(t.socio_id)] = true; });
+    const desdeContacto = sumarDias(hoy, -diasSinContacto);
+    registro.forEach(r => { if (fechaArgentina(r.ts) >= desdeContacto) fuera[limpio(r.socio_id)] = true; });
+    aviso.forEach(a => { if (a.respuesta === 'no_vuelve') fuera[a.socio_id] = true; });
+    const limite = sumarDias(hoy, -diasSinVenir);
+    return avisosDeMiTurno(filas
+      .filter(f => f.sede === usuario.sede && f.condicion === 'BAJA' && !f.staff && !fuera[f.socio_id] && fechaIsoValida(f.vence) && f.vence <= limite)
+      .sort((a, b) => String(b.vence).localeCompare(String(a.vence)))
+      .map(f => ({ socio_id: f.socio_id, nombre: f.nombre, profe: f.profe_nombre || '', vence: f.vence })), usuario, usuarios, deps);
+  };
+  let elegidos = mas ? candidatosCon(15, 30).slice(0, falta) : candidatosCon(COMPLETAR_DIAS_SIN_VENIR, COMPLETAR_SIN_CONTACTO_DIAS).slice(0, falta);
+  if (!mas && elegidos.length < falta) {
+    const ya = {};
+    elegidos.forEach(c => { ya[c.socio_id] = true; });
+    elegidos = elegidos.concat(candidatosCon(15, 30).filter(c => !ya[c.socio_id]).slice(0, falta - elegidos.length));
+  }
   elegidos.forEach(c => deps.repo.agregar('tareas', {
     id: 'ant-' + c.socio_id + '-' + hoy, fecha: hoy, sede: usuario.sede, socio_id: 'antiguo-' + c.socio_id, socio_nombre: c.nombre, profe: c.profe,
     tipo: 'Socio antiguo: invitarlo a volver', prioridad: '95', situacion: 'Su plan venció el ' + c.vence.slice(8, 10) + '/' + c.vence.slice(5, 7) + '/' + c.vence.slice(0, 4) + ' y no volvió.',
