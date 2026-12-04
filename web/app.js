@@ -3482,7 +3482,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       const ing = esIngreso();
       form.querySelector('[data-telefono]').hidden = !ing;
       form.querySelector('[name=telefono]').required = ing;
-      form.querySelector('[data-ayuda-socio]').textContent = ing ? 'Nombre y apellido de quien viene a evaluarse.' : 'Elegí al socio de la lista de la sede.';
+      form.querySelector('[data-ayuda-socio]').textContent = ing ? 'Nombre y apellido de quien viene a evaluarse.' : 'Elegí al socio de la lista. Si no aparece (por ejemplo, está de baja), escribí nombre y apellido.';
       form.querySelector('[name=socio]').placeholder = ing ? 'Nombre y apellido' : 'Escribí el nombre y elegilo de la lista';
     };
     form.querySelector('[name=tipo]').onchange = () => { ajustarTipo(); cargarHuecos(); cargarSocios(); };
@@ -3509,7 +3509,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       if (esIngreso()) {
         if (escrito.split(/\s+/).length < 2) { aviso('Hace falta nombre y apellido.', true); return; }
         if (String(f.get('telefono') || '').replace(/\D/g, '').length < 8) { aviso('El celular es obligatorio en una evaluación de ingreso.', true); return; }
-      } else if (!s) { aviso('Elegí al socio de la lista de la sede.', true); return; }
+      } else if (!s && escrito.split(/\s+/).length < 2) { aviso('Elegí al socio de la lista o escribí nombre y apellido.', true); return; }
       const btn = form.querySelector('button.verde');
       btn.disabled = true;
       try {

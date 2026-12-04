@@ -114,10 +114,10 @@ function agendaGuardar(req, deps) {
   const hora = texto(req.hora), dni = normalizarDni(req.profe_dni);
   const socioId = texto(req.socio_id).slice(0, 20), nombre = texto(req.socio_nombre).slice(0, 80);
   if (!horaEntera(hora) || !dni || nombre.length < 3) falla('datos_invalidos');
-  // ingreso: el celular es obligatorio (todavía no es socio, es la única forma de avisarle). Reevaluación: tiene que ser uno de los socios de la sede.
+  // ingreso: el celular es obligatorio (todavía no es socio, es la única forma de avisarle). Reevaluación: se elige de los socios de la sede.
   let telefono = '';
   if (p.tipo === 'ingreso') { telefono = leNormalizarCelular(req.telefono); if (!telefono) falla('celular_invalido'); }
-  else if (deps.repo.leer('socios_sede').some(s => s.sede === p.sede) && !deps.repo.leer('socios_sede').some(s => s.sede === p.sede && texto(s.socio_id) === socioId)) falla('datos_invalidos');
+  else if (socioId && deps.repo.leer('socios_sede').some(s => s.sede === p.sede) && !deps.repo.leer('socios_sede').some(s => s.sede === p.sede && texto(s.socio_id) === socioId)) falla('datos_invalidos');      // uno de la lista tiene que ser de esta sede; si no figura (ej. dado de baja) se anota por nombre
   const profe = agendaDisponibles(deps, usuarios, p.fecha, p.sede, p.tipo).profes.find(x => x.dni === dni);
   if (!profe || !profe.horas.some(h => h.hora === hora)) falla('sin_lugar');
   const filas = deps.repo.leer('agenda');

@@ -89,3 +89,22 @@ Los puntos 1 a 4 se pueden aplicar sin cambiar nada de lo que ve la gente. Orden
 - Los tiempos reales en Google de leer/escribir cada hoja (no se midió: requiere tocar el servidor). Las mejoras en segundos son estimaciones; hay que confirmarlas con `servidor_ver` antes y después.
 - Los 4 de 11 pedidos livianos que se cuelgan más de 40 s: puede ser el mismo turno saturado o el tope de ejecuciones simultáneas de Apps Script (30 por usuario); con la mejora de `uso` se ve si desaparecen.
 - La hoja `servidor` y las hojas de profes (profe_tareas, profe_planilla, profe_reeval) no vienen en el respaldo; se analizaron solo por el código y los logs.
+
+## Medición de la tarde (03/12, 19:50 a 19:58 hora Argentina, Velociraptor)
+Solo lectura, un pedido a la vez, sin reintentos, tope de 60 s por pedido, sin correr `respaldo`. 9 pedidos en total (8 de la tanda + 1 servidor_ver extra para leer la hoja).
+| Pedido | Segundos | Resultado |
+|---|---|---|
+| servidor_ver | 2,7 | ok |
+| bajar_registro (desde hoy) | 63 | colgado (sin respuesta en 60 s) |
+| servidor_ver | 63 | colgado |
+| reservas_bajar | 3,9 | ok |
+| servidor_ver | 60 | colgado |
+| usuarios_resumen | 3,9 | ok |
+| bajar_registro | 60 | colgado |
+| servidor_ver | 62 | colgado |
+| servidor_ver (extra, luego) | 3,2 | ok |
+- Se colgaron 5 de 9 (la base del 03/12 era 3 a 5 de 8: **no mejoró**, queda igual). Los que contestaron tardaron 2,7 a 3,9 s (mediana ~3,5 s). No hay tiempos intermedios: o responde en ~3 s o no responde en 60 s.
+- Dato raro: `servidor_ver` es de solo lectura (no toma turno) y se colgó 3 de 5 veces, mientras `usuarios_resumen` (89.000 celdas, toma turno) y `reservas_bajar` contestaron en 4 s. O sea, **el turno global no parece ser lo que cuelga estos pedidos**; apunta al tope de ejecuciones simultáneas de Apps Script/Google (cada pedido colgado puede seguir corriendo del lado de Google y ocupar lugar) o a algo en la lectura de las hojas `servidor`/`registro` (no probado). Ojo: mis pedidos colgados no dejaron fila en `servidor`, o sea que no llegaron a ejecutarse (o siguen sin terminar).
+- Hoja `servidor` (últimas 50 filas, 02/12 20:15 a 03/12 16:51 hora Argentina): 49 `lento`/`ocupado`. Cuenta de `marcar` lentos (15 a 22 s, hasta 30 s el 02/12): sigue apareciendo el 03/12 todo el día (11:24, 11:37, 12:25, 14:33, 14:51, 16:01 y ráfagas 16:11 a 16:54 UTC-3 equivale a 13:11 a 13:54...), y `uso` lento hasta las 16:51. Dos `ocupado` (02/12 y 03/12 16:02 y 19:51 UTC). Pedidos de >190 s: `fichajes_ver` 210 s (02/12), `chat_novedad` 193 s (03/12 11:45 ART). Desde las 19:51 UTC (16:51 ART) hasta las 22:56 UTC no hay filas nuevas (poca gente a la tarde-noche, o ya aplicó una mejora; no se puede separar con 50 filas).
+- No se puede comparar antes/después con la hoja `servidor` porque `servidor_ver` devuelve solo las últimas 50 filas y no se sabe a qué hora se publicó cada cambio. Para medir bien hace falta que Emanuel/quien publica anote hora de cada publicación.
+- Qué falta: (1) saber si `marcar` y `uso` lentos del 03/12 son anteriores a publicar `actualizar` por fila (si son posteriores, la mejora no alcanzó); (2) ver qué cuelga las lecturas sin turno: probar `servidor_ver` y `bajar_registro` varias veces de a una en horario de poca gente, y mirar en el panel de Apps Script (Ejecuciones) cuántas hay en curso; (3) poda de `tareas`/`registro` (punto 7), cache (punto 8) y `espera_hoy` sin escribir (punto 6) siguen pendientes.

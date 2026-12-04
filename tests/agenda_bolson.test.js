@@ -55,7 +55,7 @@ test('el calendario oculta a los profesionales destildados', () => {
   assert.ok(!dia.includes('Ana Uno') && dia.includes('Beto Dos'));
 });
 
-test('evaluación de ingreso: el celular es obligatorio; reevaluación: solo socios de la sede', () => {
+test('evaluación de ingreso: el celular es obligatorio; reevaluación: los de la lista de la sede (o por nombre si no figura)', () => {
   const d = entorno();
   assert.equal(reservar(d, { telefono: '' }).error, 'celular_invalido');
   assert.equal(reservar(d, { telefono: '12' }).error, 'celular_invalido');
@@ -66,6 +66,7 @@ test('evaluación de ingreso: el celular es obligatorio; reevaluación: solo soc
   d.repo.hojas.socios_sede = [{ socio_id: '7', sede: 'bolson', nombre: 'Ana Paz' }, { socio_id: '8', sede: 'puelo', nombre: 'Beto Gil' }];
   assert.equal(reservar(d, { tipo: 'reevaluacion', hora: '10:00', socio_id: '8', socio_nombre: 'Beto Gil' }).error, 'datos_invalidos');
   assert.equal(reservar(d, { tipo: 'reevaluacion', hora: '10:00', socio_id: '7', socio_nombre: 'Ana Paz' }).ok, true);
+  assert.equal(reservar(d, { tipo: 'reevaluacion', hora: '11:00', socio_id: '', socio_nombre: 'Neiber Jenkins' }).ok, true);      // de baja: no está en la lista, se anota por nombre
   const lista = pedir(d, RECE.dni, { accion: 'agenda_socios', sede: 'bolson' }).data.socios;
   assert.deepEqual(lista.map(s => s.nombre), ['Ana Paz']);
 });
