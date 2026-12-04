@@ -39,6 +39,8 @@
     if (t.indexOf('Felicitar por la constancia') === 0) return { conCanal: true, etiqueta: 'Qué eligió', opciones: [['ELIGIÓ PRODUCTO', 'Un producto'], ['ELIGIÓ RECOVERY', 'El pack recovery'], ['LO PIENSA', 'Lo va a pensar']], consejo: 'Decíselo por su nombre: se lo ganó con su constancia, no es un regalo. Lo que elija les llega a Lucía y Emanuel.', detalle: 'Qué producto eligió o qué dijo', boton: 'Guardar' };
     if (t.indexOf('Invitar a escanear') === 0) return { resultado: 'NOTIFICADO', conCanal: true, consejo: 'Ya viene con mucha constancia, pero sin QR no accede al reconocimiento. Mostrale cómo escanear en la próxima visita.', detalle: 'Qué dijo', boton: 'Listo, invitado' };
     if (t.indexOf('Controlar stock') === 0) return { resultado: 'HECHO', conCanal: false, stock: true, consejo: 'Contá lo que hay de verdad. Si un número no coincide con MOVE, o el producto no está cargado, agregalo en MOVE.', detalle: 'Otros productos que haya, o algo para avisar', boton: 'Guardar conteo' };
+    // Lista de dudas con opciones para tildar (Emanuel, 04/12/2026): cada ítem de la situación es «Texto|Opción 1|Opción 2»
+    if (t.indexOf('Encargo · Quién vendió') === 0) return { resultado: 'HECHO', conCanal: false, quien: true, detalle: 'Algo para aclarar', boton: 'Enviar respuestas' };
     if (t.indexOf('Encargo') === 0) return { resultado: 'HECHO', conCanal: false, detalle: 'Si hay algo para contar', boton: 'Listo' };
     if (t.indexOf('Apertura del turno') === 0) return { resultado: 'HECHO', conCanal: false, checklist: true, detalle: 'Si algo quedó sin hacer, contá por qué', boton: 'Listo' };
     if (t.indexOf('Seguimiento de consulta') === 0) return { resultado: 'SEGUIDO', conCanal: true, detalle: 'Qué respondió', boton: 'Seguimiento hecho' };
@@ -419,6 +421,10 @@
 
   const itemsDe = t => String(t.situacion).split(' · ').map(x => x.trim()).filter(Boolean);
   const checklistHtml = items => `<div class="checklist">${items.map(i => `<label><input type="checkbox" data-check="${esc(i)}"><span>${esc(i)}</span></label>`).join('')}</div>`;
+  const quienHtml = items => `<div class="checklist">${items.map((it, n) => {
+    const [texto, ...ops] = it.split('|');
+    return `<fieldset class="quien" data-quien="${esc(texto)}"><legend>${esc(texto)}</legend>${ops.map(o => `<label><input type="radio" name="quien${n}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</fieldset>`;
+  }).join('')}</div>`;
   const CIERRE_BASE = ['Cerrar la caja', 'Baños y bolsas', 'Recepción ordenada', 'Dejar las novedades en el inbox'];
 
   // Tareas que no son un contacto de retención: formulario corto con el resultado ya puesto
@@ -429,6 +435,7 @@
       ${avisoDeCanal(t)}
       ${f.consejo ? `<div class="consejo-audio">${esc(f.consejo)}</div>` : ''}
       ${f.checklist ? checklistHtml(itemsDe(t)) : ''}
+      ${f.quien ? quienHtml(itemsDe(t)) : ''}
       ${f.stock ? `<p class="aclara">Si no hay, poné 0.</p><div class="conteo-stock">${productosStockDe(t.sede).map(p => `<label class="campo">${esc(p)}<input type="number" min="0" max="99999" step="1" inputmode="numeric" required data-stock="${esc(p)}"></label>`).join('')}</div>` : ''}
       <div class="campos">${canal}
         ${f.opciones ? `<label class="campo">${esc(f.etiqueta)}<select name="resultado" required data-accion="resultado"><option value="">Elegí…</option>${f.opciones.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('')}</select></label>` : ''}
@@ -509,7 +516,7 @@
       <button class="cabeza" data-accion="abrir" data-id="${esc(t.id)}" aria-expanded="${abierta}">
         <span class="socio">${nomSocio(t)}</span>${etiquetaEstado(t)}
         ${t.profe ? `<span class="profe">Profe: ${esc(t.profe)}</span>` : ''}
-        ${String(t.tipo).indexOf('Entrena en otra sede') === 0 ? `<span class="cartel-sede">🏠 ${esc(t.situacion)}</span>` : `<span class="situacion">${esc(t.situacion)}</span>`}
+        ${String(t.tipo).indexOf('Entrena en otra sede') === 0 ? `<span class="cartel-sede">🏠 ${esc(t.situacion)}</span>` : String(t.tipo).indexOf('Encargo · Quién vendió') === 0 ? `<span class="situacion">${itemsDe(t).length} ${itemsDe(t).length === 1 ? 'socio' : 'socios'} para confirmar. Tocá y marcá una opción en cada uno.</span>` : `<span class="situacion">${esc(t.situacion)}</span>`}
         <span class="accion">${conLinks(t.accion)}</span>
         ${t.ultima_anotacion ? `<span class="nota">Última anotación: “${esc(t.ultima_anotacion)}”</span>` : ''}${historialSocio(t)}
         <span class="ir-marcar ${t.estado === 'hecha' ? 'lista' : ''}">${abierta ? 'Cerrar' : t.estado === 'hecha' ? '✓ Hecha' : 'Marcar'}</span>
@@ -4650,6 +4657,12 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       if (sinTildar.length) {
         if (!marca.detalle) { E.errorForm = 'Tildá todo, o contá por qué algo quedó sin hacer.'; render(); return; }
         marca.detalle = 'Sin hacer: ' + sinTildar.join(', ') + '. ' + marca.detalle;
+      }
+      const grupos = [...form.querySelectorAll('[data-quien]')];
+      if (grupos.length) {
+        const dichas = grupos.map(g => { const c = g.querySelector('input:checked'); return c ? g.dataset.quien + ': ' + c.value : null; });
+        if (dichas.some(x => !x)) { E.errorForm = 'Marcá una opción en cada una.'; render(); return; }
+        marca.detalle = (dichas.join(' · ') + (marca.detalle ? '. ' + marca.detalle : '')).slice(0, 500);
       }
       if (!marca.canal) { E.errorForm = 'Elegí el canal.'; render(); return; }
       if (validarMarca(marca)) {
