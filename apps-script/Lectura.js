@@ -162,3 +162,18 @@ function lecturaVer(req, deps) {
 
   return { hoy: hoy, desde: rango.desde, hasta: rango.hasta, sedes: sedes, recepcion: recepcion, profes: profes, pedidos: pedidos };
 }
+
+// Lo mismo que el botón «Consulta: todas las sedes» de Equipo, pero con la clave de la PC (Emanuel, 04/12/2026: «hacelo vos»).
+// Solo a una coordinación que no es admin; no toca nada más.
+function lecturaTodasPC(req, deps) {
+  exigirClave(req, deps);
+  const u = deps.repo.leer('usuarios').find(v => v.dni === normalizarDni(req.dni));
+  if (!u || !esVerdad(u.activo) || !tieneRol(u, 'coordinador') || typeof req.todas !== 'boolean') falla('datos_invalidos');
+  const filas = deps.repo.leer('lectura');
+  const previa = filas.find(f => f.dni === u.dni);
+  deps.repo.escribir('lectura', filas.filter(f => f.dni !== u.dni).concat([{
+    dni: u.dni, activa: 'true', version: String((previa && previa.version) || 0), todas: String(req.todas),
+    actualizado: new Date(deps.ahora()).toISOString(), por_dni: 'pc',
+  }]));
+  return { dni_ok: true };
+}

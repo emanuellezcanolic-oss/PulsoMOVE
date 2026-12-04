@@ -94,3 +94,12 @@ test('una coordinación con «todas las sedes» pide la vista de otra sede; sin 
   d.repo.hojas.lectura = [{ dni: BELEN.dni, activa: 'true', version: '0', todas: 'true' }];
   assert.equal(L.manejar({ accion: 'sede', token, sede: 'bariloche' }, d).ok, true);
 });
+
+test('la PC puede abrirle todas las sedes a una coordinación, solo con la clave (Emanuel, 04/12/2026)', () => {
+  const BELEN = usuario({ dni: '20000009', nombre: 'Belén Coord', roles: 'coordinador,profe', sede: 'bolson' });
+  const d = depsFalsas({ repo: repoFalso({ usuarios: [BELEN] }), hoy: '2026-12-01', ahora: Date.parse('2026-12-01T12:00:00Z') });
+  assert.equal(L.manejar({ accion: 'lectura_todas_pc', clave: 'mala', dni: BELEN.dni, todas: true }, d).ok, false);
+  assert.equal(L.manejar({ accion: 'lectura_todas_pc', clave: 'clave-prueba', dni: BELEN.dni, todas: true }, d).ok, true);
+  const token = L.manejar({ accion: 'login', dni: BELEN.dni, pin: '4831' }, d).data.token;
+  assert.equal(L.manejar({ accion: 'sede', token, sede: 'bariloche' }, d).ok, true);
+});

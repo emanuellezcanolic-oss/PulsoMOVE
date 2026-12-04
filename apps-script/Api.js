@@ -1617,6 +1617,7 @@ const ACCIONES = {
   // Solo lectura para coordinación (Lectura.js)
   usuario_lectura: (r, d) => usuarioLectura(r, d),
   lectura_entrar: (r, d) => lecturaEntrar(r, d),
+  lectura_todas_pc: (r, d) => lecturaTodasPC(r, d),
   lectura: (r, d) => lecturaVer(r, d),
   uso: registrarUso,
   beneficio_crear: beneficioCrear,
