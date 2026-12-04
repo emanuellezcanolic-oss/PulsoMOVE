@@ -1243,3 +1243,7 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 /* Dudas con opciones para tildar: «Encargo · Quién vendió» (04/12/2026) */
 .checklist .quien { border: 1px solid var(--borde, #ddd); border-radius: 10px; padding: 8px 12px; margin: 0; display: grid; gap: 6px; }
 .checklist .quien legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
+
+.vacio.felicitaciones { text-align: left; color: inherit; border-style: solid; border-color: var(--verde, #8a9a5b); }
+.vacio.felicitaciones ul { margin: 8px 0 12px 18px; padding: 0; font-size: .92em; }
+.vacio.felicitaciones li { margin-bottom: 4px; }

@@ -560,7 +560,18 @@
   }
 
   // Además de las tareas: un poco de todo. Con tareas pendientes, una idea; al día, varias.
-  function bloqueIdeas(D, cuantas) {
+  // Sin tareas pendientes (Emanuel, 04/12/2026): se felicita, se explica y se ofrece algo para seguir (siempre hay socios antiguos para invitar a volver)
+function vacioFelicitaciones() {
+  const seguir = E.paraAdelantar
+    ? `<button class="boton adelantar ancho" data-accion="adelantar">${E.adelantar ? 'Ocultar las de los próximos días' : `⏩ Adelantar tareas (${E.paraAdelantar})`}</button>`
+    : '<button class="boton adelantar ancho" data-accion="pedir-mas">➕ Pedir socios antiguos para invitar a volver</button>';
+  return `<div class="vacio felicitaciones"><b>🎉 ¡Felicitaciones! Terminaste todas tus tareas.</b>
+    <p>No te quedan tareas pendientes por ahora${E.paraAdelantar ? '' : ' y todavía no hay tareas de los próximos días'}.</p>
+    <ul><li>Los socios que hace mucho que no vienen son los que más chances tienen de volver: un audio tuyo cuenta cómo está y le ofrece un turno.</li>
+    <li>También podés registrar un mensaje, una consulta o un contacto extra: suman a tu día.</li></ul>${seguir}</div>`;
+}
+
+function bloqueIdeas(D, cuantas) {
     const lista = (D.ideas || []).slice(0, cuantas);
     if (!lista.length) return '';
     return `<section class="ideas"><b>${cuantas > 1 ? 'Para seguir sumando' : 'Hoy, además'}</b>${lista.map(i => `<div class="idea"><span class="idea-txt"><strong>${i.emoji} ${esc(i.titulo)}</strong><small>${esc(i.como)} Llevás ${i.llevas} de ${i.meta} este mes${i.puntos ? ` · ${i.puntos} ${i.puntos === 1 ? 'punto' : 'puntos'}` : ''}.</small></span>${i.tipo ? `<button class="boton claro" data-accion="registrar" data-tipo="${esc(i.tipo)}">Registrar</button>` : ''}</div>`).join('')}</section>`;
@@ -885,7 +896,7 @@
       ${primera ? `<button class="empeza" data-accion="abrir" data-id="${esc(primera.id)}"><b>👉 Empezá por acá</b><span>${esc(primera.socio_nombre)} · ${esc(primera.tipo)}</span></button>` : ''}
       ${conApertura ? '' : avisar}
       ${porNivel.length ? porNivel.map(([n, grupos]) => `<section class="nivel nivel-${n.n}">${n.titulo ? `<h2 class="nivel-titulo">${n.emoji} ${esc(n.titulo)}<small>${esc(n.ayuda)}</small></h2>` : ''}${grupos.map(g => grupoHtml(g) + conAvisar(g[0])).join('')}</section>` + (listaDespuesDeApertura(n, grupos) ? bandaTurnos() + ESP.bandaHoy() : '')).join('') + (esperaPendiente ? bandaTurnos() + ESP.bandaHoy() : '')
-        : bandaTurnos() + ESP.bandaHoy() + `<div class="vacio">${E.filtro === 'pendientes' ? '¡No te quedan tareas pendientes! Mirá qué más podés hacer hoy.' : 'No hay tareas para mostrar.'}</div>`}
+        : bandaTurnos() + ESP.bandaHoy() + (E.filtro === 'pendientes' ? vacioFelicitaciones() : '<div class="vacio">No hay tareas para mostrar.</div>')}
       ${bloqueEspera(enEspera)}
       ${E.dia && !E.dia.hoy.pendientes && E.filtro === 'pendientes' ? bloqueIdeas(E.dia, 3) : ''}
     </div></div>`;
