@@ -343,6 +343,11 @@ function calendarioGoogle() {
       ev.setTag('pulso_id', e.pulsoId);
       return ev.getId();
     },
+    // los eventos de un rango de días (para el control de la Agenda): solo lo que hace falta para compararlos
+    listar: (calId, desde, hasta) => buscarCal(calId).getEvents(new Date(desde + 'T00:00:00-03:00'), new Date(hasta + 'T23:59:59-03:00')).map(e => ({
+      id: e.getId(), titulo: e.getTitle(), fecha: Utilities.formatDate(e.getStartTime(), ZONA, 'yyyy-MM-dd'), hora: Utilities.formatDate(e.getStartTime(), ZONA, 'HH:mm'),
+      diaCompleto: e.isAllDayEvent(), recurrente: e.isRecurringEvent(),
+    })),
     borrar: (calId, eventoId) => {
       const cal = buscarCal(calId);
       try {
@@ -356,8 +361,44 @@ function calendarioGoogle() {
   };
 }
 
+// Control de la Agenda (AgendaControl.js): tres veces por día (mañana, tarde y noche) compara la Agenda con los calendarios de Google y
+// le deja una tarea a la recepcionista de la sede por cada cosa rara. Va colgado de la tarea de cada 5 minutos: no hay nada nuevo que instalar.
+function controlAgendaSiToca() {
+  const p = PropertiesService.getScriptProperties();
+  const ahora = new Date();
+  const hora = Number(Utilities.formatDate(ahora, ZONA, 'H'));
+  const ventana = hora < 7 || hora >= 21 ? '' : hora < 13 ? 'm' : hora < 18 ? 't' : 'n';
+  const marca = Utilities.formatDate(ahora, ZONA, 'yyyy-MM-dd') + ventana;
+  if (!ventana || p.getProperty('AGENDA_CONTROL') === marca) return;
+  p.setProperty('AGENDA_CONTROL', marca);
+  controlAgenda();
+}
+
+// También se puede correr a mano desde el editor para ver qué encuentra (deja las tareas igual)
+function controlAgenda() {
+  const deps = depsGoogle(), cal = calendarioGoogle(), hoy = deps.hoy();
+  const leidos = [];
+  Object.keys(AGENDA_CALENDARIOS).forEach(sede => AGENDA_CALENDARIOS[sede].forEach(def => {
+    try {
+      const calId = cal.resolver(def.calendario, def.descripcion || '');
+      leidos.push({ sede: sede, profe: def.profe[0], calId: calId, eventos: cal.listar(calId, hoy, sumarDiasProfe(hoy, CONTROL_DIAS_ADELANTE)) });
+    } catch (e) { console.warn('PulsoMOVE control_agenda: no se pudo leer ' + def.calendario + ' · ' + String((e && e.message) || e).slice(0, 120)); }
+  }));
+  const am = ambienteGoogle();
+  if (!am.tomarTurno()) { console.warn('PulsoMOVE control_agenda sin turno'); return; }
+  try {
+    am.marcarDueno('control_agenda');
+    const r = agendaControlar(depsGoogle(), leidos);
+    am.guardar();
+    Logger.log('Control de la Agenda: ' + r.hallazgos + ' cosas para mirar, ' + r.nuevas + ' tareas nuevas' + (r.sin_recepcion ? ', ' + r.sin_recepcion + ' sin recepcionista' : ''));
+  } finally {
+    am.soltarTurno();
+  }
+}
+
 // La tarea programada (cada 5 minutos). Las llamadas a Google van fuera del turno; solo anotar el resultado lo toma.
 function sincronizarAgendaGoogle() {
+  try { controlAgendaSiToca(); } catch (e) { console.warn('PulsoMOVE control_agenda: ' + String((e && e.message) || e).slice(0, 200)); }
   const trabajos = agendaGoogleTrabajos(depsGoogle());
   if (!trabajos.length) return;
   const cal = calendarioGoogle();
