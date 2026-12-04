@@ -2219,8 +2219,8 @@ function filasPlanilla(deps, hoy, usuarios, socios) {
   });
 }
 
-// profe → sus socios. coordinador y recepción → su sede (todos los profes y kinesiólogos, Emanuel 17/11).
-// admin → la sede que pida (o todas). Se puede pedir un profe.
+// profe → sus socios. recepción → su sede; coordinador y admin → la sede que pidan o todas (coordinador desde el 04/12)
+// (antes: coordinador y recepción → su sede todos los profes y kinesiólogos, Emanuel 17/11). Se puede pedir un profe.
 function profePlanilla(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   const hoy = deps.hoy();
@@ -2229,7 +2229,7 @@ function profePlanilla(req, deps) {
   const comoEquipo = coordina && !req.mio;
   let sede = '';
   if (comoEquipo) {
-    sede = tieneRol(usuario, 'admin') ? texto(req.sede) : usuario.sede;
+    sede = (tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador')) ? texto(req.sede) : usuario.sede;   // coordinación ve todas las sedes (Emanuel 04/12)
     if (sede && SEDES.indexOf(sede) < 0) falla('datos_invalidos');
   }
   const profeDni = comoEquipo ? normalizarDni(req.profe_dni) : usuario.dni;

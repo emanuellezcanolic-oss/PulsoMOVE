@@ -73,11 +73,13 @@ test('planilla: cada rol ve lo suyo', () => {
   assert.deepEqual(p.filas[0].meses, { '2026-10': 'RENUEVA', '2026-11': 'RENUEVA' });
   assert.equal(p.filas.every(f => f.editable && !f.puede_profe), true);
   assert.deepEqual(ver(d, '20333444').data.filas.map(f => f.socio_id), ['2']);
-  // coordinador: su sede, aunque pida otra
-  const c = ver(d, '20555666', { sede: 'puelo' }).data;
+  // coordinador (04/12): ve todas las sedes, o la que pida
+  const c = ver(d, '20555666').data;
   assert.equal(c.modo, 'equipo');
-  assert.deepEqual(c.filas.map(f => f.socio_id).sort(), ['1', '2', '4']);
-  assert.equal(c.profes.length, 2);
+  assert.equal(c.filas.length, 4);
+  assert.deepEqual(ver(d, '20555666', { sede: 'puelo' }).data.filas.map(f => f.socio_id), ['3']);
+  assert.deepEqual(ver(d, '20555666', { sede: 'bolson' }).data.filas.map(f => f.socio_id).sort(), ['1', '2', '4']);
+  assert.equal(ver(d, '20555666', { sede: 'bolson' }).data.profes.length, 2);
   assert.deepEqual(ver(d, '20555666', { profe_dni: '20333444' }).data.filas.map(f => f.socio_id), ['2']);
   // admin: todo, o la sede que pide
   assert.equal(ver(d, '20777888').data.filas.length, 4);

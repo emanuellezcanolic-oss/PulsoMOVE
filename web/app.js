@@ -2376,7 +2376,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     const base = plBase();
     const hoy = P.hoy;
     const profeSel = equipo && P.profes.length ? `<select data-accion="pl-profe" aria-label="Profe"><option value="">Todos los profes (${P.filas.length})</option>${P.profes.map(p => `<option value="${esc(p.dni)}"${p.dni === E.plProfe ? ' selected' : ''}>${esc(p.nombre)} (${P.filas.filter(f => f.profe_dni === p.dni).length})</option>`).join('')}</select>` : '';
-    const sedes = equipo && tiene('admin') ? Object.keys(SEDES).map(k => `<button class="chip" data-accion="pl-sede" data-s="${k}" aria-pressed="${(E.plSede || '') === k}">${SEDES[k]}</button>`).join('') + `<button class="chip" data-accion="pl-sede" data-s="" aria-pressed="${!E.plSede}">Todas</button>` : '';
+    const sedes = equipo && (tiene('admin') || tiene('coordinador')) ? Object.keys(SEDES).map(k => `<button class="chip" data-accion="pl-sede" data-s="${k}" aria-pressed="${(E.plSede || '') === k}">${SEDES[k]}</button>`).join('') + `<button class="chip" data-accion="pl-sede" data-s="" aria-pressed="${!E.plSede}">Todas</button>` : '';
     const elegido = equipo && E.plProfe ? (P.profes.find(p => p.dni === E.plProfe) || {}).nombre : '';
     const cupo = equipo ? (E.plProfe ? P.cupos[(base[0] || {}).sede] : null) : P.cupo;
     const filtro = E.plFiltro || 'todos';
@@ -3766,7 +3766,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         if (E.vista === 'planes') programarConsejos();
       } else if (E.vista === 'ppl') {
         const coordina = tiene('coordinador') || tiene('admin') || tiene('recepcion');   // recepción: toda su sede
-        const P = await cliente.llamar('profe_planilla', coordina ? (tiene('admin') ? { sede: E.plSede == null ? E.sedeElegida : E.plSede } : {}) : { mio: true });
+        const P = await cliente.llamar('profe_planilla', coordina ? (tiene('admin') ? { sede: E.plSede == null ? E.sedeElegida : E.plSede } : tiene('coordinador') ? { sede: E.plSede || '' } : {}) : { mio: true });
         if (E.plSede == null && tiene('admin')) E.plSede = P.sede;
         if (E.plProfe && !P.profes.some(x => x.dni === E.plProfe)) E.plProfe = '';
         E.pl = P;
