@@ -492,7 +492,8 @@ function ordenarViejas(d) {
     .forEach(t => {
       const yo = recepcion.find(u => u.dni === t.asignado_dni);
       if (!yo) return;
-      const otra = recepcion.filter(u => u.sede === t.sede && u.dni !== yo.dni && !ausente(u) && (recibidas[u.dni] || 0) < PASAN_POR_DIA)
+      // Emanuel, 04/12/2026: una tarea no pasa a quien está en otro turno (el profe del socio es del turno de quien la tiene), salvo que esa persona esté ausente
+      const otra = recepcion.filter(u => u.sede === t.sede && u.dni !== yo.dni && !ausente(u) && (recibidas[u.dni] || 0) < PASAN_POR_DIA && (u.turno === yo.turno || ausente(yo)))
         .sort((a, b) => (carga[a.dni] || 0) - (carga[b.dni] || 0))[0];
       // solo si quien recibe queda con menos que quien la tiene: así se empareja y no va y viene
       if (!otra || (!ausente(yo) && (carga[otra.dni] || 0) + 1 >= (carga[yo.dni] || 0))) return;

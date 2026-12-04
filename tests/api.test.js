@@ -1275,6 +1275,16 @@ test('tareas viejas: cierra las ya contactadas y pasa las atrasadas de a 5 a qui
   assert.equal(L.ordenarViejas(d).pasadas, 0);                 // sin compañera en la sede no se mueve nada
 });
 
+test('tareas viejas: no pasan a quien está en otro turno, salvo que esa persona esté ausente (Emanuel, 04/12/2026)', () => {
+  const u = (dni, turno) => ({ dni, turno, sede: 'puelo', roles: 'recepcion', activo: 'true' });
+  const t = n => ({ id: 't' + n, sede: 'puelo', socio_id: 'antiguo-' + n, socio_nombre: 'S ' + n, tipo: 'Socio antiguo: invitarlo', asignado_dni: 'azul', pendiente_desde: '2026-11-10', estado: 'pendiente' });
+  const d = { tareas: [t(1), t(2), t(3), t(4)], fecha: '2026-12-01', usuarios: [u('azul', 'tarde'), u('ara', 'manana')], ausencias: [], actividad: [], registro: [] };
+  assert.equal(L.ordenarViejas(d).pasadas, 0);                    // Ara es de la mañana: los socios del profe de la tarde no van a ella
+  assert.ok(d.tareas.every(x => x.asignado_dni === 'azul'));
+  d.ausencias = [{ profe_dni: 'azul', desde: '2026-12-01', hasta: '2026-12-01' }];
+  assert.ok(L.ordenarViejas(d).pasadas > 0);                      // si Azul falta, las cubre Ara
+});
+
 test('tareas viejas: las que esperan confirmación no se mueven y un «no contesta» no las cierra', () => {
   const u = dni => ({ dni, sede: 'puelo', roles: 'recepcion', activo: 'true' });
   const t = (id, n) => ({ id, sede: 'puelo', socio_id: 'antiguo-' + n, socio_nombre: 'S ' + n, tipo: 'Socio antiguo: invitarlo', asignado_dni: 'azul', pendiente_desde: '2026-11-10', estado: 'pendiente' });

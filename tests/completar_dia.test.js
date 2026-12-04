@@ -17,3 +17,15 @@ test('completa hasta la meta con socios que se fueron, sin repetir ni molestar a
   assert.equal(d.repo.hojas.tareas[0].socio_id, 'antiguo-3');
   assert.equal(completar(), 0);
 });
+
+test('nunca completa con socios de un profe de otro turno, aunque no queden del suyo (Emanuel, 04/12/2026)', () => {
+  const ARA = Object.assign(usuario({ dni: '20000002', nombre: 'Ara Mañana', roles: 'recepcion', sede: 'puelo' }), { hora_inicio: '08:00', hora_fin: '15:00' });
+  const AZUL = Object.assign(usuario({ dni: '20000003', nombre: 'Azul Tarde', roles: 'recepcion', sede: 'puelo' }), { hora_inicio: '15:00', hora_fin: '22:00' });
+  const d = depsFalsas({ repo: repoFalso({ usuarios: [ARA, AZUL] }), hoy: '2026-12-01', ahora: Date.parse('2026-12-01T12:00:00Z') });
+  d.repo.hojas.profe_planilla = [{ socio_id: '7', nombre: 'Socio de la tarde', sede: 'puelo', condicion_auto: 'BAJA', vence: '2026-09-01', profe_nombre: 'Agustina Ostarriecht' }];
+  d.repo.hojas.profe_horarios = [{ profe: 'Agustina Ostarriecht', sede: 'puelo', dias: '0-4', desde: '15:00', hasta: '22:00' }];
+  const pedir = u => L.manejar({ accion: 'completar_dia', token: L.manejar({ accion: 'login', dni: u.dni, pin: '4831' }, d).data.token }, d).data.nuevas;
+  assert.equal(pedir(ARA), 0);                                   // Ara (mañana) no recibe al socio de Agustina (tarde)
+  assert.equal(pedir(AZUL), 1);                                  // Azul sí
+  assert.equal(d.repo.hojas.tareas[0].asignado_dni, AZUL.dni);
+});

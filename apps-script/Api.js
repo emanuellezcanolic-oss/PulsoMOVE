@@ -1069,8 +1069,9 @@ function completarDia(req, deps) {
     .filter(f => f.sede === usuario.sede && f.condicion === 'BAJA' && !f.staff && !fuera[f.socio_id] && fechaIsoValida(f.vence) && f.vence <= limite)
     .sort((a, b) => String(b.vence).localeCompare(String(a.vence)))
     .map(f => ({ socio_id: f.socio_id, nombre: f.nombre, profe: f.profe_nombre || '', vence: f.vence }));
-  const deMiTurno = avisosDeMiTurno(candidatos, usuario, usuarios, deps);
-  const elegidos = (deMiTurno.length ? deMiTurno : candidatos).slice(0, falta);
+  // Emanuel, 04/12/2026: nunca socios de un profe de otro turno. Antes, si no quedaban del suyo, se completaba con cualquiera
+  // (a Ara, de la mañana, le llegaban los de Agustina, de la tarde). Si no hay del turno, se queda con menos tareas.
+  const elegidos = avisosDeMiTurno(candidatos, usuario, usuarios, deps).slice(0, falta);
   elegidos.forEach(c => deps.repo.agregar('tareas', {
     id: 'ant-' + c.socio_id + '-' + hoy, fecha: hoy, sede: usuario.sede, socio_id: 'antiguo-' + c.socio_id, socio_nombre: c.nombre, profe: c.profe,
     tipo: 'Socio antiguo: invitarlo a volver', prioridad: '95', situacion: 'Su plan venció el ' + c.vence.slice(8, 10) + '/' + c.vence.slice(5, 7) + '/' + c.vence.slice(0, 4) + ' y no volvió.',
