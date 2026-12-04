@@ -548,7 +548,7 @@
       ${D && D.coach.length ? `<section class="coach">${D.coach.map(m => `<p class="${esc(m.tono)}">${m.tono === 'logro' ? '★' : '→'} ${esc(m.texto)}</p>`).join('')}</section>` : ''}
       ${profes.length ? `<section class="profes-hoy"><b>Profes de hoy en tu turno</b><p>Recordales que fichen con el QR al ingresar.</p>${profes.map(p => `<div><span>${esc(p.socio_nombre)}</span><em>${esc(String(p.situacion).replace('Primera clase a las ', ''))}</em></div>`).join('')}</section>` : ''}
       ${E.paraAdelantar ? `<button class="boton adelantar ancho" data-accion="adelantar">${E.adelantar ? 'Ocultar las de los próximos días' : `⏩ Adelantar tareas (${E.paraAdelantar})`}</button>` : ''}
-      ${E.paraAdelantar ? '' : '<button class="boton adelantar ancho" data-accion="pedir-mas">➕ Pedir más tareas</button>'}
+      ${E.paraAdelantar ? '' : '<button class="boton adelantar ancho" data-accion="pedir-mas">➕ Tareas extra (suman doble)</button>'}
       <button class="boton ancho" data-accion="registrar">Registrar mensaje, consulta o venta</button>
       <button class="boton claro ancho" data-accion="contacto-extra">➕ Contacto extra</button>
       <button class="boton claro ancho" data-accion="pds-anotar">📌 Pedido de un socio para su profe</button>
@@ -564,7 +564,7 @@
 function vacioFelicitaciones() {
   const seguir = E.paraAdelantar
     ? `<button class="boton adelantar ancho" data-accion="adelantar">${E.adelantar ? 'Ocultar las de los próximos días' : `⏩ Adelantar tareas (${E.paraAdelantar})`}</button>`
-    : '<button class="boton adelantar ancho" data-accion="pedir-mas">➕ Pedir socios antiguos para invitar a volver</button>';
+    : '<p><b>¿Querés hacer tareas extra?</b> Suman el doble de puntos y no bajan tu cumplimiento si no las hacés.</p><button class="boton adelantar ancho" data-accion="pedir-mas">➕ Sí, quiero tareas extra</button>';
   return `<div class="vacio felicitaciones"><b>🎉 ¡Felicitaciones! Terminaste todas tus tareas.</b>
     <p>No te quedan tareas pendientes por ahora${E.paraAdelantar ? '' : ' y todavía no hay tareas de los próximos días'}.</p>
     <ul><li>Los socios que hace mucho que no vienen son los que más chances tienen de volver: un audio tuyo cuenta cómo está y le ofrece un turno.</li>
@@ -5139,7 +5139,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       el.disabled = true;
       try {
         const x = await cliente.llamar('completar_dia', { mas: true });
-        aviso(x && x.nuevas ? `Te sumamos ${x.nuevas} ${x.nuevas === 1 ? 'tarea' : 'tareas'}.` : 'Por ahora no hay más socios de tu turno para sumar. Probá más tarde.');
+        aviso(x && x.nuevas ? `Te sumamos ${x.nuevas} ${x.nuevas === 1 ? 'tarea' : 'tareas'}.` : 'Por ahora no hay más socios antiguos para sumar. Probá más tarde.');
         cargarVista();
       } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
     }

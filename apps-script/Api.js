@@ -161,7 +161,7 @@ function marcar(req, deps) {
   const segundos = isNaN(abierta) ? null : Math.round((deps.ahora() - abierta) / 1000);
   deps.repo.agregar('registro', {
     segundos: segundos != null && segundos >= 0 && segundos <= MAX_SEGUNDOS_TAREA ? String(segundos) : '',
-    adelantada: String(t.fecha) > deps.hoy() ? '1' : '',
+    adelantada: String(t.fecha) > deps.hoy() || esTareaMas(t) ? '1' : '',
     id_marca: idMarca, ts: ts, tarea_id: t.id, fecha_tarea: t.fecha, sede: t.sede, socio_id: t.socio_id,
     socio_nombre: t.socio_nombre, tipo: t.tipo, dni: usuario.dni, canal: marca.canal, resultado: marca.resultado,
     fecha_resultado: marca.fecha, detalle: marca.detalle,
@@ -862,10 +862,10 @@ function delMes(iso, mes) {
 // Lo que se mide en la app, en vivo. Lo que viene de MOVE (cajas, renovaciones) lo carga el pipeline cada mañana.
 function valoresEnApp(dni, mes, tareas, registro, actividad, hoy) {
   const esperas = esperasActivas(registro.filter(r => r.dni === dni), hoy);
-  const suyas = tareas.filter(t => t.asignado_dni === dni && t.estado !== 'cerrada' && !esRecordatorio(t.tipo) && !esContactoExtra(t) && !esperaAMove(t) && !enEspera(t, esperas) && pendienteDesde(t).indexOf(mes) === 0 && (t.estado === 'hecha' ? fechaArgentina(t.hecha_en) >= INICIO_REAL : String(t.fecha) <= hoy));
+  const suyas = tareas.filter(t => t.asignado_dni === dni && t.estado !== 'cerrada' && !esRecordatorio(t.tipo) && !esContactoExtra(t) && !esTareaMas(t) && !esperaAMove(t) && !enEspera(t, esperas) && pendienteDesde(t).indexOf(mes) === 0 && (t.estado === 'hecha' ? fechaArgentina(t.hecha_en) >= INICIO_REAL : String(t.fecha) <= hoy));
   const hechas = suyas.filter(t => t.estado === 'hecha');
   // Contacto extra (24/11/2026): suma en las hechas, pero no está en el total ni en el % de cumplimiento
-  const extras = tareas.filter(t => t.asignado_dni === dni && t.estado === 'hecha' && esContactoExtra(t) && delMes(t.hecha_en, mes));
+  const extras = tareas.filter(t => t.asignado_dni === dni && t.estado === 'hecha' && (esContactoExtra(t) || esTareaMas(t)) && delMes(t.hecha_en, mes));
   const aTiempo = hechas.filter(t => diasHabiles(pendienteDesde(t), fechaArgentina(t.hecha_en)) === 0);
   const marcas = registro.filter(r => r.dni === dni && delMes(r.ts, mes) && r.resultado !== 'ESPERANDO');
   const contactos = marcas.filter(esContactoConSocio);
@@ -1085,13 +1085,23 @@ function completarDia(req, deps) {
     elegidos.forEach(c => { ya[c.socio_id] = true; });
     elegidos = elegidos.concat(candidatosCon(15, 30).filter(c => !ya[c.socio_id]).slice(0, falta - elegidos.length));
   }
+  // Si pide más y ya no quedan socios de su turno, toma «Socio antiguo» pendientes de su compañera de otro turno de la misma sede (Emanuel, 04/12/2026):
+  // es un audio que se puede mandar a cualquier hora y es voluntario. Pasan a ser suyas (id «mas-»); el controlador de reparto no las devuelve.
+  let tomadas = 0;
+  if (mas && elegidos.length < falta) {
+    const otras = usuarios.filter(u => u.dni !== usuario.dni && u.sede === usuario.sede && esVerdad(u.activo) && tieneRol(u, 'recepcion')).map(u => u.dni);
+    tareas.filter(t => otras.indexOf(t.asignado_dni) >= 0 && t.estado === 'pendiente' && String(t.tipo).indexOf('Socio antiguo') === 0 && !esTareaMas(t))
+      .sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))
+      .slice(0, falta - elegidos.length)
+      .forEach(t => { t.id = PREFIJO_TAREA_MAS + t.id; t.asignado_dni = usuario.dni; t.fecha = hoy; deps.repo.actualizar('tareas', tareas.indexOf(t), t); tomadas++; });
+  }
   elegidos.forEach(c => deps.repo.agregar('tareas', {
-    id: 'ant-' + c.socio_id + '-' + hoy, fecha: hoy, sede: usuario.sede, socio_id: 'antiguo-' + c.socio_id, socio_nombre: c.nombre, profe: c.profe,
+    id: (mas ? PREFIJO_TAREA_MAS : 'ant-') + c.socio_id + '-' + hoy, fecha: hoy, sede: usuario.sede, socio_id: 'antiguo-' + c.socio_id, socio_nombre: c.nombre, profe: c.profe,
     tipo: 'Socio antiguo: invitarlo a volver', prioridad: '95', situacion: 'Su plan venció el ' + c.vence.slice(8, 10) + '/' + c.vence.slice(5, 7) + '/' + c.vence.slice(0, 4) + ' y no volvió.',
     accion: 'Mandale un audio corto: preguntale cómo anda, sin reproches ni cuotas, y ofrecele un turno.', ultima_anotacion: '', asignado_dni: usuario.dni,
     pendiente_desde: hoy, estado: 'pendiente', hecha_en: '', intro: '',
   }));
-  return { nuevas: elegidos.length };
+  return { nuevas: elegidos.length + tomadas };
 }
 
 function miDia(req, deps) {

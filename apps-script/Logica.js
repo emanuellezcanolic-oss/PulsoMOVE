@@ -136,6 +136,13 @@ function esContactoExtra(t) {
   return String(t.tipo).indexOf(TIPO_CONTACTO_EXTRA) === 0;
 }
 
+// Tarea que la recepcionista pidió de más con «Pedir más tareas» (Emanuel, 04/12/2026): es voluntaria. Si la hace suma doble
+// (hecha + adelantada) y si no la hace no le baja el cumplimiento, igual que el contacto extra.
+const PREFIJO_TAREA_MAS = 'mas-';
+function esTareaMas(t) {
+  return String(t.id).indexOf(PREFIJO_TAREA_MAS) === 0;
+}
+
 // Avisos para el turno: se leen, no se marcan ni cuentan como tarea. La llegada de los profes se mide sola con el QR.
 function esRecordatorio(tipo) {
   return String(tipo).indexOf('Profes de hoy') === 0;
