@@ -246,7 +246,13 @@ function contactoExtra(req, deps) {
 const DIAS_ALERTA = 2;
 
 // Sede que puede ver el usuario: la suya si coordina, la pedida si es admin.
-function sedePermitida(usuario, pedida) {
+// Una coordinación con «todas las sedes» (Emanuel, 04/12/2026: Belén tiene que ver los socios de todas las sedes en PulsoMOVE) ve y pide cualquier sede.
+function sedePermitida(usuario, pedida, deps) {
+  if (deps && !tieneRol(usuario, 'admin') && tieneRol(usuario, 'coordinador') && lectTodas(usuario, deps)) {
+    const sede = pedida || usuario.sede;
+    if (SEDES.indexOf(sede) < 0) falla('datos_invalidos');
+    return sede;
+  }
   if (tieneRol(usuario, 'admin')) {
     const sede = pedida || usuario.sede;   // sin sede pedida, la suya
     if (SEDES.indexOf(sede) < 0) falla('datos_invalidos');
@@ -259,7 +265,7 @@ function sedePermitida(usuario, pedida) {
 
 function vistaSede(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
-  const sede = sedePermitida(usuario, texto(req.sede));
+  const sede = sedePermitida(usuario, texto(req.sede), deps);
   const hoy = deps.hoy();
   const lunes = lunesDe(hoy);
   const equipo = usuarios.filter(u => u.sede === sede && esVerdad(u.activo) && tieneRol(u, 'recepcion'));
@@ -320,7 +326,7 @@ function tareasDe(req, deps) {
   if (!tieneRol(usuario, 'admin') && !tieneRol(usuario, 'coordinador')) falla('prohibido');
   const u = usuarios.find(x => x.dni === normalizarDni(req.dni));
   if (!u) falla('no_existe');
-  if (!tieneRol(usuario, 'admin')) sedePermitida(usuario, u.sede);
+  if (!tieneRol(usuario, 'admin')) sedePermitida(usuario, u.sede, deps);
   const hoy = deps.hoy();
   const marcas = {};
   deps.repo.leer('registro').forEach(r => { marcas[r.tarea_id] = { canal: r.canal, resultado: r.resultado, fecha: r.fecha_resultado, detalle: r.detalle, ts: r.ts, segundos: r.segundos, adelantada: r.adelantada }; });
@@ -336,7 +342,7 @@ function reasignar(req, deps) {
   const tareas = deps.repo.leer('tareas');
   const t = tareas.find(x => x.id === texto(req.tarea_id));
   if (!t) falla('no_existe');
-  sedePermitida(usuario, t.sede);
+  sedePermitida(usuario, t.sede, deps);
   const destino = usuarios.find(u => u.dni === normalizarDni(req.dni));
   // Se puede pasar a cualquier persona del equipo, de la sede que sea (Emanuel, 19/11/2026)
   if (!destino || !esVerdad(destino.activo) || !(tieneRol(destino, 'recepcion') || tieneRol(destino, 'coordinador') || tieneRol(destino, 'admin'))) falla('datos_invalidos');
@@ -366,7 +372,7 @@ function garantiaDecidir(req, deps) {
   const garantias = deps.repo.leer('garantia');
   const g = garantias.find(x => x.id === texto(req.id));
   if (!g) falla('no_existe');
-  sedePermitida(usuario, g.sede);
+  sedePermitida(usuario, g.sede, deps);
   if (estado !== 'aprobada' && estado !== 'rechazada') falla('datos_invalidos');
   g.estado = estado;
   g.decide_dni = usuario.dni;
@@ -840,7 +846,7 @@ function tareaTelefono(req, deps) {
   const tareas = deps.repo.leer('tareas');
   const t = tareas.find(x => x.id === texto(req.id));
   if (!t || String(t.tipo).indexOf('Seguimiento de consulta') !== 0) falla('no_existe');
-  if (t.asignado_dni !== usuario.dni) sedePermitida(usuario, t.sede);
+  if (t.asignado_dni !== usuario.dni) sedePermitida(usuario, t.sede, deps);
   const consulta = String(t.socio_id).indexOf('consulta-') === 0 ? String(t.socio_id).slice(9) : '';
   tareas.forEach(x => { if (x.socio_id === t.socio_id && x.estado === 'pendiente') x.telefono = celular; });
   deps.repo.escribir('tareas', tareas);
@@ -1306,7 +1312,7 @@ function reservasBajar(req, deps) {
 
 function profesVer(req, deps) {
   const { usuario } = sesion(req, deps);
-  const sede = sedePermitida(usuario, texto(req.sede));
+  const sede = sedePermitida(usuario, texto(req.sede), deps);
   return { filas: deps.repo.leer('profes').filter(f => f.sede === sede) };
 }
 
@@ -1345,7 +1351,7 @@ function vistaRendimiento(req, deps) {
   const coordina = tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador');
   if (coordina) {
     if (texto(req.dni)) falla('prohibido');
-    const sede = sedePermitida(usuario, texto(req.sede));
+    const sede = sedePermitida(usuario, texto(req.sede), deps);
     equipo = usuarios.filter(u => u.sede === sede && esVerdad(u.activo) && tieneRol(u, 'recepcion'));
   } else {
     if (texto(req.dni) && normalizarDni(req.dni) !== usuario.dni) falla('prohibido');
