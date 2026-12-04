@@ -75,3 +75,13 @@ test('«pedir más» sin socios de su turno toma «Socio antiguo» pendientes de
   assert.ok(a1.id.startsWith('mas-'));
   assert.equal(d.repo.hojas.tareas.find(t => t.id === 'C1').asignado_dni, AZUL.dni);     // las de hablar con el profe nunca se pasan
 });
+
+test('«pedir más» solo funciona si no le queda ninguna tarea pendiente (Emanuel, 04/12/2026)', () => {
+  const ARA = Object.assign(usuario({ dni: '20000002', nombre: 'Ara Mañana', roles: 'recepcion', sede: 'puelo' }), { hora_inicio: '08:00', hora_fin: '15:00' });
+  const d = depsFalsas({ repo: repoFalso({ usuarios: [ARA] }), hoy: '2026-12-01', ahora: Date.parse('2026-12-01T12:00:00Z') });
+  d.repo.hojas.profe_planilla = [{ socio_id: '1', nombre: 'Reciente', sede: 'puelo', condicion_auto: 'BAJA', vence: '2026-11-10', profe_nombre: 'Javier Larramendy' }];
+  d.repo.hojas.profe_horarios = [{ profe: 'Javier Larramendy', sede: 'puelo', dias: '0-4', desde: '08:00', hasta: '15:00' }];
+  d.repo.hojas.tareas = [{ id: 'P1', fecha: '2026-12-01', sede: 'puelo', socio_id: '5', socio_nombre: 'X', tipo: 'Coordinar evaluación', asignado_dni: ARA.dni, estado: 'pendiente', pendiente_desde: '2026-12-01' }];
+  const token = L.manejar({ accion: 'login', dni: ARA.dni, pin: '4831' }, d).data.token;
+  assert.equal(L.manejar({ accion: 'completar_dia', token, mas: true }, d).data.nuevas, 0);
+});
