@@ -81,9 +81,12 @@ function cargarProfePlanesHechos(req, deps) {
   }));
   if (!lista.every(x => x.socio_id && x.profe && x.profe_dni && SEDES.indexOf(x.sede) >= 0 && fechaIsoValida(x.fecha) && !isNaN(Date.parse(x.ts)))) falla('datos_invalidos');
   const filas = deps.repo.leer('profe_tareas');
-  let anotados = 0, estaban = 0;
+  let anotados = 0, estaban = 0, corregidos = 0;
   lista.forEach(x => {
     const id = 'md-' + x.socio_id + '-' + x.fecha;
+    // lo anotado solo con otro día (Emanuel 04/12: lo editado de madrugada cuenta para el día anterior): se corrige el día
+    const mal = filas.find(t => t.socio_id === x.socio_id && t.hecha_en === x.ts && String(t.id).indexOf('md-') === 0 && t.id !== id);
+    if (mal) { mal.id = id; mal.fecha = x.fecha; corregidos++; return; }
     const desde = sumarDiasProfe(x.fecha, -DIAS_MISMO_PLAN), hasta = sumarDiasProfe(x.fecha, DIAS_MISMO_PLAN);
     const tarde = sumarDiasProfe(x.fecha, DIAS_ANOTAR_TARDE);
     const ya = filas.some(t => t.id === id || (t.socio_id === x.socio_id && t.hecha_en && fechaArgentina(t.hecha_en) >= desde
@@ -94,8 +97,8 @@ function cargarProfePlanesHechos(req, deps) {
       nota: NOTA_COMPROBADO + ' · se anotó solo', cargada: hoy, cerrada_en: '' });
     anotados++;
   });
-  if (anotados) deps.repo.escribir('profe_tareas', filas);
-  return { anotados: anotados, ya_estaban: estaban };
+  if (anotados || corregidos) deps.repo.escribir('profe_tareas', filas);
+  return corregidos ? { anotados: anotados, ya_estaban: estaban, corregidos: corregidos } : { anotados: anotados, ya_estaban: estaban };
 }
 
 function vistaTareaProfe(t, hoy) {

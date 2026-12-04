@@ -48,3 +48,12 @@ test('cargar_profe_planes_hechos pide la clave y valida las filas', () => {
   assert.equal(subir(d, [plan(1, { sede: 'x' })]).error, 'datos_invalidos');
   assert.equal(subir(d, [plan(1, { ts: 'ayer' })]).error, 'datos_invalidos');
 });
+
+test('un plan anotado con el día equivocado (madrugada) se corrige al día anterior, sin duplicar', () => {
+  const d = entorno();
+  subirTareas(d, [tarea(1)]);
+  subir(d, [plan(1, { fecha: '2026-12-01', ts: '2026-12-01T04:08:00.000Z' })]);
+  assert.deepEqual(subir(d, [plan(1, { fecha: '2026-11-30', ts: '2026-12-01T04:08:00.000Z' })]).data, { anotados: 0, ya_estaban: 0, corregidos: 1 });
+  const md = d.repo.leer('profe_tareas').filter(x => x.id.indexOf('md-1-') === 0);
+  assert.deepEqual(md.map(x => [x.id, x.fecha]), [['md-1-2026-11-30', '2026-11-30']]);
+});
