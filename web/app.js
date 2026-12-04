@@ -548,6 +548,7 @@
       ${D && D.coach.length ? `<section class="coach">${D.coach.map(m => `<p class="${esc(m.tono)}">${m.tono === 'logro' ? '★' : '→'} ${esc(m.texto)}</p>`).join('')}</section>` : ''}
       ${profes.length ? `<section class="profes-hoy"><b>Profes de hoy en tu turno</b><p>Recordales que fichen con el QR al ingresar.</p>${profes.map(p => `<div><span>${esc(p.socio_nombre)}</span><em>${esc(String(p.situacion).replace('Primera clase a las ', ''))}</em></div>`).join('')}</section>` : ''}
       ${E.paraAdelantar ? `<button class="boton adelantar ancho" data-accion="adelantar">${E.adelantar ? 'Ocultar las de los próximos días' : `⏩ Adelantar tareas (${E.paraAdelantar})`}</button>` : ''}
+      ${E.paraAdelantar ? '' : '<button class="boton adelantar ancho" data-accion="pedir-mas">➕ Pedir más tareas</button>'}
       <button class="boton ancho" data-accion="registrar">Registrar mensaje, consulta o venta</button>
       <button class="boton claro ancho" data-accion="contacto-extra">➕ Contacto extra</button>
       <button class="boton claro ancho" data-accion="pds-anotar">📌 Pedido de un socio para su profe</button>
@@ -5123,6 +5124,14 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     else if (a === 'filtro') { E.filtro = el.dataset.f; E.abierta = null; render(); }
     else if (a === 'abrir') { E.anclaId = el.dataset.id; E.abierta = E.abierta === el.dataset.id ? null : el.dataset.id; E.abiertaEn = new Date().toISOString(); E.errorForm = ''; render(); }
     else if (a === 'adelantar') { E.adelantar = !E.adelantar; cargarVista(); }
+    else if (a === 'pedir-mas') {
+      el.disabled = true;
+      try {
+        const x = await cliente.llamar('completar_dia', { mas: true });
+        aviso(x && x.nuevas ? `Te sumamos ${x.nuevas} ${x.nuevas === 1 ? 'tarea' : 'tareas'}.` : 'Por ahora no hay más socios de tu turno para sumar. Probá más tarde.');
+        cargarVista();
+      } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
+    }
     else if (a === 'activar-avisos') { Notification.requestPermission().then(() => { render(); if (Notification.permission === 'granted') push('¡Listo!', 'Los avisos de PulsoMOVE van a aparecer acá.'); }); }
     else if (a === 'probar-cierre' || a === 'probar-cierre-real') dialogoCierre(true);
     else if (a === 'rend-lista') { E.vista = 'sede'; E.personaDni = el.dataset.dni; E.persona = null; render(); cargarVista(); }

@@ -1048,6 +1048,7 @@ function rachaDe(dni, tareas, hoy) {
 // no se contactó hace poco. Primero los de los profes de su turno. Vale aunque la carga de la PC no haya corrido.
 const COMPLETAR_DIAS_SIN_VENIR = 30;
 const COMPLETAR_SIN_CONTACTO_DIAS = 60;
+const MAS_TAREAS = 10;
 
 function completarDia(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
@@ -1056,15 +1057,17 @@ function completarDia(req, deps) {
   const tareas = deps.repo.leer('tareas'), registro = deps.repo.leer('registro');
   const cuenta = tareas.filter(t => t.asignado_dni === usuario.dni && t.estado !== 'cerrada' && !esRecordatorio(t.tipo) && !seVerificaEnMove(t.tipo)
     && ((t.estado === 'pendiente' && String(t.fecha) <= hoy) || (t.estado === 'hecha' && fechaArgentina(t.hecha_en) === hoy))).length;
-  const falta = metaDe(usuario, tareas, hoy) - cuenta;
+  // «Pedir más tareas» (Emanuel, 04/12/2026): quien se quedó sin tareas y quiere seguir las pide: hasta MAS_TAREAS más, con plazos más cortos. Siempre del turno de su profe.
+  const mas = req.mas === true;
+  const falta = mas ? MAS_TAREAS : metaDe(usuario, tareas, hoy) - cuenta;
   if (falta <= 0) return { nuevas: 0 };
   const limpio = id => String(id).replace(/^(antiguo|baja)-/, '');
   const fuera = {};
   tareas.forEach(t => { if (t.estado === 'pendiente' || String(t.tipo).indexOf('Socio antiguo') === 0) fuera[limpio(t.socio_id)] = true; });
-  const desdeContacto = sumarDias(hoy, -COMPLETAR_SIN_CONTACTO_DIAS);
+  const desdeContacto = sumarDias(hoy, -(mas ? 30 : COMPLETAR_SIN_CONTACTO_DIAS));
   registro.forEach(r => { if (fechaArgentina(r.ts) >= desdeContacto) fuera[limpio(r.socio_id)] = true; });
   deps.repo.leer('aviso_condicion').forEach(a => { if (a.respuesta === 'no_vuelve') fuera[a.socio_id] = true; });
-  const limite = sumarDias(hoy, -COMPLETAR_DIAS_SIN_VENIR);
+  const limite = sumarDias(hoy, -(mas ? 15 : COMPLETAR_DIAS_SIN_VENIR));
   const candidatos = filasPlanilla(deps, hoy, usuarios)
     .filter(f => f.sede === usuario.sede && f.condicion === 'BAJA' && !f.staff && !fuera[f.socio_id] && fechaIsoValida(f.vence) && f.vence <= limite)
     .sort((a, b) => String(b.vence).localeCompare(String(a.vence)))
