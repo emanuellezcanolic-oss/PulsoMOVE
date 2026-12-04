@@ -3459,6 +3459,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         <label class="campo">Qué es<select name="tipo"><option value="reevaluacion">Reevaluación (30 min · 1 punto)</option><option value="ingreso">Evaluación de ingreso (60 min · 2 puntos)</option></select></label>
         <label class="campo">Profe y hora<select name="hueco" required><option value="">Cargando…</option></select><span class="aclara" data-cupo></span></label>
         <label class="campo">Socio<input name="socio" list="ag-socios" autocomplete="off" required placeholder="Escribí el nombre"><span class="aclara" data-ayuda-socio></span></label>
+        <div class="ag-sugs" data-sugs hidden></div>
         <datalist id="ag-socios"></datalist>
         <label class="campo" data-telefono hidden>Celular <span class="opcional">(obligatorio)</span><input name="telefono" type="tel" inputmode="tel" autocomplete="off" placeholder="Con código de área, ej. 2944 123456"></label>
         <label class="campo">Nota <span class="opcional">(opcional)</span><input name="nota" maxlength="200"></label>
@@ -3486,15 +3487,37 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       form.querySelector('[name=socio]').placeholder = ing ? 'Nombre y apellido' : 'Escribí el nombre y elegilo de la lista';
     };
     form.querySelector('[name=tipo]').onchange = () => { ajustarTipo(); cargarHuecos(); cargarSocios(); };
+    // Buscador tolerante: encuentra «Fontosi» aunque el socio se llame «Fantozzi» (mismo sonido, letras distintas)
+    let listaSocios = [];
+    const sonido = t => String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zñ ]/g, ' ')
+      .replace(/ph/g, 'f').replace(/qu/g, 'c').replace(/ll/g, 'y').replace(/[kq]/g, 'c').replace(/[zs]/g, 's').replace(/v/g, 'b').replace(/h/g, '').replace(/(.)+/g, '$1');
+    const distancia = (a, b) => {
+      const m = []; for (let i = 0; i <= a.length; i++) { m[i] = [i]; } for (let j = 1; j <= b.length; j++) { m[0][j] = j; }
+      for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      return m[a.length][b.length];
+    };
+    const coincide = (q, palabras) => palabras.some(w => w.indexOf(q) === 0 || (q.length >= 3 && w.indexOf(q) >= 0) || (q.length >= 4 && distancia(q, w.slice(0, q.length + 1)) <= (q.length >= 6 ? 2 : 1)) || (q.length >= 4 && distancia(q, w) <= (q.length >= 6 ? 2 : 1)));
+    const mostrarSugerencias = () => {
+      const caja = form.querySelector('[data-sugs]'), escrito = form.querySelector('[name=socio]').value.trim();
+      const qs = sonido(escrito).split(' ').filter(Boolean);
+      if (esIngreso() || !qs.length || porNombre[escrito.toLowerCase()]) { caja.hidden = true; return; }
+      const hallados = listaSocios.filter(x => { const pal = sonido(x.etiqueta).split(' ').filter(Boolean); return qs.every(q => coincide(q, pal)); }).slice(0, 8);
+      caja.innerHTML = hallados.map(x => `<button type="button" class="ag-sug" data-v="${esc(x.etiqueta)}">${esc(x.etiqueta)}</button>`).join('');
+      caja.hidden = !hallados.length;
+      caja.querySelectorAll('.ag-sug').forEach(b => { b.onclick = () => { form.querySelector('[name=socio]').value = b.dataset.v; caja.hidden = true; }; });
+    };
+    form.querySelector('[name=socio]').addEventListener('input', mostrarSugerencias);
     const cargarSocios = () => {
       Object.keys(porNombre).forEach(k => { delete porNombre[k]; });
       d.querySelector('#ag-socios').innerHTML = '';
+      listaSocios = [];
       if (esIngreso()) return;
       cliente.llamar('agenda_socios', { sede: sede }).then(r => {
         const rep = {};
         r.socios.forEach(s => { rep[s.nombre] = (rep[s.nombre] || 0) + 1; });
         const etiqueta = s => (rep[s.nombre] > 1 ? `${s.nombre} (n.° ${s.socio_id})` : s.nombre);
         r.socios.forEach(s => { porNombre[etiqueta(s).toLowerCase()] = s; });
+        listaSocios = r.socios.map(s => ({ etiqueta: etiqueta(s) }));
         d.querySelector('#ag-socios').innerHTML = r.socios.map(s => `<option value="${esc(etiqueta(s))}">`).join('');
       }).catch(falla);
     };

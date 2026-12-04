@@ -1247,3 +1247,7 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .vacio.felicitaciones { text-align: left; color: inherit; border-style: solid; border-color: var(--verde, #8a9a5b); }
 .vacio.felicitaciones ul { margin: 8px 0 12px 18px; padding: 0; font-size: .92em; }
 .vacio.felicitaciones li { margin-bottom: 4px; }
+
+.ag-sugs{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 8px}
+.ag-sug{border:1px solid var(--borde,#d0d5dd);background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:.9rem;cursor:pointer}
+.ag-sug:hover,.ag-sug:focus{background:#eef6ff}
