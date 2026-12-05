@@ -31,13 +31,15 @@ test('Bariloche ofrece solo sus profes, con las horas de su turno', () => {
   assert.deepEqual(cami.horas.map(h => h.hora), ['07:00', '08:00', '09:00', '10:00', '11:00']);
 });
 
-test('reservar en Bariloche queda pendiente para Google; Camila no tiene calendario, Sol sí', () => {
+test('reservar en Bariloche queda pendiente para Google; cada profe tiene su calendario (Camila, Hugo, Estefanía y Sol)', () => {
   const d = entorno();
   assert.equal(reservar(d, {}).ok, true);
   assert.equal(reservar(d, { profe_dni: SOL.dni, hora: '10:00', socio_id: '2', socio_nombre: 'Beto Gil' }).ok, true);
   const filas = d.repo.leer('agenda');
   assert.deepEqual(filas.map(f => f.sede + f.google_estado), ['barilochependiente', 'barilochependiente']);
-  assert.equal(L.agendaCalendarioDe(filas[0]), null);
+  assert.equal(L.agendaCalendarioDe(filas[0]).calendario, 'Cami');
+  assert.equal(L.agendaCalendarioDe({ sede: 'bariloche', profe: 'Hugo Bogado' }).calendario, 'Hugo');
+  assert.equal(L.agendaCalendarioDe({ sede: 'bariloche', profe: 'Estefanía Eberstein' }).calendario, 'Estefi');
   assert.equal(L.agendaCalendarioDe(filas[1]).calendario, 'Sol');
 });
 

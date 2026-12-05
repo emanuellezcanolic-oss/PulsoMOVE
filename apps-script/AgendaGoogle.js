@@ -13,10 +13,13 @@ const AGENDA_CALENDARIOS = {
     { profe: ['Agustina Ostarriecht', 'Agus'], calendario: 'Turnero Agus' },
     { profe: ['Emanuel Lezcano', 'Emanuel'], calendario: 'Turnero Ema', descripcion: 'LAGOPUELO' },
   ],
-  // Bariloche (02/12/2026): hoy solo Sol tiene calendario (kinesiología; hay que dejarlo editable para esta cuenta).
-  // Camila, Hugo y Estefanía todavía no tienen: sus turnos quedan «sin_calendario» hasta que se agregue acá el suyo.
+  // Bariloche (02/12/2026): Sol (kinesiología). Desde el 05/12 también Camila, Hugo y Estefanía; todos editables para esta cuenta.
   bariloche: [
     { profe: ['Sol Carballo', 'Sol'], calendario: 'Sol', descripcion: 'Kinesiologia' },
+    // 05/12/2026: los otros tres ya compartieron su calendario con esta cuenta («Cami» es el calendario principal de movebariloche@gmail.com)
+    { profe: ['Camila Romeo', 'Cami', 'Camila'], calendario: 'Cami' },
+    { profe: ['Hugo Bogado', 'Hugo'], calendario: 'Hugo' },
+    { profe: ['Estefanía Eberstein', 'Estefi', 'Estefania'], calendario: 'Estefi' },
   ],
   // El Bolsón (02/12/2026). «Turnero Ema» existe dos veces (la de Puelo lleva LAGOPUELO): la de Bolsón es la que no tiene descripción ('-').
   // Daniel El Khazen: su calendario sería «Pacientes Nutri»; todavía no recibe turnos porque no tiene horario en la sede (ver docs).
