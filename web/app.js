@@ -562,7 +562,7 @@
   // Sin tareas pendientes (Emanuel, 04/12/2026): se felicita, se explica y se ofrece algo para seguir (siempre hay socios antiguos para invitar a volver)
 function vacioFelicitaciones() {
   const seguir = E.paraAdelantar
-    ? `<button class="boton adelantar ancho" data-accion="adelantar">${E.adelantar ? 'Ocultar las de los próximos días' : `⏩ Adelantar tareas (${E.paraAdelantar})`}</button>`
+    ? `<button class="boton adelantar ancho" data-accion="adelantar">${E.adelantar ? 'Ocultar las de los próximos días' : `⏩ Adelantar tareas (${E.paraAdelantar}) y sumar tareas nuevas`}</button>`
     : '<p><b>¿Querés hacer tareas extra?</b> Suman el doble de puntos y no bajan tu cumplimiento si no las hacés.</p><button class="boton adelantar ancho" data-accion="pedir-mas">➕ Sí, quiero tareas extra</button>';
   return `<div class="vacio felicitaciones"><b>🎉 ¡Felicitaciones! Terminaste todas tus tareas.</b>
     <p>No te quedan tareas pendientes por ahora${E.paraAdelantar ? '' : ' y todavía no hay tareas de los próximos días'}.</p>
@@ -5156,7 +5156,18 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     }
     else if (a === 'filtro') { E.filtro = el.dataset.f; E.abierta = null; render(); }
     else if (a === 'abrir') { E.anclaId = el.dataset.id; E.abierta = E.abierta === el.dataset.id ? null : el.dataset.id; E.abiertaEn = new Date().toISOString(); E.errorForm = ''; render(); }
-    else if (a === 'adelantar') { E.adelantar = !E.adelantar; cargarVista(); }
+    else if (a === 'adelantar') {
+      E.adelantar = !E.adelantar;
+      // Al adelantar tienen que aparecer tareas NUEVAS (Emanuel, 04/12/2026): si no le queda ninguna pendiente, el servidor le suma extras (valen doble)
+      if (E.adelantar && E.dia && !E.dia.hoy.pendientes) {
+        el.disabled = true;
+        try {
+          const x = await cliente.llamar('completar_dia', { mas: true });
+          if (x && x.nuevas) aviso(`Te sumamos ${x.nuevas} ${x.nuevas === 1 ? 'tarea nueva' : 'tareas nuevas'}: cada una que hagas vale doble y, si no las hacés, no bajan tu cumplimiento.`);
+        } catch (e) { /* si falla, igual se muestran las de los próximos días */ }
+      }
+      cargarVista();
+    }
     else if (a === 'pedir-mas') {
       el.disabled = true;
       try {

@@ -1066,7 +1066,8 @@ function completarDia(req, deps) {
   // «Pedir más tareas» (Emanuel, 04/12/2026): quien se quedó sin tareas y quiere seguir las pide: hasta MAS_TAREAS más, con plazos más cortos. Siempre del turno de su profe.
   // Solo si no le queda NINGUNA pendiente (Emanuel, 04/12/2026).
   const mas = req.mas === true;
-  if (mas && tareas.some(t => t.asignado_dni === usuario.dni && t.estado === 'pendiente' && String(t.fecha) <= hoy && !esRecordatorio(t.tipo) && !seVerificaEnMove(t.tipo))) return { nuevas: 0 };
+  const esperas = mas ? esperasActivas(registro.filter(r => r.dni === usuario.dni), hoy) : null;
+  if (mas && tareas.some(t => t.asignado_dni === usuario.dni && t.estado === 'pendiente' && String(t.fecha) <= hoy && !esRecordatorio(t.tipo) && !seVerificaEnMove(t.tipo) && !enEspera(t, esperas))) return { nuevas: 0 };
   const falta = mas ? MAS_TAREAS : metaDe(usuario, tareas, hoy) - cuenta;
   if (falta <= 0) return { nuevas: 0 };
   const limpio = id => String(id).replace(/^(antiguo|baja)-/, '');
