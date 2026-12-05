@@ -245,11 +245,26 @@
     if (p.length <= 1) return '';
     const tab = ([k, t]) => `<button role="tab" data-accion="vista" data-v="${k}" aria-selected="${E.vista === k}">${t}</button>`;
     if (!(tiene('coordinador') || tiene('admin'))) return `<nav class="pestanas" role="tablist">${p.map(tab).join('')}</nav>`;
+    return '';   // coordinación y admin: menú lateral (menuLateral)
     const grupos = [];
     p.forEach(x => { if (grupos.indexOf(x[2]) < 0) grupos.push(x[2]); });
     const actual = (p.find(x => x[0] === E.vista) || p[0])[2];
     return `<nav class="grupos-nav" aria-label="Secciones">${grupos.map(g => `<button class="grupo-boton" data-accion="grupo" data-g="${esc(g)}" aria-pressed="${g === actual}">${ICONO_GRUPO[g] || ''} ${esc(g)}</button>`).join('')}</nav>
       <nav class="pestanas" role="tablist">${p.filter(x => x[2] === actual).map((x, i, l) => (x[3] && (i === 0 || l[i - 1][3] !== x[3]) ? `<span class="sub-etiqueta" aria-hidden="true">${esc(x[3])}</span>` : '') + tab(x)).join('')}</nav>`;
+  }
+
+  // Menú lateral de coordinación y admin (Emanuel, 05/12/2026): un solo lugar, sin dos filas arriba; solo el grupo en uso muestra sus pantallas
+  function menuLateral() {
+    const p = pestanasDisponibles();
+    if (p.length <= 1 || !(tiene('coordinador') || tiene('admin'))) return '';
+    const grupos = [];
+    p.forEach(x => { if (grupos.indexOf(x[2]) < 0) grupos.push(x[2]); });
+    const actual = (p.find(x => x[0] === E.vista) || p[0])[2];
+    return `<nav class="lateral" aria-label="Secciones">${grupos.map(g => {
+      const abierto = g === actual;
+      const items = p.filter(x => x[2] === g).map((x, i, l) => (x[3] && (i === 0 || l[i - 1][3] !== x[3]) ? `<span class="sub-etiqueta" aria-hidden="true">${esc(x[3])}</span>` : '') + `<button data-accion="vista" data-v="${x[0]}" aria-current="${E.vista === x[0] ? 'page' : 'false'}">${x[1]}</button>`).join('');
+      return `<section class="lat-grupo${abierto ? ' abierto' : ''}"><button class="lat-titulo" data-accion="grupo" data-g="${esc(g)}" aria-expanded="${abierto}"><span aria-hidden="true">${ICONO_GRUPO[g] || ''}</span> ${esc(g)}</button>${abierto ? `<div class="lat-items">${items}</div>` : ''}</section>`;
+    }).join('')}</nav>`;
   }
 
   function encabezado() {
@@ -4250,7 +4265,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     }
     E.anclaId = null; E.anclaSaltear = null;
     E.vistaDibujada = E.vista;
-    app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
+    app.classList.toggle('con-lateral', !!menuLateral());
+    app.innerHTML = encabezado() + menuLateral() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
     app.classList.toggle('sin-entrada', mismaVista);   // la entrada animada (sube 6 px) solo al cambiar de pantalla, no al tocar una tarjeta
     const sc = app.querySelector('.cal-scroll'); if (sc) sc.scrollTop = E.calScroll != null ? E.calScroll : Number(sc.dataset.ini) || 0;
     if (mismaVista) {

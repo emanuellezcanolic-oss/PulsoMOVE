@@ -10,24 +10,14 @@
   const sinTilde = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const hhmm = ms => new Date(Number(ms)).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
 
-  /* ---- Migas y estado: «🙋 Mi día › Planilla · Actualizado 14:32» ---- */
-  function migas() {
-    const barra = app.querySelector('header.barra');
-    if (!barra || !window.PulsoNav) return;
-    let m = barra.querySelector('.donde');
-    if (!m) { m = document.createElement('div'); m.className = 'donde'; m.setAttribute('role', 'navigation'); m.setAttribute('aria-label', 'Dónde estoy'); barra.appendChild(m); }
-    const lista = PulsoNav.lista(), actual = lista.find(x => x.clave === PulsoNav.actual());
-    if (!actual) { m.hidden = true; return; }
-    const grupos = [...new Set(lista.map(x => x.grupo))];
-    m.hidden = grupos.length < 2;            // quien tiene un solo grupo no necesita migas
-    const ico = (PulsoNav.iconos || {})[actual.grupo] || '';
-    const u = document.documentElement.dataset.ultima;
-    const nuevo = `<span class="ruta">${ico} ${actual.grupo} <i aria-hidden="true">›</i> <b>${actual.titulo}</b></span><span class="estado-datos" aria-live="polite">${u ? 'Actualizado ' + hhmm(u) : ''}</span>`;
-    if (m.dataset.html !== nuevo) { m.innerHTML = nuevo; m.dataset.html = nuevo; }
+  /* ---- Alto del encabezado, para que el menú lateral empiece justo debajo ---- */
+  function medir() {
+    const b = app.querySelector('header.barra');
+    if (b) document.documentElement.style.setProperty('--alto-barra', b.offsetHeight + 'px');
   }
 
   /* ---- Los grupos como barra inferior en el celular: ícono arriba, nombre abajo ---- */
-  function grupos() {
+  function grupos_sin_uso() {
     app.querySelectorAll('.grupo-boton:not([data-ico])').forEach(b => {
       const t = b.textContent.trim(), i = t.indexOf(' ');
       if (i < 1) return;
@@ -37,8 +27,7 @@
     });
   }
 
-  function pasar() { try { migas(); grupos(); } catch (e) { console.warn('heurísticas:', e.message); } }
+  function pasar() { try { medir(); } catch (e) { console.warn('heurísticas:', e.message); } }
   new MutationObserver(pasar).observe(app, { childList: true });
-  new MutationObserver(migas).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ultima'] });
   pasar();
 })();
