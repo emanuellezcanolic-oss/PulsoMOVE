@@ -153,3 +153,5 @@ dialog { background: #1b1b19; color: #f4f3f2; border: 1px solid var(--linea); }
 /* Propuestas de mejora (03/12/2026) */
 .boton-mejora { background: #26251f !important; color: #f4f3f2 !important; border: 1px solid #6a675f !important; border-radius: 999px; }
 .alerta-agenda { background-color: #3a1b1b; border-color: #e05555; color: #ffd7d7; }
+.grupo.cobertura { background-color: #1b2a3d; border-color: #4a8fd8; }
+.grupo.cobertura h2 { color: #a9cdf5; }

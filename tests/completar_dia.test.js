@@ -120,3 +120,13 @@ test('«Coordinar» marcada como agendada queda hecha y se coteja con la Agenda 
   assert.ok(!reg.find(r => r.tarea_id === 'T2').detalle.includes('No figura'));
   assert.ok(tar.every(t => t.estado === 'hecha'));                                  // las tres cuentan como hechas
 });
+
+test('quien cubre a otra persona ve el cartel de cobertura solo ese día (Emanuel, 04/12/2026)', () => {
+  const KEILA = Object.assign(usuario({ dni: '20000005', nombre: 'Keila Almada', roles: 'recepcion', sede: 'bariloche' }), { hora_inicio: '07:00', hora_fin: '15:00' });
+  const d = depsFalsas({ repo: repoFalso({ usuarios: [KEILA] }), hoy: '2026-12-05', ahora: Date.parse('2026-12-05T12:00:00Z') });
+  const token = L.manejar({ accion: 'login', dni: KEILA.dni, pin: '4831' }, d).data.token;
+  assert.equal(L.manejar({ accion: 'mi_dia', token }, d).data.cobertura.titular, 'Rubén');
+  const d2 = depsFalsas({ repo: repoFalso({ usuarios: [KEILA] }), hoy: '2026-12-07', ahora: Date.parse('2026-12-07T12:00:00Z') });
+  const t2 = L.manejar({ accion: 'login', dni: KEILA.dni, pin: '4831' }, d2).data.token;
+  assert.equal(L.manejar({ accion: 'mi_dia', token: t2 }, d2).data.cobertura, null);
+});

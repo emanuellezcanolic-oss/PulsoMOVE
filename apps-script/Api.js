@@ -1059,6 +1059,12 @@ function rachaDe(dni, tareas, hoy) {
 // ---------- Que nunca falten tareas (Emanuel, 30/11/2026) ----------
 // Si recepción tiene menos tareas que su meta del día, se completa con socios de la Planilla que se fueron hace un mes o más y a quienes
 // no se contactó hace poco. Primero los de los profes de su turno. Vale aunque la carga de la PC no haya corrido.
+// Cobertura de un día (Emanuel, 04/12/2026): quien cubre a otra persona ve un cartel ese día. Las tareas las pasa la PC (cobertura_recepcion.py).
+const COBERTURAS_RECEPCION = [{ fecha: '2026-12-05', sede: 'bariloche', cubre: 'keila', titular: 'Rubén' }];
+function coberturaRecepcionDe(usuario, hoy) {
+  const c = COBERTURAS_RECEPCION.find(x => x.fecha === hoy && x.sede === usuario.sede && String(usuario.nombre || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim().indexOf(x.cubre) === 0);
+  return c ? { titular: c.titular } : null;
+}
 const COMPLETAR_DIAS_SIN_VENIR = 30;
 const COMPLETAR_SIN_CONTACTO_DIAS = 60;
 const MAS_TAREAS = 10;
@@ -1157,7 +1163,7 @@ function miDia(req, deps) {
     medallas: medallas, volvieron: Number(valores.reenganches) || 0, prioritarias: pendientes.filter(t => nivelDeTarea(t) === 1).length,
     equipo: { hechas: deMiSede.filter(t => t.estado === 'hecha' && fechaArgentina(t.hecha_en) === hoy).length, faltan: deMiSede.filter(t => t.estado === 'pendiente' && String(t.fecha) <= hoy).length },
     roles: rolesDe(usuario), ocultas: ocultasDe(usuario, deps),
-    siguiente: ordenadas[0] ? { nombre: ordenadas[0].socio_nombre, situacion: ordenadas[0].situacion } : null, ayer: anterior,
+    cobertura: coberturaRecepcionDe(usuario, hoy), siguiente: ordenadas[0] ? { nombre: ordenadas[0].socio_nombre, situacion: ordenadas[0].situacion } : null, ayer: anterior,
     para_adelantar: suyas.filter(t => t.estado === 'pendiente' && String(t.fecha) > hoy).length, hora_inicio: usuario.hora_inicio || '',
     dias_sin_plan: Number(valores.dias_sin_plan_largo) || 0,
     cartel: cartelDe(usuario, deps), saludo: saludo(usuario.nombre, hora), puntos: calcularPuntos(valores), racha: racha,

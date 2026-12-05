@@ -1257,3 +1257,5 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .alerta-agenda b { font-size: 15px; }
 .alerta-agenda small { font-size: 11px; opacity: .85; }
 .recordatorio-agenda { font-size: 12px; color: #6b5a3a; }
+.grupo.cobertura { background: #e8f1ff; border: 2px solid #2b6cb0; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; }
+.grupo.cobertura h2 { margin: 0 0 4px; font-size: 16px; color: #1a4a80; }

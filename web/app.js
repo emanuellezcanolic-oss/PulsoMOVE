@@ -792,6 +792,11 @@ function bloqueIdeas(D, cuantas) {
       <div class="botones"><button type="button" class="boton ${x.cargado ? 'claro' : 'verde'}" data-accion="turno-ingreso" data-id="${esc(x.id)}" data-p="cargado" ${x.cargado ? 'disabled' : ''}>${x.cargado ? '✔ Ya lo cargaste en MOVE' : 'Ya lo recibí y lo cargué en MOVE'}</button></div>
       ${x.hay_cafe ? `<p class="aclara"><b>☕ ¿Le invitaste un café?</b>${x.cafe ? ' Anotado: ' + esc(CAFE_TXT[x.cafe]) + '.' : ''}</p><div class="botones">${Object.keys(CAFE_TXT).map(k => `<button type="button" class="boton ${x.cafe === k ? 'verde' : 'claro'}" data-accion="turno-ingreso" data-id="${esc(x.id)}" data-p="cafe" data-r="${k}">${esc(CAFE_BOTON[k])}</button>`).join('')}</div>` : ''}</div></article>`;
   }
+  // Cobertura de un día (04/12/2026): quien trabaja en el lugar de otra persona ve este cartel
+  function bandaCobertura() {
+    const c = E.dia && E.dia.cobertura;
+    return c ? `<section class="grupo cobertura"><h2>🔁 Hoy cubrís a ${esc(c.titular)}</h2><p class="intro-grupo">Hoy te toca trabajar en el lugar de ${esc(c.titular)}. Te recomendamos hacer las tareas que te pasamos de su lista: cuentan como tuyas. Es solo por esta vez, porque estás cubriendo vacaciones.</p></section>` : '';
+  }
   function bandaTurnos() {
     const R = E.turnosAv && E.turnosAv.recepcion;
     if (!R || !tiene('recepcion')) return '';
@@ -895,6 +900,7 @@ function bloqueIdeas(D, cuantas) {
       <div class="filtros">${chip('pendientes', 'Pendientes')}${chip('hechas', 'Hechas')}${chip('todas', 'Todas')}
         <select data-accion="tipo" aria-label="Tipo de tarea"><option value="">Todos los tipos</option>${tipos.map(t => `<option ${E.tipo === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       </div>
+      ${bandaCobertura()}
       ${bloqueAvisosCondicion(E.dia && E.dia.avisos_condicion, 'dia')}
       ${primera ? `<button class="empeza" data-accion="abrir" data-id="${esc(primera.id)}"><b>👉 Empezá por acá</b><span>${esc(primera.socio_nombre)} · ${esc(primera.tipo)}</span></button>` : ''}
       ${conApertura ? '' : avisar}
