@@ -1251,3 +1251,8 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .ag-sugs{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 8px}
 .ag-sug{border:1px solid var(--borde,#d0d5dd);background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:.9rem;cursor:pointer}
 .ag-sug:hover,.ag-sug:focus{background:#eef6ff}
+
+/* Alerta de dos semanas al coordinar una evaluación (04/12/2026): que se agende en la Agenda de PulsoMOVE */
+.alerta-agenda { background: #fde8e8; border: 2px solid #d62828; border-radius: 8px; padding: 8px 10px; color: #8a1111; display: flex; flex-direction: column; gap: 2px; }
+.alerta-agenda b { font-size: 15px; }
+.alerta-agenda small { font-size: 11px; opacity: .85; }
