@@ -57,7 +57,8 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
     const minutos = trabaja.reduce((a, t) => a + (Number(t.hasta.slice(0, 2)) * 60 + Number(t.hasta.slice(3, 5))) - (Number(t.desde.slice(0, 2)) * 60 + Number(t.desde.slice(3, 5))), 0);
     const tope = agendaTope(minutos);
     const propios = turnos.filter(t => t.profe_dni === p.dni);
-    const usados = propios.reduce((a, t) => a + (AGENDA_TIPOS[t.tipo] || { puntos: 1 }).puntos, 0);
+    // los puntos son por sede (el tope sale de su horario en ESA sede); la hora ocupada vale en cualquier sede: no esta en dos lugares a la vez
+    const usados = propios.filter(t => t.sede === sede).reduce((a, t) => a + (AGENDA_TIPOS[t.tipo] || { puntos: 1 }).puntos, 0);
     // si el profe marcó horas para ese día, solo esas; si no marcó nada, las de su turno
     const base = elegidas.length ? elegidas.map(f => f.hora) : [].concat.apply([], trabaja.map(t => horasDe(t.desde, t.hasta)));
     const bloqueada = h => mias.some(f => f.hora === h && f.tipo === 'no');
