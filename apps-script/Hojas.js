@@ -92,6 +92,7 @@ const COLUMNAS = {
            'ingreso', 'ingreso_en', 'ingreso_por', 'cafe'],   // el día del ingreso: «cargado» en MOVE y café ofrecido      // recordatorio 2 días antes por WhatsApp: '' | avisado | no_puede (03/12/2026)
   // Todos los socios de cada sede (de la API de MOVE, 03/12/2026): de acá sale la lista de las reevaluaciones. Sin DNI ni plata. La PC la reemplaza entera.
   socios_sede: ['socio_id', 'sede', 'nombre'],
+  agenda_bloqueos: ['id', 'profe_dni', 'profe', 'sede', 'desde', 'hasta', 'nota', 'por_dni', 'en'],
   agenda_franjas: ['profe_dni', 'sede', 'dia', 'hora', 'tipo', 'origen', 'por_dni', 'en'],
   chat_conv: ['id', 'tipo', 'nombre', 'miembros', 'creada_por', 'creada', 'ultimo_ts'],
   chat_msg: ['id', 'conv_id', 'ts', 'dni', 'nombre', 'texto', 'ref'],

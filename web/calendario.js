@@ -29,7 +29,7 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
         ? `<span class="cal-acciones">${f <= C.hoy ? boton(t, 'hecho', 'Hecho') + boton(t, 'no_vino', 'No vino') : ''}${C.puede_reservar ? boton(t, 'cancelado', 'Cancelar') : ''}</span>`
         : `<span class="cal-acciones">${boton(t, 'agendado', 'Deshacer')}</span>`}</li>`).join('');
     return `<h3>Evaluaciones</h3>${filas ? `<ul class="cal-turnos">${filas}</ul>` : '<p class="aclara">Todavía no hay evaluaciones este día.</p>'}${
-      reservar ? `<button class="boton verde" data-accion="cal-reservar" data-f="${f}" data-s="${esc(sede || '')}" data-ss="${esc((C.agenda_sedes || []).join(','))}">➕ Reservar evaluación</button> <span class="aclara">En ${(C.agenda_sedes || []).map(s => SEDES[s] || s).join(' y ')}.</span>` : ''}`;
+      reservar ? `<button class="boton verde" data-accion="cal-reservar" data-f="${f}" data-s="${esc(sede || '')}" data-ss="${esc((C.agenda_sedes || []).join(','))}">➕ Reservar evaluación</button> <span class="aclara">En ${(C.agenda_sedes || []).map(s => SEDES[s] || s).join(' y ')}.</span> <button class="boton claro" data-accion="cal-profe-fuera" data-f="${f}" data-s="${esc(sede || '')}" data-ss="${esc((C.agenda_sedes || []).join(','))}">🌴 Profe de vacaciones</button>` : ''}`;
   }
 
   function delDia(d, sede) {

@@ -3457,6 +3457,48 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
 
   // ---------- Diálogos ----------
 
+  // Profe de vacaciones / licencia: deja de ofrecerse para agendar esos días (solo la agenda; no toca liquidación ni tareas)
+  async function dialogoProfeFuera(fecha, sedePedida, sedesTxt) {
+    const sedes = String(sedesTxt || 'puelo').split(',').filter(Boolean);
+    const propia = sedes.indexOf(cliente.sesion().sede) >= 0 ? cliente.sesion().sede : sedes[0];
+    let sede = sedes.indexOf(sedePedida) >= 0 ? sedePedida : propia;
+    const d = dialogo('<h3>Profe de vacaciones</h3><div class="cargando">Cargando…</div>');
+    const pintar = async () => {
+      let r;
+      try { r = await cliente.llamar('agenda_bloqueos_ver', { sede: sede }); } catch (e) { d.close(); aviso(PulsoApi.mensaje(e.codigo || e.message), true); return; }
+      const lista = r.bloqueos.length ? `<ul class="cal-turnos">${r.bloqueos.map(b => `<li class="cal-turno"><span><b>${esc(b.profe)}</b> · del ${esc(ddmm(b.desde))} al ${esc(ddmm(b.hasta))}${b.nota ? ' · ' + esc(b.nota) : ''}</span><span class="cal-acciones"><button class="boton claro cal-mini" data-quitar="${esc(b.id)}">Quitar</button></span></li>`).join('')}</ul>` : '<p class="aclara">No hay profes de vacaciones cargados en esta sede.</p>';
+      d.querySelector('.dentro').innerHTML = `<h3>Profe de vacaciones</h3>
+        <p class="bajada" style="margin:0">Mientras esté cargado, ese profe no aparece para agendar evaluaciones. Lo ya agendado no se mueve solo: se avisa cuántos turnos caen en esos días.</p>
+        ${sedes.length > 1 ? `<label class="campo">Sede<select name="sede">${sedes.map(s => `<option value="${esc(s)}" ${s === sede ? 'selected' : ''}>${esc(SEDES[s] || s)}</option>`).join('')}</select></label>` : ''}
+        ${lista}
+        <form class="marca-form" style="border:0;padding:0">
+          <label class="campo">Profe<select name="profe" required>${r.profes.map(p => `<option value="${esc(p.dni)}">${esc(p.nombre)}</option>`).join('')}</select></label>
+          <label class="campo">Desde<input name="desde" type="date" value="${esc(fecha)}" required></label>
+          <label class="campo">Hasta<input name="hasta" type="date" value="${esc(fecha)}" required></label>
+          <label class="campo">Nota <span class="opcional">(opcional)</span><input name="nota" maxlength="120" placeholder="Vacaciones, licencia…"></label>
+          <div class="botones"><button class="boton verde">Cargar</button><button type="button" class="boton claro" data-cerrar>Cerrar</button></div>
+        </form>`;
+      d.querySelector('[data-cerrar]').onclick = () => d.close();
+      const cs = d.querySelector('[name=sede]'); if (cs) cs.onchange = () => { sede = cs.value; pintar(); };
+      d.querySelectorAll('[data-quitar]').forEach(b => { b.onclick = async () => {
+        if (!confirm('¿Quitar estas vacaciones? El profe vuelve a ofrecerse para agendar.')) return;
+        try { await cliente.llamar('agenda_bloqueo_guardar', { borrar: b.dataset.quitar }); aviso('✅ Quitado.'); pintar(); } catch (e) { aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
+      }; });
+      const f = d.querySelector('form');
+      f.onsubmit = async ev => {
+        ev.preventDefault();
+        const v = k => f.querySelector('[name=' + k + ']').value;
+        if (v('hasta') < v('desde')) { aviso('"Hasta" no puede ser antes de "desde".', true); return; }
+        try {
+          const g = await cliente.llamar('agenda_bloqueo_guardar', { sede: sede, profe_dni: v('profe'), desde: v('desde'), hasta: v('hasta'), nota: v('nota') });
+          aviso(g.afectados.length ? `✅ Cargado. Ojo: ya tiene ${g.afectados.length} turno${g.afectados.length === 1 ? '' : 's'} agendado${g.afectados.length === 1 ? '' : 's'} esos días (${g.afectados.map(t => ddmm(t.fecha) + ' ' + t.hora + ' ' + t.socio).join(', ')}). Hay que reprogramarlos.` : '✅ Cargado. Ya no se le agenda en esos días.');
+          pintar();
+        } catch (e) { aviso(e.codigo === 'ya_anotado' ? 'Ese profe ya tiene vacaciones cargadas que se pisan con esas fechas.' : PulsoApi.mensaje(e.codigo || e.message), true); }
+      };
+    };
+    pintar();
+  }
+
   // Reservar una evaluación: tipo → hora libre de un profe → socio
   function dialogoTurno(fecha, sedePedida, sedesTxt) {
     const sedes = String(sedesTxt || 'puelo').split(',').filter(Boolean);
@@ -4788,6 +4830,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     if (a === 'turno-wa' || a === 'turno-aviso') { accionTurnoAviso(el); return; }
     if (a === 'tarea-telefono') { accionTareaTelefono(el); return; }
     if (a === 'turno-ingreso') { accionTurnoIngreso(el); return; }
+    if (a === 'cal-profe-fuera') { dialogoProfeFuera(el.dataset.f, el.dataset.s, el.dataset.ss); return; }
     if (a === 'cal-reservar') { dialogoTurno(el.dataset.f, el.dataset.s, el.dataset.ss); return; }
     if (a === 'cal-franjas') { dialogoFranjas(); return; }
     if (a === 'cal-estado') {

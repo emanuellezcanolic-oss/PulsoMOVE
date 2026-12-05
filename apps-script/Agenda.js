@@ -46,11 +46,13 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
   // hoy no se ofrecen las horas que ya pasaron (hora argentina)
   const yaPaso = fecha === deps.hoy() ? hh(new Date(deps.ahora() - 3 * 3600 * 1000).getUTCHours()) : '';
   const franjas = deps.repo.leer('agenda_franjas').filter(f => f.sede === sede && Number(f.dia) === dia);
+  const bloqueos = deps.repo.leer('agenda_bloqueos');
   const turnos = deps.repo.leer('agenda').filter(t => t.fecha === fecha && t.estado !== 'cancelado' && t.id !== ignorarId);
   const profes = profesDelEquipo(usuarios).map(p => {
     const suyo = n => mismoProfe(n, p.nombre);
     const trabaja = cal.trabajan.filter(t => t.sede === sede && suyo(t.nombre));
     const ausente = cal.ausentes.some(a => suyo(a.nombre));
+    if (bloqueos.some(b => b.profe_dni === p.dni && b.desde <= fecha && fecha <= b.hasta)) return null;      // vacaciones o licencia cargadas desde recepción
     const mias = franjas.filter(f => f.profe_dni === p.dni);
     const elegidas = mias.filter(f => f.origen === 'profe' && (f.tipo === 'p1' || f.tipo === 'p2'));
     if (!trabaja.length && (!elegidas.length || ausente)) return null;      // ese día no está en la sede
@@ -188,6 +190,61 @@ function agendaFranjasGuardar(req, deps) {
   const quedan = deps.repo.leer('agenda_franjas').filter(f => !(f.profe_dni === dni && f.sede === sede && f.origen === origen));
   deps.repo.escribir('agenda_franjas', quedan.concat(nuevas.map(x => ({ profe_dni: dni, sede: sede, dia: String(x.dia), hora: x.hora, tipo: x.tipo, origen: origen, por_dni: usuario.dni, en: ts }))));
   return { guardadas: nuevas.length };
+}
+
+// ---------- Profe fuera (Emanuel, 05/12/2026) ----------
+// Recepción (y coordinación) marca los días en que un profe no recibe evaluaciones (vacaciones, licencia, viaje): ese profe deja de ofrecerse para agendar.
+// Es solo de la agenda: no toca liquidación ni el reparto de tareas (eso sigue en las ausencias de coordinación).
+const AGENDA_BLOQUEO_MAX_DIAS = 120;
+
+function agendaBloqueoSede(usuario, sede) {
+  if (AGENDA_SEDES.indexOf(sede) < 0) falla('datos_invalidos');
+  if (!agendaCoordina(usuario) && usuario.sede !== sede) falla('prohibido');      // recepción, solo su sede
+}
+
+function agendaProfesDeSede(deps, usuarios, sede) {
+  const horarios = deps.repo.leer('profe_horarios').map(filaHorario).filter(h => h.sede === sede);
+  return profesDelEquipo(usuarios).filter(p => p.sede === sede || horarios.some(h => mismoProfe(h.profe, p.nombre)));
+}
+
+function agendaBloqueosVer(req, deps) {
+  const { usuario, usuarios } = sesion(req, deps);
+  if (!agendaReserva(usuario)) falla('prohibido');
+  const pedida = texto(req.sede);
+  const sede = AGENDA_SEDES.indexOf(pedida) >= 0 ? pedida : (AGENDA_SEDES.indexOf(usuario.sede) >= 0 ? usuario.sede : AGENDA_SEDES[0]);
+  const profes = agendaProfesDeSede(deps, usuarios, sede);
+  const dnis = profes.map(p => p.dni);
+  const hoy = deps.hoy();
+  return { sede: sede, profes: profes.map(p => ({ dni: p.dni, nombre: p.nombre })),
+    bloqueos: deps.repo.leer('agenda_bloqueos').filter(b => b.hasta >= hoy && (b.sede === sede || dnis.indexOf(b.profe_dni) >= 0))
+      .sort((a, b) => (a.desde < b.desde ? -1 : 1)).map(b => ({ id: b.id, profe_dni: b.profe_dni, profe: b.profe, desde: b.desde, hasta: b.hasta, nota: b.nota })) };
+}
+
+// Agregar (profe_dni, sede, desde, hasta, nota) o quitar (borrar: id). Avisa cuántos turnos agendados caen en esos días.
+function agendaBloqueoGuardar(req, deps) {
+  const { usuario, usuarios } = sesion(req, deps);
+  if (!agendaReserva(usuario)) falla('prohibido');
+  const filas = deps.repo.leer('agenda_bloqueos');
+  if (req.borrar) {
+    const b = filas.find(x => x.id === texto(req.borrar));
+    if (!b) falla('no_encontrado');
+    agendaBloqueoSede(usuario, b.sede);
+    deps.repo.escribir('agenda_bloqueos', filas.filter(x => x !== b));
+    return { borrado: b.id };
+  }
+  const sede = texto(req.sede), dni = normalizarDni(req.profe_dni), desde = texto(req.desde), hasta = texto(req.hasta);
+  agendaBloqueoSede(usuario, sede);
+  const profe = agendaProfesDeSede(deps, usuarios, sede).find(p => p.dni === dni);
+  if (!profe) falla('datos_invalidos');
+  if (!fechaIsoValida(desde) || !fechaIsoValida(hasta) || hasta < desde || hasta < deps.hoy() || sumarDiasProfe(desde, AGENDA_BLOQUEO_MAX_DIAS) < hasta) falla('datos_invalidos');
+  if (filas.some(x => x.profe_dni === dni && x.sede === sede && x.desde <= hasta && desde <= x.hasta)) falla('ya_anotado');
+  const b = { id: 'bl-' + deps.aleatorio(8), profe_dni: dni, profe: profe.nombre, sede: sede, desde: desde, hasta: hasta, nota: texto(req.nota).slice(0, 120),
+    por_dni: usuario.dni, en: new Date(deps.ahora()).toISOString() };
+  filas.push(b);
+  deps.repo.escribir('agenda_bloqueos', filas);
+  const afectados = deps.repo.leer('agenda').filter(t => t.estado === 'agendado' && t.profe_dni === dni && t.fecha >= desde && t.fecha <= hasta && t.fecha >= deps.hoy())
+    .map(t => ({ id: t.id, fecha: t.fecha, hora: t.hora, socio: t.socio_nombre, tipo: t.tipo }));
+  return { id: b.id, afectados: afectados };
 }
 
 // Los turnos del mes para el calendario: sin documentos
