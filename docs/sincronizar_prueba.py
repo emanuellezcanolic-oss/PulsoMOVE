@@ -16,6 +16,9 @@ s = s.replace(a, "if (true) {   // PRUEBA: siempre en modo práctica, con datos 
 s = s.replace('<title>PulsoMOVE</title>', '<title>PulsoMOVE · PRUEBA</title>')
 s = s.replace('  <link rel="stylesheet" href="web/heuristicas.css', '  <link rel="stylesheet" href="web/rol.css">\n  <link rel="stylesheet" href="web/heuristicas.css')
 s = s.replace('  <script src="web/heuristicas.js', '  <script src="web/rol.js"></script>\n  <script src="web/heuristicas.js')
+# cada copia lleva una versión nueva: así el navegador no usa archivos viejos guardados (por eso «se veía igual»)
+import re, time
+s = re.sub(r'\?v=\d{8}[a-z0-9]*', '?v=' + time.strftime('%Y%m%d%H%M%S'), s)
 open('prueba/index.html', 'w', encoding='utf-8').write(s)
 open('prueba/LEEME.md', 'w', encoding='utf-8').write("""# Copia de prueba
 PulsoMOVE en modo práctica permanente: datos inventados, un toque por usuario, no toca la planilla real ni al equipo.

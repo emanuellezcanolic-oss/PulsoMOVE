@@ -229,10 +229,10 @@
     // La ve recepción: es la que contesta "¿a qué hora hay menos gente?" (Emanuel, 09/11/2026)
     if (tiene('recepcion') || coord) p.push(['reservas', 'Reservas', OP]);
     if (coord) {
-      p.push(['sede', 'Sede', 'Estadísticas'], ['rend', 'Rendimiento', 'Estadísticas'], ['pres', 'Resumen de profes', 'Estadísticas'], ['profes', 'Planes y llegadas', 'Estadísticas']);
-      if (!tiene('admin')) p.push(['liqpro', 'Liquidación (sin montos)', 'Estadísticas']);   // coordinación ve a todos sin plata (25/11/2026)
-      if (tiene('admin') || (tiene('coordinador') && !tiene('recepcion'))) p.push(['control', '🎛️ Control', 'Estadísticas']);   // quién hizo qué y cuándo usó la app (30/11/2026)
-      if (tiene('admin')) p.push(['resumen', 'Resumen semanal', 'Estadísticas']);
+      p.push(['sede', 'Sede', 'Estadísticas', 'Recepción'], ['rend', 'Rendimiento', 'Estadísticas', 'Recepción'], ['pres', 'Resumen de profes', 'Estadísticas', 'Profes'], ['profes', 'Planes y llegadas', 'Estadísticas', 'Profes']);
+      if (!tiene('admin')) p.push(['liqpro', 'Liquidación (sin montos)', 'Estadísticas', 'Profes']);   // coordinación ve a todos sin plata (25/11/2026)
+      if (tiene('admin') || (tiene('coordinador') && !tiene('recepcion'))) p.push(['control', '🎛️ Control', 'Estadísticas', 'Equipo']);   // quién hizo qué y cuándo usó la app (30/11/2026)
+      if (tiene('admin')) p.push(['resumen', 'Resumen semanal', 'Estadísticas', 'Equipo']);
       p.push(['phor', 'Horarios', 'Gestión'], ['psab', 'Sábados y feriados', 'Gestión'], ['paus', 'Vacaciones y reemplazos', 'Gestión'], ['pliq', tiene('admin') ? 'Comisiones y tareas' : 'Tareas del mes', 'Gestión'], ['ped', '📌 Pedidos', 'Gestión'], ['mej', '💡 Mejoras', 'Gestión']);   // pedidos (18/11/2026) y mejoras (03/12/2026)
       if (tiene('admin')) p.push(['liq', 'Liquidación', 'Gestión'], ['liqpro', 'Liquidación de profes', 'Gestión'], ['admin', 'Equipo', 'Gestión']);   // admin ve a todas, con plata
     }
@@ -249,7 +249,7 @@
     p.forEach(x => { if (grupos.indexOf(x[2]) < 0) grupos.push(x[2]); });
     const actual = (p.find(x => x[0] === E.vista) || p[0])[2];
     return `<nav class="grupos-nav" aria-label="Secciones">${grupos.map(g => `<button class="grupo-boton" data-accion="grupo" data-g="${esc(g)}" aria-pressed="${g === actual}">${ICONO_GRUPO[g] || ''} ${esc(g)}</button>`).join('')}</nav>
-      <nav class="pestanas" role="tablist">${p.filter(x => x[2] === actual).map(tab).join('')}</nav>`;
+      <nav class="pestanas" role="tablist">${p.filter(x => x[2] === actual).map((x, i, l) => (x[3] && (i === 0 || l[i - 1][3] !== x[3]) ? `<span class="sub-etiqueta" aria-hidden="true">${esc(x[3])}</span>` : '') + tab(x)).join('')}</nav>`;
   }
 
   function encabezado() {
@@ -1501,7 +1501,15 @@ function bloqueIdeas(D, cuantas) {
     const c = (n, txt, clase) => `<div class="${clase || ''}"><strong>${n == null ? '—' : n}</strong><span>${txt}</span></div>`;
     let i = 0;
     const lista = (M.revisiones && M.revisiones.lista) || [];
-    return `<h1 class="titulo">Tu mes <span>·</span> planes</h1>
+    const ant = M.meses_anteriores || [];
+    const ver = ant.find(x => x.mes === E.pmesVer);
+    const chips = ant.length ? `<div class="filtros" role="group" aria-label="Elegir mes"><button class="chip" data-accion="pmes-ver" data-m="" aria-pressed="${!ver}">Este mes</button>${ant.map(x => `<button class="chip" data-accion="pmes-ver" data-m="${x.mes}" aria-pressed="${!!ver && ver.mes === x.mes}">${nombreMes(x.mes)}</button>`).join('')}</div>` : '';
+    if (ver) {
+      return `${chips}<h1 class="titulo">${nombreMes(ver.mes)} <span>·</span> planes</h1>
+        <p class="bajada">Un mes ya cerrado: lo que hiciste, para comparar con este.</p>
+        <div class="personas"><div class="persona"><b>Lo que hiciste</b><div class="cifras">${c(ver.planes_hechos, 'planes hechos', 'bien')}${c(ver.en_papel, 'en papel')}${c(ver.derivados, 'derivados a otro profe')}${c(ver.dias_completos, 'días completos')}${c(ver.en_una_hora, 'días en menos de 1 hora')}</div></div></div>`;
+    }
+    return `${chips}<h1 class="titulo">Tu mes <span>·</span> planes</h1>
       <p class="bajada">Tus números, como los mira la auditoría. Son para vos: no hay ranking entre compañeros.</p>
       <div class="personas">
         ${puntajeAuditoria(M.auditoria)}
@@ -4949,6 +4957,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         if (el.dataset.hecha === '1') { if (r.dia_completo) festejarDia(r); else aviso('✅ ¡Bien! Plan renovado.'); }
       } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
     }
+    else if (a === 'pmes-ver') { E.pmesVer = el.dataset.m; render(); }
     else if (a === 'planes-sede') { E.sedeElegida = el.dataset.s; E.planes = null; E.profeVer = null; render(); cargarVista(); }
     else if (a === 'panel-sede') { E.panelSede = el.dataset.s; E.panelAbierto = ''; render(); }
     else if (a === 'panel-abrir') { E.panelAbierto = E.panelAbierto === el.dataset.d ? '' : el.dataset.d; render(); }
