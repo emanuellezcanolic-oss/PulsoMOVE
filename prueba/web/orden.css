@@ -1,0 +1,161 @@
+/* Orden y comodidad (29/11). Va después de oscuro.css. */
+
+/* Encabezado: Ranking y cierre de turno adentro, sin flotar */
+header.barra .fila { flex-wrap: wrap; row-gap: 6px; }
+header.barra .fila .boton-ranking { position: static; margin: 0; box-shadow: none; min-height: 36px; padding: 8px 14px; font-size: 12px; }
+header.barra .fila .cerrar-app-fijo { position: static; transform: none; width: auto; margin: 0; bottom: auto; left: auto; min-height: 36px; padding: 8px 14px; font-size: 12px; box-shadow: none; background: #a8342a; color: #fff; }
+header.barra .pestanas button, header.barra .grupo-boton { min-height: 40px; }
+.boton-salir { min-height: 36px; }
+
+.subir { position: fixed; right: 18px; bottom: 40px; z-index: 35; min-height: 46px; padding: 0 20px; border-radius: 999px; border: 1px solid #6a675f; background: #26251f; color: #f4f3f2; font: 800 13px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; box-shadow: 0 12px 26px -12px #000; cursor: pointer; }
+.subir:hover { border-color: #f4f3f2; }
+
+/* Plegables */
+.cab-plegable .pliegue, h2.cab-plegable .pliegue { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 4px 0 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.pliegue::after { content: ''; width: 8px; height: 8px; margin-left: 4px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); flex: none; opacity: .75; }
+.pliegue[aria-expanded="false"]::after { transform: rotate(-45deg); }
+.pliegue:hover { color: var(--verde-texto); }
+section.plegado > :not(.cab-plegable) { display: none !important; }
+section.plegado > .cab-plegable { margin-bottom: 0; }
+.principal .grupo { columns: 1 !important; }
+
+details.como { margin: 0 0 8px; }
+details.como > summary { display: inline-flex; align-items: center; min-height: 36px; cursor: pointer; color: var(--verde-texto); font-weight: 700; font-size: 13px; }
+details.como > p { margin: 4px 0 8px !important; }
+
+/* Botones y casillas cómodos */
+.boton { min-height: 42px; }
+.chip { min-height: 38px; }
+.boton.chico, .cal-mini, .tabla td .boton { min-height: 36px; }
+input[type=checkbox], input[type=radio] { width: 20px; height: 20px; flex: none; }
+.estrellas input, .animos input, .dias-chk input { width: 1px; height: 1px; }
+.checklist label, .tmes-tilde, .tilde, .ped-check, .visto { min-height: 36px; align-items: center; }
+select, input:not([type=checkbox]):not([type=radio]) { min-height: 38px; }
+.dias-chk span { width: 32px; height: 32px; line-height: 32px; }
+.enlace.chico { font-size: 12.5px; min-height: 28px; }
+.otra-situacion summary, .catalogo summary, .historial-socio summary { min-height: 32px; display: list-item; line-height: 30px; }
+
+/* Avisos compactos */
+.avisos-juntos { gap: 8px; margin-top: 10px; }
+.avisos-juntos > * { padding: 8px 14px !important; font-size: 14px; }
+.avisos-juntos .fichaje b { font-size: 15px; }
+.principal .aviso-sabado { padding: 10px 14px; margin: 6px 0; gap: 10px; }
+.principal .aviso-sabado-ico { font-size: 1.4rem; }
+.principal .aviso-sabado b { font-size: 1.05rem; }
+.principal .aviso-sabado span { font-size: .92rem; }
+.principal .aviso-mes { padding: 8px 14px; margin: 6px 0; }
+
+/* Mis tareas: portada más baja para que lo de hoy entre en pantalla */
+.mis-tareas .principal > .titulo { margin-top: 0; padding: 18px 22px 2px; font-size: 28px; }
+.mis-tareas .principal > .titulo + .bajada { margin-bottom: 8px; padding: 0 22px 12px; font-size: 14px; }
+.mis-tareas .datos-dia { margin: 8px 0 0; gap: 8px; }
+.mis-tareas .datos-dia .dato { padding: 10px 14px; }
+.mis-tareas .datos-dia .dato strong { font-size: 32px; }
+.mis-tareas .datos-dia .dato span { margin-top: 2px; }
+.mis-tareas .datos-dia .dato i { margin-top: 6px; }
+.mis-tareas .filtros { margin: 8px 0 0; }
+.mis-tareas .nivel { margin-top: 10px; }
+.mis-tareas .grupo { margin-top: 8px; }
+.mis-tareas .grupo h2 { margin: 6px 0; }
+
+/* Columna lateral */
+.acciones-lado { display: grid; gap: 6px; }
+.acciones-lado .boton { width: 100%; margin: 0; justify-content: flex-start; text-align: left; min-height: 42px; }
+.mis-tareas .acciones-lado .boton { min-height: 42px; padding-top: 8px; padding-bottom: 8px; font-size: 13px; }
+.mis-tareas .lado .saludo { padding: 10px 14px; font-size: 14px; }
+.mis-tareas .lado .saludo p { margin-top: 2px; font-size: 13px; }
+@media (min-width: 900px) { .dos-columnas > .lado { position: sticky; top: 118px; max-height: calc(100vh - 134px); overflow-y: auto; scrollbar-width: thin; } }
+@media (max-width: 899px) {
+  .dos-columnas > .principal { order: -1; }
+  .principal > .acciones-lado { grid-template-columns: 1fr 1fr; margin-top: 8px; }
+}
+
+/* Un renglón por socio, acciones al final */
+@media (min-width: 1100px) {
+  .mis-tareas .tarjeta { margin-bottom: 6px; }
+  .mis-tareas .tarjeta > button.cabeza { grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); align-content: center; column-gap: 18px; padding: 10px 150px 10px 18px; min-height: 66px; }
+  .mis-tareas .tarjeta > button.cabeza > .socio { grid-column: 1; grid-row: 1; }
+  .mis-tareas .tarjeta > button.cabeza > .estado { grid-column: 1; grid-row: 3; justify-self: start; }
+  .mis-tareas .tarjeta > button.cabeza > .profe { grid-column: 1; grid-row: 2; }
+  .mis-tareas .tarjeta > button.cabeza > .situacion { grid-column: 2; grid-row: 1; }
+  .mis-tareas .tarjeta > button.cabeza > .accion { grid-column: 2; grid-row: 2; }
+  .mis-tareas .tarjeta > button.cabeza > .nota { grid-column: 2; }
+  .mis-tareas .ir-marcar { right: 16px; min-height: 42px; }
+
+  .principal article.tarjeta:has(> div.cabeza) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .principal article.tarjeta:has(> div.cabeza) > * { grid-column: 1 / -1; }
+  .principal article.tarjeta:has(> div.cabeza) > div.cabeza { grid-column: 1; grid-row: 1; padding-top: 10px; padding-bottom: 8px; }
+  .principal article.tarjeta:has(> div.cabeza) > .fila-accion { grid-column: 2; grid-row: 1; padding: 8px 14px 8px 0; justify-content: flex-end; max-width: 330px; }
+
+  .principal .aviso-cond, .pl-vista .aviso-cond, main > .avisos-cond .aviso-cond { grid-template-columns: minmax(0, 1fr) 340px; column-gap: 16px; align-content: center; }
+  .principal .aviso-cond > *, main > .avisos-cond .aviso-cond > * { grid-column: 1; }
+  .principal .aviso-cond > .aviso-botones, main > .avisos-cond .aviso-cond > .aviso-botones { grid-column: 2; grid-row: 1 / span 12; align-self: center; grid-template-columns: 1fr 1fr; margin: 0; gap: 6px; }
+  .principal .aviso-botones .boton, main > .avisos-cond .aviso-botones .boton { padding: 8px 6px; font-size: 12px; letter-spacing: .04em !important; }
+}
+.avisos-cond { margin: 8px 0; padding: 10px 12px; gap: 6px; }
+
+@media (max-width: 640px) {
+  header.barra .fila .cerrar-app-fijo, header.barra .fila .boton-ranking { order: 5; flex: 1; }
+  .subir { right: 12px; }
+}
+
+/* ---------- Mis tareas: más compacto para que «Primero esto» entre en pantalla ---------- */
+.avisos-juntos { display: flex; flex-wrap: wrap; align-items: stretch; }
+.avisos-juntos > * { flex: 1 1 300px; font-size: 13.5px; }
+.avisos-juntos > .fichajes { display: grid; }
+.mis-tareas .principal > .titulo { padding-top: 30px; }
+.mis-tareas .empeza { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 8px; padding: 10px 20px; min-height: 46px; }
+.mis-tareas .nivel-titulo { margin-top: 0; }
+.mis-tareas .acciones-lado .boton { letter-spacing: .03em !important; }
+
+/* ---------- Contraste en la versión oscura ---------- */
+/* Planilla: los colores de condición y de meses, iguales a la app real, con letra oscura */
+.cond-activo { background: #00ff00; color: #000; }
+.cond-baja { background: #ff0000; color: #fff; }
+.cond-derivado { background: #ff9900; color: #000; }
+.cond-vacaciones { background: #9fdcf5; color: #003049; }
+.cond-liberado { background: #ffff00; color: #000; }
+.cond-online { background: #d9c8f5; color: #2e1a59; }
+.sem-amarillo, .sem-naranja, .pl-datos .sem-amarillo *, .pl-datos .sem-naranja * { color: #000; }
+.mes-renueva, .mes-x2, .mes-baja, .mes-liberado, .mes-vacaciones, .mes-novino, .mes-derivado, .mes-online, .mes-otro,
+.pl-tabla td.mes-actual, .pl-meses-ficha .pl-mes[class*="mes-"] small { color: #111; }
+.mes-nuevo, .pl-tabla td.mes-nuevo.mes-actual, .pl-meses-ficha .pl-mes.mes-nuevo small { color: #fff; }
+.pl-tabla td.mes-actual { background: #eef6f2; }
+.pl-datos > div { background: #262624; }
+.pl-meses-ficha .pl-mes { background: #262624; border-color: #45433d; }
+.pl-meses-ficha .pl-mes small { color: #d9d6cf; }
+.pl-meses-ficha .pl-mes[class*="mes-"] { color: #111; }
+.pl-meses-ficha .pl-mes.mes-nuevo { color: #fff; }
+.pl-contacto small, .pl-tabla td.pl-socio small, .pl-grupo td small { color: #555; }
+
+.boton.adelantar { background: #4f5836; border-color: #7a8452; color: #fff; }
+.idea-txt small { color: var(--gris); }
+.sello.rojo { background: #a8342a; color: #fff; }
+.esp-lugar { background: #4f5836; color: #fff; }
+.header-nada, header.barra .grupo-boton[aria-pressed="true"] { background: #f4f3f2; border-color: #f4f3f2; color: #141413; }
+.puntaje-mes strong, .reloj-pts, .meta-sede > b { color: var(--verde-texto); }
+.meta-sede { border-left-color: var(--verde); }
+.reloj-valor, .reloj-eje, .graf-valor { fill: #f4f3f2; }
+.reloj-aguja { stroke: #f4f3f2; }
+.graf-eje { fill: var(--gris); }
+.estado-chips span, .estado-cab span, .puntaje-mes span { color: #c9c5be; }
+.estado-chips > div { background: #26251f; }
+section .rojo, .estado-sede .rojo, .estado-card .rojo { color: var(--rojo); }
+section .boton.rojo { color: #141413; }
+.alm-dia em, .alm-dia small { color: #e4e1da; }
+.aviso-sabado { background: #2b2412; border: 1px solid #7a5f22; color: #f1e2bd; box-shadow: none; }
+.logro.oro { background: #2c3119; }
+#aviso-chat { background: #26251f; color: #f4f3f2; border: 1px solid #6a675f; }
+
+@media (min-width: 900px) { .avisos-juntos > * { flex: 1 1 45%; } }
+@media (max-width: 640px) {
+  header.barra .fila { row-gap: 2px; padding-top: 8px; }
+  header.barra .fila .cerrar-app-fijo { min-height: 34px; padding: 6px 12px; font-size: 11px; line-height: 1.2; letter-spacing: 0 !important; text-transform: none !important; }
+  header.barra .fila .boton-ranking { flex: 0 0 auto; min-width: 48px; min-height: 34px; padding: 6px 12px; }
+  header.barra .fila .boton-ranking span { display: none; }
+}
+
+/* al saltar a la planilla, los títulos no quedan debajo de la barra */
+#pl-cuerpo { scroll-margin-top: 124px; }
+.staff { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; border: 1px solid #8a9a5b; color: #b9c98a; font-size: 11px; font-weight: 700; letter-spacing: .06em; }
+.pl-hasta { display: block; }

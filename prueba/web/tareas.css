@@ -1,0 +1,65 @@
+/* Rediseño de «Mis tareas»: más grande, números del día, filas con botón claro y avisos compactos */
+.contenedor.ancho-tareas { max-width: 1320px; }
+
+/* avisos: juntos, en dos columnas, sin franjas apiladas */
+.avisos-juntos { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 10px; margin: 14px 0 6px; align-items: stretch; }
+.avisos-juntos:empty { display: none; }
+.avisos-juntos > * { margin: 0 !important; border-radius: 14px !important; font-size: 14.5px; }
+
+/* columnas */
+@media (min-width: 900px) {
+  .dos-columnas.mis-tareas { grid-template-columns: 300px minmax(0, 1fr); gap: 28px; }
+}
+.mis-tareas .titulo { font-size: 34px; text-transform: none; letter-spacing: -.02em; margin-top: 14px; }
+.mis-tareas .bajada { font-size: 16px; }
+
+/* los números del día */
+.datos-dia { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); gap: 12px; margin: 14px 0 6px; }
+.datos-dia .dato { background: #fff; border-radius: 18px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(30,30,27,.06), 0 10px 24px -18px rgba(30,30,27,.35); }
+.datos-dia .dato strong { display: block; font-size: 46px; line-height: 1; font-weight: 800; letter-spacing: -.03em; }
+.datos-dia .dato strong small { font-size: 22px; color: #8a8784; font-weight: 700; }
+.datos-dia .dato span { display: block; margin-top: 6px; font-size: 14px; color: #5f5c59; font-weight: 600; }
+.datos-dia .dato.avanza { background: #1e1e1b; color: #f4f3f2; }
+.datos-dia .dato.avanza span, .datos-dia .dato.avanza strong small { color: #bab8b6; }
+.datos-dia .dato i { display: block; height: 8px; border-radius: 99px; background: #3a3a35; margin-top: 10px; overflow: hidden; }
+.datos-dia .dato i b { display: block; height: 100%; background: #98a268; border-radius: 99px; }
+.datos-dia .dato.alerta { background: #f6dcd8; }
+.datos-dia .dato.alerta strong { color: #b8392e; }
+.datos-dia .dato.oro strong { color: #798254; }
+@media (max-width: 899px) { .datos-dia { grid-template-columns: repeat(2, 1fr); } .datos-dia .dato.avanza { grid-column: 1 / -1; } }
+
+/* filtros */
+.mis-tareas .chip { font-size: 15px; padding: 9px 18px; border-width: 0; background: #fff; box-shadow: 0 1px 2px rgba(30,30,27,.12); }
+.mis-tareas .chip[aria-pressed="true"] { background: #1e1e1b; color: #f4f3f2; }
+.mis-tareas .filtros select { font-size: 15px; padding: 9px 12px; border-radius: 10px; }
+
+/* grupos y filas */
+.mis-tareas .grupo h2 { font-size: 19px; text-transform: none; margin: 22px 0 10px; }
+.mis-tareas .grupo h2::after { height: 1px; background: #dcdad8; }
+.mis-tareas .intro-grupo { font-size: 14px; }
+.mis-tareas .tarjeta { border-radius: 16px; border: 0; box-shadow: 0 1px 2px rgba(30,30,27,.08), 0 12px 24px -20px rgba(30,30,27,.45); margin-bottom: 10px; overflow: hidden; transition: transform .12s ease, box-shadow .12s ease; }
+.mis-tareas .tarjeta:hover { transform: translateY(-1px); box-shadow: 0 2px 4px rgba(30,30,27,.1), 0 18px 30px -22px rgba(30,30,27,.55); }
+.mis-tareas .tarjeta .cabeza { padding: 16px 20px; font-size: 15.5px; }
+.mis-tareas .tarjeta .socio { font-size: 19px; font-weight: 800; }
+.mis-tareas .tarjeta .situacion { font-size: 15.5px; }
+.mis-tareas .tarjeta .accion { font-size: 15.5px; font-weight: 600; }
+.mis-tareas .tarjeta .estado { font-size: 13px; padding: 4px 10px; }
+@media (min-width: 900px) {
+  .mis-tareas .tarjeta > button.cabeza { position: relative; padding-right: 160px; }
+  .mis-tareas .ir-marcar { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); }
+}
+.ir-marcar { display: inline-flex; align-items: center; justify-content: center; min-width: 118px; min-height: 46px; padding: 0 18px; border-radius: 12px; background: #798254; color: #fff; font-weight: 800; font-size: 15px; box-shadow: 0 3px 0 #545b3a; }
+.mis-tareas .tarjeta > button.cabeza:hover .ir-marcar { background: #69714a; }
+.mis-tareas .tarjeta > button.cabeza:active .ir-marcar { box-shadow: 0 1px 0 #545b3a; margin-top: 2px; }
+.ir-marcar.lista { background: #e7e9dc; color: #5a6240; box-shadow: none; }
+.mis-tareas .boton { font-size: 14.5px; min-height: 46px; border-radius: 12px; text-transform: none; letter-spacing: 0; }
+
+/* columna izquierda */
+.mis-tareas .lado .saludo { border-radius: 18px; font-size: 16px; }
+.mis-tareas .lado .logros, .mis-tareas .lado .avance { display: none; }   /* ya están arriba, en grande */
+.mis-tareas .lado > .boton { margin-top: 8px; justify-content: flex-start; text-align: left; }
+
+/* «Empezá por acá» */
+.mis-tareas .empeza { border-radius: 16px; padding: 16px 20px; font-size: 17px; }
+
+.sin-enviar { margin: 8px 0 4px; padding: 12px 16px; border-radius: 12px; border: 1px solid #e0a257; background: #332513; color: #ffd9a0; font-weight: 700; }

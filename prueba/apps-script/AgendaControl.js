@@ -1,0 +1,113 @@
+// Control de la Agenda (Emanuel, 04/12/2026). Revisa solo, tres veces por día, que la Agenda de PulsoMOVE y los calendarios de Google digan lo mismo
+// y que cada turno tenga sus datos. Cuando encuentra algo NO le pregunta a Emanuel: le deja una tarea a la recepcionista de esa sede
+// (la del turno de esa hora) con lo que hay que mirar y cómo corregirlo. Una tarea por hallazgo, sin repetir.
+// Dos partes: agendaControlHallazgos (puro, se prueba) y agendaControlAplicar (escribe las tareas). Leer Google lo hace Hojas.js (controlAgenda).
+
+const CONTROL_TIPO = 'Revisar turno de la agenda';
+const CONTROL_MAX_POR_VUELTA = 15;       // la primera vez puede haber muchos: se van dando de a poco, lo más cercano primero
+const CONTROL_DIAS_ADELANTE = 45;
+const CONTROL_NO_PACIENTE = /cerrado|no agendar|no poner|no viene|cumple|hyrox|almuerzo|readaptaci|plantilla|reuni|feriado|libre|vacaciones|capacitaci/i;
+const CONTROL_SEDES_TXT = { puelo: /puelo/i, bolson: /bols[oó]n/i, bariloche: /bariloche/i };
+
+function ctlSinId(id) { return String(id || '').replace(/@google\.com$/, ''); }
+function ctlFecha(f) { return f.slice(8, 10) + '/' + f.slice(5, 7); }
+function ctlHash(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+// eventos: [{ sede, profe, calId, eventos: [{ id, titulo, fecha, hora, diaCompleto, recurrente }] }] (lo que se leyó de Google; puede venir vacío)
+function agendaControlHallazgos(deps, eventos) {
+  const hoy = deps.hoy();
+  const turnos = deps.repo.leer('agenda').filter(t => AGENDA_SEDES.indexOf(t.sede) >= 0 && t.estado === 'agendado' && t.fecha >= hoy);
+  const socios = deps.repo.leer('socios_sede');
+  const porNombre = {};
+  socios.forEach(s => { (porNombre[s.sede + '|' + normNombre(s.nombre)] = porNombre[s.sede + '|' + normNombre(s.nombre)] || []).push(s); });
+  const out = [];
+  const cuando = t => ctlFecha(t.fecha) + ' a las ' + t.hora;
+  const agregar = (clave, sede, fecha, hora, profe, socio, situacion, accion) => out.push({ clave: clave, sede: sede, fecha: fecha, hora: hora, profe: profe, socio: socio, situacion: situacion, accion: accion });
+
+  turnos.forEach(t => {
+    // 1. reevaluación que no coincide con ningún socio de la sede (puede estar mal escrito el nombre)
+    const hayLista = socios.some(s => s.sede === t.sede);
+    const esImportado = t.creado_por === 'importado';
+    if (t.tipo === 'reevaluacion' && !texto(t.socio_id) && hayLista && !porNombre[t.sede + '|' + normNombre(t.socio_nombre)] && (!esImportado || t.fecha <= sumarDiasProfe(hoy, 14))) {
+      agregar('sin_socio|' + t.id, t.sede, t.fecha, t.hora, t.profe, t.socio_nombre,
+        '«' + t.socio_nombre + '» tiene una reevaluación el ' + cuando(t) + ' con ' + t.profe + ', pero el nombre no coincide con ningún socio de la sede.',
+        'Fijate si el nombre está bien escrito. Si está mal: cancelá ese turno en la Agenda de PulsoMOVE y cargalo de nuevo con el nombre correcto (en Google se corrige solo). Si todavía no es socio y está bien así, marcá esta tarea como hecha.');
+    }
+    // 2. evaluación de ingreso sin celular (los importados de Google no lo traen: solo se piden los cargados en PulsoMOVE)
+    if (t.tipo === 'ingreso' && !texto(t.telefono) && !esImportado) {
+      agregar('sin_celular|' + t.id, t.sede, t.fecha, t.hora, t.profe, t.socio_nombre,
+        'La evaluación de ingreso de «' + t.socio_nombre + '» (' + cuando(t) + ' con ' + t.profe + ') no tiene celular.',
+        'Conseguí el celular de ' + t.socio_nombre + '. Después cancelá ese turno en la Agenda de PulsoMOVE y cargalo de nuevo con el celular.');
+    }
+  });
+
+  // Lo que se leyó de Google
+  const finRango = sumarDiasProfe(hoy, CONTROL_DIAS_ADELANTE);
+  (eventos || []).forEach(c => {
+    const delCal = (c.eventos || []).filter(e => e.fecha >= hoy && e.fecha <= finRango);
+    const ids = {};
+    delCal.forEach(e => { ids[ctlSinId(e.id)] = e; });
+    // 3. turno de Google que no está en PulsoMOVE / 4. que está en otra sede / 5. que cambió de horario
+    delCal.forEach(e => {
+      if (e.diaCompleto || e.recurrente || CONTROL_NO_PACIENTE.test(e.titulo)) return;
+      const fila = deps.repo.leer('agenda').find(t => ctlSinId(t.google_evento) === ctlSinId(e.id))
+        || deps.repo.leer('agenda').find(t => t.sede === c.sede && t.fecha === e.fecha && t.hora === e.hora && t.estado !== 'cancelado' && mismoProfe(t.profe, c.profe));
+      const otraSede = Object.keys(CONTROL_SEDES_TXT).find(s => s !== c.sede && CONTROL_SEDES_TXT[s].test(e.titulo));
+      if (otraSede) {
+        agregar('otra_sede|' + ctlSinId(e.id) + '|' + e.fecha + e.hora, c.sede, e.fecha, e.hora, c.profe, e.titulo,
+          'El turno «' + e.titulo + '» (' + ctlFecha(e.fecha) + ' a las ' + e.hora + ') está en el calendario de ' + c.profe + ' de ' + (GOOGLE_SEDES[c.sede] || c.sede) + ', pero el título nombra otra sede.',
+          'Pasalo al calendario del profesional que corresponde de la otra sede (o avisale a quien lo cargó) y borralo de este calendario. Después marcá esta tarea como hecha.');
+        return;
+      }
+      if (!fila) {
+        agregar('falta|' + ctlSinId(e.id) + '|' + e.fecha + e.hora, c.sede, e.fecha, e.hora, c.profe, e.titulo,
+          'En el calendario de Google de ' + c.profe + ' hay un turno («' + e.titulo + '», ' + ctlFecha(e.fecha) + ' a las ' + e.hora + ') que no está en la Agenda de PulsoMOVE.',
+          'Cargalo desde la Agenda de PulsoMOVE y borrá el de Google (PulsoMOVE lo vuelve a crear solo). Si no es un turno de evaluación, marcá esta tarea como hecha.');
+      } else if (texto(fila.google_evento) && ctlSinId(fila.google_evento) === ctlSinId(e.id) && (fila.fecha !== e.fecha || fila.hora !== e.hora)) {
+        agregar('cambio|' + fila.id + '|' + e.fecha + e.hora, fila.sede, e.fecha, e.hora, fila.profe, fila.socio_nombre,
+          '«' + fila.socio_nombre + '» cambió de horario en Google: PulsoMOVE dice ' + cuando(fila) + ' y Google dice ' + ctlFecha(e.fecha) + ' a las ' + e.hora + '.',
+          'Dejalo igual en los dos lados: confirmá con el socio cuál es el horario correcto, cancelá el turno en la Agenda de PulsoMOVE y cargalo de nuevo con el horario bueno.');
+      }
+    });
+    // 6. turno de PulsoMOVE que ya no está en Google (lo borraron o lo movieron a otro día)
+    turnos.filter(t => t.google_calendario === c.calId && texto(t.google_evento) && t.google_estado === 'ok' && t.fecha <= finRango && !ids[ctlSinId(t.google_evento)]).forEach(t => {
+      agregar('borrado|' + t.id, t.sede, t.fecha, t.hora, t.profe, t.socio_nombre,
+        'El turno de «' + t.socio_nombre + '» (' + cuando(t) + ' con ' + t.profe + ') figura en PulsoMOVE pero ya no está en el calendario de Google.',
+        'Fijate si el socio sigue viniendo. Si cambió de día u horario, cancelá este turno en la Agenda de PulsoMOVE y cargalo de nuevo. Si ya no viene, cancelalo y marcá esta tarea como hecha.');
+    });
+  });
+  return out.sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
+}
+
+// Deja una tarea por hallazgo a la recepcionista de la sede (la del turno de esa hora). Lo que ya se avisó (mismo id) no se repite, aunque ya esté hecho.
+function agendaControlAplicar(deps, hallazgos) {
+  const usuarios = deps.repo.leer('usuarios');
+  const tareas = deps.repo.leer('tareas');
+  const ya = {};
+  tareas.forEach(t => { ya[t.id] = true; });
+  const hoy = deps.hoy();
+  let nuevas = 0, sinRecepcion = 0;
+  hallazgos.forEach(h => {
+    const id = 'agctl-' + ctlHash(h.clave);
+    if (ya[id] || nuevas >= CONTROL_MAX_POR_VUELTA) return;
+    const r = recepcionistaPara(usuarios, h.sede, h.hora);
+    if (!r) { sinRecepcion++; return; }
+    ya[id] = true;
+    nuevas++;
+    deps.repo.agregar('tareas', {
+      id: id, fecha: hoy, sede: h.sede, socio_id: id, socio_nombre: h.socio, profe: h.profe, tipo: CONTROL_TIPO, prioridad: '1',
+      situacion: h.situacion, accion: h.accion, ultima_anotacion: '', asignado_dni: r.dni, pendiente_desde: hoy, estado: 'pendiente', hecha_en: '',
+      intro: 'Aviso automático del control de la Agenda. Cuando lo corrijas, marcala como hecha.', pasada: '', telefono: '',
+    });
+  });
+  return { hallazgos: hallazgos.length, nuevas: nuevas, sin_recepcion: sinRecepcion };
+}
+
+// Todo junto, sin turno: lo usan las pruebas (en Google lo parte Hojas.js para que leer los calendarios no ocupe el turno)
+function agendaControlar(deps, eventos) {
+  return agendaControlAplicar(deps, agendaControlHallazgos(deps, eventos));
+}

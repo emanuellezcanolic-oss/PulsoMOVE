@@ -1,0 +1,484 @@
+// PulsoMOVE · lo único que toca Google: la planilla privada, las Propiedades del script y doPost.
+
+const COLUMNAS = {
+  usuarios: ['dni', 'nombre', 'sede', 'turno', 'roles', 'pin_hash', 'sal', 'debe_cambiar_pin', 'intentos', 'bloqueado_hasta', 'activo', 'hora_inicio', 'hora_fin'],
+  tareas: ['id', 'fecha', 'sede', 'socio_id', 'socio_nombre', 'profe', 'tipo', 'prioridad', 'situacion', 'accion',
+           'ultima_anotacion', 'asignado_dni', 'pendiente_desde', 'estado', 'hecha_en', 'intro', 'pasada', 'telefono'],
+  registro: ['id_marca', 'ts', 'tarea_id', 'fecha_tarea', 'sede', 'socio_id', 'socio_nombre', 'tipo', 'dni', 'canal',
+             'resultado', 'fecha_resultado', 'detalle', 'segundos', 'adelantada'],
+  actividad: ['id', 'ts', 'dni', 'sede', 'tipo', 'nombre', 'categoria', 'canal', 'origen', 'interes', 'detalle', 'telefono'],
+  rendimiento: ['mes', 'dni', 'datos', 'actualizado'],
+  uso: ['ts', 'dni', 'fecha', 'activos', 'quieta', 'otra'],
+  uso_config: ['dni', 'registra', 'en', 'por_dni'],
+  stock: ['ts', 'fecha', 'sede', 'dni', 'nombre', 'producto', 'cantidad'],
+  ventas: ['fecha', 'sede', 'dni', 'nombre', 'planes', 'planes_monto', 'nuevos', 'renovaciones', 'largos', 'mostrador', 'mostrador_monto', 'efectivo', 'transferencia', 'mercadopago', 'otros_medios', 'productos', 'sin_clasificar'],
+  ventas_largas: ['id', 'fecha', 'sede', 'dni_cobro', 'nombre_cobro', 'socio_id', 'socio_nombre', 'plan', 'tipo', 'largo', 'sugerido_dni', 'estado', 'pide_dni', 'responde_dni', 'hacia_dni', 'dni_vendio', 'ts_pedido', 'ts_decidido', 'decide_dni'],
+  // Seguimiento de consultas (Seguimiento.js): el estado y el próximo paso de cada consulta registrada en `actividad`
+  consulta_estado: ['id', 'estado', 'proximo_fecha', 'proximo_paso', 'nota', 'dni', 'sede', 'actualizado'],
+  // Pase de turno: lo que deja quien termina para quien sigue (leidos: dni separados por coma)
+  pases: ['id', 'fecha', 'sede', 'dni', 'nombre', 'turno', 'pendientes', 'esperando', 'novedades', 'ts', 'leidos'],
+  coberturas: ['id', 'fecha', 'titular_dni', 'cubre_dni', 'horas', 'descuenta', 'motivo', 'nota', 'creado_por', 'actualizado'],
+  beneficios: ['id', 'ts', 'tipo', 'sede', 'socio_nombre', 'nuevo_socio', 'detalle', 'registra_dni', 'estado', 'decide_dni', 'comentario', 'decidido_en', 'avisado_dni', 'avisado_en'],
+  objetivos: ['dni', 'clave', 'valor'],
+  // Liquidación (Liquidacion.js): dni + mes → datos en JSON. dni '*' es la configuración del mes; mes 'horas' son las horas por día de la persona
+  liquidacion: ['dni', 'mes', 'datos', 'actualizado'],
+  // Ingreso por QR de cada día de recepción: primera entrada y última salida (lo carga la PC)
+  liq_qr: ['dni', 'fecha', 'entrada', 'salida', 'n', 'actualizado'],
+  // Mapa de calor de reservas: tipo 'patron' (clave = día de la semana 0-6) o 'mes' (clave = AAAA-MM)
+  ocupacion: ['sede', 'tipo', 'clave', 'dia', 'hora', 'dias', 'clases', 'cupo', 'reservas', 'asistieron', 'ausentes', 'ocupacion', 'sin_cupo', 'actualizado'],
+  // Reservas de los próximos días: tipo 'franja' (una clase, con los nombres de los anotados) o
+  // 'sin_reserva' (alguien que suele venir y todavía no reservó). Del socio va el nombre y nada más.
+  proximas: ['sede', 'tipo', 'fecha', 'hora', 'clase', 'profe', 'horario_id', 'cupo', 'reservas', 'nombres', 'actualizado'],
+  profes: ['fecha', 'sede', 'profe_id', 'profe', 'clase', 'qr', 'estado'],
+  fichajes: ['id', 'fecha', 'sede', 'persona_id', 'persona', 'dni', 'momento', 'hora', 'estado', 'desde_ts', 'cerrada_ts', 'recordado_ts', 'recordado_dni', 'no_viene_ts', 'no_viene_dni'],
+  fichajes_control: ['ts'],
+  avisos: ['dni', 'clave', 'ts', 'nombre'],
+  reservas_qr: ['id', 'fecha', 'sede', 'socio_id', 'socio', 'clase', 'profe', 'hora', 'fin', 'estado', 'desde_ts', 'cerrada_ts', 'recordado_ts', 'recordado_dni', 'resuelta_ts', 'resuelta_dni', 'resultado', 'detalle'],
+  servidor: ['ts', 'evento', 'accion', 'dueno', 'ms'],
+  cierres: ['fecha', 'ts', 'dni', 'nombre', 'sede', 'animo', 'respuestas', 'comentario', 'hechas', 'pendientes', 'mensajes', 'consultas', 'sala', 'profes', 'lo_mejor', 'equipo', 'socios', 'pregunta'],
+  // PulsoMOVE Profes: planes a renovar por profe. No confundir con `profes`, que es la llegada por QR
+  profe_tareas: ['id', 'fecha', 'sede', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'tipo', 'accion', 'vence', 'alta', 'estado', 'hecha_en', 'hecha_dni', 'nota', 'cargada', 'cerrada_en'],
+  // Socios activos de cada profe con su última evaluación y los horarios en que suelen venir (pulso_profes.py)
+  profe_reeval: ['id', 'sede', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'ultima_eval', 'dias', 'habitos', 'cargada', 'sin_objetivo'],
+  // Reevaluaciones pospuestas por el profe (impasse, lesión, vacaciones...): hasta qué fecha y por qué (Emanuel, 02/12/2026)
+  reeval_pospuestas: ['id', 'sede', 'socio_id', 'socio_nombre', 'profe_dni', 'profe', 'motivo', 'hasta', 'creada', 'nota'],
+  // Revisión del plan renovado contra el anterior: % customizado, saltos de escalón, RPE y la respuesta del profe
+  profe_revision: ['id', 'fecha', 'sede', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'pct', 'banda', 'saltos', 'rpe', 'respuesta', 'respondida_en', 'nota', 'minutos', 'dias_plan'],
+  // Auditoría de planes (F2.18): hallazgos como tareas, y el puntaje de cada profe por día
+  profe_auditoria: ['id', 'fecha', 'ultima', 'sede', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'seccion', 'gravedad', 'texto', 'cuantos', 'estado', 'marcada_en', 'corregido_en', 'reaparecio', 'motivo', 'pospuesta'],
+  // Tablero de coordinación: lo que calcula la PC por profe (vencidos y cuántas veces vino, customización, tiempo). Solo la última corrida
+  // Horario de cada profe y kinesiólogo en cada sede (lo carga la PC; días 0=lunes … 6=domingo, '0-4' o '0,2,4')
+  profe_horarios: ['profe', 'sede', 'dias', 'desde', 'hasta'],
+  // A quién le toca cada sábado en cada sede (lo carga coordinación en la app; arrancó con las planillas)
+  profe_sabados: ['fecha', 'sede', 'profe', 'profe_dni', 'nota', 'por_dni', 'en'],
+  // Sábados feriados: si se trabaja o no (lo contesta coordinación)
+  profe_feriados: ['fecha', 'nombre', 'se_trabaja', 'borrado', 'por_dni', 'en'],
+  // Quiénes trabajan los sábados en cada sede (tildados por coordinación; profes separados por |)
+  profe_rotacion: ['sede', 'profes', 'por_dni', 'en'],
+  // Tareas del mes de los profes (las arma coordinación) y lo que marcó cada profe
+  profe_tmes: ['mes', 'id', 'texto', 'pide_nota', 'orden', 'por_dni', 'en'],
+  profe_tmes_hechas: ['mes', 'tarea_id', 'dni', 'hecha', 'nota', 'en'],
+  // Comisión por renovaciones de cada profe por mes (la calcula la PC; solo la ve coordinación con rol admin)
+  profe_liq: ['mes', 'profe', 'profe_dni', 'sede', 'datos', 'cargada'],
+  // Vacaciones y licencias de los profes, con quién los cubre
+  profe_ausencias: ['id', 'profe', 'profe_dni', 'desde', 'hasta', 'tipo', 'reemplazo', 'reemplazo_dni', 'nota', 'por_dni', 'en', 'cubren', 'pago'],
+  // Estado del Gym: analíticas de MOVE por sede y por profe, mes a mes (JSON). Solo la última carga
+  profe_estado: ['clave', 'tipo', 'nombre', 'sede', 'datos', 'cargada'],
+  profe_coord: ['fecha', 'profe', 'profe_dni', 'sede', 'datos'],
+  profe_puntajes: ['fecha', 'profe', 'profe_dni', 'socios', 'puntaje', 'gestion', 'diagnostico', 'metodologia', 'custom', 'rpe'],
+  // Días en que el profe terminó todo lo del día, y cuánto tardó desde la primera marca
+  profe_dias: ['dni', 'fecha', 'primera_ts', 'completado_ts', 'planes', 'minutos'],
+  // Planilla de socios de cada profe (reemplaza la pestaña "Planilla 2026"). La arma la PC cada mañana y la reemplaza entera.
+  // meses: JSON {"AAAA-MM": "RENUEVA" | "BAJA" | ...}. Sin plata.
+  profe_planilla: ['socio_id', 'sede', 'profe_dni', 'profe_nombre', 'nombre', 'condicion_auto', 'vence', 'plan_meses', 'plan_tipo',
+                   'plan_fecha', 'plan_proximo', 'plan_rutinas', 'plan_pct', 'plan_estado', 'ultima_eval', 'perfil', 'ultima_visita',
+                   'contacto_fecha', 'contacto_quien', 'contacto_canal', 'contacto_resultado', 'contacto_nota', 'contactos_n',
+                   'meses', 'mov_mes', 'observaciones', 'profe_move', 'origen', 'nombre_planilla', 'cargada'],
+  // Lo que cambia la app sobre la planilla (condición a mano, observaciones, dueño). La PC la lee y no la pisa.
+  profe_planilla_edit: ['socio_id', 'campo', 'valor', 'hasta', 'vence_al_editar', 'ts', 'dni'],
+  // Aviso "¿Cómo viene?" (Avisos.js): una fila por respuesta. vence = el vencimiento al que respondían; hasta = fecha de renovación o de vuelta.
+  // respuesta: renueva | vacaciones | vacaciones_pedida (la pidió un profe) | no_vuelve | no_se. Se borran solas a los 180 días.
+  aviso_condicion: ['id', 'socio_id', 'sede', 'profe_dni', 'vence', 'respuesta', 'hasta', 'nota', 'dni', 'nombre', 'ts'],
+  // Propuestas de mejora (Mejoras.js, 03/12/2026): lo que el equipo cuenta que no funciona o que se puede mejorar. estado: nueva | vista | resuelta | no_se_hace.
+  mejoras: ['id', 'ts', 'fecha', 'dni', 'nombre', 'sede', 'roles', 'tipo', 'donde', 'quien', 'texto', 'esperaba', 'equipo', 'version', 'estado', 'respuesta', 'resp_dni', 'resp_nombre', 'resp_ts'],
+  // Aviso al dueño (Avisos.js, 24/11/2026): un profe anotó un Plan extra de un socio que figura como de otro. estado: pendiente | si | no.
+  // tarea_id = el Plan extra en profe_tareas. Se borran solas a los 180 días.
+  aviso_dueno: ['id', 'tarea_id', 'socio_id', 'socio_nombre', 'sede', 'hizo_dni', 'hizo_nombre', 'dueno_dni', 'dueno_nombre', 'estado', 'ts', 'respondida_ts', 'respondio_dni'],
+  // Agenda de evaluaciones (Agenda.js): los turnos, y las horas que marca cada profe (origen 'profe') o bloquea coordinación ('coord')
+  agenda: ['id', 'tipo', 'sede', 'fecha', 'hora', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'estado', 'nota', 'creado_por', 'creado', 'actualizado',
+           'google_estado', 'google_evento', 'google_calendario', 'google_intentos', 'google_error',   // AgendaGoogle.js: pendiente | ok | error | sin_calendario
+           'telefono',       // obligatorio en las evaluaciones de ingreso (03/12/2026)
+           'aviso', 'aviso_en', 'aviso_por',
+           'ingreso', 'ingreso_en', 'ingreso_por', 'cafe'],   // el día del ingreso: «cargado» en MOVE y café ofrecido      // recordatorio 2 días antes por WhatsApp: '' | avisado | no_puede (03/12/2026)
+  // Todos los socios de cada sede (de la API de MOVE, 03/12/2026): de acá sale la lista de las reevaluaciones. Sin DNI ni plata. La PC la reemplaza entera.
+  socios_sede: ['socio_id', 'sede', 'nombre'],
+  agenda_bloqueos: ['id', 'profe_dni', 'profe', 'sede', 'desde', 'hasta', 'nota', 'por_dni', 'en'],
+  agenda_franjas: ['profe_dni', 'sede', 'dia', 'hora', 'tipo', 'origen', 'por_dni', 'en'],
+  chat_conv: ['id', 'tipo', 'nombre', 'miembros', 'creada_por', 'creada', 'ultimo_ts'],
+  chat_msg: ['id', 'conv_id', 'ts', 'dni', 'nombre', 'texto', 'ref'],
+  chat_lect: ['conv_id', 'dni', 'ts'],
+  chat_aviso: ['dni', 'sin_leer', 'ts'],
+  // Pedidos de coordinación (Pedidos.js): tareas sueltas y listas con fecha de cierre. para_* separados por coma; los artículos y las marcas
+  // llevan el cierre ("ciclo") al que pertenecen, así un pedido que se repite conserva el historial.
+  pedidos: ['id', 'tipo', 'titulo', 'detalle', 'para_roles', 'para_sedes', 'para_dnis', 'de_dni', 'de_nombre', 'cierra', 'avisar_dias', 'repite', 'estado', 'creado', 'actualizado'],
+  pedidos_items: ['id', 'pedido_id', 'ciclo', 'sede', 'dni', 'nombre', 'texto', 'cantidad', 'ts'],
+  pedidos_hechos: ['pedido_id', 'ciclo', 'dni', 'nombre', 'sede', 'nota', 'ts'],
+  // Lista de espera (ListaEspera.js, 24/11/2026). Una fila por persona; el estado es un campo, no un color. pases: JSON [{lugares, ts, tipo, motivo}].
+  espera: ['id', 'sede', 'sede_interes', 'fecha_alta', 'prioridad', 'nombre', 'celular', 'horario_texto', 'franjas', 'observaciones', 'estado', 'estado_ts', 'derivacion', 'evaluacion', 'interesado',
+           'origen', 'referido_por', 'contacto_dni', 'consentimiento_fecha', 'consentimiento_canal', 'baja_pedida', 'intentos', 'recon_n', 'ultimo_contacto', 'proximo_contacto',
+           'ultimo_mensaje_ts', 'ultima_respuesta', 'respondio_alguna_vez', 'lugar_ref', 'ofertas_perdidas', 'pases', 'fecha_ingreso', 'nota_pausa', 'cargada', 'creado_por'],
+  espera_hist: ['id', 'persona_id', 'ts', 'dni', 'nombre', 'tipo', 'mensaje_clave', 'resultado', 'detalle', 'verif', 'verif_ts'],
+  espera_ofertas: ['id', 'persona_id', 'sede', 'franja', 'ts', 'vence_ts', 'estado', 'dni', 'motivo'],
+  espera_benef: ['id', 'persona_id', 'sede', 'ts', 'beneficio', 'estado', 'dni', 'nombre', 'canjeado_ts'],
+  espera_config: ['clave', 'valor'],
+  // Pendientes con socios (Pendientes.js, 25/11/2026): lo que un socio le pidió al profe. estado: pendiente | hecho | no_corresponde.
+  socio_pendientes: ['id', 'sede', 'socio_id', 'socio_nombre', 'profe_dni', 'profe_nombre', 'que', 'limite', 'estado', 'motivo', 'creado_ts', 'creado_dni', 'creado_nombre',
+                     'creado_rol', 'derivado_de_dni', 'derivado_de_nombre', 'resuelto_ts', 'resuelto_dni', 'resuelto_nombre'],
+  // Liquidación de profes y kinesiología (LiqProfes.js, 25/11/2026). tipo: config (dni '*': valores del mes) | persona (lo de cada profe en el mes) |
+  // estado (dni '*': liquidada) | cierre (cuentas congeladas) | reclamo (id) | entreno (id = mes de plan marcado «sí entrenó», con historial). Los valores reales los carga admin; el repositorio no trae ninguno.
+  liqpro: ['mes', 'dni', 'tipo', 'id', 'datos', 'actualizado'],
+  // Movimientos de cada profe por período (pagos del 6 al 5): los calcula la PC. Sin plata.
+  liqpro_mov: ['periodo', 'profe', 'profe_dni', 'sede', 'datos', 'cargada'],
+  // Sesiones de kinesiología por paciente y día. estado: importada (de la planilla vieja, falta confirmar) | confirmada
+  liqpro_sesiones: ['id', 'mes', 'fecha', 'kine_dni', 'paciente', 'tipo', 'nota', 'estado', 'por_dni', 'ts'],
+  // Lo que Emanuel decidió que cada persona NO ve (panel de Equipo). ocultas: claves de pestañas separadas por coma
+  permisos: ['dni', 'ocultas', 'actualizado', 'por_dni'],
+  // Quién puede consultar en solo lectura (Lectura.js). version sube al quitarlo: lo anterior deja de servir
+  lectura: ['dni', 'activa', 'version', 'actualizado', 'por_dni', 'todas'],
+  garantia: ['id', 'ts', 'sede', 'socio_id', 'socio_nombre', 'profe', 'motivo', 'registra_dni', 'estado', 'decide_dni',
+             'comentario', 'decidido_en'],
+};
+const ZONA = 'America/Argentina/Buenos_Aires';
+
+function propiedades() {
+  return PropertiesService.getScriptProperties();
+}
+
+function planilla() {
+  return SpreadsheetApp.openById(propiedades().getProperty('ID_PLANILLA'));
+}
+
+// Repositorio sobre la planilla: filas como objetos, todo como texto.
+// Velocidad (13/11/2026): dentro de un mismo pedido cada hoja se lee de Google una sola vez. Antes, la pestaña Profes
+// de coordinación leía 91 veces (la misma hoja por cada profe) y tardaba 5 a 10 segundos. Lo leído se guarda como
+// valores y cada leer() arma objetos nuevos, así nadie modifica sin querer lo que lee otro; escribir y agregar lo olvidan.
+function repoHojas() {
+  const libro = planilla();
+  const hojas = {};
+  const valores = {};
+  const buscarHoja = nombre => (nombre in hojas ? hojas[nombre] : (hojas[nombre] = libro.getSheetByName(nombre)));
+  const hoja = nombre => {
+    if (!COLUMNAS[nombre]) throw new Error('Hoja desconocida: ' + nombre);
+    let h = buscarHoja(nombre);
+    if (!h) {   // hojas agregadas después de la instalación
+      h = libro.insertSheet(nombre);
+      // Una hoja nueva trae 26 columnas: si la nuestra tiene más, se agregan (si no, el rango queda fuera de la hoja y falla)
+      if (h.getMaxColumns() < COLUMNAS[nombre].length) h.insertColumnsAfter(h.getMaxColumns(), COLUMNAS[nombre].length - h.getMaxColumns());
+      h.getRange(1, 1, 1, COLUMNAS[nombre].length).setValues([COLUMNAS[nombre]]).setFontWeight('bold');
+      h.getRange(1, 1, h.getMaxRows(), COLUMNAS[nombre].length).setNumberFormat('@');
+      h.setFrozenRows(1);
+      hojas[nombre] = h;
+    } else if (h.getMaxColumns() < COLUMNAS[nombre].length) {   // quedó a medio crear (o la hoja creció)
+      h.insertColumnsAfter(h.getMaxColumns(), COLUMNAS[nombre].length - h.getMaxColumns());
+    }
+    return h;
+  };
+  const leerValores = nombre => {
+    if (nombre in valores) return valores[nombre];
+    const h = buscarHoja(nombre);
+    const n = h ? h.getLastRow() - 1 : 0;
+    // Si la hoja todavía tiene menos columnas que las nuevas (antes de correr instalar), se lee lo que hay y lo demás queda vacío
+    valores[nombre] = n < 1 ? [] : h.getRange(2, 1, n, Math.min(COLUMNAS[nombre].length, h.getMaxColumns())).getDisplayValues();
+    return valores[nombre];
+  };
+  const aFilas = (nombre, objetos) => objetos.map(o => COLUMNAS[nombre].map(c => (o[c] == null ? '' : String(o[c]))));
+  return {
+    // Las lecturas no esperan turno: no crean hojas, y lo que falta todavía se lee como vacío.
+    leer: function (nombre) {
+      if (!COLUMNAS[nombre]) throw new Error('Hoja desconocida: ' + nombre);
+      const cols = COLUMNAS[nombre];
+      return leerValores(nombre).map(fila => {
+        const o = {};
+        cols.forEach((c, i) => { o[c] = fila[i] == null ? '' : fila[i]; });
+        return o;
+      });
+    },
+    escribir: function (nombre, objetos) {
+      delete valores[nombre];
+      const h = hoja(nombre);
+      const cols = COLUMNAS[nombre].length;
+      const habia = h.getLastRow() - 1;
+      h.getRange(1, 1, 1, cols).setValues([COLUMNAS[nombre]]);
+      // Primero se pisa y recién después se borra lo que sobra: quien lee en ese momento nunca encuentra la hoja vacía.
+      if (objetos.length) h.getRange(2, 1, objetos.length, cols).setNumberFormat('@').setValues(aFilas(nombre, objetos));
+      if (habia > objetos.length) h.getRange(2 + objetos.length, 1, habia - objetos.length, cols).clearContent();
+    },
+    // Cambia UNA fila (indice = su posición en lo que devolvió leer, desde 0) sin reescribir la hoja entera: con miles de filas
+    // reescribir todo ocupaba el turno y hacía esperar a todos (03/12/2026).
+    actualizar: function (nombre, indice, objeto) {
+      const h = hoja(nombre);
+      const cols = COLUMNAS[nombre].length;
+      if (!(indice >= 0) || indice >= h.getLastRow() - 1) throw new Error('Fila inexistente en ' + nombre);
+      const fila = aFilas(nombre, [objeto])[0];
+      h.getRange(2 + indice, 1, 1, cols).setNumberFormat('@').setValues([fila]);
+      if (nombre in valores) valores[nombre][indice] = fila;
+    },
+    agregar: function (nombre, objeto) {
+      delete valores[nombre];
+      const h = hoja(nombre);
+      h.getRange(h.getLastRow() + 1, 1, 1, COLUMNAS[nombre].length).setNumberFormat('@').setValues(aFilas(nombre, [objeto]));
+    },
+    // Agrega sin turno: no pisa aunque haya otro escribiendo.
+    anexar: function (nombre, objeto) {
+      delete valores[nombre];
+      hoja(nombre).appendRow(aFilas(nombre, [objeto])[0]);
+    },
+  };
+}
+
+function aHex(bytes) {
+  return bytes.map(b => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+}
+
+function aleatorioHex(n) {
+  let s = '';
+  while (s.length < 2 * n) s += Utilities.getUuid().replace(/-/g, '');
+  return s.slice(0, 2 * n);
+}
+
+function depsGoogle() {
+  const p = propiedades();
+  return {
+    repo: repoHojas(),
+    ahora: () => Date.now(),
+    hoy: () => Utilities.formatDate(new Date(), ZONA, 'yyyy-MM-dd'),
+    sha256: s => aHex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)),
+    hmac: (s, k) => Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(s, k, Utilities.Charset.UTF_8)).replace(/=+$/, ''),
+    aleatorio: aleatorioHex,
+    props: {
+      CLAVE_CARGA: p.getProperty('CLAVE_CARGA'),
+      SECRETO_TOKEN: p.getProperty('SECRETO_TOKEN'),
+      PIMIENTA: p.getProperty('PIMIENTA'),
+    },
+  };
+}
+
+function respuesta(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  let req;
+  try {
+    req = JSON.parse(e.postData.contents);
+  } catch (err) {
+    return respuesta({ ok: false, error: 'datos_invalidos' });
+  }
+  if (req && req.accion === 'iniciar_clave') return respuesta(iniciarClave(req));
+  return respuesta(atenderPedido(req, ambienteGoogle()));
+}
+
+// Lo que atenderPedido necesita de Google. Anotar nunca puede romper un pedido.
+function ambienteGoogle() {
+  const lock = LockService.getScriptLock();
+  const cache = CacheService.getScriptCache();
+  return {
+    ahora: () => Date.now(),
+    deps: depsGoogle,
+    // Cuenta de intentos de entrar en la memoria del script. Si falla, no frena y nunca rompe un pedido.
+    contador: {
+      leer: k => { try { return Number(cache.get('c:' + k)) || 0; } catch (e) { return 0; } },
+      sumar: (k, ttlSeg) => {
+        try {
+          const n = (Number(cache.get('c:' + k)) || 0) + 1;
+          cache.put('c:' + k, String(n), ttlSeg);
+          return n;
+        } catch (e) { return 0; }
+      },
+      borrar: k => { try { cache.remove('c:' + k); } catch (e) { /* nada */ } },
+    },
+    tomarTurno: () => lock.tryLock(ESPERA_TURNO_MS),
+    soltarTurno: () => { cache.remove('turno'); lock.releaseLock(); },
+    guardar: () => SpreadsheetApp.flush(),   // antes de soltar el turno, para que el siguiente ya vea lo guardado
+    marcarDueno: accion => { try { cache.put('turno', accion + ' desde ' + new Date().toISOString(), 600); } catch (e) { /* solo sirve para diagnosticar */ } },
+    dueno: () => { try { return cache.get('turno') || ''; } catch (e) { return ''; } },
+    anotar: nota => {
+      try {
+        // Con el servidor trabado llegan muchos seguidos: alcanza con uno por minuto
+        if (nota.evento === 'ocupado') {
+          if (cache.get('anotado_ocupado')) return;
+          cache.put('anotado_ocupado', '1', 60);
+        }
+        console.warn('PulsoMOVE ' + nota.evento + ' ' + nota.accion + ' ' + (nota.dueno || nota.ms));
+        repoHojas().anexar('servidor', Object.assign({ ts: new Date().toISOString() }, nota));
+      } catch (e) { /* nada */ }
+    },
+  };
+}
+
+// La primera visita del dueño (que autoriza el script) crea la planilla.
+function doGet() {
+  if (!propiedades().getProperty('ID_PLANILLA')) instalar();
+  return respuesta({ ok: true, data: 'PulsoMOVE' });
+}
+
+// La clave de carga la genera la computadora que carga las tareas y se fija una sola vez: después no se puede cambiar
+// por la web (para cambiarla, borrar CLAVE_CARGA en Propiedades del script).
+function iniciarClave(req) {
+  const p = propiedades();
+  if (p.getProperty('CLAVE_CARGA') || typeof req.clave !== 'string' || !/^[0-9a-f]{64}$/.test(req.clave)) {
+    return { ok: false, error: 'clave' };
+  }
+  p.setProperty('CLAVE_CARGA', req.clave);
+  return { ok: true, data: {} };
+}
+
+// ---------- Para correr a mano desde el editor ----------
+
+// Dice qué está puesto y qué falta (sin mostrar los valores). Mientras falte CLAVE_CARGA, cualquiera que conozca la URL puede fijarla primero.
+function revisarInstalacion() {
+  const p = propiedades();
+  ['ID_PLANILLA', 'SECRETO_TOKEN', 'PIMIENTA', 'CLAVE_CARGA'].forEach(k => Logger.log(k + ': ' + (p.getProperty(k) ? 'puesta' : 'FALTA')));
+  if (!p.getProperty('CLAVE_CARGA')) Logger.log('AVISO: falta CLAVE_CARGA. Mandarla con iniciar_clave (paso 7 de docs/instalar-backend.md) antes de que lo haga otra persona.');
+}
+
+// ---------- Agenda → Google Calendar (AgendaGoogle.js) ----------
+
+// El Calendario de Google como lo pide AgendaGoogle.js. Sin invitados: no se manda ningún mail.
+function calendarioGoogle() {
+  const buscarCal = id => { const c = CalendarApp.getCalendarById(id); if (!c) throw new Error('No se puede abrir el calendario (¿falta compartirlo con esta cuenta?)'); return c; };
+  return {
+    resolver: (nombre, descripcion) => {
+      const cs = CalendarApp.getCalendarsByName(nombre).filter(c => !descripcion || (descripcion === '-' ? !c.getDescription() : c.getDescription() === descripcion));
+      if (cs.length !== 1) throw new Error('Calendario «' + nombre + '»: se encontraron ' + cs.length + ' (tiene que ser uno)');
+      return cs[0].getId();
+    },
+    // el evento se reconoce por su marca, en el día del turno
+    buscar: (calId, pulsoId, fecha) => {
+      const ini = new Date(fecha + 'T00:00:00-03:00'), fin = new Date(fecha + 'T23:59:59-03:00');
+      const ev = buscarCal(calId).getEvents(ini, fin).find(e => e.getTag('pulso_id') === pulsoId);
+      return ev ? ev.getId() : '';
+    },
+    crear: (calId, e) => {
+      const ev = buscarCal(calId).createEvent(e.titulo, new Date(e.desde), new Date(e.hasta), { description: e.descripcion, location: e.lugar });
+      ev.setTag('pulso_id', e.pulsoId);
+      return ev.getId();
+    },
+    // los eventos de un rango de días (para el control de la Agenda): solo lo que hace falta para compararlos
+    listar: (calId, desde, hasta) => buscarCal(calId).getEvents(new Date(desde + 'T00:00:00-03:00'), new Date(hasta + 'T23:59:59-03:00')).map(e => ({
+      id: e.getId(), titulo: e.getTitle(), fecha: Utilities.formatDate(e.getStartTime(), ZONA, 'yyyy-MM-dd'), hora: Utilities.formatDate(e.getStartTime(), ZONA, 'HH:mm'),
+      diaCompleto: e.isAllDayEvent(), recurrente: e.isRecurringEvent(),
+    })),
+    borrar: (calId, eventoId) => {
+      const cal = buscarCal(calId);
+      try {
+        const ev = cal.getEventById(eventoId);
+        if (ev) ev.deleteEvent();
+      } catch (e) {
+        // si ya no está (lo borraron a mano), no hay nada que borrar: no es un error
+        if (!/no existe|ya se ha eliminado|not exist|already been deleted|not found/i.test(String((e && e.message) || e))) throw e;
+      }
+    },
+  };
+}
+
+// Control de la Agenda (AgendaControl.js): tres veces por día (mañana, tarde y noche) compara la Agenda con los calendarios de Google y
+// le deja una tarea a la recepcionista de la sede por cada cosa rara. Va colgado de la tarea de cada 5 minutos: no hay nada nuevo que instalar.
+function controlAgendaSiToca() {
+  const p = PropertiesService.getScriptProperties();
+  const ahora = new Date();
+  const hora = Number(Utilities.formatDate(ahora, ZONA, 'H'));
+  const ventana = hora < 7 || hora >= 21 ? '' : hora < 13 ? 'm' : hora < 18 ? 't' : 'n';
+  const marca = Utilities.formatDate(ahora, ZONA, 'yyyy-MM-dd') + ventana;
+  if (!ventana || p.getProperty('AGENDA_CONTROL') === marca) return;
+  p.setProperty('AGENDA_CONTROL', marca);
+  controlAgenda();
+}
+
+// También se puede correr a mano desde el editor para ver qué encuentra (deja las tareas igual)
+function controlAgenda() {
+  const deps = depsGoogle(), cal = calendarioGoogle(), hoy = deps.hoy();
+  const leidos = [];
+  Object.keys(AGENDA_CALENDARIOS).forEach(sede => AGENDA_CALENDARIOS[sede].forEach(def => {
+    try {
+      const calId = cal.resolver(def.calendario, def.descripcion || '');
+      leidos.push({ sede: sede, profe: def.profe[0], calId: calId, eventos: cal.listar(calId, hoy, sumarDiasProfe(hoy, CONTROL_DIAS_ADELANTE)) });
+    } catch (e) { console.warn('PulsoMOVE control_agenda: no se pudo leer ' + def.calendario + ' · ' + String((e && e.message) || e).slice(0, 120)); }
+  }));
+  const am = ambienteGoogle();
+  if (!am.tomarTurno()) { console.warn('PulsoMOVE control_agenda sin turno'); return; }
+  try {
+    am.marcarDueno('control_agenda');
+    const r = agendaControlar(depsGoogle(), leidos);
+    am.guardar();
+    Logger.log('Control de la Agenda: ' + r.hallazgos + ' cosas para mirar, ' + r.nuevas + ' tareas nuevas' + (r.sin_recepcion ? ', ' + r.sin_recepcion + ' sin recepcionista' : ''));
+  } finally {
+    am.soltarTurno();
+  }
+}
+
+// La tarea programada (cada 5 minutos). Las llamadas a Google van fuera del turno; solo anotar el resultado lo toma.
+function sincronizarAgendaGoogle() {
+  try { controlAgendaSiToca(); } catch (e) { console.warn('PulsoMOVE control_agenda: ' + String((e && e.message) || e).slice(0, 200)); }
+  const trabajos = agendaGoogleTrabajos(depsGoogle());
+  if (!trabajos.length) return;
+  const cal = calendarioGoogle();
+  const resultados = trabajos.map(t => agendaGoogleEjecutar(t, cal));
+  const am = ambienteGoogle();
+  if (!am.tomarTurno()) { console.warn('PulsoMOVE agenda_google sin turno: se reintenta en la próxima vuelta'); return; }
+  try {
+    am.marcarDueno('agenda_google');
+    const r = agendaGoogleAplicar(depsGoogle(), resultados);
+    am.guardar();
+    if (r.errores) console.warn('PulsoMOVE agenda_google con errores: ' + r.errores);
+  } finally {
+    am.soltarTurno();
+  }
+}
+
+// A mano, una sola vez: deja la tarea programada cada 5 minutos (si ya estaba, no la duplica).
+function instalarSincronizacionAgenda() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'sincronizarAgendaGoogle').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('sincronizarAgendaGoogle').timeBased().everyMinutes(5).create();
+  Logger.log('Listo: sincronizarAgendaGoogle corre cada 5 minutos.');
+}
+
+// A mano, una sola vez: comprueba que se encuentren los calendarios y, si está todo bien, deja la tarea cada 5 minutos.
+function activarAgendaGoogle() {
+  const r = agendaGoogleProbar(depsGoogle(), calendarioGoogle());
+  r.forEach(x => Logger.log((x.ok ? 'OK    ' : 'FALTA ') + x.sede + ' · ' + x.profe + (x.calendario ? ' → ' + x.calendario : '') + (x.motivo ? ' · ' + x.motivo : '')));
+  if (r.some(x => x.calendario && !x.ok)) { Logger.log('NO se activó: falta encontrar algún calendario (compartirlo con esta cuenta).'); return; }
+  instalarSincronizacionAgenda();
+}
+
+// A mano, para probar: crea un turno de prueba (Eliana Almada, reevaluación, viernes 4/12 a las 17:00, en Turnero Ema) y lo manda a Google ya.
+// Para ver cómo se borra, cancelar ese turno en la Agenda de PulsoMOVE: a los 5 minutos desaparece del calendario.
+function pruebaAgendaGoogle() {
+  const deps = depsGoogle();
+  const u = deps.repo.leer('usuarios').find(x => mismoProfe('Emanuel Lezcano', x.nombre));
+  if (!u) { Logger.log('No encuentro a Emanuel Lezcano en los usuarios.'); return; }
+  const am = ambienteGoogle();
+  if (!am.tomarTurno()) { Logger.log('El servidor está ocupado: probar de nuevo en un minuto.'); return; }
+  try {
+    const filas = deps.repo.leer('agenda');
+    if (!filas.some(f => f.id === 'ag-prueba-eliana')) {
+      const ts = new Date().toISOString();
+      filas.push({ id: 'ag-prueba-eliana', tipo: 'reevaluacion', sede: 'puelo', fecha: '2026-12-04', hora: '17:00', profe: u.nombre, profe_dni: u.dni,
+        socio_id: '', socio_nombre: 'Eliana Almada', estado: 'agendado', nota: 'PRUEBA de PulsoMOVE: se puede cancelar', creado_por: u.dni, creado: ts, actualizado: ts, google_estado: 'pendiente' });
+      deps.repo.escribir('agenda', filas);
+      am.guardar();
+    }
+  } finally { am.soltarTurno(); }
+  sincronizarAgendaGoogle();
+  const f = depsGoogle().repo.leer('agenda').find(x => x.id === 'ag-prueba-eliana');
+  Logger.log('Turno de prueba: ' + f.google_estado + (f.google_error ? ' · ' + f.google_error : '') + (f.google_evento ? ' · evento creado en Google' : ''));
+}
+
+// A mano, antes de activar: dice si se encuentra el calendario de cada profe. No crea ni cambia nada.
+function probarCalendariosAgenda() {
+  agendaGoogleProbar(depsGoogle(), calendarioGoogle()).forEach(r => Logger.log((r.ok ? 'OK    ' : 'FALTA ') + r.sede + ' · ' + r.profe + (r.calendario ? ' → ' + r.calendario : '') + (r.motivo ? ' · ' + r.motivo : '')));
+}
+
+// Crea la planilla privada y los secretos internos. Se puede volver a correr sin romper nada.
+function instalar() {
+  const p = propiedades();
+  if (!p.getProperty('ID_PLANILLA')) {
+    const libro = SpreadsheetApp.create('PulsoMOVE (privada)');
+    p.setProperty('ID_PLANILLA', libro.getId());
+  }
+  const libro = planilla();
+  Object.keys(COLUMNAS).forEach(nombre => {
+    const h = libro.getSheetByName(nombre) || libro.insertSheet(nombre);
+    const cols = COLUMNAS[nombre];
+    if (h.getMaxColumns() < cols.length) h.insertColumnsAfter(h.getMaxColumns(), cols.length - h.getMaxColumns());
+    h.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold');
+    h.getRange(1, 1, h.getMaxRows(), cols.length).setNumberFormat('@');
+    h.setFrozenRows(1);
+  });
+  libro.getSheets().forEach(h => { if (!COLUMNAS[h.getName()] && libro.getSheets().length > 1) libro.deleteSheet(h); });
+  ['SECRETO_TOKEN', 'PIMIENTA'].forEach(k => {
+    if (!p.getProperty(k)) p.setProperty(k, aleatorioHex(32));
+  });
+  Logger.log('Listo. Planilla: ' + libro.getUrl());
+}
+
