@@ -10,9 +10,21 @@
     try { localStorage.setItem('pulso_prueba', '1'); localStorage.removeItem('pulso_prueba'); return localStorage; } catch (e) { return memoria(); }
   }
 
+  // Nielsen 1 (visibilidad del estado): se cuentan los pedidos en curso para mostrar «Actualizando…» y la hora del último dato (05/12/2026)
+  const base = DEMO ? PulsoDemo.crearFetchDemo() : window.fetch.bind(window);
+  let enCurso = 0;
+  const raiz = document.documentElement;
+  const fetchContado = function () {
+    enCurso++; raiz.dataset.cargando = '1';
+    return Promise.resolve(base.apply(null, arguments)).finally(() => {
+      enCurso = Math.max(0, enCurso - 1);
+      raiz.dataset.ultima = String(Date.now());
+      if (!enCurso) setTimeout(() => { if (!enCurso) delete raiz.dataset.cargando; }, 350);
+    });
+  };
   const cliente = PulsoApi.crearCliente({
     url: window.PULSO_URL,
-    fetch: DEMO ? PulsoDemo.crearFetchDemo() : window.fetch.bind(window),
+    fetch: fetchContado,
     almacen: DEMO ? memoria() : almacenSeguro(),
   });
 
@@ -140,7 +152,9 @@
     a.textContent = texto;
     a.className = 'visible' + (mal ? ' mal' : '');
     clearTimeout(temporizadorAviso);
-    temporizadorAviso = setTimeout(() => { a.className = ''; }, mal ? 6000 : 2600);
+    a.title = mal ? 'Tocá para cerrar' : '';
+    a.onclick = () => { a.className = ''; };
+    temporizadorAviso = setTimeout(() => { a.className = ''; }, mal ? 15000 : 2600);   // un error se lee con calma (Nielsen 9)
   }
 
   function falla(e) {
@@ -5396,6 +5410,14 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   setInterval(buscarVersionNueva, 10 * 60000);
 
   // (el refresco de cada 5 minutos ya lo hace refrescarSola: no se repite acá, duplicaba los pedidos)
+
+  // Para heuristicas.js (buscador «Ir a…», «dónde estoy»): lee las pestañas y navega, sin tocar datos
+  window.PulsoNav = {
+    lista: () => (cliente.sesion() ? pestanasDisponibles().map(x => ({ clave: x[0], titulo: String(x[1]).replace(/<[^>]*>/g, ''), grupo: x[2] })) : []),
+    ir: k => irA(k),
+    actual: () => E.vista,
+    iconos: ICONO_GRUPO,
+  };
 
   render();
 })();

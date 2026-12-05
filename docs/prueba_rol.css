@@ -1,0 +1,7 @@
+.elegir-rol .roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+.elegir-rol .rol { display: grid; gap: 2px; text-align: left; padding: 12px 14px; min-height: 84px; border-radius: 14px; border: 1px solid var(--linea); background: var(--hoja); color: var(--tinta); font: inherit; cursor: pointer; }
+.elegir-rol .rol:hover { border-color: var(--verde-texto); }
+.elegir-rol .rol span { font-size: 22px; }
+.elegir-rol .rol small { color: var(--gris); font-size: 12px; }
+.cambiar-usuario { position: fixed; z-index: 70; left: 12px; bottom: 44px; padding: 6px 12px; border-radius: 999px; border: 1px dashed var(--verde-texto); background: var(--hoja); color: var(--tinta); font: 600 12px var(--texto, sans-serif); cursor: pointer; opacity: .9; }
+@media (max-width: 720px) { .cambiar-usuario { bottom: 84px; left: 8px; } }

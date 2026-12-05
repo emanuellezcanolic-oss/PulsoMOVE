@@ -1,0 +1,46 @@
+/* Mejoras de usabilidad (05/12/2026). Va al final: después de oscuro.css y orden.css. Reglas comunes del sistema de diseño:
+   - objetivo táctil mínimo 44 px en pantallas táctiles (Apple HIG / Material)
+   - un solo anillo de foco visible en todo (teclado)
+   - verde = acción principal, rojo = error o riesgo, gris = apoyo; el color nunca va solo (siempre con texto o ícono) */
+
+/* Foco visible, igual en toda la app (Nielsen 4 y 7: consistencia y uso con teclado) */
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 3px solid var(--verde-texto, #c3cf8f); outline-offset: 2px; }
+
+/* Objetivos táctiles de 44 px */
+@media (pointer: coarse) {
+  .boton, .chip, .pestanas button, .boton-salir, .boton-buscar, header.barra .grupo-boton, summary { min-height: 44px; }
+}
+
+/* H1: barra fina arriba mientras se está pidiendo algo */
+html[data-cargando]::before { content: ''; position: fixed; z-index: 2000; top: 0; left: 0; height: 3px; width: 40%; background: var(--verde-texto, #c3cf8f); animation: pulso-carga 1s ease-in-out infinite; }
+@keyframes pulso-carga { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { html[data-cargando]::before { animation: none; width: 100%; opacity: .6; } }
+
+/* H1 y H3: migas «dónde estoy» y hora del dato */
+header.barra .donde { max-width: 1280px; margin: 0 auto; width: 100%; padding: 4px 16px 8px; display: flex; justify-content: space-between; gap: 12px; align-items: baseline; font-size: 13px; color: var(--gris); }
+header.barra .donde .ruta b { color: var(--tinta); font-weight: 700; }
+header.barra .donde i { font-style: normal; opacity: .6; padding: 0 2px; }
+header.barra .donde .estado-datos { font-size: 12px; white-space: nowrap; }
+header.barra .donde[hidden] { display: none; }
+
+/* H6/H7: botón «Ir a…» */
+.boton-buscar { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--linea); background: transparent; color: var(--tinta); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.boton-buscar:hover { border-color: var(--tinta); }
+.boton-buscar kbd { font: 11px var(--texto, sans-serif); color: var(--gris); border: 1px solid var(--linea); border-radius: 6px; padding: 1px 5px; }
+@media (max-width: 720px) { .boton-buscar kbd { display: none; } }
+
+dialog.ir-a { width: min(560px, 94vw); border: 1px solid var(--linea); border-radius: 18px; background: var(--hoja); color: var(--tinta); padding: 0; margin: 12vh auto auto; box-shadow: 0 30px 80px -20px rgba(0,0,0,.8); }
+dialog.ir-a::backdrop { background: rgba(0,0,0,.6); }
+dialog.ir-a form { padding: 18px; display: grid; gap: 10px; }
+dialog.ir-a label { font-weight: 700; font-size: 14px; }
+dialog.ir-a input { width: 100%; min-height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--linea); background: var(--papel); color: var(--tinta); font: inherit; font-size: 16px; }
+dialog.ir-a ul { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow: auto; display: grid; gap: 2px; }
+dialog.ir-a li { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: center; min-height: 46px; padding: 0 12px; border-radius: 10px; cursor: pointer; }
+dialog.ir-a li small { color: var(--gris); }
+dialog.ir-a li.sel, dialog.ir-a li:hover { background: var(--suave); }
+dialog.ir-a li.actual b::after { content: ' · estás acá'; font-weight: 400; color: var(--gris); }
+dialog.ir-a li.vacio { display: block; color: var(--gris); cursor: default; padding: 12px; }
+dialog.ir-a .ayuda { margin: 0; font-size: 12px; color: var(--gris); }
+
+/* Los grupos del encabezado muestran ícono + nombre (H6: reconocer en vez de recordar). App de escritorio: sin barra de celular. */
+header.barra .grupo-boton[data-ico] { display: inline-flex; align-items: center; gap: 6px; }
