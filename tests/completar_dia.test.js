@@ -103,3 +103,20 @@ test('la PC puede abrirle todas las sedes a una coordinación, solo con la clave
   const token = L.manejar({ accion: 'login', dni: BELEN.dni, pin: '4831' }, d).data.token;
   assert.equal(L.manejar({ accion: 'sede', token, sede: 'bariloche' }, d).ok, true);
 });
+
+test('«Coordinar» marcada como agendada queda hecha y se coteja con la Agenda (Emanuel, 04/12/2026)', () => {
+  const REC = Object.assign(usuario({ dni: '20000004', nombre: 'Keila Prueba', roles: 'recepcion', sede: 'bariloche' }), { hora_inicio: '07:00', hora_fin: '15:00' });
+  const d = depsFalsas({ repo: repoFalso({ usuarios: [REC] }), hoy: '2026-12-01', ahora: Date.parse('2026-12-01T12:00:00Z') });
+  const fila = (id, socio) => ({ id, fecha: '2026-12-01', sede: 'bariloche', socio_id: 'eval-' + socio, socio_nombre: 'S' + socio, tipo: 'Coordinar reevaluación', asignado_dni: REC.dni, estado: 'pendiente', pendiente_desde: '2026-12-01' });
+  d.repo.hojas.tareas = [fila('T1', '11'), fila('T2', '22'), fila('T3', '33')];
+  d.repo.hojas.agenda = [{ id: 'a1', tipo: 'reevaluacion', sede: 'bariloche', fecha: '2026-12-03', hora: '10:00', socio_id: '22', estado: 'agendado' }];
+  const token = L.manejar({ accion: 'login', dni: REC.dni, pin: '4831' }, d).data.token;
+  const marcar = (id, extra) => L.manejar(Object.assign({ accion: 'marcar', token, tarea_id: id, canal: 'SIN CONTACTO', id_marca: 'm' + id }, extra), d);
+  assert.ok(marcar('T1', { resultado: 'AGENDADA', fecha: '2026-12-03' }).ok);       // no figura en la Agenda
+  assert.ok(marcar('T2', { resultado: 'AGENDADA', fecha: '2026-12-03' }).ok);       // sí figura
+  assert.ok(marcar('T3', { resultado: 'NO CONTESTA' }).ok);
+  const reg = d.repo.leer('registro'), tar = d.repo.leer('tareas');
+  assert.ok(reg.find(r => r.tarea_id === 'T1').detalle.includes('No figura en la Agenda'));
+  assert.ok(!reg.find(r => r.tarea_id === 'T2').detalle.includes('No figura'));
+  assert.ok(tar.every(t => t.estado === 'hecha'));                                  // las tres cuentan como hechas
+});

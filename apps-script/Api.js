@@ -156,6 +156,13 @@ function marcar(req, deps) {
   if (esperando && String(marca.fecha) <= deps.hoy()) falla('datos_invalidos');   // tiene que volver a mostrarse otro día
   if (!esperando && String(t.tipo).indexOf('Controlar stock') === 0 && !stockValido(req.stock)) falla('datos_invalidos');
   if (deps.repo.leer('registro').some(r => r.id_marca === idMarca)) return {};
+  // Coordinar con fecha (Emanuel, 04/12/2026): se confía en la recepcionista y la tarea queda hecha, pero se coteja con la Agenda;
+  // si ese día no figura el turno del socio, queda anotado para coordinación.
+  if (marca.resultado === 'AGENDADA' && String(t.tipo).indexOf('Coordinar') === 0 && fechaIsoValida(marca.fecha)) {
+    const socioN = String(t.socio_id).split('-').pop();
+    const enAgenda = deps.repo.leer('agenda').some(x => x.sede === t.sede && String(x.fecha) === marca.fecha && String(x.socio_id) === socioN && x.estado !== 'cancelado');
+    if (!enAgenda) marca.detalle = (marca.detalle ? marca.detalle + ' · ' : '') + '⚠ No figura en la Agenda ese día';
+  }
   const ts = new Date(deps.ahora()).toISOString();
   const abierta = Date.parse(texto(req.abierta_en));
   const segundos = isNaN(abierta) ? null : Math.round((deps.ahora() - abierta) / 1000);
