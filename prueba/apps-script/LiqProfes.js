@@ -78,10 +78,40 @@ function lpTarifas(cfg, p) {
   return Object.assign({}, cfg.tarifas || {}, (p && p.tarifas) || {});
 }
 
+// Cómo se llama cada sesión en pantalla (Emanuel, 05/12/2026): X1/X2/X3 son las sesiones por semana; la SESIÓN 0 es la evaluación del paciente nuevo.
+const LP_SESION_ETIQUETAS = {
+  'SESIÓN 0': 'Evaluación (SESIÓN 0)', 'X1': '1 Sesión a la semana', 'X1 M': '1 Sesión a la semana (Move)',
+  'X2': '2 Sesiones a la semana', 'X2 M': '2 Sesiones a la semana (Move)', 'X3': '3 Sesiones a la semana', 'X3 M': '3 Sesiones a la semana (Move)',
+};
+
+// Una tarifa es un monto fijo (número) o un porcentaje de un precio base: { pct, base } → base × pct ÷ 100 (Emanuel, 05/12/2026)
+function lpTarifaMonto(t) {
+  if (t == null || t === '') return null;
+  if (typeof t === 'object') {
+    const pct = Number(t.pct), base = Number(t.base);
+    return isFinite(pct) && isFinite(base) && t.pct !== '' && t.base !== '' ? Math.round(base * pct) / 100 : null;
+  }
+  const n = Number(t);
+  return isFinite(n) ? n : null;
+}
+
+function lpTarifaTexto(t) {
+  return t && typeof t === 'object' ? `${t.pct}% de ${lpPlata(Number(t.base))}` : lpPlata(Number(t));
+}
+
 function lpTarifasDe(t) {
   const out = {};
   const o = t && typeof t === 'object' ? t : {};
-  Object.keys(o).forEach(k => { if (LP_SESION_TIPOS.indexOf(k) < 0) falla('datos_invalidos'); const n = liqNumero(o[k], 0, 10000000); if (n != null) out[k] = n; });
+  Object.keys(o).forEach(k => {
+    if (LP_SESION_TIPOS.indexOf(k) < 0) falla('datos_invalidos');
+    if (o[k] && typeof o[k] === 'object') {
+      const pct = liqNumero(o[k].pct, 0, 1000), base = liqNumero(o[k].base, 0, 10000000);
+      if (pct != null && base != null) out[k] = { pct: pct, base: base };
+      return;
+    }
+    const n = liqNumero(o[k], 0, 10000000);
+    if (n != null) out[k] = n;
+  });
   return out;
 }
 
@@ -227,12 +257,12 @@ function lpCalcular(e) {
   const tarifasP = lpTarifas(cfg, p);
   const porTipo = LP_SESION_TIPOS.map(t => {
     const n = sesiones.filter(s => s.tipo === t).length;
-    const tarifa = tarifasP[t] != null && tarifasP[t] !== '' ? Number(tarifasP[t]) : null;
-    return { tipo: t, n: n, tarifa: tarifa, monto: tarifa == null ? 0 : Math.round(n * tarifa) };
+    const tarifa = lpTarifaMonto(tarifasP[t]);
+    return { tipo: t, n: n, tarifa: tarifa, texto: tarifa == null ? '' : lpTarifaTexto(tarifasP[t]), monto: tarifa == null ? 0 : Math.round(n * tarifa) };
   });
   if (tipo === 'kine') {
     porTipo.filter(x => x.n).forEach(x => {
-      linea('ses:' + x.tipo, 'Sesiones ' + x.tipo, 'sesiones', x.monto, x.tarifa == null ? `${x.n} × tarifa sin cargar` : `${x.n} × ${lpPlata(x.tarifa)}`, { cant: x.n });
+      linea('ses:' + x.tipo, 'Sesiones ' + x.tipo, 'sesiones', x.monto, x.tarifa == null ? `${x.n} × tarifa sin cargar` : `${x.n} × ${x.texto}`, { cant: x.n });
       if (x.tarifa == null) faltan.push('la tarifa de ' + x.tipo);
     });
     const pl = lpNum(p.plantillas);
@@ -323,7 +353,7 @@ function lpBloqueSesiones(deps, dni, mes, cfg, verMontos) {
   const tarifasP = lpTarifas(cfg, lpPersonaDelMes(lpFilas(deps), dni, mes));
   const resumen = LP_SESION_TIPOS.map(t => {
     const n = lista.filter(s => s.tipo === t).length;
-    const tarifa = tarifasP[t] != null && tarifasP[t] !== '' ? Number(tarifasP[t]) : null;
+    const tarifa = lpTarifaMonto(tarifasP[t]);
     return verMontos ? { tipo: t, n: n, tarifa: tarifa, monto: tarifa == null ? 0 : Math.round(n * tarifa) } : { tipo: t, n: n };
   });
   return { mes: mes, dias: liqDiasDelMes(mes), tipos: LP_SESION_TIPOS, lista: lista.map(lpVistaSesion), pacientes: pacientes.sort(), resumen: resumen,
@@ -395,7 +425,7 @@ function liqproVer(req, deps) {
   const out = {
     mes: mes, hoy: hoy, periodo: lpPeriodo(mes), estado: estado, liquidada_ts: liquidada ? liquidada.ts || '' : '', puede_editar: admin, ve_montos: admin,
     personas: personas, meses: Object.keys(meses).sort(), reclamos_abiertos: reclamosAbiertos,
-    sumas: LP_SUMAN, restas: LP_RESTAN, sesion_tipos: LP_SESION_TIPOS, factores: cfg.factores,
+    sumas: LP_SUMAN, restas: LP_RESTAN, sesion_tipos: LP_SESION_TIPOS, sesion_etiquetas: LP_SESION_ETIQUETAS, factores: cfg.factores,
   };
   if (admin) out.config = cfg;
   else out.config = { sabado_mult: cfg.sabado_mult, nuevos_en_activos: cfg.nuevos_en_activos };

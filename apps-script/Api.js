@@ -1741,6 +1741,7 @@ const ACCIONES = {
   precios_guardar: (r, d) => preciosGuardar(r, d),
   precios_borrar: (r, d) => preciosBorrar(r, d),
   precios_inicial: (r, d) => preciosInicial(r, d),
+  precios_cargar_inicial: (r, d) => preciosCargarInicial(r, d),
   precios_editores_guardar: (r, d) => preciosEditoresGuardar(r, d),
   calendario_ver: (r, d) => calendarioVer(r, d),
   agenda_dia: (r, d) => agendaDia(r, d),

@@ -16,6 +16,25 @@
     return String(txt || '').split(/[,;\s]+/).filter(x => x !== '').map(Number);
   }
 
+  // Una tarifa de sesión es un monto fijo o un porcentaje de un precio base ({ pct, base }). 10 es solo el ejemplo que se ve en gris.
+  function campoTarifa(pre, i, etiqueta, raw, esc) {
+    const pct = raw && typeof raw === 'object';
+    const val = raw == null || raw === '' ? '' : (pct ? raw.pct : raw);
+    return `<div class="campo tarifa"><span>${esc(etiqueta)}</span>
+      <select name="${pre}m${i}"><option value="fijo"${pct ? '' : ' selected'}>Monto fijo ($)</option><option value="pct"${pct ? ' selected' : ''}>Porcentaje (%)</option></select>
+      <input name="${pre}${i}" inputmode="decimal" placeholder="10" value="${esc(val)}" aria-label="${esc(etiqueta)}: valor">
+      <input name="${pre}b${i}" inputmode="decimal" placeholder="precio base, ej. 10" value="${esc(pct ? raw.base : '')}" aria-label="${esc(etiqueta)}: precio base del porcentaje"></div>`;
+  }
+
+  function leerTarifas(tipos, pre, v) {
+    const out = {};
+    tipos.forEach((t, i) => {
+      if (v(pre + i) === '') return;
+      out[t] = v(pre + 'm' + i) === 'pct' ? { pct: Number(v(pre + i)), base: Number(v(pre + 'b' + i)) } : Number(v(pre + i));
+    });
+    return out;
+  }
+
   function crear(c) {
     const { cliente, E, esc, aviso, falla, dialogo, tiene, recargar, nombreMes } = c;
     const L = { D: null, mes: '', dni: '', nuevaFila: '' };
@@ -77,7 +96,7 @@
         <form data-form="lp-config" data-mes="${esc(D.mes)}">
           <p class="aclara">Vale desde ${esc(nombreMes(D.mes))} y se mantiene en los meses siguientes hasta que cargues otro. ${c.desde ? 'Última carga: ' + esc(mesCorto(c.desde)) + '.' : '<b>Todavía no hay valores cargados:</b> la plata sale en cero hasta que los cargues.'}</p>
           <div class="liq-fila"><b>Valor por socio de cada nivel (para todos; cada persona puede tener los suyos)</b>${['No alcanzado', 'Objetivo 1', 'Objetivo 2', 'Máximo'].map((t, i) => campo('v' + i, t, v(i))).join('')}</div>
-          <div class="liq-fila"><b>Tarifa de cada sesión de kinesiología (M = sesión Move)</b>${tipos.map((t, i) => campo('t' + i, t, tar(t))).join('')}</div>
+          <div class="liq-fila"><b>Lo que cobra la kinesióloga por cada sesión (M = sesión Move)</b> <span class="opcional">monto fijo, o un porcentaje de un precio base (el precio que paga el socio por esa sesión). El valor por hora se carga en la ficha de cada persona.</span>${tipos.map((t, i) => campoTarifa('t', i, (D.sesion_etiquetas || {})[t] || t, c.tarifas ? c.tarifas[t] : '', esc)).join('')}</div>
           <div class="liq-fila"><b>Otros</b>${campo('plantilla', 'Valor de una plantilla', c.valor_plantilla == null ? '' : c.valor_plantilla)}${campo('sab', 'Horas por sábado', c.sabado_mult)}
             <label class="campo"><span><input type="checkbox" name="nuevos"${c.nuevos_en_activos ? ' checked' : ''}> Los socios nuevos suman a los activos</span><span class="opcional">no cambia lo que se paga: los nuevos son de recepción</span></label></div>
           <div class="botones"><button class="boton verde">Guardar valores</button></div>
@@ -216,7 +235,7 @@
           <div class="liq-fila"><label class="campo">Objetivos propios: metas de socios <span class="opcional">(separadas por coma, por ejemplo 10, 15, 20, 30; vacío = metas por horas)</span><input name="metas" value="${esc((e.metas || []).join(', '))}"></label>
             <label class="campo">Valor por socio de cada nivel <span class="opcional">(uno por meta; vacío = los del mes)</span><input name="valores" value="${esc((e.valores || []).join(', '))}"></label></div>
           <div class="liq-fila"><b>Socios a mano (solo si MOVE no los tiene, por ejemplo RF de kinesiología)</b>${campo('sm_activos', 'Activos', sm.activos)}${campo('sm_cobran', 'Cobran', sm.cobran)}${campo('comision_manual', 'Comisión a mano', e.comision_manual, 'pisa la regla')}</div>
-          <div class="liq-fila"><b>Tarifas propias de sesión (kinesiología)</b> <span class="opcional">vacío = la tarifa del mes</span>${D.sesion_tipos.map((t, i) => campo('pt' + i, t, (e.tarifas || {})[t])).join('')}</div>
+          <div class="liq-fila"><b>Tarifas propias de sesión (kinesiología)</b> <span class="opcional">vacío = la tarifa del mes</span>${D.sesion_tipos.map((t, i) => campoTarifa('pt', i, (D.sesion_etiquetas || {})[t] || t, (e.tarifas || {})[t], esc)).join('')}</div>
           <div class="liq-fila"><b>Extras y descuentos</b></div>${slots.join('')}
           <label class="campo">Nota<input name="nota" maxlength="300" value="${esc(e.nota)}"></label>
           <div class="botones"><button class="boton verde">Guardar</button></div>
@@ -303,8 +322,7 @@
           await cliente.llamar('liqpro_reclamo', { mes: L.D.mes, linea: v('linea'), texto: v('texto') });
           await refrescar(); aviso('Reclamo enviado. Coordinación lo va a revisar.');
         } else if (tipo === 'lp-config') {
-          const tarifas = {};
-          L.D.sesion_tipos.forEach((t, i) => { if (v('t' + i) !== '') tarifas[t] = Number(v('t' + i)); });
+          const tarifas = leerTarifas(L.D.sesion_tipos, 't', v);
           const vals = [0, 1, 2, 3].map(i => v('v' + i));
           await cliente.llamar('liqpro_config_guardar', { mes: form.dataset.mes, valores: vals.every(x => x === '') ? [] : vals.map(Number), tarifas: tarifas,
             valor_plantilla: v('plantilla'), sabado_mult: v('sab'), nuevos_en_activos: f.get('nuevos') === 'on' });
@@ -313,8 +331,7 @@
           const extras = [...form.querySelectorAll('[data-lp-extra]')].map(x => ({ c: x.querySelector('select').value, m: x.querySelector('input').value })).filter(x => x.c && x.m !== '').map(x => ({ c: x.c, m: Number(x.m) }));
           const metas = lista(v('metas')), valores = lista(v('valores'));
           const sm = v('sm_activos') !== '' || v('sm_cobran') !== '' ? { activos: v('sm_activos'), cobran: v('sm_cobran') } : null;
-          const propias = {};
-          L.D.sesion_tipos.forEach((t, i) => { if (v('pt' + i) !== '') propias[t] = Number(v('pt' + i)); });
+          const propias = leerTarifas(L.D.sesion_tipos, 'pt', v);
           await cliente.llamar('liqpro_persona_guardar', { dni: form.dataset.dni, mes: form.dataset.mes, datos: {
             tarifas: propias, tipo: v('tipo'), valor_hora: v('valor_hora'), horas_mes: v('horas_mes'), horas_semana: v('horas_semana'), monotributo: v('monotributo'), home_horas: v('home_horas'),
             sabados: v('sabados'), plantillas: v('plantillas'), metas: metas.length ? metas : null, valores: valores.length ? valores : null, comision_manual: v('comision_manual'),

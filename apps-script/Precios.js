@@ -108,15 +108,26 @@ function preciosBorrar(req, deps) {
 }
 
 // Solo si la sede no tiene ningún precio cargado
-function preciosInicial(req, deps) {
-  const { usuario } = preExigirEditor(req, deps);
+function preciosCargarLista(por, deps) {
   const todas = deps.repo.leer('precios');
   if (todas.some(x => x.sede === 'bariloche')) falla('datos_invalidos');
   const ahora = new Date(deps.ahora()).toISOString();
   PRECIOS_INICIAL_BARILOCHE.forEach((x, i) => todas.push({ id: 'pr-i' + String(i + 1).padStart(3, '0'), sede: 'bariloche', categoria: x[0], nombre: x[1], detalle: x[2] || '',
-    variantes: JSON.stringify(x[3].map(y => ({ n: y[0], v: y[1] }))), nota: x[4] || '', actualizado: ahora, por_nombre: usuario.nombre }));
+    variantes: JSON.stringify(x[3].map(y => ({ n: y[0], v: y[1] }))), nota: x[4] || '', actualizado: ahora, por_nombre: por }));
   deps.repo.escribir('precios', todas);
+}
+
+function preciosInicial(req, deps) {
+  const { usuario } = preExigirEditor(req, deps);
+  preciosCargarLista(usuario.nombre, deps);
   return preciosVer({ sede: 'bariloche', token: req.token }, deps);
+}
+
+// Desde la PC con la clave de carga (la usa Claude para dejar la lista en producción sin pasar por una sesión)
+function preciosCargarInicial(req, deps) {
+  exigirClave(req, deps);
+  preciosCargarLista('Carga inicial', deps);
+  return { cargados: PRECIOS_INICIAL_BARILOCHE.length };
 }
 
 // Quién puede editar (solo administración)

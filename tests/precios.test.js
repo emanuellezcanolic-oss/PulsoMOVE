@@ -112,3 +112,14 @@ test('cada sede tiene su lista', () => {
   assert.equal(pedir(d, { accion: 'precios_ver', token: te, sede: 'bolson' }).data.items.length, 0);
   assert.equal(pedir(d, { accion: 'precios_ver', token: te, sede: 'bariloche' }).data.items.length, 1);
 });
+
+test('la carga inicial por clave de la PC deja la lista y no pisa lo que hay', () => {
+  const d = entorno();
+  d.props.CLAVE_CARGA = 'clave-prueba';
+  assert.equal(pedir(d, { accion: 'precios_cargar_inicial', clave: 'mala' }).error, 'clave');
+  const r = pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba' });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.ok(r.data.cargados > 40);
+  assert.equal(d.repo.hojas.precios.length, r.data.cargados);
+  assert.equal(pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba' }).error, 'datos_invalidos');
+});

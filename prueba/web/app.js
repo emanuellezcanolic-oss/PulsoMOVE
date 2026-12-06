@@ -205,7 +205,35 @@
   }
 
   // Todo lo que da el rol, antes de sacar lo que se le ocultó a la persona (panel de Equipo, 26/11/2026)
+  // La organización nueva (Mi día / Operación / Estadísticas / Gestión) es solo para administración: Lucía, Emanuel y Daniel (dueño, sin tareas operativas).
+  // Profes, recepción y coordinación de sede siguen como antes (Emanuel, 05/12/2026: "los cambios van a quedar para los admin").
   function pestanasDeRol(roles) {
+    return roles.indexOf('admin') >= 0 ? pestanasAdmin(roles) : pestanasClasicas(roles);
+  }
+
+  function pestanasClasicas(roles) {
+    const tiene = r => roles.indexOf(r) >= 0;
+    const p = [];
+    const coord = tiene('coordinador');
+    if (tiene('profe')) p.push(['planes', 'Mis planes', 'Mi día'], ['pmes', tiene('recepcion') ? 'Mis planes: el mes' : 'Mi mes', 'Mi día']);
+    if ((tiene('profe') || tiene('recepcion')) && !coord) p.push(['ppl', '📋 Planilla', 'Mi día']);
+    if (tiene('recepcion')) p.push(['hoy', 'Mis tareas', 'Mi día'], ['mes', 'Mi mes', 'Mi día']);
+    if (coord) p.push(['sede', 'Sede', 'Recepción'], ['rend', 'Rendimiento', 'Recepción']);
+    if (tiene('recepcion') || coord) p.push(['consultas', 'Consultas', coord ? 'Recepción' : 'Mi día'], ['pase', 'Pase de turno', coord ? 'Recepción' : 'Mi día']);
+    if (tiene('recepcion') || coord) p.push(['espera', '⏳ Lista de espera', coord ? 'Recepción' : 'Mi día']);
+    if (tiene('recepcion') || coord) p.push(['reservas', 'Reservas', coord ? 'Recepción' : 'Mi día']);
+    if (tiene('recepcion') || coord) p.push(['precios', '💲 Precios', coord ? 'Recepción' : 'Mi día']);
+    if (tiene('recepcion') || coord) p.push(['liq', 'Mis ingresos', coord ? 'Recepción' : 'Mi día']);
+    if (tiene('profe') || coord) p.push(['liqpro', coord ? 'Liquidación (sin montos)' : '💰 Mi liquidación', coord ? 'Profes' : 'Mi día']);
+    if (coord) p.push(['pres', 'Resumen', 'Profes'], ['profes', 'Planes y llegadas', 'Profes'], ['ppl', '📋 Planilla', 'Profes'], ['phor', 'Horarios y sábados', 'Profes'], ['pliq', 'Tareas del mes', 'Profes']);
+    if (coord && !tiene('recepcion')) p.push(['control', '🎛️ Control', 'Gestión']);
+    p.push(['cal', '📅 Calendario', coord ? 'Gestión' : 'Mi día']);
+    if (coord) p.push(['ped', '📌 Pedidos', 'Gestión'], ['mej', '💡 Mejoras', 'Gestión']);
+    p.push(['chat', chatEtiqueta(), coord ? 'Gestión' : 'Mi día']);
+    return p;
+  }
+
+  function pestanasAdmin(roles) {
     const tiene = r => roles.indexOf(r) >= 0;
     const p = [];
     const coord = tiene('coordinador') || tiene('admin');
@@ -228,6 +256,7 @@
     if (tiene('recepcion') || coord) p.push(['espera', '⏳ Lista de espera', OP]);
     // La ve recepción: es la que contesta "¿a qué hora hay menos gente?" (Emanuel, 09/11/2026)
     if (tiene('recepcion') || coord) p.push(['reservas', 'Reservas', OP]);
+    if (tiene('recepcion') || coord) p.push(['precios', '💲 Precios', OP]);   // lista de precios con buscador; la edita solo quien admin designe (05/12/2026)
     if (coord) {
       p.push(['sede', 'Sede', 'Estadísticas', 'Recepción'], ['rend', 'Rendimiento', 'Estadísticas', 'Recepción'], ['pres', 'Resumen de profes', 'Estadísticas', 'Profes'], ['profes', 'Planes y llegadas', 'Estadísticas', 'Profes']);
       if (!tiene('admin')) p.push(['liqpro', 'Liquidación (sin montos)', 'Estadísticas', 'Profes']);   // coordinación ve a todos sin plata (25/11/2026)
@@ -240,31 +269,16 @@
   }
 
   // Coordinación: arriba los grupos (Mi día, Recepción, Profes, Gestión) y abajo las pestañas del grupo (Emanuel, 13/11/2026)
-  const ICONO_GRUPO = { 'Mi día': '🙋', 'Operación': '🛎️', 'Estadísticas': '📊', 'Gestión': '⚙️' };
+  const ICONO_GRUPO = { 'Mi día': '🙋', 'Recepción': '🛎️', 'Profes': '🏋️', 'Operación': '🛎️', 'Estadísticas': '📊', 'Gestión': '⚙️' };
   function navegacion(p) {
     if (p.length <= 1) return '';
     const tab = ([k, t]) => `<button role="tab" data-accion="vista" data-v="${k}" aria-selected="${E.vista === k}">${t}</button>`;
     if (!(tiene('coordinador') || tiene('admin'))) return `<nav class="pestanas" role="tablist">${p.map(tab).join('')}</nav>`;
-    return '';   // coordinación y admin: menú lateral (menuLateral)
     const grupos = [];
     p.forEach(x => { if (grupos.indexOf(x[2]) < 0) grupos.push(x[2]); });
     const actual = (p.find(x => x[0] === E.vista) || p[0])[2];
     return `<nav class="grupos-nav" aria-label="Secciones">${grupos.map(g => `<button class="grupo-boton" data-accion="grupo" data-g="${esc(g)}" aria-pressed="${g === actual}">${ICONO_GRUPO[g] || ''} ${esc(g)}</button>`).join('')}</nav>
       <nav class="pestanas" role="tablist">${p.filter(x => x[2] === actual).map((x, i, l) => (x[3] && (i === 0 || l[i - 1][3] !== x[3]) ? `<span class="sub-etiqueta" aria-hidden="true">${esc(x[3])}</span>` : '') + tab(x)).join('')}</nav>`;
-  }
-
-  // Menú lateral de coordinación y admin (Emanuel, 05/12/2026): un solo lugar, sin dos filas arriba; solo el grupo en uso muestra sus pantallas
-  function menuLateral() {
-    const p = pestanasDisponibles();
-    if (p.length <= 1 || !(tiene('coordinador') || tiene('admin'))) return '';
-    const grupos = [];
-    p.forEach(x => { if (grupos.indexOf(x[2]) < 0) grupos.push(x[2]); });
-    const actual = (p.find(x => x[0] === E.vista) || p[0])[2];
-    return `<nav class="lateral" aria-label="Secciones">${grupos.map(g => {
-      const abierto = g === actual;
-      const items = p.filter(x => x[2] === g).map((x, i, l) => (x[3] && (i === 0 || l[i - 1][3] !== x[3]) ? `<span class="sub-etiqueta" aria-hidden="true">${esc(x[3])}</span>` : '') + `<button data-accion="vista" data-v="${x[0]}" aria-current="${E.vista === x[0] ? 'page' : 'false'}">${x[1]}</button>`).join('');
-      return `<section class="lat-grupo${abierto ? ' abierto' : ''}"><button class="lat-titulo" data-accion="grupo" data-g="${esc(g)}" aria-expanded="${abierto}"><span aria-hidden="true">${ICONO_GRUPO[g] || ''}</span> ${esc(g)}</button>${abierto ? `<div class="lat-items">${items}</div>` : ''}</section>`;
-    }).join('')}</nav>`;
   }
 
   function encabezado() {
@@ -674,6 +688,10 @@ function bloqueIdeas(D, cuantas) {
     if (e) partes.push(`<div class="banda-ventas"><span>⏳ <b>${e.total}</b> ${e.total === 1 ? 'venta tuya espera' : 'ventas tuyas esperan'} la confirmación de ${esc((e.de_quienes || []).join(' y '))} (${e.nuevos} ${e.nuevos === 1 ? 'socio nuevo' : 'socios nuevos'} · ${e.largos} ${e.largos === 1 ? 'plan' : 'planes'} de 3 meses). La más vieja, hace ${e.dias} ${e.dias === 1 ? 'día' : 'días'}. No se actualizan por semana: se suman apenas las confirme.</span></div>`);
     return partes.join('');
   }
+
+  // ---------- Lista de precios (web/precios.js, apps-script/Precios.js) ----------
+  PulsoPrecios.iniciar({ llamar: (a, d) => cliente.llamar(a, d), aviso: (m, mal) => aviso(m, mal), falla: e => falla(e), datos: () => E.precios,
+    poner: d => { E.precios = d; render(); PulsoPrecios.filtrar(); }, redibujar: () => { render(); PulsoPrecios.filtrar(); } });
 
   // ---------- Pedidos de coordinación (cómo se ven: web/pedidos.js) ----------
   E.pedMios = null; E.ped = null; E.pedForm = null;
@@ -3824,6 +3842,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       if (E.vista === 'ped') {
         if (E.pedForm) return;   // se está escribiendo un pedido: no pisarlo
         E.ped = await cliente.llamar('pedidos_ver');
+      } else if (E.vista === 'precios') {
+        if (PulsoPrecios.editando()) return;   // se está escribiendo un precio: no pisarlo
+        E.precios = await cliente.llamar('precios_ver', E.precios ? { sede: E.precios.sede } : {});
       } else if (E.vista === 'mej') {
         if (document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-mej-resp]')) return;   // se está contestando: no pisarlo
         E.mej = await cliente.llamar('mejoras_ver');
@@ -4245,12 +4266,13 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'ppl' ? vistaPlanilla()
       : E.vista === 'cal' ? PulsoCalendario.vista(E.cal, E.calSede || '', E.calDia, esc, E.calModo || 'semana', E.calOcultos || (E.calOcultos = (() => { try { const v = JSON.parse(localStorage.getItem('pulso_cal_ocultos') || '[]'); return Array.isArray(v) ? v : []; } catch (e3) { return []; } })()))
       : E.vista === 'ped' ? PulsoPedidos.vistaCoord(E.ped, E.pedForm, esc)
+      : E.vista === 'precios' ? PulsoPrecios.vista(E.precios, esc)
       : E.vista === 'mej' ? PulsoMejoras.vistaBandeja(E.mej, E.mejFiltro || 'abiertas', esc)
       : E.vista === 'espera' ? ESP.vista()
       : E.vista === 'phor' || E.vista === 'psab' || E.vista === 'paus' ? (E.planes ? vistaAgendaEquipo(true, E.vista === 'psab' ? 'sabados' : E.vista === 'paus' ? 'ausencias' : 'horarios') : '<div class="cargando">Cargando…</div>')
       : E.vista === 'pliq' ? (E.planes ? `<h1 class="titulo">${tiene('admin') ? 'Comisiones y tareas del mes' : 'Tareas del mes'} <span>·</span> profes</h1>${vistaTareasMesCoord()}${tablaComisiones()}` : '<div class="cargando">Cargando…</div>')
       : '<div class="vacio">Tu usuario no tiene ninguna vista asignada. Avisale a Emanuel.</div>';
-    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
+    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, precios: !E.precios, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
     const mostrar = E.errorCarga && sinDatos ? `<div class="vacio" style="margin-top:18px"><p>${esc(E.errorCarga)}</p><p>La pantalla vuelve a intentarlo sola. Tus marcas no se pierden.</p><button class="boton" data-accion="reintentar">Reintentar ahora</button></div>` : cuerpo;
     const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() + bandaReservas() : E.vista === 'planes' ? bandaPedidos() : '';
     const sc0 = app.querySelector('.cal-scroll'); if (sc0) E.calScroll = sc0.scrollTop;
@@ -4265,8 +4287,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     }
     E.anclaId = null; E.anclaSaltear = null;
     E.vistaDibujada = E.vista;
-    app.classList.toggle('con-lateral', !!menuLateral());
-    app.innerHTML = encabezado() + menuLateral() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
+    app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
     app.classList.toggle('sin-entrada', mismaVista);   // la entrada animada (sube 6 px) solo al cambiar de pantalla, no al tocar una tarjeta
     const sc = app.querySelector('.cal-scroll'); if (sc) sc.scrollTop = E.calScroll != null ? E.calScroll : Number(sc.dataset.ini) || 0;
     if (mismaVista) {

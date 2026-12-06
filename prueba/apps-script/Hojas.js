@@ -101,6 +101,9 @@ const COLUMNAS = {
   // Pedidos de coordinación (Pedidos.js): tareas sueltas y listas con fecha de cierre. para_* separados por coma; los artículos y las marcas
   // llevan el cierre ("ciclo") al que pertenecen, así un pedido que se repite conserva el historial.
   pedidos: ['id', 'tipo', 'titulo', 'detalle', 'para_roles', 'para_sedes', 'para_dnis', 'de_dni', 'de_nombre', 'cierra', 'avisar_dias', 'repite', 'estado', 'creado', 'actualizado'],
+  // Lista de precios (Precios.js): variantes = JSON [{n, v}]; precios_config guarda quién edita (clave 'editores', DNIs separados por coma)
+  precios: ['id', 'sede', 'categoria', 'nombre', 'detalle', 'variantes', 'nota', 'actualizado', 'por_nombre'],
+  precios_config: ['clave', 'valor'],
   pedidos_items: ['id', 'pedido_id', 'ciclo', 'sede', 'dni', 'nombre', 'texto', 'cantidad', 'ts'],
   pedidos_hechos: ['pedido_id', 'ciclo', 'dni', 'nombre', 'sede', 'nota', 'ts'],
   // Lista de espera (ListaEspera.js, 24/11/2026). Una fila por persona; el estado es un campo, no un color. pases: JSON [{lugares, ts, tipo, motivo}].
