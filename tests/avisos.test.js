@@ -234,3 +234,13 @@ test('aviso: los mensajes de error se entienden y la hoja nueva tiene sus column
   const hojas = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Hojas.js'), 'utf8');
   assert.match(hojas, /aviso_condicion: \['id', 'socio_id', 'sede', 'profe_dni', 'vence', 'respuesta', 'hasta', 'nota', 'dni', 'nombre', 'ts'\]/);
 });
+
+test('aviso: con sin_lista la respuesta se guarda igual pero no recalcula la lista (más rápido)', () => {
+  const d = entorno('2026-12-01', [fila('1', { vence: '2026-12-01' }), fila('2', { vence: '2026-12-01' })]);
+  const r = responder(d, '20999000', { socio_id: '1', respuesta: 'no_se', sin_lista: true });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.avisos, undefined, 'no devuelve la lista');
+  assert.deepEqual(ids(avisosDe(d, '20999000')), ['2'], 'la respuesta quedó guardada: el socio 1 ya no figura');
+  const conLista = responder(d, '20999000', { socio_id: '2', respuesta: 'no_se' });
+  assert.ok(Array.isArray(conLista.data.avisos), 'sin el parámetro todo sigue como antes');
+});
