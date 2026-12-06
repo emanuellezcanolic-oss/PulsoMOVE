@@ -101,7 +101,7 @@ test('la carga inicial de Bariloche la pide el editor una sola vez', () => {
   assert.ok(r.data.items.length > 40);
   assert.ok(r.data.items.every(x => x.variantes.length && x.variantes.every(v => v.v > 0)));
   const k = r.data.items.find(x => x.nombre === '1 sesión a la semana');
-  assert.deepEqual(k.variantes.map(v => v.v), [4000, 4300, 3800]);
+  assert.deepEqual(k.variantes.map(v => v.v), [51500, 60000]);
   assert.equal(pedir(d, { accion: 'precios_inicial', token: te }).error, 'datos_invalidos', 'no se pisa lo que ya hay');
 });
 
