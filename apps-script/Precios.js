@@ -1,6 +1,7 @@
 // PulsoMOVE · Lista de precios para recepción (Emanuel, 05/12/2026).
-// Reemplaza la planilla de Excel por una pestaña con buscador. La ven recepción y coordinación (solo lectura); la edita únicamente quien
-// administración designó como editor/a (hoja `precios_config`, clave 'editores', DNIs separados por coma). Cada sede tiene su propia lista.
+// Reemplaza la planilla de Excel por una pestaña con buscador. La ven recepción y coordinación (solo lectura); la editan administración y
+// coordinación (Emanuel y Lucía) y quien administración sume en el panel (hoja `precios_config`, clave 'editores', DNIs separados por coma).
+// Cada sede tiene su propia lista; hoy solo está la de Bariloche.
 // Un artículo = categoría + nombre + una o más variantes de precio ({n: etiqueta, v: monto}); por ejemplo «Efectivo» y «Tarjeta».
 // Los precios de la planilla de Bariloche (diciembre 2026) quedan como carga inicial: el editor la pide con un botón si la sede no tiene nada.
 
@@ -22,9 +23,14 @@ function preExigirLector(req, deps) {
   return s;
 }
 
+// Editan administración y coordinación (Emanuel y Lucía, 05/12/2026); además, quien administración tilde en el panel
+function preEdita(u, deps) {
+  return tieneRol(u, 'admin') || tieneRol(u, 'coordinador') || preEditores(deps).indexOf(u.dni) >= 0;
+}
+
 function preExigirEditor(req, deps) {
   const s = preExigirLector(req, deps);
-  if (preEditores(deps).indexOf(s.usuario.dni) < 0) falla('prohibido');
+  if (!preEdita(s.usuario, deps)) falla('prohibido');
   return s;
 }
 
@@ -55,10 +61,14 @@ function preSedeDe(req, usuario) {
 
 function preciosVer(req, deps) {
   const { usuario, usuarios } = preExigirLector(req, deps);
-  const sede = preSedeDe(req, usuario);
-  const editores = preEditores(deps);
-  const filas = deps.repo.leer('precios').filter(f => f.sede === sede).map(preVista);
-  const out = { sede: sede, sedes: SEDES, items: filas, puede_editar: editores.indexOf(usuario.dni) >= 0, hay_inicial: sede === 'bariloche' && !filas.length };
+  const editores = preEditores(deps), edita = preEdita(usuario, deps);
+  const todas = deps.repo.leer('precios');
+  const conPrecios = SEDES.filter(s => todas.some(f => f.sede === s));
+  let sede = preSedeDe(req, usuario);
+  // quien solo lee ve las sedes que tienen lista; si la suya no tiene, se abre una que sí
+  if (!edita && conPrecios.length && conPrecios.indexOf(sede) < 0) sede = conPrecios[0];
+  const filas = todas.filter(f => f.sede === sede).map(preVista);
+  const out = { sede: sede, sedes: edita ? SEDES : (conPrecios.length ? conPrecios : [sede]), items: filas, puede_editar: edita, hay_inicial: edita && sede === 'bariloche' && !filas.length };
   if (tieneRol(usuario, 'admin')) {
     out.editores = editores;
     out.personas = usuarios.filter(u => esVerdad(u.activo)).map(u => ({ dni: u.dni, nombre: u.nombre, sede: u.sede })).sort((a, b) => a.nombre.localeCompare(b.nombre));

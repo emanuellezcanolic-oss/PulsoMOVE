@@ -6,10 +6,11 @@ const { repoFalso, depsFalsas, usuario } = require('./repo_falso');
 
 const ADMIN = usuario({ dni: '40000001', nombre: 'Admin Prueba', roles: 'recepcion,coordinador,admin', sede: 'bolson' });
 const EDITORA = usuario({ dni: '40000002', nombre: 'Editora Prueba', roles: 'recepcion', sede: 'bariloche' });
+const COORD = usuario({ dni: '40000005', nombre: 'Coord Prueba', roles: 'recepcion,coordinador', sede: 'bolson' });
 const REC = usuario({ dni: '40000003', nombre: 'Recep Prueba', roles: 'recepcion', sede: 'bariloche' });
 const PROFE = usuario({ dni: '40000004', nombre: 'Profe Prueba', roles: 'profe', sede: 'bolson' });
 
-const entorno = (extra = {}) => depsFalsas({ repo: repoFalso({ usuarios: [ADMIN, EDITORA, REC, PROFE], ...extra }), hoy: '2026-12-05', ahora: Date.parse('2026-12-05T15:00:00Z') });
+const entorno = (extra = {}) => depsFalsas({ repo: repoFalso({ usuarios: [ADMIN, EDITORA, REC, PROFE, COORD], ...extra }), hoy: '2026-12-05', ahora: Date.parse('2026-12-05T15:00:00Z') });
 const pedir = (d, req) => L.manejar(req, d);
 const entrar = (d, dni) => pedir(d, { accion: 'login', dni, pin: '4831' }).data.token;
 const con = () => entorno({ precios_config: [{ clave: 'editores', valor: EDITORA.dni }] });
@@ -45,9 +46,29 @@ test('solo el editor designado guarda, cambia y borra; el resto de la gente los 
   const lee = pedir(d, { accion: 'precios_ver', token: entrar(d, REC.dni), sede: 'bariloche' }).data;
   assert.deepEqual(lee.items[0].variantes.map(v => v.v), [950, 1000]);
   assert.equal(pedir(d, { accion: 'precios_borrar', token: entrar(d, REC.dni), id, sede: 'bariloche' }).error, 'prohibido');
-  assert.equal(pedir(d, { accion: 'precios_borrar', token: entrar(d, ADMIN.dni), id, sede: 'bariloche' }).error, 'prohibido', 'ni siquiera administración si no está designada');
   assert.ok(pedir(d, { accion: 'precios_borrar', token: te, id, sede: 'bariloche' }).ok);
   assert.equal(d.repo.hojas.precios.length, 0);
+});
+
+test('administración y coordinación editan sin que nadie las designe', () => {
+  const d = entorno();
+  for (const u of [ADMIN, COORD]) {
+    const r = pedir(d, { accion: 'precios_guardar', token: entrar(d, u.dni), ...nuevo, nombre: 'Artículo de ' + u.nombre });
+    assert.ok(r.ok, u.nombre);
+    assert.equal(r.data.puede_editar, true);
+  }
+  assert.equal(d.repo.hojas.precios.length, 2);
+  assert.equal(pedir(d, { accion: 'precios_guardar', token: entrar(d, EDITORA.dni), ...nuevo }).error, 'prohibido', 'recepción común no, salvo que la sumen');
+});
+
+test('quien solo lee ve únicamente las sedes que tienen lista (hoy, Bariloche)', () => {
+  const d = entorno();
+  pedir(d, { accion: 'precios_guardar', token: entrar(d, COORD.dni), ...nuevo });
+  const rec = pedir(d, { accion: 'precios_ver', token: entrar(d, REC.dni), sede: 'bolson' }).data;
+  assert.equal(rec.sede, 'bariloche', 'la sede pedida no tiene lista: se abre la que sí');
+  assert.deepEqual(rec.sedes, ['bariloche']);
+  assert.equal(rec.hay_inicial, false);
+  assert.deepEqual(pedir(d, { accion: 'precios_ver', token: entrar(d, COORD.dni) }).data.sedes, ['bariloche', 'bolson', 'puelo'], 'quien edita ve todas');
 });
 
 test('datos inválidos: sin precio, precio negativo o sede inventada', () => {

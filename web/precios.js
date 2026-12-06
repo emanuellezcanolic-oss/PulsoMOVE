@@ -41,8 +41,8 @@
   function panelEditores(D, esc) {
     if (!D.personas) return '';
     const nombres = D.personas.filter(p => (D.editores || []).indexOf(p.dni) >= 0).map(p => p.nombre);
-    return `<details class="pre-admin"><summary>⚙️ Quién edita los precios${nombres.length ? ': ' + esc(nombres.join(', ')) : ' (nadie todavía)'}</summary>
-      <form data-pre-editores><p class="aclara">Solo las personas tildadas pueden cambiar precios. Todo el resto de recepción y coordinación los ve, sin editar.</p>
+    return `<details class="pre-admin"><summary>⚙️ Otras personas que editan los precios${nombres.length ? ': ' + esc(nombres.join(', ')) : ' (ninguna)'}</summary>
+      <form data-pre-editores><p class="aclara">Administración y coordinación siempre pueden cambiar precios. Acá podés sumar a otra persona; el resto de recepción los ve sin editar.</p>
       <div class="pre-personas">${D.personas.map(p => `<label><input type="checkbox" name="ed" value="${esc(p.dni)}"${(D.editores || []).indexOf(p.dni) >= 0 ? ' checked' : ''}> ${esc(p.nombre)} <small>${esc(SEDES[p.sede] || p.sede || '')}</small></label>`).join('')}</div>
       <div class="botones"><button class="boton verde">Guardar</button></div></form></details>`;
   }
@@ -59,7 +59,7 @@
       ${sedes}
       <div class="pre-barra"><input type="search" class="pre-buscar" data-pre-buscar placeholder="Buscar: gimnasio, kinesiología, agua, jarabe…" value="${esc(L.q)}" aria-label="Buscar precio" autocomplete="off">
         ${editar ? '<button class="boton verde" data-pre-nuevo>＋ Artículo</button>' : ''}</div>
-      ${editar ? '' : '<p class="aclara">Solo lectura: los cambios los hace quien administración designó.</p>'}
+      ${editar ? '' : '<p class="aclara">Solo lectura: los precios los cambian administración y coordinación.</p>'}
       ${L.form && editar ? formulario(D, esc) : ''}
       ${chips}
       ${vacio}
