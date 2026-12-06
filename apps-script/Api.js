@@ -1706,6 +1706,7 @@ const ACCIONES = {
   liquidacion_config_guardar: (r, d) => liquidacionConfigGuardar(r, d),
   liquidacion_horas_guardar: (r, d) => liquidacionHorasGuardar(r, d),
   cargar_liquidacion: (r, d) => cargarLiquidacion(r, d),
+  liquidacion_auditar: (r, d) => liquidacionAuditar(r, d),
   cargar_liq_qr: (r, d) => cargarLiqQr(r, d),
   // Chat del equipo (Chat.js)
   chat_personas: (r, d) => chatPersonas(r, d),

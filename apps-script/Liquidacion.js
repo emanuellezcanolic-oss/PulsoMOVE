@@ -484,3 +484,25 @@ function coberturaBorrar(req, deps) {
   deps.repo.escribir('coberturas', filas.filter(x => x.id !== c.id));
   return {};
 }
+
+// Auditoría de solo lectura para la PC (clave de carga): por persona, qué meses tienen datos de liquidación cargados. Sin montos.
+function liquidacionAuditar(req, deps) {
+  exigirClave(req, deps);
+  const usuarios = deps.repo.leer('usuarios').filter(u => esVerdad(u.activo));
+  const liq = deps.repo.leer('liquidacion'), lp = deps.repo.leer('liqpro'), qr = deps.repo.leer('liq_qr');
+  const mesOk = m => /^\d{4}-\d{2}$/.test(m);
+  return {
+    hoy: deps.hoy(),
+    personas: usuarios.filter(u => rolesDe(u).some(r => r === 'recepcion' || r === 'profe')).map(u => {
+      const a = liq.filter(f => f.dni === u.dni && mesOk(f.mes)), b = lp.filter(f => f.tipo === 'persona' && f.dni === u.dni && mesOk(f.mes));
+      const conHora = a.filter(f => liqJson(f.datos).valor_hora != null).map(f => f.mes).sort();
+      const conHoraP = b.filter(f => liqJson(f.datos).valor_hora != null).map(f => f.mes).sort();
+      return {
+        nombre: u.nombre, sede: u.sede, roles: u.roles,
+        recepcion: { meses: a.length, con_valor_hora: conHora.length, primero: conHora[0] || '', ultimo: conHora[conHora.length - 1] || '' },
+        profes: { meses: b.length, con_valor_hora: conHoraP.length, ultimo: conHoraP[conHoraP.length - 1] || '', tipo: b.length ? (liqJson(b[b.length - 1].datos).tipo || '') : '' },
+        qr_dias: qr.filter(f => f.dni === u.dni).length
+      };
+    })
+  };
+}
