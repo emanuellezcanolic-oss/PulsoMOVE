@@ -200,6 +200,9 @@ function profeTareas(req, deps) {
     out.sede = sede || '';
     const rev = revisionesPorProfe(deps, hoy, sede);
     const coord = coordinacionPorProfe(deps, sede);
+    // el tablero guarda a cada profe en una sola sede (la de la mayoría de sus socios); quien también tiene tareas en esta otra sede
+    // (ej. Emanuel: socios en Puelo y en Bolsón) aparece igual, con sus números de todas las sedes (Emanuel, 06/12/2026)
+    const coordTodas = sede ? coordinacionPorProfe(deps, '') : coord;
     const diasMes = deps.repo.leer('profe_dias').filter(d => String(d.fecha).slice(0, 7) === hoy.slice(0, 7));
     out.agenda = agendaEquipo(usuario, usuarios, deps, hoy);
     out.agenda.ausencias = ausenciasActivas(deps, desdeLista(hoy)).map(vistaAusencia);
@@ -221,7 +224,8 @@ function profeTareas(req, deps) {
       const dias = diasMes.filter(d => d.dni === dni);
       const aud = dni ? auditoriaDeProfe(dni, deps, hoy) : null;
       const h = horarioDe(n);
-      const co = coord[n] ? Object.assign({}, coord[n], h.length ? { horas_semana: horasSemanaDe(h), horario: textoHorario(h) } : {}) : null;
+      const base = coord[n] || (coordTodas[n] ? Object.assign({}, coordTodas[n], { de_otra_sede: true }) : null);
+      const co = base ? Object.assign({}, base, h.length ? { horas_semana: horasSemanaDe(h), horario: textoHorario(h) } : {}) : null;
       return { profe: n, con_usuario: !!dni, resumen: a.resumen, hoy: a.hoy, revisiones: rev[n] || null, coord: co,
         cubrio_mes: dni ? cubrio[dni] || 0 : 0, ausente: dni ? (x => (x ? vistaAusencia(x) : null))(ausenteEl(ausHoy, dni, hoy)) : null,
         tareas_mes: dni ? (x => ({ hechas: x.hechas, total: x.total, pct: x.pct, puntos: x.puntos, lista: x.lista }))(tareasMesDeDni(deps, dni, mesDe(hoy), hoy)) : null,

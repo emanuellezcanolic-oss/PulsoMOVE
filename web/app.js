@@ -1684,7 +1684,7 @@ function bloqueIdeas(D, cuantas) {
     const pct = v => (v == null ? '—' : v + '%');
     const filas = con.map(p => {
       const c = p.coord, cu = c.custom || {}, t = c.tiempo || {};
-      return `<tr><td><button class="enlace" data-accion="profe-ver" data-p="${esc(p.profe)}">${esc(p.profe)}</button></td>
+      return `<tr><td><button class="enlace" data-accion="profe-ver" data-p="${esc(p.profe)}">${esc(p.profe)}</button>${c.de_otra_sede ? ' <small title="Tiene socios en esta sede y en otra: los números son de todas sus sedes">(todas sus sedes)</small>' : ''}</td>
         <td class="num">${c.socios}</td><td class="num">${c.horas_semana != null ? c.horas_semana + ' h' : '—'}</td><td class="num">${pct(c.al_dia_pct)}</td><td class="num">${c.vencidos}</td>
         <td class="num ${c.vienen_mucho ? 'rojo' : c.vienen ? 'amarillo' : ''}"><b>${c.vienen}</b>${c.vienen_mucho ? ` <small>(${c.vienen_mucho} con 8+)</small>` : ''}</td>
         <td class="num">${c.renovados}</td><td class="num ${cu.en_rango_pct >= 60 ? 'verde' : cu.en_rango_pct >= 30 ? 'amarillo' : cu.medidos ? 'rojo' : ''}">${cu.medidos ? pct(cu.en_rango_pct) : '—'}</td>
