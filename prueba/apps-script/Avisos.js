@@ -117,7 +117,9 @@ function avisoCondicionResponder(req, deps) {
   if (!fila) falla('no_existe');
   if (!puedeEditarPlanilla(usuario, fila, 'condicion')) falla('prohibido');
   const como = tieneRol(usuario, 'recepcion') && usuario.sede ? 'recepcion' : 'profe';
-  const devolver = extra => Object.assign({ avisos: avisosCondicionDe(usuario, usuarios, deps, como) }, extra || {});
+  // Velocidad (06/12/2026): recalcular la lista de avisos relee y arma toda la planilla (16-20 s en el turno global). La web la pide
+  // solo si la necesita; si manda sin_lista, ya sacó de su pantalla el socio respondido y la lista se renueva sola en el próximo refresco.
+  const devolver = extra => Object.assign(req.sin_lista === true ? {} : { avisos: avisosCondicionDe(usuario, usuarios, deps, como) }, extra || {});
   // si otro ya lo respondió (o ya no corresponde), no se pisa: se le cuenta quién fue
   const aviso = estadoAvisoCondicion(fila, hoy, desde);
   if (!aviso) {

@@ -1706,6 +1706,7 @@ const ACCIONES = {
   liquidacion_config_guardar: (r, d) => liquidacionConfigGuardar(r, d),
   liquidacion_horas_guardar: (r, d) => liquidacionHorasGuardar(r, d),
   cargar_liquidacion: (r, d) => cargarLiquidacion(r, d),
+  liquidacion_auditar: (r, d) => liquidacionAuditar(r, d),
   cargar_liq_qr: (r, d) => cargarLiqQr(r, d),
   // Chat del equipo (Chat.js)
   chat_personas: (r, d) => chatPersonas(r, d),
@@ -1741,6 +1742,7 @@ const ACCIONES = {
   precios_guardar: (r, d) => preciosGuardar(r, d),
   precios_borrar: (r, d) => preciosBorrar(r, d),
   precios_inicial: (r, d) => preciosInicial(r, d),
+  precios_cargar_inicial: (r, d) => preciosCargarInicial(r, d),
   precios_editores_guardar: (r, d) => preciosEditoresGuardar(r, d),
   calendario_ver: (r, d) => calendarioVer(r, d),
   agenda_dia: (r, d) => agendaDia(r, d),

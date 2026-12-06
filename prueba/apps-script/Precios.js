@@ -107,16 +107,30 @@ function preciosBorrar(req, deps) {
   return preciosVer({ sede: sede, token: req.token }, deps);
 }
 
-// Solo si la sede no tiene ningún precio cargado
+// Solo si la sede no tiene ningún precio cargado (con reemplazar:true desde la PC, pisa lo cargado).
+function preciosCargarLista(por, deps, sede, reemplazar) {
+  const lista = { bariloche: PRECIOS_INICIAL_BARILOCHE, puelo: PRECIOS_INICIAL_PUELO, bolson: PRECIOS_INICIAL_BOLSON }[sede];
+  if (!lista) falla('datos_invalidos');
+  let todas = deps.repo.leer('precios');
+  if (reemplazar) todas = todas.filter(x => x.sede !== sede);
+  else if (todas.some(x => x.sede === sede)) falla('datos_invalidos');
+  const ahora = new Date(deps.ahora()).toISOString();
+  lista.forEach((x, i) => todas.push({ id: 'pr-i' + sede.slice(0, 2) + String(i + 1).padStart(3, '0'), sede: sede, categoria: x[0], nombre: x[1], detalle: x[2] || '',
+    variantes: JSON.stringify(x[3].map(y => ({ n: y[0], v: y[1] }))), nota: x[4] || '', actualizado: ahora, por_nombre: por }));
+  deps.repo.escribir('precios', todas);
+  return lista.length;
+}
+
 function preciosInicial(req, deps) {
   const { usuario } = preExigirEditor(req, deps);
-  const todas = deps.repo.leer('precios');
-  if (todas.some(x => x.sede === 'bariloche')) falla('datos_invalidos');
-  const ahora = new Date(deps.ahora()).toISOString();
-  PRECIOS_INICIAL_BARILOCHE.forEach((x, i) => todas.push({ id: 'pr-i' + String(i + 1).padStart(3, '0'), sede: 'bariloche', categoria: x[0], nombre: x[1], detalle: x[2] || '',
-    variantes: JSON.stringify(x[3].map(y => ({ n: y[0], v: y[1] }))), nota: x[4] || '', actualizado: ahora, por_nombre: usuario.nombre }));
-  deps.repo.escribir('precios', todas);
+  preciosCargarLista(usuario.nombre, deps, 'bariloche');
   return preciosVer({ sede: 'bariloche', token: req.token }, deps);
+}
+
+// Desde la PC con la clave de carga (la usa Claude para dejar la lista en producción sin pasar por una sesión)
+function preciosCargarInicial(req, deps) {
+  exigirClave(req, deps);
+  return { cargados: preciosCargarLista('Carga inicial', deps, texto(req.sede) || 'bariloche', req.reemplazar === true) };
 }
 
 // Quién puede editar (solo administración)
@@ -129,63 +143,139 @@ function preciosEditoresGuardar(req, deps) {
   return preciosVer(req, deps);
 }
 
-// Planilla «Lista Precios. Bari 2026», hoja de diciembre. [categoría, artículo, detalle, [[variante, precio]], nota]
-// Supuesto a confirmar con Emanuel: en gimnasio, kinesiología y readaptación, el primer precio es efectivo, el segundo tarjeta y el tercero el descuento.
+// Planilla «precios. Bariloche» que mandó Emanuel el 05/12/2026 (reemplaza la hoja vieja de diciembre, que tenía precios de otro año).
+// [categoría, artículo, detalle, [[etiqueta, precio]], nota]
+const PRE_B_ROPA = 'Dos o más prendas: -15% c/u · Staff: -30%';
 const PRECIOS_INICIAL_BARILOCHE = [
-  ['Gimnasio con plan', 'Plan', '', [['Efectivo', 13700], ['Tarjeta', 14400], ['Descuento 10%', 12900]]],
-  ['Gimnasio con plan', 'Pase libre x 3 meses', '', [['Efectivo', 34200], ['Tarjeta', 36000], ['Descuento 10%', 32400]]],
-  ['Gimnasio con plan', 'Pase libre x 6 meses', '', [['Efectivo', 59400], ['Tarjeta', 62500], ['Descuento 10%', 56250]]],
-  ['Gimnasio libre', 'Libre', '', [['Efectivo', 11600], ['Tarjeta', 12300], ['Descuento 10%', 11000]]],
-  ['Gimnasio libre', 'Pase libre x 3 meses', '', [['Efectivo', 29700], ['Tarjeta', 31250], ['Descuento 10%', 28125]]],
-  ['Gimnasio libre', 'Pase libre x 6 meses', '', [['Efectivo', 51700], ['Tarjeta', 54375], ['Descuento 10%', 50000]]],
-  ['Gimnasio por objetivo', 'Libre', '', [['Efectivo', 11600], ['Tarjeta', 12300], ['Descuento 10%', 11000]]],
-  ['Gimnasio por objetivo', 'Pase libre x 3 meses', '', [['Efectivo', 29700], ['Tarjeta', 31250], ['Descuento 10%', 28125]]],
-  ['Gimnasio por objetivo', 'Pase libre x 6 meses', '', [['Efectivo', 51700], ['Tarjeta', 54375], ['Descuento 10%', 50000]]],
-  ['Cross Training', 'Libre', '', [['Efectivo', 13700], ['Tarjeta', 14400], ['Descuento 10%', 12900]]],
-  ['Cross Training', 'Libre x 3 meses', '', [['Efectivo', 34200], ['Tarjeta', 36000], ['Descuento 10%', 32400]]],
-  ['Cross Training', 'Libre x 6 meses', '', [['Efectivo', 59400], ['Tarjeta', 62500], ['Descuento 10%', 56200]]],
-  ['Pack premium', 'Pack premium x 3 meses libre (cross y plan)', '', [['Efectivo', 37700], ['Tarjeta', 39700], ['Descuento 10%', 35700]]],
-  ['Pack premium', 'Mes', '', [['Efectivo', 15000], ['Tarjeta', 15800], ['Descuento familia / Move', 14200]]],
-  ['Online y día', 'Plan online', '', [['Precio', 10500]], 'El día de prueba es sin cargo'],
-  ['Online y día', 'Día de gimnasio', '', [['Precio', 2500]]],
-  ['Kinesiología', 'Evaluación', '', [['Efectivo', 4700], ['Tarjeta', 5000]]],
-  ['Kinesiología', '1 sesión a la semana', '', [['Efectivo', 4000], ['Tarjeta', 4300], ['Descuento familia / Move', 3800]]],
-  ['Kinesiología', '2 sesiones a la semana', '', [['Efectivo', 3500], ['Tarjeta', 3700], ['Descuento familia / Move', 3300]]],
-  ['Kinesiología', '3 sesiones a la semana', '', [['Efectivo', 3200], ['Tarjeta', 3400], ['Descuento familia / Move', 3000]]],
-  ['Kinesiología', 'Readaptación', '', [['Efectivo', 14800], ['Tarjeta', 15500], ['Descuento familia / Move', 14000]]],
-  ['Kinesiología', 'Plantillas', '', [['Precio', 28000]], 'Entrega mínima $24.000'],
-  ['Kinesiología', 'Plantillas kids (hasta 6 años inclusive)', '', [['Precio', 19000]], 'Entrega mínima $15.000'],
-  ['Kinesiología', 'Botas de presoterapia', '', [['Precio', 2300], ['Socios', 1800]]],
-  ['Alimentos', 'Avena', '', [['Precio', 600]]],
-  ['Alimentos', 'Alfajor', '', [['Precio', 1300]]],
-  ['Alimentos', 'Barras surtidas', '', [['Precio', 400]]],
-  ['Alimentos', 'Copos', '', [['Precio', 600]]],
-  ['Alimentos', 'Granola', '', [['Precio', 2300]]],
-  ['Alimentos', 'Jarabe 200 ml', '', [['Precio', 1200]]],
-  ['Alimentos', 'Jarabe 500 ml', '', [['Precio', 1700]]],
-  ['Alimentos', 'Levadura en copos', '', [['Precio', 5300]]],
-  ['Alimentos', 'Miel', '', [['Precio', 1500]]],
-  ['Alimentos', 'Mix El Molino x 100 g', '', [['Precio', 1800]]],
-  ['Alimentos', 'Mix El Molino x 300 g', '', [['Precio', 5500]]],
-  ['Alimentos', 'Mix energético x 100 g', '', [['Precio', 1100]]],
-  ['Alimentos', 'Mix energético x 300 g', '', [['Precio', 3300]]],
-  ['Alimentos', 'Mix frutos secos x 100 g', '', [['Precio', 1600]]],
-  ['Alimentos', 'Mix frutos secos x 300 g', '', [['Precio', 4800]]],
-  ['Alimentos', 'Mix salado x 100 g', '', [['Precio', 1400]]],
-  ['Alimentos', 'Pasta de maní (chocolate, natural, cookies, coco, vainilla)', '', [['Precio', 2600]]],
-  ['Alimentos', 'Betalanina', '', [['Precio', 6000]]],
-  ['Alimentos', 'BCAA 2000', '', [['Precio', 4500]]],
-  ['Alimentos', 'BCAA Ultimate', '', [['Precio', 6500]]],
-  ['Alimentos', 'Polvo de oro', '', [['Precio', 3600]]],
-  ['Alimentos', 'Snack', '', [['Precio', 450]]],
-  ['Bebidas', 'Gatorade 500 ml', '', [['Precio', 1000]]],
-  ['Bebidas', 'Gatorade 750 ml', '', [['Precio', 1300]]],
-  ['Bebidas', 'Agua 500 ml', '', [['Precio', 900]]],
-  ['Bebidas', 'Agua 1000 ml', '', [['Precio', 1200]]],
-  ['Ropa', 'Musculosa basic tank te', '', [['Precio', 19000]], '2 prendas o más: -10% c/u · Staff: -30% · Liquidación: 25% de descuento'],
-  ['Ropa', 'Remera Aron Air', '', [['Precio', 20000]], '2 prendas o más: -10% c/u · Staff: -30%'],
-  ['Ropa', 'Short Waione', '', [['Precio', 25000]], '2 prendas o más: -10% c/u · Staff: -30%'],
-  ['Ropa', 'Gorras', '', [['Precio', 7000]]],
-  ['Ropa', 'Toallas', '', [['Precio', 1000]]],
-  ['Cintas', 'Cinta tape Spidertech', '', [['Precio', 13000]]],
-];
+  ['Gimnasio con plan', 'Plan', '', [['Efectivo', 99000], ['Tarjeta / transf.', 118000], ['Familia', 106000], ['Socio fundador', 100000]], 'Adidess -10% (instructores de ski)'],
+  ['Gimnasio con plan', 'Pase libre x 3 meses', '', [['Efectivo', 268000], ['Tarjeta / transf.', 314000], ['Familia', 283000], ['Socio fundador', 267000]]],
+  ['Gimnasio con plan', 'Pase libre x 6 meses', '', [['Efectivo', 505000], ['Tarjeta / transf.', 600000], ['Familia', 543000], ['Socio fundador', 513000]]],
+  ['Gimnasio con plan', '15 días', '', [['Precio', 70000]]],
+  ['Online y día', 'Plan online', '', [['Precio', 48600]]],
+  ['Online y día', 'Día de gimnasio', '', [['Precio', 30000]]],
+  ['Online y día', 'Botas de presoterapia (uso)', '', [['Precio', 4500]]],
+  ['Kinesiología', 'Evaluación', '', [['Efectivo', 52000], ['Tarjeta / transf.', 60000]]],
+  ['Kinesiología', '1 sesión a la semana', '', [['Efectivo', 51500], ['Tarjeta / transf.', 60000]]],
+  ['Kinesiología', '2 sesiones a la semana', '', [['Efectivo', 46000], ['Tarjeta / transf.', 51000]]],
+  ['Kinesiología', 'Readaptación', '', [['Efectivo', 140000], ['Tarjeta / transf.', 155000]], 'Si pasa de la evaluación directo a readaptación, solo abona lo que falta para completar $155.000'],
+  ['Nutrición', 'Consulta nutricional', '', [['Precio', 50000], ['Socio -10%', 45000]]],
+  ['Nutrición', 'Antropometría', '', [['Precio', 50000], ['Socio -10%', 45000]]],
+  ['Nutrición', 'Consulta nutricional + antropometría', '', [['Precio', 90000], ['Socio -10%', 85000]]],
+  ['Equipos', 'Botas de presoterapia (venta)', '', [['Precio', 1900000]], '-10% en efectivo · Envío incluido · Crédito por link de pago · Dos cuotas de $800.000 en efectivo/transferencia'],
+  ['Equipos', 'Pistola de masaje', '', [['Precio', 340000], ['Efectivo -10%', 306000]], 'Envío incluido · Crédito por link de pago']
+].concat([
+  ['Gatorade 500 ml', 3500], ['Gatorade 750 ml', 4000], ['Jugo detox Sonder', 6500], ['Agua 500 ml', 2500], ['Agua 1000 ml', 3500], ['Agua 850 ml', 3000],
+  ['Café con leche', 5500, 'Solo café: $5.000'], ['Corona cerveza', 6500], ['Red Bull 335 ml', 5000], ['Red Bull 250 ml', 4300], ['Kombucha', 4500], ['Jugo detox Brisas', 5000]
+].map(x => ['Bebidas', x[0], '', [['Precio', x[1]]], x[2] || (x[0] === 'Gatorade 500 ml' ? 'Staff: -10%' : '')]),
+[
+  ['Barra Prota', 3500], ['Barra ENA Protein Bar', 3500], ['Alfajor / bombones', 5500], ['Barras surtidas Pont', 3500], ['Barras surtidas Intriga 15 g proteína', 2500], ['Pasta de maní', 5500], ['Geles', 3000]
+].map(x => ['Snacks proteicos', x[0], '', [['Precio', x[1]]], x[0] === 'Barra Prota' ? 'Staff: -10%' : '']),
+[
+  ['Colágeno + ácido hialurónico 407 g', 35200, 32000], ['Citrato de magnesio 60 caps', 16500, 15000], ['Creatina x 200 g', 50500, 45500], ['Creatina x 300 g', 35200, 31000],
+  ['Creatina 1 kg', 95200, 87000], ['Proteína 1 lb (sobre)', 58000, 52000], ['Proteína 2,05 lb (tarro)', 112000, 100000], ['Creatina + electrolitos 302 g', 36300, 33000],
+  ['Creatina + magnesio (limonada) 225 g', 29000], ['Creatina + colágeno (limonada) 321 g', 35200, 32000], ['Proteína frutilla 900 g', 82200, 74000], ['Shaker', 25000],
+  ['Protein Plant 788 g', 53000, 47500]
+].map(x => ['Proteínas', x[0], '', [['Tarjeta / transf.', x[1]]].concat(x[2] ? [['Efectivo', x[2]]] : []), x[0].startsWith('Colágeno') ? 'Staff: -15% · 2 suplementos o más: -10%' : '']),
+[
+  ['Ensaladas', 10000, 'Staff: -20% ($8.000)'], ['Bolitas', 6000], ['Dátiles', 6000], ['Tarta', 7000], ['Tarta grande', 9000], ['Yogur', 7000]
+].map(x => ['Sabores de la tierra', x[0], '', [['Precio', x[1]]], x[2] || '']),
+[
+  ['Musculosa basic tank te', [['Precio', 28600]]], ['Remera Aron Air', [['Precio', 34100]]], ['Piluso / gorras', [['Precio', 15000]]], ['Puperas', [['Precio', 22000]]],
+  ['Remeras oversize', [['Precio', 29000]]], ['Buzos con capucha', [['Precio', 43000]]], ['Buzo sin capucha', [['Precio', 41000]]], ['Musculosa', [['Precio', 27000]]],
+  ['Remera Teina hombre', [['Precio', 38000]]], ['Musculosa Teina hombre', [['Precio', 33700]]], ['Short hombre', [['Precio', 55000]]], ['Remera Teina mujer', [['Precio', 34000]]],
+  ['Musculosa Teina mujer', [['Precio', 33000]]], ['Short mujer', [['Precio', 44000]]], ['Gorras', [['Precio', 21000]]], ['Gorras logo blanco', [['Precio', 15000]]],
+  ['Remera nueva (ropa de Bolsón)', [['Precio', 36000], ['Efectivo', 30000]]], ['Buzo nuevo (ropa de Bolsón)', [['Precio', 60000], ['Efectivo', 55000]]]
+].map(x => ['Ropa', x[0], '', x[1], PRE_B_ROPA]));
+
+// Planillas de octubre 2026 de cada sede (PDF que mandó Emanuel el 05/12/2026). Mismo formato que la de Bariloche.
+const PRE_E = 'Efectivo', PRE_T = 'Débito / crédito / transf.';
+const PRE_ALIM = (sabores, bebidas) => [].concat(
+  sabores.map(x => ['Sabores de la tierra', x[0], '', [['Precio', x[1]]]]),
+  bebidas.map(x => ['Bebidas y barritas', x[0], '', [['Precio', x[1]]]]));
+const PRE_ROPA_NOTA = 'Dos o más prendas: -15% · Staff: -30% ropa';
+const PRE_CONVENIOS = 'Descuentos: Team Maxi López -15% · Addidas -10% · Bombero -10% · Jubilados -10% · Policías -15% · Club de beneficios -10% · Jauja -10%';
+// Proteínas: [nombre, precio con tarjeta/transferencia, precio en efectivo (opcional)]
+const PRE_PROT = (etT, etE, filas) => filas.map(x => ['Proteínas', x[0], '', [[etT, x[1]]].concat(x[2] ? [[etE, x[2]]] : [])]);
+
+const PRECIOS_INICIAL_BOLSON = [
+  ['Gimnasio con plan', 'Plan', '', [[PRE_E, 72000], [PRE_T, 85000], ['Desc. Move', 76500]], PRE_CONVENIOS + ' · Club Puelo / Club Andino -15%'],
+  ['Gimnasio con plan', 'Pase libre x 3 meses', '', [[PRE_E, 194000], [PRE_T, 228000], ['Desc. Move', 205000]]],
+  ['Gimnasio con plan', 'Pase libre x 6 meses', '', [[PRE_E, 368000], [PRE_T, 430000], ['Desc. Move', 387000]]],
+  ['Gimnasio con plan', 'Medio mes (15 días)', '', [['Precio', 54000]], 'Casos especiales'],
+  ['Online y día', 'Plan online', '', [['Precio', 48600]]],
+  ['Online y día', 'Día de gimnasio', '', [['Precio', 25000]], 'El día de prueba es sin cargo'],
+  ['Clases', 'Clase de niños', '', [[PRE_E, 48000], [PRE_T, 57000], ['Familia', 51000]]],
+  ['Clases', 'Clases de adultos', '', [[PRE_E, 48000], [PRE_T, 57000], ['Familia', 51000]]],
+  ['Kinesiología', 'Evaluación', '', [[PRE_E, 36000], [PRE_T, 42000]]],
+  ['Kinesiología', '1 sesión a la semana', '', [[PRE_E, 31000], [PRE_T, 35000], ['Desc. 10%', 31500]]],
+  ['Kinesiología', '2 sesiones a la semana', '', [[PRE_E, 27000], [PRE_T, 32000], ['Desc. 10%', 29000]]],
+  ['Kinesiología', '3 sesiones a la semana', '', [[PRE_E, 25000], [PRE_T, 30000], ['Desc. 10%', 27000]]],
+  ['Kinesiología', 'Readaptación', '', [[PRE_E, 82000], [PRE_T, 96000], ['Desc. familia', 86500]]],
+  ['Kinesiología', 'Plantillas', '', [['Precio', 145000]], 'Entrega mínima $85.000'],
+  ['Kinesiología', 'Plantillas kids (hasta 6 años)', '', [['Precio', 80000]]],
+  ['Kinesiología', 'Botas de presoterapia', '', [['Precio', 5000]]]
+].concat(PRE_ALIM(
+  [['Ensalada', 10000], ['Yogures / tartas', 7000], ['Bolitas', 6000], ['Dátiles', 6000]],
+  [['Café', 5500], ['Gatorade 500 ml', 3500], ['Gatorade 750 ml', 4000], ['Agua 500 ml', 2500], ['Agua 1000 ml', 3500], ['Jugo detox Sonder 500 ml', 6500], ['Kombucha 354 ml', 5500],
+   ['Alfajor / bombones', 5000], ['Barras ENA', 2500], ['Barras Merlin Bars', 2500], ['Barras Integra 15 g proteína', 2500], ['Barras Integra', 2500], ['Barras PROTA', 3500],
+   ['Barras Pont 55 g', 3000], ['Barras Pont 40 g', 2500], ['Barras Not Protein', 2000], ['Geles', 3000]]
+)).concat([
+  ['Ropa', 'Musculosa Teina', '', [['Hombre', 33000], ['Mujer', 33000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Remera Teina / algodón', '', [['Hombre', 38000], ['Mujer', 34000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Short Teina', '', [['Mujer', 44000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Puperas', '', [['Precio', 22000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Pilusos / gorras', '', [['Precio', 21000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Remeras oversize', '', [['Precio', 33000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Buzos con capucha', '', [['Hombre', 60000], [PRE_E, 55000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Buzos sin capucha', '', [['Precio', 41000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Musculosa / remera de algodón', '', [['Hombre', 36000], [PRE_E, 30000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Gorras', '', [['Precio', 21000], [PRE_E, 15000]], 'Gorra negra con logo blanco · ' + PRE_ROPA_NOTA]
+]).concat(PRE_PROT('Débito / transf.', 'Efectivo -10%', [
+  ['Citrato de magnesio 60 caps', 16500, 14500], ['Creatina + colágeno (limonada) 321 g', 35200, 32000], ['Colágeno sport 407 g (naranja)', 36300, 33000],
+  ['Creatina + electrolitos 302 g', 36300, 33000], ['Creatina 1 kg', 95200, 86500], ['Creatina x 200 g', 50500, 45500], ['Creatina x 300 g ENA', 35200, 32000],
+  ['Creatina + magnesio (limonada) 335 g', 30800, 28000], ['Cafeína 60 caps', 14300, 12500], ['Colágeno pure limón', 34500, 31000], ['Citrato de magnesio limón', 20000, 18000],
+  ['Proteína 1 lb (sobre)', 58000, 52000], ['Protein Plant choco', 53000, 47500], ['Proteína 2,05 lb (choco / vainilla)', 112000, 100000], ['Proteína frutilla 900 g', 82200, 74000],
+  ['Shaker', 25000], ['Omega 3', 32000, 28000]]));
+
+const PRECIOS_INICIAL_PUELO = [
+  ['Gimnasio con plan', 'Plan', '', [[PRE_E, 65000], [PRE_T, 76000], ['Familia', 68500]], PRE_CONVENIOS + ' · Club Andino -15% · Club Puelo -15%'],
+  ['Gimnasio con plan', 'Pase libre x 3 meses', '', [[PRE_E, 180000], [PRE_T, 211000], ['Familia', 190000]]],
+  ['Gimnasio con plan', 'Pase libre x 6 meses', '', [[PRE_E, 353000], [PRE_T, 415000], ['Familia', 373500]]],
+  ['Gimnasio con plan', 'Medio mes (15 días)', '', [['Precio', 54000]]],
+  ['Multisede', 'Plan', '', [[PRE_E, 72000], [PRE_T, 85000], ['Familia', 76500]]],
+  ['Multisede', 'Pase libre x 3 meses', '', [[PRE_E, 194000], [PRE_T, 228000], ['Familia', 205000]]],
+  ['Multisede', 'Pase libre x 6 meses', '', [[PRE_E, 368000], [PRE_T, 430000], ['Familia', 387000]]],
+  ['Multisede', 'Medio mes (15 días)', '', [['Precio', 50000]]],
+  ['Online y día', 'Plan online', '', [['Precio', 48600]]],
+  ['Online y día', 'Día de gimnasio', '', [['Precio', 20000]]],
+  ['Clases', 'Clases de adultos', '', [[PRE_E, 40000], [PRE_T, 48600], ['Familia', 44000]]],
+  ['Kinesiología', 'Evaluación', '', [[PRE_E, 36000], [PRE_T, 42000]]],
+  ['Kinesiología', '1 sesión a la semana', '', [[PRE_E, 31000], [PRE_T, 35000]]],
+  ['Kinesiología', '2 sesiones a la semana', '', [[PRE_E, 27000], [PRE_T, 32000]]],
+  ['Kinesiología', '3 sesiones a la semana', '', [[PRE_E, 25000], [PRE_T, 30000]]],
+  ['Kinesiología', 'Readaptación', '', [[PRE_E, 82000], [PRE_T, 96000], ['Desc. familia', 86500]]],
+  ['Kinesiología', 'Plantillas', '', [['Precio', 145000]]],
+  ['Kinesiología', 'Plantillas kids (hasta 6 años)', '', [['Precio', 80000]]],
+  ['Kinesiología', 'Botas de presoterapia', '', [['Precio', 5000]]]
+].concat(PRE_ALIM(
+  [['Ensalada', 10000], ['Yogures / tartas', 7000], ['Bolitas', 5000], ['Dátiles', 6000]],
+  [['Agua 850 ml', 3000], ['Gatorade 750 ml', 4000], ['Agua 500 ml', 2500], ['Agua 1000 ml', 3500], ['Jugo detox Sonder 500 ml', 5500], ['Kombucha 354 ml', 6300], ['Alfajor / bombones', 5500],
+   ['Barras Protein Bar', 2500], ['Barras Merlin Bars', 2500], ['Barras intriga 15 g proteína', 2500], ['Barras Integra 10 g proteína', 2000], ['Barras PROTA', 3500],
+   ['Barras Pont 55 g', 3000], ['Barras Pont 40 g', 2500], ['Barras Not Protein', 2000], ['Pasta de maní', 5500]]
+)).concat([
+  ['Ropa', 'Musculosa Teina', '', [['Hombre', 33000], ['Mujer / efectivo', 33000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Remera Teina', '', [['Hombre', 38000], ['Mujer / efectivo', 34000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Short Teina', '', [['Hombre', 45000], ['Mujer / efectivo', 44000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Puperas', '', [['Precio', 22000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Pilusos / gorras', '', [['Precio', 15000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Remeras oversize', '', [['Hombre', 36000], ['Mujer / efectivo', 30000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Buzos con capucha', '', [['Hombre', 60000], ['Mujer / efectivo', 55000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Buzos sin capucha', '', [['Precio', 41000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Musculosa de algodón', '', [['Precio', 33000]], PRE_ROPA_NOTA],
+  ['Ropa', 'Remeras viejas de algodón', '', [['Precio', 33000]], PRE_ROPA_NOTA]
+]).concat(PRE_PROT('Tarjeta / transf.', 'Efectivo', [
+  ['Citrato de magnesio x 260 mg', 20000, 18000], ['Creatina + colágeno (limonada) 321 g', 35200, 32000], ['Colágeno sport 407 g', 36300, 33000],
+  ['Creatina + electrolitos 302 g', 36300, 33000], ['Creatina 300 g (sobre)', 35200, 32000], ['Cafeína 60 cápsulas', 14300, 12800], ['Omega 60 cápsulas', 32000, 28000],
+  ['Creatina 1 kg', 95200, 86500], ['Creatina x 200 g', 50500, 45500], ['Creatina x 342 g ENA', 30000], ['Creatina + magnesio (limonada) 335 g', 30800, 28000],
+  ['Gel energy', 3000], ['Proteína 1 lb (sobre)', 58000, 52000], ['Proteína 2,05 lb (choco / vainilla)', 112000, 100000], ['Proteína frutilla 900 g', 82200, 74000],
+  ['Shaker', 25000, 25000]]));

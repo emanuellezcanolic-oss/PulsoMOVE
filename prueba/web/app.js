@@ -157,6 +157,23 @@
     temporizadorAviso = setTimeout(() => { a.className = ''; }, mal ? 15000 : 2600);   // un error se lee con calma (Nielsen 9)
   }
 
+  // Aviso con botón «Deshacer» (Shneiderman 6): la acción ya se hizo; si se toca, se revierte. Dura 8 s.
+  function avisoDeshacer(texto, revertir) {
+    const a = document.getElementById('aviso');
+    a.textContent = texto + ' ';
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'aviso-deshacer'; b.textContent = 'Deshacer';
+    b.onclick = async ev => {
+      ev.stopPropagation(); b.disabled = true;
+      try { await revertir(); aviso('↩️ Deshecho.'); } catch (e) { falla(e); }
+    };
+    a.appendChild(b);
+    a.className = 'visible con-deshacer';
+    clearTimeout(temporizadorAviso);
+    a.onclick = null; a.title = '';
+    temporizadorAviso = setTimeout(() => { a.className = ''; }, 8000);
+  }
+
   function falla(e) {
     if (e && e.codigo === 'sin_sesion') { E.mensajeLogin = PulsoApi.mensaje('sin_sesion'); render(); return; }
     aviso(e && e.message ? e.message : PulsoApi.mensaje('interno'), true);
@@ -1269,9 +1286,10 @@ function bloqueIdeas(D, cuantas) {
   }
 
   async function enviarAviso(datos, src, a) {
-    const r = await cliente.llamar('aviso_condicion_responder', datos);
-    if (src === 'dia' && E.dia) E.dia.avisos_condicion = r.avisos;
-    else if (src === 'planes' && E.planes && E.planes.mio) E.planes.mio.avisos_condicion = r.avisos;
+    const r = await cliente.llamar('aviso_condicion_responder', Object.assign({ sin_lista: true }, datos));   // el servidor no recalcula la lista (era lo lento): se saca de acá
+    const sacar = l => (r.avisos || (l || []).filter(x => x.socio_id !== datos.socio_id));
+    if (src === 'dia' && E.dia) E.dia.avisos_condicion = sacar(E.dia.avisos_condicion);
+    else if (src === 'planes' && E.planes && E.planes.mio) E.planes.mio.avisos_condicion = sacar(E.planes.mio.avisos_condicion);
     if (r.ya_respondido) aviso(`Ya lo contó ${r.ya_respondido.quien || 'otra persona'}: gracias igual. 💛`);
     else aviso({ renueva: `🔄 Anotado: ${a.nombre} renueva el ${ddmm(datos.fecha)}. Ese día lo volvemos a mirar.`,
       vacaciones: r.registrada === 'vacaciones_pedida' ? '🌴 Listo: le avisamos a recepción para que cargue las vacaciones.' : `🌴 Vacaciones cargadas hasta el ${ddmm(datos.fecha)}.`,
@@ -2500,7 +2518,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
         <label class="campo" data-hasta${sel === 'VACACIONES' ? '' : ' hidden'}>Vuelve el (hasta)<input type="date" name="hasta" min="${hoy}"${vacMax ? ` max="${esc(vacMax)}"` : ''} value="${esc(man && man.hasta ? man.hasta : '')}"></label>
         <label class="campo" data-liberado${sel === 'LIBERADO' ? '' : ' hidden'}>Liberado por<select name="liberado">${sel === 'LIBERADO' ? `<option value="igual">Como está${man.hasta ? ' (hasta el ' + esc(plFecha(man.hasta)) + ')' : ' (sin fecha de fin)'}</option>` : ''}<option value="1">Solo este mes</option><option value="2">2 meses</option><option value="3">3 meses</option><option value="6">6 meses</option><option value="12">1 año</option><option value="0">Sin fecha de fin</option></select></label>
         <p class="aclara" data-aclara-cond>${sel === 'VACACIONES' ? esc(txtVac) : sel ? 'Puesta a mano, vale hasta que MOVE cambie el vencimiento (por ejemplo, cuando renueva).' : 'La calcula la planilla con los datos de MOVE. Cambiala solo si hace falta.'}</p>
-        ${f.puede_profe && (P.equipo || []).length ? `<label class="campo">Profe (dueño del socio)<select name="profe_dni">${P.equipo.map(p => `<option value="${esc(p.dni)}"${p.dni === f.profe_dni ? ' selected' : ''}>${esc(p.nombre)}</option>`).join('')}${P.equipo.some(p => p.dni === f.profe_dni) ? '' : `<option value="" selected>${esc(f.profe_nombre || 'Sin profe')}</option>`}</select></label>` : ''}
+        ${f.puede_profe && (P.equipo || []).length ? `<label class="campo">Profesional a cargo<select name="profe_dni">${P.equipo.map(p => `<option value="${esc(p.dni)}"${p.dni === f.profe_dni ? ' selected' : ''}>${esc(p.nombre)}</option>`).join('')}${P.equipo.some(p => p.dni === f.profe_dni) ? '' : `<option value="" selected>${esc(f.profe_nombre || 'Sin profe')}</option>`}</select></label>` : ''}
         <label class="campo">Observaciones<textarea name="observaciones" maxlength="300" rows="3">${esc(f.observaciones || '')}</textarea></label>
         <div class="botones"><button class="boton verde">Guardar</button><button type="button" class="boton claro" data-cerrar>Cerrar</button></div>
       </form>` : '<div class="botones"><button type="button" class="boton claro" data-cerrar>Cerrar</button></div>';
@@ -3491,7 +3509,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       <td>${u.activo ? (u.bloqueado ? '<span class="estado atrasada">Bloqueado</span>' : '<span class="estado hecha">Activo</span>') : '<span class="estado">Inactivo</span>'}</td>
       <td style="white-space:nowrap">${u.roles.indexOf('admin') >= 0 ? '' : `<button class="boton claro" data-accion="permisos" data-dni="${esc(u.dni)}">👁 Qué ve${(u.ocultas || []).length ? ' (' + u.ocultas.length + ' sin ver)' : ''}</button> `}<button class="boton claro" data-accion="nuevo-pin" data-dni="${esc(u.dni)}" data-nombre="${esc(u.nombre)}">Nuevo PIN</button>
         ${u.roles.indexOf('coordinador') >= 0 && u.roles.indexOf('admin') < 0 ? `<button class="boton claro" data-accion="lectura" data-dni="${esc(u.dni)}" data-nombre="${esc(u.nombre)}" data-activa="${u.lectura ? '0' : '1'}">🔎 Consulta desde Claude: ${u.lectura ? 'sí' : 'no'}</button>${u.lectura ? ` <button class="boton claro" data-accion="lectura-sedes" data-dni="${esc(u.dni)}" data-nombre="${esc(u.nombre)}" data-todas="${u.lectura_todas ? '0' : '1'}">🏠 Consulta: ${u.lectura_todas ? 'todas las sedes' : 'solo su sede'}</button>` : ''}` : ''}
-        <button class="boton claro" data-accion="activo" data-dni="${esc(u.dni)}" data-activo="${u.activo ? '0' : '1'}">${u.activo ? 'Desactivar' : 'Activar'}</button></td></tr>`).join('');
+        <button class="boton claro" data-accion="activo" data-dni="${esc(u.dni)}" data-nombre="${esc(u.nombre)}" data-activo="${u.activo ? '0' : '1'}">${u.activo ? 'Desactivar' : 'Activar'}</button></td></tr>`).join('');
     return `<h1 class="titulo">Equipo <span>·</span> ${E.usuarios.length}</h1>
       <p class="bajada">Con <b>👁 Qué ve</b> elegís las pestañas de cada persona. Con <b>🔎 Consulta desde Claude</b> le das a coordinación un acceso de solo lectura (vos ya lo tenés).</p>
       <p class="bajada">El PIN nuevo se muestra una sola vez: anotalo y entregáselo a la persona. En su primer ingreso lo cambia.</p>
@@ -5060,10 +5078,10 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     else if (a === 'cubre-agregar' || a === 'cubre-sacar') {
       const au = (E.planes.agenda.ausencias || []).find(x => x.id === el.dataset.id);
       if (!au) return;
-      let cubren;
+      let cubren, antes = null;
       if (a === 'cubre-sacar') {
-        if (!confirm('¿Sacar esta cobertura?')) return;
         cubren = au.cubren.filter((c, i) => i !== Number(el.dataset.i));
+        antes = au.cubren.slice();
       } else {
         const nuevos = leerCubren(el.closest('.agregar-cubre'));
         if (!nuevos) return;
@@ -5074,7 +5092,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       try {
         await cliente.llamar('profe_ausencia_guardar', { id: au.id, cubren });
         await recargarEquipo();
-        aviso('✅ Guardado.');
+        if (antes) avisoDeshacer('Cobertura sacada.', async () => { await cliente.llamar('profe_ausencia_guardar', { id: au.id, cubren: antes }); await recargarEquipo(); });
+        else aviso('✅ Guardado.');
       } catch (e) { el.disabled = false; aviso(e.codigo === 'datos_invalidos' ? 'Revisá quién cubre: sus días tienen que estar dentro de la ausencia y no puede cubrirse a sí mismo.' : PulsoApi.mensaje(e.codigo || e.message), true); }
     }
     else if (a === 'aus-borrar') {
@@ -5413,8 +5432,12 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       try { await cliente.llamar('usuario_lectura', { dni: el.dataset.dni, activa: true, todas: todas }); aviso('Guardado'); cargarVista(); } catch (e) { falla(e); }
     }
     else if (a === 'activo') {
-      if (el.dataset.activo !== '1' && !confirm('¿Desactivar a esta persona? No va a poder entrar hasta que la actives de nuevo.')) return;
-      try { await cliente.llamar('usuario_activo', { dni: el.dataset.dni, activo: el.dataset.activo === '1' }); cargarVista(); } catch (e) { falla(e); }
+      const desactiva = el.dataset.activo !== '1';
+      try {
+        await cliente.llamar('usuario_activo', { dni: el.dataset.dni, activo: el.dataset.activo === '1' });
+        cargarVista();
+        if (desactiva) avisoDeshacer((el.dataset.nombre || 'La persona') + ' desactivada: ya no puede entrar.', async () => { await cliente.llamar('usuario_activo', { dni: el.dataset.dni, activo: true }); cargarVista(); });
+      } catch (e) { falla(e); }
     }
   });
 
