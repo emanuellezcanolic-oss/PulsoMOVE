@@ -130,7 +130,12 @@ test('la carga inicial por clave también deja la lista de Lago Puelo, aparte de
   assert.ok(pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba', sede: 'bariloche' }).ok);
   assert.ok(pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba', sede: 'puelo' }).ok);
   assert.equal(pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba', sede: 'puelo' }).error, 'datos_invalidos');
-  assert.equal(pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba', sede: 'bolson' }).error, 'datos_invalidos');
+  assert.ok(pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba', sede: 'bolson' }).ok);
+  assert.equal(pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba', sede: 'marte' }).error, 'datos_invalidos');
+  const n = d.repo.hojas.precios.filter(x => x.sede === 'puelo').length;
+  assert.ok(pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba', sede: 'puelo', reemplazar: true }).ok);
+  assert.equal(d.repo.hojas.precios.filter(x => x.sede === 'puelo').length, n, 'reemplazar no duplica');
+  assert.ok(d.repo.hojas.precios.every(x => JSON.parse(x.variantes).every(v => v.v > 0)));
   const ids = d.repo.hojas.precios.map(x => x.id);
   assert.equal(new Set(ids).size, ids.length, 'ids únicos entre sedes');
 });
