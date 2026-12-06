@@ -123,3 +123,14 @@ test('la carga inicial por clave de la PC deja la lista y no pisa lo que hay', (
   assert.equal(d.repo.hojas.precios.length, r.data.cargados);
   assert.equal(pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba' }).error, 'datos_invalidos');
 });
+
+test('la carga inicial por clave también deja la lista de Lago Puelo, aparte de Bariloche', () => {
+  const d = entorno();
+  d.props.CLAVE_CARGA = 'clave-prueba';
+  assert.ok(pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba', sede: 'bariloche' }).ok);
+  assert.ok(pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba', sede: 'puelo' }).ok);
+  assert.equal(pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba', sede: 'puelo' }).error, 'datos_invalidos');
+  assert.equal(pedir(d, { accion: 'precios_cargar_inicial', clave: 'clave-prueba', sede: 'bolson' }).error, 'datos_invalidos');
+  const ids = d.repo.hojas.precios.map(x => x.id);
+  assert.equal(new Set(ids).size, ids.length, 'ids únicos entre sedes');
+});

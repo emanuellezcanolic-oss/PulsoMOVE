@@ -107,27 +107,29 @@ function preciosBorrar(req, deps) {
   return preciosVer({ sede: sede, token: req.token }, deps);
 }
 
-// Solo si la sede no tiene ningún precio cargado
-function preciosCargarLista(por, deps) {
+// Solo si la sede no tiene ningún precio cargado. Lago Puelo: su hoja de diciembre trae las mismas cifras que la de Bariloche (05/12/2026).
+function preciosCargarLista(por, deps, sede) {
+  const lista = { bariloche: PRECIOS_INICIAL_BARILOCHE, puelo: PRECIOS_INICIAL_BARILOCHE }[sede];
+  if (!lista) falla('datos_invalidos');
   const todas = deps.repo.leer('precios');
-  if (todas.some(x => x.sede === 'bariloche')) falla('datos_invalidos');
+  if (todas.some(x => x.sede === sede)) falla('datos_invalidos');
   const ahora = new Date(deps.ahora()).toISOString();
-  PRECIOS_INICIAL_BARILOCHE.forEach((x, i) => todas.push({ id: 'pr-i' + String(i + 1).padStart(3, '0'), sede: 'bariloche', categoria: x[0], nombre: x[1], detalle: x[2] || '',
+  lista.forEach((x, i) => todas.push({ id: 'pr-i' + sede.slice(0, 2) + String(i + 1).padStart(3, '0'), sede: sede, categoria: x[0], nombre: x[1], detalle: x[2] || '',
     variantes: JSON.stringify(x[3].map(y => ({ n: y[0], v: y[1] }))), nota: x[4] || '', actualizado: ahora, por_nombre: por }));
   deps.repo.escribir('precios', todas);
+  return lista.length;
 }
 
 function preciosInicial(req, deps) {
   const { usuario } = preExigirEditor(req, deps);
-  preciosCargarLista(usuario.nombre, deps);
+  preciosCargarLista(usuario.nombre, deps, 'bariloche');
   return preciosVer({ sede: 'bariloche', token: req.token }, deps);
 }
 
 // Desde la PC con la clave de carga (la usa Claude para dejar la lista en producción sin pasar por una sesión)
 function preciosCargarInicial(req, deps) {
   exigirClave(req, deps);
-  preciosCargarLista('Carga inicial', deps);
-  return { cargados: PRECIOS_INICIAL_BARILOCHE.length };
+  return { cargados: preciosCargarLista('Carga inicial', deps, texto(req.sede) || 'bariloche') };
 }
 
 // Quién puede editar (solo administración)
