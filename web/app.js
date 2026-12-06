@@ -228,6 +228,7 @@
     if (tiene('recepcion') || coord) p.push(['espera', '⏳ Lista de espera', OP]);
     // La ve recepción: es la que contesta "¿a qué hora hay menos gente?" (Emanuel, 09/11/2026)
     if (tiene('recepcion') || coord) p.push(['reservas', 'Reservas', OP]);
+    if (tiene('recepcion') || coord) p.push(['precios', '💲 Precios', OP]);   // lista de precios con buscador; la edita solo quien admin designe (05/12/2026)
     if (coord) {
       p.push(['sede', 'Sede', 'Estadísticas', 'Recepción'], ['rend', 'Rendimiento', 'Estadísticas', 'Recepción'], ['pres', 'Resumen de profes', 'Estadísticas', 'Profes'], ['profes', 'Planes y llegadas', 'Estadísticas', 'Profes']);
       if (!tiene('admin')) p.push(['liqpro', 'Liquidación (sin montos)', 'Estadísticas', 'Profes']);   // coordinación ve a todos sin plata (25/11/2026)
@@ -674,6 +675,10 @@ function bloqueIdeas(D, cuantas) {
     if (e) partes.push(`<div class="banda-ventas"><span>⏳ <b>${e.total}</b> ${e.total === 1 ? 'venta tuya espera' : 'ventas tuyas esperan'} la confirmación de ${esc((e.de_quienes || []).join(' y '))} (${e.nuevos} ${e.nuevos === 1 ? 'socio nuevo' : 'socios nuevos'} · ${e.largos} ${e.largos === 1 ? 'plan' : 'planes'} de 3 meses). La más vieja, hace ${e.dias} ${e.dias === 1 ? 'día' : 'días'}. No se actualizan por semana: se suman apenas las confirme.</span></div>`);
     return partes.join('');
   }
+
+  // ---------- Lista de precios (web/precios.js, apps-script/Precios.js) ----------
+  PulsoPrecios.iniciar({ llamar: (a, d) => cliente.llamar(a, d), aviso: (m, mal) => aviso(m, mal), falla: e => falla(e), datos: () => E.precios,
+    poner: d => { E.precios = d; render(); PulsoPrecios.filtrar(); }, redibujar: () => { render(); PulsoPrecios.filtrar(); } });
 
   // ---------- Pedidos de coordinación (cómo se ven: web/pedidos.js) ----------
   E.pedMios = null; E.ped = null; E.pedForm = null;
@@ -3824,6 +3829,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       if (E.vista === 'ped') {
         if (E.pedForm) return;   // se está escribiendo un pedido: no pisarlo
         E.ped = await cliente.llamar('pedidos_ver');
+      } else if (E.vista === 'precios') {
+        if (PulsoPrecios.editando()) return;   // se está escribiendo un precio: no pisarlo
+        E.precios = await cliente.llamar('precios_ver', E.precios ? { sede: E.precios.sede } : {});
       } else if (E.vista === 'mej') {
         if (document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-mej-resp]')) return;   // se está contestando: no pisarlo
         E.mej = await cliente.llamar('mejoras_ver');
@@ -4245,12 +4253,13 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'ppl' ? vistaPlanilla()
       : E.vista === 'cal' ? PulsoCalendario.vista(E.cal, E.calSede || '', E.calDia, esc, E.calModo || 'semana', E.calOcultos || (E.calOcultos = (() => { try { const v = JSON.parse(localStorage.getItem('pulso_cal_ocultos') || '[]'); return Array.isArray(v) ? v : []; } catch (e3) { return []; } })()))
       : E.vista === 'ped' ? PulsoPedidos.vistaCoord(E.ped, E.pedForm, esc)
+      : E.vista === 'precios' ? PulsoPrecios.vista(E.precios, esc)
       : E.vista === 'mej' ? PulsoMejoras.vistaBandeja(E.mej, E.mejFiltro || 'abiertas', esc)
       : E.vista === 'espera' ? ESP.vista()
       : E.vista === 'phor' || E.vista === 'psab' || E.vista === 'paus' ? (E.planes ? vistaAgendaEquipo(true, E.vista === 'psab' ? 'sabados' : E.vista === 'paus' ? 'ausencias' : 'horarios') : '<div class="cargando">Cargando…</div>')
       : E.vista === 'pliq' ? (E.planes ? `<h1 class="titulo">${tiene('admin') ? 'Comisiones y tareas del mes' : 'Tareas del mes'} <span>·</span> profes</h1>${vistaTareasMesCoord()}${tablaComisiones()}` : '<div class="cargando">Cargando…</div>')
       : '<div class="vacio">Tu usuario no tiene ninguna vista asignada. Avisale a Emanuel.</div>';
-    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
+    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, precios: !E.precios, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
     const mostrar = E.errorCarga && sinDatos ? `<div class="vacio" style="margin-top:18px"><p>${esc(E.errorCarga)}</p><p>La pantalla vuelve a intentarlo sola. Tus marcas no se pierden.</p><button class="boton" data-accion="reintentar">Reintentar ahora</button></div>` : cuerpo;
     const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() + bandaReservas() : E.vista === 'planes' ? bandaPedidos() : '';
     const sc0 = app.querySelector('.cal-scroll'); if (sc0) E.calScroll = sc0.scrollTop;
