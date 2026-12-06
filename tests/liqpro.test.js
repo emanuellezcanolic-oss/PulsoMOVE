@@ -378,3 +378,24 @@ test('cada kine puede tener sus tarifas: la propia manda y lo que no tiene sale 
   assert.equal(por('X1').monto + por('X2').monto, 350);
   assert.deepEqual(k.edicion.tarifas, { X1: 150 });
 });
+
+test('una tarifa puede ser un porcentaje de un precio base (Emanuel, 05/12/2026)', () => {
+  const d = base();
+  const ta = entrar(d, ADMIN.dni);
+  assert.ok(pedir(d, { accion: 'liqpro_config_guardar', token: ta, mes: '2026-10', valores: [1, 2, 3, 4], tarifas: { 'SESIÓN 0': 10, X1: { pct: 15, base: 20000 } } }).ok);
+  d.repo.hojas.liqpro_sesiones = [
+    { id: 's1', kine_dni: KI.dni, fecha: '2026-10-05', paciente: 'Paciente Uno', tipo: 'X1', estado: 'cargada', nota: '' },
+    { id: 's2', kine_dni: KI.dni, fecha: '2026-10-06', paciente: 'Paciente Dos', tipo: 'X1', estado: 'cargada', nota: '' },
+    { id: 's3', kine_dni: KI.dni, fecha: '2026-10-07', paciente: 'Paciente Tres', tipo: 'SESIÓN 0', estado: 'cargada', nota: '' },
+  ];
+  const k = ver(d, ADMIN.dni).data.personas.find(p => p.dni === KI.dni);
+  const por = t => k.liquidacion.sesiones.find(x => x.tipo === t);
+  assert.equal(por('X1').tarifa, 3000, '15% de 20000');
+  assert.equal(por('X1').monto, 6000);
+  assert.equal(por('SESIÓN 0').monto, 10, 'monto fijo');
+  assert.equal(ver(d, ADMIN.dni).data.sesion_etiquetas.X1, '1 Sesión a la semana');
+  assert.ok(pedir(d, { accion: 'liqpro_persona_guardar', token: ta, dni: KI.dni, mes: '2026-10', datos: { tipo: 'kine', tarifas: { X1: { pct: 20, base: 20000 } } } }).ok);
+  const k2 = ver(d, ADMIN.dni).data.personas.find(p => p.dni === KI.dni);
+  assert.equal(k2.liquidacion.sesiones.find(x => x.tipo === 'X1').monto, 8000, 'la propia (20%) manda sobre la del mes');
+  assert.deepEqual(k2.edicion.tarifas, { X1: { pct: 20, base: 20000 } });
+});

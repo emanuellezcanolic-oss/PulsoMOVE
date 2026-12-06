@@ -157,6 +157,7 @@ function profeTareas(req, deps) {
     out.mio.opciones = opcionesDeProfe(usuario, usuarios);
     out.mio.mes = mesDeProfe(usuario, deps, hoy);
     out.mio.hechas = hechasDeProfe(filas, usuario.dni, hoy);
+    out.mio.meses_anteriores = mesesAnterioresDeProfe(usuario, deps, filas, hoy);
     const pronto = sumarDiasProfe(hoy, DIAS_AL_RENOVAR);
     const renueva = {};
     filas.forEach(t => { if (t.profe_dni === usuario.dni && t.estado === 'pendiente' && t.fecha <= pronto) renueva[t.socio_id] = true; });
@@ -692,6 +693,21 @@ function mesDeProfe(usuario, deps, hoy) {
     hoy_completo: hoyFila, meta_minutos: META_HORA_MIN,
     primera_marca_hoy: (marcasDelDia(deps.repo.leer('profe_tareas'), usuario.dni, hoy).map(t => t.hecha_en).sort()[0]) || '',
   };
+}
+
+// Meses anteriores del profe (Emanuel, 05/12/2026: «historial mes por mes»): los 3 últimos meses cerrados, para elegirlos en «Mi mes»
+function mesesAnterioresDeProfe(usuario, deps, filas, hoy) {
+  const dias = deps.repo.leer('profe_dias').filter(d => d.dni === usuario.dni);
+  const out = [];
+  let m = mesDe(hoy);
+  for (let i = 0; i < 3; i++) {
+    m = mesDe(sumarDiasProfe(m + '-01', -1));
+    const delMes = dias.filter(d => String(d.fecha).slice(0, 7) === m);
+    const hechas = filas.filter(t => t.profe_dni === usuario.dni && ESTADOS_RESUELTOS.indexOf(t.estado) >= 0 && String(t.hecha_en || '').slice(0, 7) === m);
+    out.push({ mes: m, dias_completos: delMes.length, en_una_hora: delMes.filter(d => Number(d.minutos) <= META_HORA_MIN).length,
+      planes_hechos: hechas.filter(t => t.estado === 'hecha').length, en_papel: hechas.filter(t => t.estado === 'papel').length, derivados: hechas.filter(t => t.estado === 'derivada').length });
+  }
+  return out;
 }
 
 // Traer a hoy un socio de los próximos días: por ejemplo, cuando uno de hoy era de otro profe

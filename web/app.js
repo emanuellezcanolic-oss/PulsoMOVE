@@ -10,9 +10,21 @@
     try { localStorage.setItem('pulso_prueba', '1'); localStorage.removeItem('pulso_prueba'); return localStorage; } catch (e) { return memoria(); }
   }
 
+  // Nielsen 1 (visibilidad del estado): se cuentan los pedidos en curso para mostrar «Actualizando…» y la hora del último dato (05/12/2026)
+  const base = DEMO ? PulsoDemo.crearFetchDemo() : window.fetch.bind(window);
+  let enCurso = 0;
+  const raiz = document.documentElement;
+  const fetchContado = function () {
+    enCurso++; raiz.dataset.cargando = '1';
+    return Promise.resolve(base.apply(null, arguments)).finally(() => {
+      enCurso = Math.max(0, enCurso - 1);
+      raiz.dataset.ultima = String(Date.now());
+      if (!enCurso) setTimeout(() => { if (!enCurso) delete raiz.dataset.cargando; }, 350);
+    });
+  };
   const cliente = PulsoApi.crearCliente({
     url: window.PULSO_URL,
-    fetch: DEMO ? PulsoDemo.crearFetchDemo() : window.fetch.bind(window),
+    fetch: fetchContado,
     almacen: DEMO ? memoria() : almacenSeguro(),
   });
 
@@ -140,7 +152,9 @@
     a.textContent = texto;
     a.className = 'visible' + (mal ? ' mal' : '');
     clearTimeout(temporizadorAviso);
-    temporizadorAviso = setTimeout(() => { a.className = ''; }, mal ? 6000 : 2600);
+    a.title = mal ? 'Tocá para cerrar' : '';
+    a.onclick = () => { a.className = ''; };
+    temporizadorAviso = setTimeout(() => { a.className = ''; }, mal ? 15000 : 2600);   // un error se lee con calma (Nielsen 9)
   }
 
   function falla(e) {
@@ -195,40 +209,62 @@
     const tiene = r => roles.indexOf(r) >= 0;
     const p = [];
     const coord = tiene('coordinador') || tiene('admin');
+    // Reorganización 05/12/2026 (Emanuel): cuatro lugares, cada uno con una sola idea.
+    //   Mi día        = lo mío y lo que uso todo el día: mis tareas o planes, mi mes, Planilla, Calendario y Chat (acceso rápido)
+    //   Operación     = lo que se hace en recepción durante el turno (solo coordinación; recepción lo tiene en Mi día)
+    //   Estadísticas  = solo mirar: sede, rendimiento, resumen y planes de los profes, control (nada se edita acá)
+    //   Gestión       = todo lo que coordinación edita o programa: horarios, sábados, ausencias, tareas del mes, pedidos, mejoras, equipo, liquidaciones
+    const OP = coord ? 'Operación' : 'Mi día';
     if (tiene('profe')) p.push(['planes', 'Mis planes', 'Mi día'], ['pmes', tiene('recepcion') ? 'Mis planes: el mes' : 'Mi mes', 'Mi día']);   // PulsoMOVE Profes: profes y kinesiólogos
-    // la planilla: el profe ve sus socios (16/11/2026); recepción, la de toda su sede (17/11/2026)
-    if ((tiene('profe') || tiene('recepcion')) && !coord) p.push(['ppl', '📋 Planilla', 'Mi día']);
     if (tiene('recepcion')) p.push(['hoy', 'Mis tareas', 'Mi día'], ['mes', 'Mi mes', 'Mi día']);
-    if (coord) p.push(['sede', 'Sede', 'Recepción'], ['rend', 'Rendimiento', 'Recepción']);
-    if (tiene('recepcion') || coord) p.push(['consultas', 'Consultas', coord ? 'Recepción' : 'Mi día'], ['pase', 'Pase de turno', coord ? 'Recepción' : 'Mi día']);
-    // La ve recepción: es la que contesta "¿a qué hora hay menos gente?" (Emanuel, 09/11/2026)
+    // la planilla: el profe ve sus socios (16/11/2026); recepción, la de toda su sede (17/11/2026); coordinación, todas las sedes (04/12/2026)
+    if (tiene('profe') || tiene('recepcion') || coord) p.push(['ppl', '📋 Planilla', 'Mi día']);
+    p.push(['cal', '📅 Calendario', 'Mi día']);   // quién está, quién falta y quién cubre: todo el equipo (26/11/2026)
+    p.push(['chat', chatEtiqueta(), 'Mi día']);   // mensajes entre el equipo: todos
+    if (tiene('profe') && !coord) p.push(['liqpro', '💰 Mi liquidación', 'Mi día']);
+    if (tiene('recepcion') && !tiene('admin')) p.push(['liq', 'Mis ingresos', 'Mi día']);   // cada una ve lo suyo
+    if (tiene('recepcion') || coord) p.push(['consultas', 'Consultas', OP], ['pase', 'Pase de turno', OP]);
     // Lista de espera (24/11/2026): recepción la de su sede, coordinación todas por sede; los profes no la ven
-    if (tiene('recepcion') || coord) p.push(['espera', '⏳ Lista de espera', coord ? 'Recepción' : 'Mi día']);
-    if (tiene('recepcion') || coord) p.push(['reservas', 'Reservas', coord ? 'Recepción' : 'Mi día']);
-    if (tiene('admin') || tiene('recepcion') || coord) p.push(['liq', tiene('admin') ? 'Liquidación' : 'Mis ingresos', coord ? 'Recepción' : 'Mi día']);   // cada una ve lo suyo; admin ve a todas
-    // Liquidación de profes y kinesiología (25/11/2026): cada profe ve solo la suya; coordinación ve a todos sin plata; admin con plata
-    if (tiene('profe') || coord) p.push(['liqpro', tiene('admin') ? 'Liquidación de profes' : coord ? 'Liquidación (sin montos)' : '💰 Mi liquidación', coord ? 'Profes' : 'Mi día']);
-    if (coord) p.push(['pres', 'Resumen', 'Profes'], ['profes', 'Planes y llegadas', 'Profes'], ['ppl', '📋 Planilla', 'Profes'], ['phor', 'Horarios y sábados', 'Profes'], ['pliq', tiene('admin') ? 'Comisiones y tareas' : 'Tareas del mes', 'Profes']);
-    if (tiene('admin') || (tiene('coordinador') && !tiene('recepcion'))) p.push(['control', '🎛️ Control', 'Gestión']);   // quién hizo qué y cuándo usó la app (30/11/2026)
-    if (tiene('admin')) p.push(['resumen', 'Resumen semanal', 'Gestión'], ['admin', 'Equipo', 'Gestión']);
-    p.push(['cal', '📅 Calendario', coord ? 'Gestión' : 'Mi día']);   // quién está, quién falta y quién cubre: todo el equipo (26/11/2026)
-    if (coord) p.push(['ped', '📌 Pedidos', 'Gestión']);   // pedidos de coordinación a recepción y profes (18/11/2026)
-    if (coord) p.push(['mej', '💡 Mejoras', 'Gestión']);   // propuestas de mejora del equipo (03/12/2026)
-    p.push(['chat', chatEtiqueta(), coord ? 'Gestión' : 'Mi día']);   // mensajes entre el equipo: todos
+    if (tiene('recepcion') || coord) p.push(['espera', '⏳ Lista de espera', OP]);
+    // La ve recepción: es la que contesta "¿a qué hora hay menos gente?" (Emanuel, 09/11/2026)
+    if (tiene('recepcion') || coord) p.push(['reservas', 'Reservas', OP]);
+    if (coord) {
+      p.push(['sede', 'Sede', 'Estadísticas', 'Recepción'], ['rend', 'Rendimiento', 'Estadísticas', 'Recepción'], ['pres', 'Resumen de profes', 'Estadísticas', 'Profes'], ['profes', 'Planes y llegadas', 'Estadísticas', 'Profes']);
+      if (!tiene('admin')) p.push(['liqpro', 'Liquidación (sin montos)', 'Estadísticas', 'Profes']);   // coordinación ve a todos sin plata (25/11/2026)
+      if (tiene('admin') || (tiene('coordinador') && !tiene('recepcion'))) p.push(['control', '🎛️ Control', 'Estadísticas', 'Equipo']);   // quién hizo qué y cuándo usó la app (30/11/2026)
+      if (tiene('admin')) p.push(['resumen', 'Resumen semanal', 'Estadísticas', 'Equipo']);
+      p.push(['phor', 'Horarios', 'Gestión'], ['psab', 'Sábados y feriados', 'Gestión'], ['paus', 'Vacaciones y reemplazos', 'Gestión'], ['pliq', tiene('admin') ? 'Comisiones y tareas' : 'Tareas del mes', 'Gestión'], ['ped', '📌 Pedidos', 'Gestión'], ['mej', '💡 Mejoras', 'Gestión']);   // pedidos (18/11/2026) y mejoras (03/12/2026)
+      if (tiene('admin')) p.push(['liq', 'Liquidación', 'Gestión'], ['liqpro', 'Liquidación de profes', 'Gestión'], ['admin', 'Equipo', 'Gestión']);   // admin ve a todas, con plata
+    }
     return p;
   }
 
   // Coordinación: arriba los grupos (Mi día, Recepción, Profes, Gestión) y abajo las pestañas del grupo (Emanuel, 13/11/2026)
-  const ICONO_GRUPO = { 'Mi día': '🙋', 'Recepción': '🛎️', 'Profes': '🏋️', 'Gestión': '⚙️' };
+  const ICONO_GRUPO = { 'Mi día': '🙋', 'Operación': '🛎️', 'Estadísticas': '📊', 'Gestión': '⚙️' };
   function navegacion(p) {
     if (p.length <= 1) return '';
     const tab = ([k, t]) => `<button role="tab" data-accion="vista" data-v="${k}" aria-selected="${E.vista === k}">${t}</button>`;
     if (!(tiene('coordinador') || tiene('admin'))) return `<nav class="pestanas" role="tablist">${p.map(tab).join('')}</nav>`;
+    return '';   // coordinación y admin: menú lateral (menuLateral)
     const grupos = [];
     p.forEach(x => { if (grupos.indexOf(x[2]) < 0) grupos.push(x[2]); });
     const actual = (p.find(x => x[0] === E.vista) || p[0])[2];
     return `<nav class="grupos-nav" aria-label="Secciones">${grupos.map(g => `<button class="grupo-boton" data-accion="grupo" data-g="${esc(g)}" aria-pressed="${g === actual}">${ICONO_GRUPO[g] || ''} ${esc(g)}</button>`).join('')}</nav>
-      <nav class="pestanas" role="tablist">${p.filter(x => x[2] === actual).map(tab).join('')}</nav>`;
+      <nav class="pestanas" role="tablist">${p.filter(x => x[2] === actual).map((x, i, l) => (x[3] && (i === 0 || l[i - 1][3] !== x[3]) ? `<span class="sub-etiqueta" aria-hidden="true">${esc(x[3])}</span>` : '') + tab(x)).join('')}</nav>`;
+  }
+
+  // Menú lateral de coordinación y admin (Emanuel, 05/12/2026): un solo lugar, sin dos filas arriba; solo el grupo en uso muestra sus pantallas
+  function menuLateral() {
+    const p = pestanasDisponibles();
+    if (p.length <= 1 || !(tiene('coordinador') || tiene('admin'))) return '';
+    const grupos = [];
+    p.forEach(x => { if (grupos.indexOf(x[2]) < 0) grupos.push(x[2]); });
+    const actual = (p.find(x => x[0] === E.vista) || p[0])[2];
+    return `<nav class="lateral" aria-label="Secciones">${grupos.map(g => {
+      const abierto = g === actual;
+      const items = p.filter(x => x[2] === g).map((x, i, l) => (x[3] && (i === 0 || l[i - 1][3] !== x[3]) ? `<span class="sub-etiqueta" aria-hidden="true">${esc(x[3])}</span>` : '') + `<button data-accion="vista" data-v="${x[0]}" aria-current="${E.vista === x[0] ? 'page' : 'false'}">${x[1]}</button>`).join('');
+      return `<section class="lat-grupo${abierto ? ' abierto' : ''}"><button class="lat-titulo" data-accion="grupo" data-g="${esc(g)}" aria-expanded="${abierto}"><span aria-hidden="true">${ICONO_GRUPO[g] || ''}</span> ${esc(g)}</button>${abierto ? `<div class="lat-items">${items}</div>` : ''}</section>`;
+    }).join('')}</nav>`;
   }
 
   function encabezado() {
@@ -1480,7 +1516,15 @@ function bloqueIdeas(D, cuantas) {
     const c = (n, txt, clase) => `<div class="${clase || ''}"><strong>${n == null ? '—' : n}</strong><span>${txt}</span></div>`;
     let i = 0;
     const lista = (M.revisiones && M.revisiones.lista) || [];
-    return `<h1 class="titulo">Tu mes <span>·</span> planes</h1>
+    const ant = M.meses_anteriores || [];
+    const ver = ant.find(x => x.mes === E.pmesVer);
+    const chips = ant.length ? `<div class="filtros" role="group" aria-label="Elegir mes"><button class="chip" data-accion="pmes-ver" data-m="" aria-pressed="${!ver}">Este mes</button>${ant.map(x => `<button class="chip" data-accion="pmes-ver" data-m="${x.mes}" aria-pressed="${!!ver && ver.mes === x.mes}">${nombreMes(x.mes)}</button>`).join('')}</div>` : '';
+    if (ver) {
+      return `${chips}<h1 class="titulo">${nombreMes(ver.mes)} <span>·</span> planes</h1>
+        <p class="bajada">Un mes ya cerrado: lo que hiciste, para comparar con este.</p>
+        <div class="personas"><div class="persona"><b>Lo que hiciste</b><div class="cifras">${c(ver.planes_hechos, 'planes hechos', 'bien')}${c(ver.en_papel, 'en papel')}${c(ver.derivados, 'derivados a otro profe')}${c(ver.dias_completos, 'días completos')}${c(ver.en_una_hora, 'días en menos de 1 hora')}</div></div></div>`;
+    }
+    return `${chips}<h1 class="titulo">Tu mes <span>·</span> planes</h1>
       <p class="bajada">Tus números, como los mira la auditoría. Son para vos: no hay ranking entre compañeros.</p>
       <div class="personas">
         ${puntajeAuditoria(M.auditoria)}
@@ -1835,7 +1879,8 @@ function bloqueIdeas(D, cuantas) {
       ${c.hoy.length ? c.hoy.map(t => tarjetaPlan(t, i++, true)).join('') : '<div class="vacio">Hoy no hay planes para renovar.</div>'}</section>`).join('');
   }
 
-  function vistaAgendaEquipo(propia) {
+  // parte: 'horarios' | 'sabados' | 'ausencias' (05/12/2026: cada cosa en su pantalla, Emanuel)
+  function vistaAgendaEquipo(propia, parte) {
     const A = E.planes.agenda;
     if (!A) return '<div class="vacio">No tenés acceso a los horarios del equipo.</div>';
     const hoy = E.planes.hoy;
@@ -1880,22 +1925,22 @@ function bloqueIdeas(D, cuantas) {
         ${editables.length ? `<div class="fila-accion"><button type="button" class="boton claro" data-accion="horario-agregar">+ Agregar franja</button><button type="button" class="boton verde" data-accion="horario-guardar">Guardar el horario de ${esc(n.split(' ')[0])}</button></div>` : ''}</div>`;
     };
     return `${propia ? '' : '<button class="chip" data-accion="agenda-cerrar">← Volver a los profes</button>'}
-      <h1 class="titulo">Horarios y sábados <span>·</span> profes y kinesiólogos</h1>
-      <p class="bajada">Lo carga coordinación, en todas las sedes. A cada profe le aparece un aviso grande en "Mis planes" desde el lunes de la semana en que le toca el sábado.</p>
+      <h1 class="titulo">${parte === 'ausencias' ? 'Vacaciones y reemplazos' : parte === 'sabados' ? 'Sábados y feriados' : parte === 'horarios' ? 'Horarios' : 'Horarios, sábados y vacaciones'} <span>·</span> profes y kinesiólogos</h1>
+      <p class="bajada">${parte === 'ausencias' ? 'Quién se va, hasta cuándo y quién lo cubre. Lo que cubre cada reemplazo se le suma solo en su liquidación.' : parte === 'sabados' ? 'Lo carga coordinación, en todas las sedes. A cada profe le aparece un aviso grande en "Mis planes" desde el lunes de la semana en que le toca el sábado.' : 'Los días y el horario en que cada profe está en la sede. Lo carga coordinación.'}</p>
       ${filtro}
-      <section class="grupo"><h2>🗓️ Quién trabaja cada sábado</h2>
+      ${!parte || parte === 'sabados' ? `<section class="grupo"><h2>🗓️ Quién trabaja cada sábado</h2>
         <p class="intro-grupo">Se arma solo: en cada sede rotan los profes de turno (mañana, tarde y noche; en Lago Puelo, los dos), y cada sábado le toca a quien hace más tiempo que no va. Se completa todas las mañanas para los próximos 4 meses. Podés cambiar cualquier sábado: se guarda al elegir. Si un sábado es feriado, te preguntamos si se trabaja.</p>
         ${preguntaFeriado(A)}
         <h3 class="sub-coord">¿Quiénes trabajan los sábados?</h3>
         <p class="intro-grupo">Solo los profes que rotan los sábados (las kinesiólogas no). Tildá y guardá: los sábados que había armado la rotación desde la semana que viene se rearman con los tildados. Lo que cargaste a mano no se toca.</p>
         ${bloqueRotacion(A, sedes)}
         ${tabla}
-        ${tablaSabadosMes(A, sedes)}</section>
-      <section class="grupo"><h2>🕒 Horario de cada uno</h2>
+        ${tablaSabadosMes(A, sedes)}</section>` : ''}
+      ${!parte || parte === 'horarios' ? `<section class="grupo"><h2>🕒 Horario de cada uno</h2>
         <p class="intro-grupo">Marcá los días y el horario en que cada uno está en la sede. Se usa para proponer las reevaluaciones y para las horas por semana del tablero.</p>
-        ${nombres.map(bloqueProfe).join('') || '<div class="vacio">No hay profes cargados.</div>'}</section>
-      ${bloqueAusencias(A, sedes)}
-      <template id="tpl-franja">${filaFranja(null, editables.length ? editables : ['bolson'])}</template>`;
+        ${nombres.map(bloqueProfe).join('') || '<div class="vacio">No hay profes cargados.</div>'}</section>` : ''}
+      ${!parte || parte === 'ausencias' ? bloqueAusencias(A, sedes) : ''}
+      ${!parte || parte === 'horarios' ? `<template id="tpl-franja">${filaFranja(null, editables.length ? editables : ['bolson'])}</template>` : ''}`;
   }
 
   // ---------- Tareas del mes del profe y comisión (Emanuel, 13/11/2026) ----------
@@ -2393,7 +2438,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     return `<h1 class="titulo">📋 Planilla <span>·</span> ${esc(equipo ? (elegido || (P.sede ? SEDES[P.sede] : 'todas las sedes')) : 'tus socios')}</h1>
       <p class="bajada">Como la planilla de siempre, pero se arma sola con lo que muestra MOVE${P.cargada ? ` (datos del ${esc(plFecha(P.cargada))})` : ''}. La condición y las observaciones se pueden corregir desde la ficha del socio.</p>
       ${sedes || profeSel ? `<div class="filtros">${sedes}${profeSel}</div>` : ''}
-      ${bloqueAvisosCondicion(P.avisos, 'pl')}
+      ${tiene('profe') || tiene('recepcion') ? '' : bloqueAvisosCondicion(P.avisos, 'pl')}
       ${plContadores(base, hoy, cupo)}
       <div class="filtros pl-filtros">${PL_FILTROS.filter(([k]) => ['mal_move', 'nombre', 'desde_move', 'bajas_mes'].indexOf(k) < 0 || cuenta(k) || filtro === k).map(([k, t]) => `<button class="chip${k === 'mal_move' || k === 'nombre' ? ' chip-mal' : ''}" data-accion="pl-filtro" data-f="${k}" aria-pressed="${filtro === k}">${esc(t)} <small>${cuenta(k)}</small></button>`).join('')}</div>
       <div class="pl-herramientas"><input class="buscador" type="search" placeholder="Buscar socio por nombre" data-pl-buscar value="${esc(E.plBusca || '')}" aria-label="Buscar socio">
@@ -3832,18 +3877,19 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         render();
       } else if (E.vista === 'reservas') {
         E.ocupacion = await cliente.llamar('ocupacion_ver', tiene('admin') ? { sede: E.sedeElegida } : tiene('coordinador') ? { sede: E.ocupSede || cliente.sesion().sede } : {});
-      } else if (E.vista === 'planes' || E.vista === 'profes' || E.vista === 'pmes' || E.vista === 'phor' || E.vista === 'pliq') {
+      } else if (E.vista === 'planes' || E.vista === 'profes' || E.vista === 'pmes' || E.vista === 'phor' || E.vista === 'psab' || E.vista === 'paus' || E.vista === 'pliq') {
         if (E.vista === 'profes') cliente.llamar('profes_ver', tiene('admin') ? { sede: E.sedeElegida } : {}).then(c => { E.profes = c.filas; if (E.vista === 'profes' && !E.profeVer && !E.agendaVer) render(); }).catch(() => {});
         const vistaPlanes = E.vista;
-        E.planes = await cliente.llamar('profe_tareas', ['profes', 'phor', 'pliq'].indexOf(vistaPlanes) >= 0 && tiene('admin') ? { sede: E.sedeElegida } : {});
+        E.planes = await cliente.llamar('profe_tareas', ['profes', 'phor', 'psab', 'paus', 'pliq'].indexOf(vistaPlanes) >= 0 && tiene('admin') ? { sede: E.sedeElegida } : {});
         recordar(clavePlanes(vistaPlanes), E.planes);
         if (E.vista === 'planes') programarConsejos();
       } else if (E.vista === 'ppl') {
         const coordina = tiene('coordinador') || tiene('admin') || tiene('recepcion');   // recepción: toda su sede
-        const P = await cliente.llamar('profe_planilla', coordina ? (tiene('admin') ? { sede: E.plSede == null ? E.sedeElegida : E.plSede } : tiene('coordinador') ? { sede: E.plSede || '' } : {}) : { mio: true });
-        if (E.plSede == null && tiene('admin')) E.plSede = P.sede;
+        const P = await cliente.llamar('profe_planilla', coordina ? (tiene('admin') ? { sede: E.plSede == null ? E.sedeElegida : E.plSede } : tiene('coordinador') ? { sede: E.plSede == null ? cliente.sesion().sede : E.plSede } : {}) : { mio: true });   // coordinación abre en su sede (más rápido) y elige «Todas» con un toque (05/12/2026)
+        if (E.plSede == null && (tiene('admin') || tiene('coordinador'))) E.plSede = P.sede;
         if (E.plProfe && !P.profes.some(x => x.dni === E.plProfe)) E.plProfe = '';
         E.pl = P;
+        recordar(clavePl(), P);
       } else if (E.vista === 'pres') {
         E.estado = await cliente.llamar('profe_estado', {});
       } else if (E.vista === 'admin') {
@@ -3873,9 +3919,10 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   // Velocidad (13/11/2026): al volver a una pestaña se muestra al instante lo último que se cargó y se actualiza por detrás.
   const MEMORIA = {};
   const recargarEquipo = async () => { E.planes = await cliente.llamar('profe_tareas', E.sedeElegida && tiene('admin') ? { sede: E.sedeElegida } : {}); render(); };
-  const clavePlanes = v => (['profes', 'phor', 'pliq'].indexOf(v) >= 0 ? 'equipo|' + (tiene('admin') ? E.sedeElegida : '') : 'mio');
+  const clavePlanes = v => (['profes', 'phor', 'psab', 'paus', 'pliq'].indexOf(v) >= 0 ? 'equipo|' + (tiene('admin') ? E.sedeElegida : '') : 'mio');
   const claveRend = v => v + '|' + (E.rendMes || '') + '|' + (tiene('admin') ? E.sedeElegida : '');
   function recordar(clave, dato) { if (dato) MEMORIA[clave] = dato; }
+  const clavePl = () => 'ppl|' + (E.plSede == null ? '' : E.plSede) + '|' + (E.plProfe || '');   // la Planilla es lo más pesado: al volver se ve al instante (05/12/2026)
 
   const coordinaEsp = () => tiene('coordinador') || tiene('admin');
 
@@ -3889,6 +3936,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     E.rendDni = null;
     E.liqDni = null; E.liqBorrador = null;
     E.planes = MEMORIA[clavePlanes(vista)] || null;
+    if (vista === 'ppl') E.pl = MEMORIA[clavePl()] || E.pl || null;
     E.profeVer = null; E.agendaVer = false; E.tmesVer = false;
     render();
     cargarVista();
@@ -4045,8 +4093,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   function modoRanking() {
     if (tiene('coordinador') || tiene('admin')) {
       const p = pestanasDisponibles();
-      const g = ((p.find(x => x[0] === E.vista) || p[0]) || [])[2];
-      return g === 'Profes' ? 'profes' : g === 'Recepción' ? 'recepcion' : '';
+      return ['pres', 'profes', 'liqpro'].indexOf(E.vista) >= 0 ? 'profes' : ['sede', 'rend', 'consultas', 'pase', 'espera', 'reservas'].indexOf(E.vista) >= 0 ? 'recepcion' : '';
     }
     if (tiene('recepcion')) return 'recepcion';
     if (tiene('profe')) return 'profes';
@@ -4183,7 +4230,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     if (!s) { app.innerHTML = vistaLogin(); return; }
     if (s.debe_cambiar_pin) { app.innerHTML = vistaCambiarPin(); return; }
     const disponibles = pestanasDisponibles().map(p => p[0]);
-    if (disponibles.indexOf(E.vista) < 0) { E.vista = (!tiene('coordinador') && !tiene('admin') && disponibles.indexOf('hoy') >= 0 ? 'hoy' : disponibles[0]) || null; setTimeout(cargarVista); }
+    if (disponibles.indexOf(E.vista) < 0) { E.vista = (!tiene('coordinador') && !tiene('admin') && disponibles.indexOf('hoy') >= 0 ? 'hoy' : (tiene('coordinador') || tiene('admin')) && !tiene('profe') && !tiene('recepcion') && disponibles.indexOf('sede') >= 0 ? 'sede' : disponibles[0]) || null; setTimeout(cargarVista); }
     const cuerpo = E.vista === 'hoy' ? vistaHoy() : E.vista === 'sede' ? vistaSede() : E.vista === 'admin' ? vistaAdmin() : E.vista === 'mes' ? vistaMes() : E.vista === 'rend' ? vistaRendimiento()
       : E.vista === 'reservas' ? vistaReservas()
       : E.vista === 'control' ? PulsoPanel.vista(E.panel, { sede: E.panelSede, abierto: E.panelAbierto }, esc)
@@ -4200,7 +4247,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'ped' ? PulsoPedidos.vistaCoord(E.ped, E.pedForm, esc)
       : E.vista === 'mej' ? PulsoMejoras.vistaBandeja(E.mej, E.mejFiltro || 'abiertas', esc)
       : E.vista === 'espera' ? ESP.vista()
-      : E.vista === 'phor' ? (E.planes ? vistaAgendaEquipo(true) : '<div class="cargando">Cargando…</div>')
+      : E.vista === 'phor' || E.vista === 'psab' || E.vista === 'paus' ? (E.planes ? vistaAgendaEquipo(true, E.vista === 'psab' ? 'sabados' : E.vista === 'paus' ? 'ausencias' : 'horarios') : '<div class="cargando">Cargando…</div>')
       : E.vista === 'pliq' ? (E.planes ? `<h1 class="titulo">${tiene('admin') ? 'Comisiones y tareas del mes' : 'Tareas del mes'} <span>·</span> profes</h1>${vistaTareasMesCoord()}${tablaComisiones()}` : '<div class="cargando">Cargando…</div>')
       : '<div class="vacio">Tu usuario no tiene ninguna vista asignada. Avisale a Emanuel.</div>';
     const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
@@ -4218,7 +4265,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     }
     E.anclaId = null; E.anclaSaltear = null;
     E.vistaDibujada = E.vista;
-    app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
+    app.classList.toggle('con-lateral', !!menuLateral());
+    app.innerHTML = encabezado() + menuLateral() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
     app.classList.toggle('sin-entrada', mismaVista);   // la entrada animada (sube 6 px) solo al cambiar de pantalla, no al tocar una tarjeta
     const sc = app.querySelector('.cal-scroll'); if (sc) sc.scrollTop = E.calScroll != null ? E.calScroll : Number(sc.dataset.ini) || 0;
     if (mismaVista) {
@@ -4925,6 +4973,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         if (el.dataset.hecha === '1') { if (r.dia_completo) festejarDia(r); else aviso('✅ ¡Bien! Plan renovado.'); }
       } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
     }
+    else if (a === 'pmes-ver') { E.pmesVer = el.dataset.m; render(); }
     else if (a === 'planes-sede') { E.sedeElegida = el.dataset.s; E.planes = null; E.profeVer = null; render(); cargarVista(); }
     else if (a === 'panel-sede') { E.panelSede = el.dataset.s; E.panelAbierto = ''; render(); }
     else if (a === 'panel-abrir') { E.panelAbierto = E.panelAbierto === el.dataset.d ? '' : el.dataset.d; render(); }
@@ -4955,7 +5004,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       const cuerpo = document.getElementById('pl-cuerpo');
       if (cuerpo && E.pl) cuerpo.innerHTML = plTabla(); else render();
     }
-    else if (a === 'pl-sede') { E.plSede = el.dataset.s; E.plProfe = ''; E.pl = null; render(); cargarVista(); }
+    else if (a === 'pl-sede') { E.plSede = el.dataset.s; E.plProfe = ''; E.pl = MEMORIA[clavePl()] || null; render(); cargarVista(); }
     else if (a === 'pl-excel') plExcel();
     else if (a === 'tmes-quitar') { el.closest('[data-tmes-fila]').remove(); }
     else if (a === 'tmes-agregar') { app.querySelector('.tmes-editor').insertAdjacentHTML('beforeend', app.querySelector('#tpl-tmes').innerHTML); }
@@ -5386,6 +5435,14 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   setInterval(buscarVersionNueva, 10 * 60000);
 
   // (el refresco de cada 5 minutos ya lo hace refrescarSola: no se repite acá, duplicaba los pedidos)
+
+  // Para heuristicas.js (buscador «Ir a…», «dónde estoy»): lee las pestañas y navega, sin tocar datos
+  window.PulsoNav = {
+    lista: () => (cliente.sesion() ? pestanasDisponibles().map(x => ({ clave: x[0], titulo: String(x[1]).replace(/<[^>]*>/g, ''), grupo: x[2] })) : []),
+    ir: k => irA(k),
+    actual: () => E.vista,
+    iconos: ICONO_GRUPO,
+  };
 
   render();
 })();

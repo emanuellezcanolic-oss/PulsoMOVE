@@ -668,6 +668,8 @@ th.mes-actual, td.mes-actual { background: #eef6f2; }
 .liq-fila { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin: 10px 0; }
 .liq-fila > b { flex: 0 0 100%; font-size: 13px; }
 .liq-fila .campo { flex: 1 1 130px; min-width: 120px; }
+.liq-fila .campo.tarifa { flex: 1 1 100%; display: grid; grid-template-columns: minmax(160px, 1.4fr) 1fr 1fr 1.2fr; gap: 8px; align-items: end; }
+@media (max-width: 640px) { .liq-fila .campo.tarifa { grid-template-columns: 1fr 1fr; } .liq-fila .campo.tarifa > span { grid-column: 1 / -1; } }
 .liq-sub { font: 700 13px var(--display); text-transform: uppercase; letter-spacing: .05em; color: var(--gris); margin: 16px 0 6px; }
 .liq-extra { display: flex; gap: 8px; margin: 6px 0; }
 .liq-extra select, .liq-extra input { border: 1px solid var(--linea); background: var(--hoja); border-radius: 8px; padding: 8px 10px; min-width: 0; }
