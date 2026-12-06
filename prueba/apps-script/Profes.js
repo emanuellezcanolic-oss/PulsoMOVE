@@ -32,7 +32,7 @@ function fusionarProfeTareas(viejas, nuevas, hoy, ts) {
     if (!mismoCiclo) nuevasN++;
     filas.push({
       id: n.id, fecha: n.fecha, sede: n.sede, profe: n.profe, profe_dni: n.profe_dni, socio_id: n.socio_id, socio_nombre: n.socio_nombre,
-      tipo: n.tipo, accion: n.accion, vence: n.vence, alta: n.alta,
+      tipo: n.tipo, accion: n.accion, vence: n.vence, alta: n.alta, vino_vencido: n.vino_vencido, vino_plan: n.vino_plan, creado: n.creado,
       estado: mismoCiclo ? v.estado : 'pendiente', hecha_en: mismoCiclo ? v.hecha_en : '', hecha_dni: mismoCiclo ? v.hecha_dni : '',
       nota: mismoCiclo ? v.nota : '', cargada: mismoCiclo && v.cargada ? v.cargada : hoy, cerrada_en: '',
     });
@@ -58,6 +58,7 @@ function cargarProfeTareas(req, deps) {
     id: texto(t && t.id), fecha: texto(t && t.fecha), sede: texto(t && t.sede), profe: texto(t && t.profe), profe_dni: normalizarDni(t && t.profe_dni),
     socio_id: texto(t && t.socio_id), socio_nombre: texto(t && t.socio_nombre), tipo: texto(t && t.tipo), accion: texto(t && t.accion),
     vence: texto(t && t.vence), alta: texto(t && t.alta),
+    vino_vencido: numeroProfe(t && t.vino_vencido), vino_plan: numeroProfe(t && t.vino_plan), creado: texto(t && t.creado),
   }));
   const valida = t => t.id && fechaIsoValida(t.fecha) && SEDES.indexOf(t.sede) >= 0 && t.profe && t.socio_id && TIPOS_PROFE.indexOf(t.tipo) >= 0;
   if (!lista.every(valida)) falla('datos_invalidos');
@@ -106,12 +107,26 @@ function vistaTareaProfe(t, hoy) {
   return {
     id: t.id, fecha: t.fecha, sede: t.sede, profe: t.profe, socio_id: t.socio_id, socio_nombre: t.socio_nombre, tipo: t.tipo, accion: t.accion,
     vence: t.vence, alta: t.alta, estado: t.estado, hecha_en: t.hecha_en, nota: t.nota, atraso: dias,
+    vino_vencido: numeroProfe(t.vino_vencido), vino_plan: numeroProfe(t.vino_plan), creado: t.creado || '',
   };
 }
 
 const ORDEN_TIPO_PROFE = { 'Plan nuevo': 0, 'Plan vencido': 1, 'Sin plan': 2, 'Plan sin vencimiento': 3, 'Renovar plan': 4, 'Plan extra': 5 };
+
+// Veces que vino el socio (la PC las cuenta con las asistencias de MOVE); vacío = no se sabe
+function numeroProfe(v) {
+  const n = Number(v);
+  return v === '' || v == null || isNaN(n) ? '' : String(Math.max(0, Math.round(n)));
+}
+
+// Orden para cambiar planes (Emanuel, 06/12/2026): el plan se cambia todos los meses.
+//   1º el socio nuevo · 2º el plan que más veces se hizo desde que se armó (más viejo y más usado) · 3º el que vence antes · 4º el tipo de tarea y el día
 function ordenProfe(a, b) {
-  return (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0) || (ORDEN_TIPO_PROFE[a.tipo] - ORDEN_TIPO_PROFE[b.tipo]) || String(a.vence).localeCompare(String(b.vence));
+  const nuevo = t => (t.tipo === 'Plan nuevo' ? 0 : 1);
+  const usos = t => Number(t.vino_plan) || 0;
+  const vence = t => String(t.vence || '9999-12-31');
+  return (nuevo(a) - nuevo(b)) || (usos(b) - usos(a)) || (vence(a) < vence(b) ? -1 : vence(a) > vence(b) ? 1 : 0)
+    || (ORDEN_TIPO_PROFE[a.tipo] - ORDEN_TIPO_PROFE[b.tipo]) || (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
 }
 
 // Lo de un profe: hoy (lo del día y lo atrasado), los próximos días y cuánto lleva hecho.

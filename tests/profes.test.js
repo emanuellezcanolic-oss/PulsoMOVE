@@ -33,12 +33,30 @@ test('el profe ve solo lo suyo: hoy, atrasado y los próximos días', () => {
     tarea(4, { fecha: '2026-12-01' }), tarea(5, { profe: 'Profe Dos', profe_dni: '20333444' }), tarea(6, { tipo: 'Plan nuevo' })]);
   const r = pedir(d, { accion: 'profe_tareas', token: entrar(d, '20111222') });
   assert.ok(r.ok, JSON.stringify(r));
-  assert.deepEqual(r.data.mio.hoy.map(t => t.socio_id), ['2', '6', '1']);   // primero lo atrasado; el día, con el plan nuevo arriba
-  assert.equal(r.data.mio.hoy[0].atraso, 4);
+  assert.deepEqual(r.data.mio.hoy.map(t => t.socio_id), ['6', '2', '1']);   // el plan nuevo arriba; sin datos de visitas, por vencimiento y tipo
+  assert.equal(r.data.mio.hoy[1].atraso, 4);
   assert.deepEqual(r.data.mio.proximas.map(t => t.socio_id), ['3']);        // lo de diciembre todavía no
   assert.equal(r.data.mio.resumen.atrasadas, 1);
   assert.equal(r.data.mio.resumen.nuevos, 1);
   assert.equal(r.data.equipo, undefined);
+});
+
+test('orden para cambiar planes: nuevo, después el plan más usado, después el que vence antes (06/12/2026)', () => {
+  const d = entorno();
+  cargar(d, [
+    tarea(1, { vence: '2026-11-05', vino_plan: '8', vino_vencido: '2' }),
+    tarea(2, { vence: '2026-11-08', vino_plan: '21', vino_vencido: '11', creado: '2026-10-05' }),
+    tarea(3, { vence: '2026-11-02', vino_plan: '8' }),
+    tarea(4, { tipo: 'Plan nuevo', vence: '' }),
+    tarea(5, { vence: '2026-11-20' }),
+  ]);
+  const r = pedir(d, { accion: 'profe_tareas', token: entrar(d, '20111222') });
+  assert.deepEqual(r.data.mio.hoy.map(t => t.socio_id), ['4', '2', '3', '1', '5']);
+  const t2 = r.data.mio.hoy[1];
+  assert.equal(t2.vino_plan, '21');
+  assert.equal(t2.vino_vencido, '11');
+  assert.equal(t2.creado, '2026-10-05');
+  assert.equal(r.data.mio.hoy[4].vino_plan, '');   // sin dato: no se inventa
 });
 
 test('recepción no entra a lo de los profes', () => {

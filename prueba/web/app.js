@@ -994,14 +994,31 @@ function bloqueIdeas(D, cuantas) {
 
   function detallePlan(t) {
     if (t.tipo === 'Plan nuevo') return `Socio nuevo${t.alta ? ' desde el ' + ddmm(t.alta) : ''}`;
-    if (t.vence) return (t.vence < E.planes.hoy ? 'Venció el ' : 'Vence el ') + ddmm(t.vence);
+    if (t.vence) {
+      const dias = t.vence < E.planes.hoy ? Math.round((Date.parse(E.planes.hoy) - Date.parse(t.vence)) / 86400000) : 0;
+      return (dias ? 'Se le venció el ' : 'Vence el ') + ddmm(t.vence) + (dias ? ` · hace ${dias} día${dias > 1 ? 's' : ''}` : '');
+    }
     return t.tipo;
+  }
+
+  // Cuánto usó el socio su plan: lo que el profe necesita para decidir si ya es hora de cambiarlo (Emanuel, 06/12/2026).
+  // El plan se cambia todos los meses; con 12 veces o más (3 por semana en un mes) o 4 veces con el plan vencido, ya se usó de más.
+  const USOS_PLAN_MES = 12, USOS_VENCIDO = 4, USOS_VENCIDO_MUCHO = 8;
+  function usoPlan(t) {
+    if (t.tipo === 'Plan nuevo' || t.vino_plan === '' || t.vino_plan == null) return '';
+    const vp = Number(t.vino_plan), vv = t.vino_vencido === '' || t.vino_vencido == null ? null : Number(t.vino_vencido);
+    const vencido = t.vence && t.vence < E.planes.hoy;
+    const toca = vp >= USOS_PLAN_MES || (vv != null && vv >= USOS_VENCIDO);
+    return `<span class="uso-plan">${vencido && vv != null ? `<span>Ya vino <b>${vez(vv)}</b> desde que se le venció</span>` : ''}
+      <span>Hizo este plan <b>${vez(vp)}</b> desde que se armó${t.creado ? ' el ' + esc(ddmm(t.creado)) : ''}</span>
+      ${toca ? `<span class="uso-aviso${vv != null && vv >= USOS_VENCIDO_MUCHO ? ' mucho' : ''}">⚠️ Ya lo usó de más: es hora de modificarlo o customizarlo</span>` : ''}</span>`;
   }
 
   function tarjetaPlan(t, i, puedeMarcar, puedeTraer) {
     return `<article class="tarjeta${t.estado === 'hecha' ? ' hecha' : ''}" style="--i:${i}"><div class="cabeza">
         <span class="socio">${nomSocio(t, 'routines')}</span>${estadoPlan(t)}
         <span class="situacion"><b>${esc(t.tipo)}</b> · ${esc(detallePlan(t))}</span>
+        ${usoPlan(t)}
         <span class="accion">${esc(t.accion)}</span>
         ${t.nota ? `<span class="nota">“${esc(t.nota)}”</span>` : ''}
       </div>
@@ -1615,7 +1632,7 @@ function bloqueIdeas(D, cuantas) {
       ${avisoAusencia(M)}
       ${avisoTareasMes(M)}
       ${M.pendientes_socio && M.pendientes_socio.abiertos.length ? PDS.bloqueProfe(M, E.planes.hoy) : ''}
-      <p class="bajada">Primero el socio nuevo, después los vencidos y después los que están por vencer.</p>
+      <p class="bajada">Primero el socio nuevo; después el plan que más veces se hizo (el más viejo y usado), y a igual uso, el que vence antes. El plan se cambia todos los meses.</p>
       ${bandaConcentrado(M)}
       ${nuevos.length ? `<section class="grupo"><h2>🆕 Plan nuevo, hoy <span class="cuenta">${nuevos.length}</span></h2>${nuevos.map(t => tarjetaPlan(t, i++, true)).join('')}</section>` : ''}
       ${resto.length ? `<section class="grupo"><h2>Para renovar hoy <span class="cuenta">${resto.length}</span></h2>${resto.map(t => tarjetaPlan(t, i++, true)).join('')}</section>`

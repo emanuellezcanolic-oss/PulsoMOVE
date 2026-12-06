@@ -248,9 +248,9 @@
     const B = '55555555', Z = '55555556';
     const profe_tareas = [
       pp(1, 'Profe Mañana (práctica)', B, hoy, 'Plan nuevo', '', { alta: hoy }),
-      pp(2, 'Profe Mañana (práctica)', B, diaHabilAntes(hoy, 1), 'Plan vencido', diaHabilAntes(hoy, 6)),
-      pp(3, 'Profe Mañana (práctica)', B, hoy, 'Plan vencido', diaHabilAntes(hoy, 3)),
-      pp(4, 'Profe Mañana (práctica)', B, hoy, 'Renovar plan', diaHabilDespues(hoy, 2)),
+      pp(2, 'Profe Mañana (práctica)', B, diaHabilAntes(hoy, 1), 'Plan vencido', diaHabilAntes(hoy, 20), { vino_vencido: '11', vino_plan: '21', creado: diaHabilAntes(hoy, 50) }),
+      pp(3, 'Profe Mañana (práctica)', B, hoy, 'Plan vencido', diaHabilAntes(hoy, 3), { vino_vencido: '2', vino_plan: '9', creado: diaHabilAntes(hoy, 28) }),
+      pp(4, 'Profe Mañana (práctica)', B, hoy, 'Renovar plan', diaHabilDespues(hoy, 2), { vino_vencido: '0', vino_plan: '13', creado: diaHabilAntes(hoy, 28) }),
       pp(5, 'Profe Mañana (práctica)', B, diaHabilDespues(hoy, 1), 'Renovar plan', diaHabilDespues(hoy, 3)),
       pp(6, 'Profe Mañana (práctica)', B, diaHabilDespues(hoy, 1), 'Renovar plan', diaHabilDespues(hoy, 4)),
       pp(7, 'Profe Mañana (práctica)', B, diaHabilDespues(hoy, 2), 'Renovar plan', diaHabilDespues(hoy, 5)),
