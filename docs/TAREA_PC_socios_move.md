@@ -11,11 +11,13 @@ La dejó escrita la sesión «MOVE planificador» (en la nube), que no puede toc
    Después `update-deployment` del **mismo** deployment (misma URL).
 2. Verificar que el servidor tomó el código: mandar `{"accion":"cargar_socios_move","clave":"x","filas":[]}` a la URL de `web/config.js`.
    Tiene que responder error `clave`. Si responde `datos_invalidos`, el deploy no tomó: frenar y avisar a Emanuel.
-3. Armar `pulso_socios_move.py` igual que `pulso_socios_sede.py`: sube **todos** los socios de todas las sedes con la clave de carga
-   (`%USERPROFILE%\.move\pulso_clave.txt`). Cada fila tiene los campos de «Socios de MOVE en Entrenamiento» en `docs/instalar-backend.md`:
+3. Armar el proceso que sube los socios, **con la misma herramienta y el mismo lenguaje que ya usan los otros procesos que suben datos a PulsoMOVE en esta PC**
+   (no hace falta que sea Python: puede ser `movecli`, PowerShell, Node o lo que ya esté en uso; mirar cómo sube hoy `socios_sede` y copiar ese estilo).
+   Tiene que subir **todos** los socios de todas las sedes, con la clave de carga (`%USERPROFILE%\.move\pulso_clave.txt`), un POST a la URL de `web/config.js`.
+   Cada fila tiene los campos de «Socios de MOVE en Entrenamiento» en `docs/instalar-backend.md`:
    obligatorios `socio_id`, `nombre` y `sede` (`bolson`, `bariloche` o `puelo`); opcionales `fnac`, `sexo`, `peso`, `altura`, `objetivo`,
    `nivel` (**tal cual está en MOVE**, no traducirlo), `lesiones`, `email` y `extra` (objeto con otros datos útiles de MOVE).
-   `movecli` ya está instalado y actualizado en esta PC: usarlo, o la misma API que ya usa `pulso_socios_sede.py`.
+   Los datos salen de MOVE por la misma vía que ya se usa para `socios_sede`; `movecli` ya está instalado y actualizado en esta PC.
 4. Correrlo una vez. Informar **solo**: cuántas filas subió, cuántas se descartaron y qué valores **distintos** de `nivel` aparecen
    (por ejemplo A, B, C o Principiante...), sin nombres de socios. Después programarlo una vez por día, como los otros.
 5. Avisar a Emanuel: que escriba **«ya cargó los datos»** en el chat «MOVE planificador», para que se publique la pantalla.
