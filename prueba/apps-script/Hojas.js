@@ -35,6 +35,10 @@ const COLUMNAS = {
   avisos: ['dni', 'clave', 'ts', 'nombre'],
   reservas_qr: ['id', 'fecha', 'sede', 'socio_id', 'socio', 'clase', 'profe', 'hora', 'fin', 'estado', 'desde_ts', 'cerrada_ts', 'recordado_ts', 'recordado_dni', 'resuelta_ts', 'resuelta_dni', 'resultado', 'detalle'],
   servidor: ['ts', 'evento', 'accion', 'dueno', 'ms'],
+  // Entrenamiento (Entrenamiento.js, 07/12/2026): atletas y sus planes. tests y metricas van como JSON; borrado '1' = ocultado, no perdido
+  entr_atletas: ['id', 'nombre', 'fnac', 'sexo', 'peso', 'altura', 'dep', 'nivel', 'email', 'lesiones', 'vam_t', 'vam_k', 'ftp', 'obj', 'notas', 'tests', 'metricas',
+                 'creado', 'creado_dni', 'creado_nombre', 'actualizado', 'actualizado_dni', 'actualizado_nombre', 'n_planes', 'ultimo_plan', 'borrado'],
+  entr_planes: ['id', 'atleta_id', 'fecha', 'dep', 'obj', 'nivel', 'txt', 'por_dni', 'por_nombre', 'ts', 'borrado'],
   cierres: ['fecha', 'ts', 'dni', 'nombre', 'sede', 'animo', 'respuestas', 'comentario', 'hechas', 'pendientes', 'mensajes', 'consultas', 'sala', 'profes', 'lo_mejor', 'equipo', 'socios', 'pregunta'],
   // PulsoMOVE Profes: planes a renovar por profe. No confundir con `profes`, que es la llegada por QR
   profe_tareas: ['id', 'fecha', 'sede', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'tipo', 'accion', 'vence', 'alta', 'estado', 'hecha_en', 'hecha_dni', 'nota', 'cargada', 'cerrada_en', 'vino_vencido', 'vino_plan', 'creado'],
@@ -242,6 +246,12 @@ function depsGoogle() {
       CLAVE_CARGA: p.getProperty('CLAVE_CARGA'),
       SECRETO_TOKEN: p.getProperty('SECRETO_TOKEN'),
       PIMIENTA: p.getProperty('PIMIENTA'),
+      GROQ_KEY: p.getProperty('GROQ_KEY'),   // la IA del generador de entrenamiento; solo la usa el servidor (Entrenamiento.js)
+    },
+    // Salida a internet, solo para la IA. Devuelve el estado y el cuerpo tal cual, también en los errores (un 429 trae cuánto esperar).
+    http: (url, o) => {
+      const r = UrlFetchApp.fetch(url, { method: o.method, headers: o.headers, payload: o.body, contentType: 'application/json', muteHttpExceptions: true });
+      return { status: r.getResponseCode(), cuerpo: r.getContentText() };
     },
   };
 }
@@ -322,6 +332,7 @@ function iniciarClave(req) {
 function revisarInstalacion() {
   const p = propiedades();
   ['ID_PLANILLA', 'SECRETO_TOKEN', 'PIMIENTA', 'CLAVE_CARGA'].forEach(k => Logger.log(k + ': ' + (p.getProperty(k) ? 'puesta' : 'FALTA')));
+  Logger.log('GROQ_KEY (opcional, para la pestaña Entrenamiento): ' + (p.getProperty('GROQ_KEY') ? 'puesta' : 'falta'));
   if (!p.getProperty('CLAVE_CARGA')) Logger.log('AVISO: falta CLAVE_CARGA. Mandarla con iniciar_clave (paso 7 de docs/instalar-backend.md) antes de que lo haga otra persona.');
 }
 

@@ -74,17 +74,19 @@ test('lo que escribe el modelo (o una persona) nunca se ejecuta: el plan y la re
 });
 
 test('la cabecera de impresión escapa el nombre, el objetivo y quién imprime', async () => {
-  const r = await M.generar('nuevo', params({ sem: '4', dias: '3', obj: '<i>x</i>', atleta: atleta({ nombre: '<b>Ana</b>' }) }), Object.assign(hooks(), { profe: '"><script>1</script>' }));
+  const r = await M.generar('nuevo', params({ sem: '4', dias: '3', obj: '<i>x</i>', atleta: atleta({ nombre: '<b>Ana</b>' }) }), hooks());
+  M.usarCabecera('x.png"><script>2</script>', '"><script>1</script>');
   const cab = M.cabeceraImpresion(r.a, r.dep, r.obj);
   assert.equal(/<script|<b>Ana|<i>x/.test(cab), false);
   assert.match(cab, /&lt;b&gt;Ana/);
+  M.usarCabecera('', '');
 });
 
 test('el plan se devuelve en formato ficha y corregido, con el aviso de revisión', async () => {
   const r = await M.generar('nuevo', params({ sem: '4', dias: '3' }), hooks(() => ok(CANNED + '\nPR | 5\' | high-cadence suave')));
   assert.equal(r.parcial, false);
   assert.ok(r.semanas >= 1);
-  assert.match(r.html, /class="ficha"/);
+  assert.match(r.html, /class="ent-ficha"/);
   assert.equal(/high-cadence/i.test(r.txt), false);   // los anglicismos se traducen en código
   assert.equal(typeof r.revision, 'string');
 });
@@ -115,7 +117,7 @@ test('si la IA se corta a mitad de camino, el plan parcial no se tira', async ()
   assert.equal(r.parcial, true);
   assert.ok(r.semanas >= 1 && r.semanas < 24);
   assert.ok(r.error && r.error.status === 500);
-  assert.match(r.html, /class="ficha"/);
+  assert.match(r.html, /class="ent-ficha"/);
 });
 
 test('clave inválida y modelo dado de baja se distinguen por el estado, para que la pantalla decida qué hacer', async () => {

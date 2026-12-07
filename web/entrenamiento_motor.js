@@ -7,6 +7,8 @@
 (function (raiz) {
 let _H=null;   // lo que la pantalla le presta al motor: progreso(msg) y llamarIA(ruta, cuerpo)
 let _modelo="";
+let _cab={logo:"",profe:""};   // membrete de impresión: logo del club y quién imprime
+function usarCabecera(logo,profe){_cab={logo:String(logo||""),profe:String(profe||"")}}
 function getGroqModel(){return _modelo||GROQ_MODEL_FALLBACK}
 function usarModelo(m){_modelo=String(m||"")}
 function respuestaIA(r){
@@ -378,7 +380,7 @@ function renderFicha(f){
     const der=[s.total,s.etiqueta].filter(Boolean).join(" · ");
     return `<tr class="fwk"><td colspan="3">SEMANA ${s.n}${der?'<span>'+esc(der)+'</span>':''}</td></tr>`+filas;
   }).join("");
-  return `<div class="ficha">${bases}<table class="ftab">${semanas}</table></div>`;
+  return `<div class="ent-ficha">${bases}<table class="ftab">${semanas}</table></div>`;
 }
 
 /* El plan le mandaba "juego reducido 3 vs 3" y "sentadilla con carga" a un
@@ -1106,10 +1108,10 @@ function panelRevision(avisos,corregidos){
 /* El membrete solo existía en la pantalla del atleta: imprimir desde el
    generador salía sin logo, sin nombre y sin fecha. */
 function cabeceraImpresion(a,dep,obj){
-  const src=(_H&&_H.logo)||"";
+  const src=_cab.logo;
   const hoy=new Date().toLocaleDateString("es-AR");
   return `<div class="print-hdr">
-    ${src?`<img src="${src}" style="width:52px;height:52px;object-fit:contain">`:""}
+    ${src?`<img src="${esc(src)}" style="width:52px;height:52px;object-fit:contain">`:""}
     <div style="margin-left:14px">
       <div style="font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:3px">THE MOVE CLUB</div>
       <div style="font-size:11px;color:#666;letter-spacing:2px">PLAN DE ENTRENAMIENTO</div>
@@ -1117,13 +1119,13 @@ function cabeceraImpresion(a,dep,obj){
     <div style="margin-left:auto;text-align:right;font-size:12px">
       <div style="font-weight:700;font-size:16px">${esc(a?a.nombre:"")}</div>
       <div style="color:#666">${esc(dep||"")}${obj?" · "+esc(obj):""}</div>
-      <div style="color:#666">${hoy} · Prof. ${esc((_H&&_H.profe)||"")}</div>
+      <div style="color:#666">${hoy} · Prof. ${esc(_cab.profe)}</div>
     </div>
   </div>`;
 }
 
 function generar(modo,P,H){return generarPlan(modo,P,H)}
-const exportar={generar,usarModelo,elegirModelo,GROQ_MODEL_EXCLUDE,GROQ_MODEL_FALLBACK,parsearFicha,renderFicha,mdToHtml,corregirAnglicismos,auditarPlan,panelRevision,cabeceraImpresion,
+const exportar={generar,usarModelo,usarCabecera,elegirModelo,GROQ_MODEL_EXCLUDE,GROQ_MODEL_FALLBACK,parsearFicha,renderFicha,mdToHtml,corregirAnglicismos,auditarPlan,panelRevision,cabeceraImpresion,
   contarSemanas,isFieldSport,FIELD_SPORTS,edad,wtotal,calcACWR,esc,bloqueNivel,groqErrorMsgDe:groqErrorMsg,leerLimites,
   _afinacion:{planificarTramos,salidaParaTramo,salidaQueEntra,estTok,MARGEN_TPM,TOPE_SALIDA,GROQ_TPM}};
 if (typeof module !== 'undefined' && module.exports) module.exports = exportar;

@@ -1,0 +1,573 @@
+// PulsoMOVE · Entrenamiento: atletas, planes y generador de planes con IA (Emanuel, 07/12/2026).
+// Es EntrenadorMOVE traído adentro. La ven profes, kinesiólogos, coordinación y administración; recepción no.
+// app.js lo crea con lo que necesita y le pasa las acciones "ent-…" y los formularios "ent-…". El motor del generador (prompt,
+// armado por tramos, formato ficha, revisión) está en entrenamiento_motor.js; el servidor, en apps-script/Entrenamiento.js.
+// Todo lo que se dibuja desde datos pasa por esc(): las fichas y los planes los comparte todo el equipo.
+(function (raiz) {
+  const DEP_RES = ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Triatlón', 'Duatlón', 'Remo', 'Esquí de Fondo', 'Spinning / Indoor', 'Caminata / Trekking'];
+  const DEP_CAMPO = ['Fútbol', 'Rugby', 'Hockey', 'Basketball', 'Tenis', 'Voley', 'Pádel', 'Atletismo de Campo', 'Deportes de Combate'];
+  const NIVELES = ['Principiante', 'Intermedio', 'Avanzado', 'Competitivo', 'Élite'];
+  const OBJ = [
+    ['Deportes de campo', ['Pretemporada — Base física', 'En temporada — Mantenimiento y rendimiento', 'Período competitivo — Pico de forma', 'Postemporada — Recuperación activa', 'Mejorar potencia y explosividad', 'Mejorar velocidad y aceleración (sprint)', 'Prevención de lesiones']],
+    ['Salud', ['Bajar de peso', 'Mejorar salud cardiovascular', 'Iniciarse en el deporte', 'Recuperación y rehabilitación']],
+    ['Competencia', ['5K', '10K', 'Media Maratón (21K)', 'Maratón (42K)', 'Trail corto (hasta 25K)', 'Trail medio (25-50K)', 'Ultra Trail (+50K)', 'Triatlón Sprint', 'Triatlón Olímpico', 'Ironman', 'Ciclismo en ruta', 'MTB XCO', 'Mejorar marca personal']],
+  ];
+  const MEDICION = ['Por km y ritmo (min/km)', 'Por tiempo y FC', 'Combinación km + tiempo + FC', 'Potencia y TSS (ciclismo)', 'Metros y tiempos (natación)'];
+  const FONDO = ['Sábado', 'Domingo', 'Viernes', 'Jueves'];
+  const TEMPORADA = [['pretemporada', 'Pretemporada (8-12 sem antes)'], ['preparacion', 'Período preparatorio general'], ['temporada', 'En temporada (competencias semanales)'], ['postemporada', 'Postemporada / Transición']];
+  // El orden importa: el motor arma el prompt con las casillas en este orden, igual que EntrenadorMOVE
+  const LUGARES = ['Parque o aire libre', 'Calle o vereda', 'Pista de atletismo', 'Senderos o montaña', 'Gimnasio', 'Casa (poco espacio)', 'Cancha o club', 'Pileta'];
+  const MATERIAL = ['Sin material', 'Bandas elásticas', 'Mancuernas o pesas', 'Soga', 'Conos o marcas', 'Pelota', 'Compañeros para entrenar', 'Reloj con pulso'];
+  const TESTS = ['VAM 2000m', 'Cooper 12min', 'FTP 20min (ciclismo)', 'VO2max estimado', 'FC reposo', 'FC máxima', 'Umbral anaeróbico', 'Tiempo en 5K', 'Tiempo en 10K', 'Tiempo en 21K', 'Tiempo en 42K', 'Otro'];
+  const DOLOR = [['1-3', 'Leve: seguir con modificaciones'], ['4-6', 'Moderado: bajar la carga bastante'], ['7-10', 'Severo: descanso activo y derivar']];
+  const DIAS_SEM = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom'];
+  const NOMBRE_DIA = { lun: 'Lun', mar: 'Mar', mie: 'Mié', jue: 'Jue', vie: 'Vie', sab: 'Sáb', dom: 'Dom' };
+
+  // Estilos del plan: se usan en pantalla (con los colores de PulsoMOVE) y en la hoja que se imprime (con los mismos colores fijos)
+  const CSS_FICHA = `
+.ent-ficha{font-size:13px;line-height:1.5}
+.ent-ficha .fbases{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.ent-ficha .fbx{flex:1;min-width:190px;border:1px solid var(--linea);background:var(--suave);border-radius:6px;padding:9px 12px}
+.ent-ficha .fbx h4{margin:0 0 5px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--verde-texto)}
+.ent-ficha .fbx.ojo{border-color:var(--rojo);background:var(--rojo-claro)}
+.ent-ficha .fbx.ojo h4{color:var(--rojo)}
+.ent-ficha .fbx ol{margin:0;padding-left:17px}
+.ent-ficha .fbx li{margin-bottom:2px}
+.ent-ficha .ftab{width:100%;border-collapse:collapse;margin:0}
+.ent-ficha .fwk td{background:var(--verde-texto);color:#fff;font-weight:700;letter-spacing:1.5px;font-size:13px;padding:5px 11px;border-radius:3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.ent-ficha .fwk span{float:right;font-weight:400;font-size:11px;opacity:.9;letter-spacing:.5px}
+.ent-ficha .ftab th{width:62px;text-align:left;vertical-align:top;padding:6px 7px 6px 2px;font-size:13px;border-bottom:1px solid var(--linea);font-weight:600}
+.ent-ficha .ftab th i{display:block;font-style:normal;font-weight:400;font-size:11px;color:var(--verde-texto)}
+.ent-ficha .fet{width:118px;vertical-align:top;padding:6px 9px 6px 0;font-size:11px;color:var(--gris);text-align:right;border-bottom:1px solid var(--linea);line-height:1.55;white-space:nowrap}
+.ent-ficha .fco{vertical-align:top;padding:6px 0 6px 10px;border-bottom:1px solid var(--linea);border-left:2px solid var(--linea);line-height:1.55}
+.ent-ficha .fnota{color:var(--gris);font-style:italic}
+.ent-ficha .fnom{display:inline-block;color:var(--verde-texto);letter-spacing:1px;text-transform:uppercase;font-size:11px;margin-bottom:2px}
+.ent-ficha .falt{color:var(--gris);font-size:12px}
+.ent-ficha .ftab tr{page-break-inside:avoid}
+@media (max-width:520px){.ent-ficha .fet{width:auto;white-space:normal;text-align:left}.ent-ficha .ftab th{width:44px}}
+`;
+
+  const CSS = CSS_FICHA + `
+.ent h2{font:700 16px var(--display);margin:22px 0 8px}
+.ent-aclara{color:var(--gris);font-size:12.5px;margin:4px 0 0}
+.ent-barra{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.ent-buscar{flex:1;min-width:180px;padding:10px 12px;border:1.5px solid var(--linea);border-radius:var(--radio);background:var(--hoja)}
+.ent-lista{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));margin-top:6px}
+.ent-card{display:block;width:100%;text-align:left;background:var(--hoja);border:1px solid var(--linea);border-radius:var(--radio);padding:12px 14px;box-shadow:var(--sombra)}
+.ent-card b{display:block;font:700 15px/1.2 var(--display);margin-bottom:3px}
+.ent-meta{color:var(--gris);font-size:12.5px}
+.ent-pie{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.ent-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--suave);color:var(--tinta)}
+.ent-pill.n-prin{background:var(--verde-claro);color:var(--verde-texto)}
+.ent-pill.n-inte{background:#dbe7f3;color:#244a73}
+.ent-pill.n-alto{background:var(--naranja-claro);color:#7a5209}
+.ent-pill.ok{background:var(--verde-claro);color:var(--verde-texto)}
+.ent-pill.medio{background:var(--naranja-claro);color:#7a5209}
+.ent-pill.mal{background:var(--rojo-claro);color:var(--rojo)}
+.ent-caja{background:var(--hoja);border:1px solid var(--linea);border-radius:var(--radio);padding:14px;margin:12px 0}
+.ent-aviso{background:var(--naranja-claro);color:#7a5209;border-radius:8px;padding:8px 11px;font-size:13px;margin:8px 0}
+.ent-alerta{background:var(--rojo-claro);color:var(--rojo);border-radius:8px;padding:8px 11px;font-size:13.5px;margin:8px 0}
+.ent-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.ent-grid .campo{display:grid;gap:4px;font-size:13px;font-weight:600}
+.ent-grid .campo input,.ent-grid .campo select,.ent-grid .campo textarea{width:100%;padding:9px 11px;border:1.5px solid var(--linea);border-radius:8px;background:var(--hoja);font-weight:400}
+.ent-grid .campo.ancho{grid-column:1/-1}
+.ent-checks{display:flex;flex-wrap:wrap;gap:2px 14px}
+.ent-checks label{display:inline-flex;gap:6px;align-items:center;font-size:13.5px;padding:4px 0}
+.ent-fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ent-plan{border:1px solid var(--linea);border-radius:var(--radio);background:var(--hoja);padding:14px;margin:10px 0}
+.ent-plan-item{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--suave)}
+.ent-prog{border:1.5px dashed var(--verde);border-radius:var(--radio);padding:16px;margin:12px 0;background:var(--verde-claro);color:var(--verde-texto);font-weight:600}
+.ent-prog small{display:block;font-weight:400;margin-top:4px}
+.ent-met{width:100%;border-collapse:collapse;font-size:13px}
+.ent-met th,.ent-met td{padding:5px 6px;border-bottom:1px solid var(--suave);text-align:right}
+.ent-met th:first-child,.ent-met td:first-child{text-align:left}
+.ent-met-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:6px;margin-top:10px}
+.ent-met-form input{width:100%;padding:7px 8px;border:1.5px solid var(--linea);border-radius:8px;background:var(--hoja)}
+.ent-svg{width:100%;height:90px;display:block;margin:6px 0}
+.ent-x{background:none;border:0;color:var(--gris);font-size:15px;padding:2px 6px}
+`;
+
+  const CSS_IMPRESION = `
+:root{--verde:#798254;--verde-texto:#5a6240;--linea:#e4e4e4;--gris:#777;--hoja:#fff;--suave:#f7faf6;--tinta:#000;--rojo:#a93226;--rojo-claro:#fdf4f3}
+@page{margin:14mm}
+body{font:9pt/1.38 'Helvetica Neue',Arial,sans-serif;color:#000;margin:0}
+.print-hdr{display:flex;align-items:center;border-bottom:2px solid #5a6240;padding-bottom:10px;margin-bottom:14px}
+h2,h3{font-size:11pt;margin:12px 0 4px}
+p{margin:4px 0}
+` + CSS_FICHA;
+
+  function crear(c) {
+    const esc = c.esc;
+    const M = raiz.PulsoMotor;
+    const cliente = c.cliente;
+    const LOGO = (() => { try { return new URL('web/logo.png', raiz.document.baseURI).href; } catch (e) { return ''; } })();
+    const nombre = () => (cliente.sesion() || {}).nombre || '';
+    const esCoord = () => c.tiene('admin') || c.tiene('coordinador');
+
+    const S = {
+      listo: false, v: 'lista', id: null, buscar: '', editar: null, planes: {}, plan: null, editarTexto: false, lesionAbierta: false, modeloListo: false,
+      form: formVacio(), gen: { estado: 'libre' },
+    };
+
+    function formVacio() {
+      return { atletaId: '', dep: 'Running', dep2: '', obj: '', dias: '4', sem: '12', mon: MEDICION[0], fondoDia: 'Sábado', fechaEvento: '', notas: '', posicion: '', temporada: 'pretemporada',
+        lugares: ['Parque o aire libre'], material: ['Sin material'], lesionDetalle: '', lesionNivel: '1-3' };
+    }
+
+    // Los estilos se agregan una sola vez, con prefijo propio: no tocan nada de lo que ya existe
+    if (raiz.document && !raiz.document.getElementById('ent-estilos')) {
+      const st = raiz.document.createElement('style');
+      st.id = 'ent-estilos';
+      st.textContent = CSS;
+      raiz.document.head.appendChild(st);
+    }
+
+    const atl = id => S.atletas.find(a => a.id === id);
+    const canon = (lista, marcadas) => lista.filter(x => (marcadas || []).indexOf(x) >= 0);
+    const num = v => String(Math.round(Number(v) * 10) / 10).replace('.', ',');
+
+    // ---------- Datos ----------
+
+    async function cargar() {
+      const r = await cliente.llamar('entr_atletas', {});
+      S.atletas = r.atletas;
+      S.listo = true;
+      if (S.id && !atl(S.id)) { S.id = null; if (S.v === 'ficha' || S.v === 'editar') S.v = 'lista'; }
+    }
+
+    async function cargarPlanes(id) {
+      const r = await cliente.llamar('entr_planes', { atleta_id: id });
+      S.planes[id] = r.planes;
+    }
+
+    // Guarda solo lo que cambió. Si otra persona tocó la ficha mientras tanto, el servidor avisa y se recarga en vez de pisarla.
+    async function guardarAtleta(datos) {
+      const a = atl(S.id);
+      try {
+        const r = await cliente.llamar('entr_atleta_guardar', { atleta: Object.assign({ id: a.id }, datos), base: a.actualizado });
+        const i = S.atletas.findIndex(x => x.id === a.id);
+        S.atletas[i] = r.atleta;
+        return r.atleta;
+      } catch (e) {
+        if (e.codigo === 'entr_conflicto') { await cargar(); c.recargar(); }
+        throw e;
+      }
+    }
+
+    // ---------- Pantallas ----------
+
+    function nivelClase(n) { return /^principiante/i.test(n) ? 'n-prin' : /^intermedio/i.test(n) ? 'n-inte' : 'n-alto'; }
+
+    function acwrPill(a) {
+      const v = M.calcACWR(a);
+      if (!v) return '';
+      const cls = v < 0.8 ? 'medio' : v <= 1.3 ? 'ok' : v <= 1.5 ? 'medio' : 'mal';
+      return `<span class="ent-pill ${cls}" title="Carga de esta semana comparada con la de las últimas cuatro">Carga ${v.toFixed(2).replace('.', ',')}</span>`;
+    }
+
+    function tarjetas() {
+      const q = S.buscar.trim().toLowerCase();
+      const xs = S.atletas.filter(a => !q || (a.nombre + ' ' + a.dep).toLowerCase().indexOf(q) >= 0);
+      if (!xs.length) return `<p class="ent-aclara">${S.atletas.length ? 'No hay nadie con ese nombre.' : 'Todavía no hay atletas cargados. Tocá «Nuevo atleta» para empezar.'}</p>`;
+      return xs.map(a => `<button class="ent-card" data-accion="ent-abrir" data-id="${esc(a.id)}"><b>${esc(a.nombre)}</b>
+        <span class="ent-meta">${esc(a.dep || 'Sin deporte')}${a.fnac ? ' · ' + M.edad(a.fnac) + ' años' : ''}</span>
+        <span class="ent-pie">${a.nivel ? `<span class="ent-pill ${nivelClase(a.nivel)}">${esc(a.nivel)}</span>` : ''}<span class="ent-pill">${a.n_planes} ${a.n_planes === 1 ? 'plan' : 'planes'}</span>${acwrPill(a)}</span></button>`).join('');
+    }
+
+    function vistaLista() {
+      return `<h1 class="titulo">Entrenamiento <span>·</span> atletas</h1>
+        <p class="ent-aclara">Fichas y planes de todos los socios del club. Las fichas incluyen datos de salud: son de uso interno del equipo.</p>
+        <div class="ent-barra"><input class="ent-buscar" data-ent="buscar" type="search" placeholder="Buscar por nombre o deporte" value="${esc(S.buscar)}" aria-label="Buscar atleta">
+          <button class="boton verde" data-accion="ent-nuevo">➕ Nuevo atleta</button><button class="boton claro" data-accion="ent-ir-generar" data-id="">✨ Generar un plan</button></div>
+        <div class="ent-lista" id="ent-lista">${tarjetas()}</div>`;
+    }
+
+    const opcion = (v, t, sel) => `<option value="${esc(v)}"${String(sel) === String(v) ? ' selected' : ''}>${esc(t == null ? v : t)}</option>`;
+    const selectDep = (name, valor, conVacio) => `<select name="${name}" data-ent="${name}">${conVacio ? opcion('', '— solo el deporte principal —', valor) : ''}<optgroup label="Resistencia">${DEP_RES.map(d => opcion(d, d, valor)).join('')}</optgroup><optgroup label="Deportes de campo">${DEP_CAMPO.map(d => opcion(d, d, valor)).join('')}</optgroup></select>`;
+
+    function vistaEditar() {
+      const e = S.editar || {};
+      const nuevo = !e.id;
+      const campo = (n, t, extra) => `<label class="campo">${t}<input name="${n}" value="${esc(e[n] || '')}" ${extra || ''}></label>`;
+      const depActual = e.dep || 'Running';
+      const deps = DEP_RES.map(d => (d === 'Spinning / Indoor' ? 'Spinning' : d)).concat(DEP_CAMPO);
+      const depOpc = deps.indexOf(depActual) < 0 && depActual ? [depActual] : [];   // un deporte viejo de la ficha no se pierde
+      return `<h1 class="titulo">${nuevo ? 'Nuevo atleta' : 'Editar ficha'}</h1>
+        <form class="ent-caja" data-form="ent-atleta" autocomplete="off"><div class="ent-grid">
+          ${campo('nombre', 'Nombre completo', 'required maxlength="120" placeholder="Nombre y apellido"')}
+          ${campo('fnac', 'Fecha de nacimiento', 'type="date"')}
+          <label class="campo">Sexo<select name="sexo"><option value=""></option>${['Masculino', 'Femenino', 'No binario'].map(x => opcion(x, x, e.sexo)).join('')}</select></label>
+          ${campo('peso', 'Peso (kg)', 'inputmode="decimal" maxlength="8" placeholder="70"')}
+          ${campo('altura', 'Altura (cm)', 'inputmode="decimal" maxlength="8" placeholder="170"')}
+          <label class="campo">Deporte principal<select name="dep">${depOpc.map(d => opcion(d, d, depActual)).join('')}<optgroup label="Resistencia">${DEP_RES.map(d => (d === 'Spinning / Indoor' ? 'Spinning' : d)).map(d => opcion(d, d, depActual)).join('')}</optgroup><optgroup label="Deportes de campo">${DEP_CAMPO.map(d => opcion(d, d, depActual)).join('')}</optgroup></select></label>
+          <label class="campo">Nivel<select name="nivel">${NIVELES.map(n => opcion(n, n, e.nivel || 'Intermedio')).join('')}</select></label>
+          ${campo('email', 'Email', 'type="email" maxlength="120" placeholder="atleta@email.com"')}
+          <label class="campo ancho">Historial de lesiones y cirugías<textarea name="lesiones" rows="2" maxlength="2000" placeholder="Ej: rodilla izquierda (2023)">${esc(e.lesiones || '')}</textarea></label>
+          ${campo('vamT', 'Test VAM 2000 m (mm:ss)', 'maxlength="5" placeholder="08:30"')}
+          ${campo('ftp', 'FTP (W), solo ciclismo', 'inputmode="numeric" maxlength="8" placeholder="220"')}
+          <label class="campo ancho">Objetivo actual<input name="obj" maxlength="600" value="${esc(e.obj || '')}" placeholder="Ej: Maratón de Buenos Aires, mayo 2027"></label>
+        </div>
+        <div class="botones" style="margin-top:14px"><button class="boton verde">Guardar</button><button type="button" class="boton claro" data-accion="ent-cancelar">Cancelar</button></div></form>`;
+    }
+
+    // ---------- Ficha del atleta ----------
+
+    function seccionPlanes(a) {
+      const ps = S.planes[a.id];
+      const lista = ps === undefined ? '<p class="ent-aclara">Cargando planes…</p>' : !ps.length ? '<p class="ent-aclara">Todavía no tiene planes guardados.</p>'
+        : ps.map(p => `<div class="ent-plan-item"><span><b>${esc(p.dep || 'Plan')}</b>${p.obj ? ' · ' + esc(p.obj) : ''}<br><span class="ent-meta">${esc(String(p.fecha).split('-').reverse().join('/'))} · ${esc(p.por || '')}</span></span>
+          <button class="boton claro" data-accion="ent-ver-plan" data-id="${esc(p.id)}">Abrir</button></div>`).join('');
+      return `<h2>Planes</h2><div class="ent-caja">${lista}</div>`;
+    }
+
+    function seccionTests(a) {
+      const ts = a.tests || [];
+      const filas = ts.length ? ts.map((t, i) => `<div class="ent-plan-item"><span><b>${esc(t.type)}</b>: ${esc(t.result)} <span class="ent-meta">${esc(t.date || '')}${t.notes ? ' · ' + esc(t.notes) : ''}</span></span><button class="ent-x" data-accion="ent-quitar-test" data-i="${i}" aria-label="Quitar este test">✕</button></div>`).join('')
+        : '<p class="ent-aclara">Sin tests cargados.</p>';
+      return `<h2>Tests</h2><div class="ent-caja">${filas}
+        <form data-form="ent-test" class="ent-fila" style="margin-top:10px" autocomplete="off"><select name="type" aria-label="Tipo de test">${TESTS.map(t => opcion(t, t, '')).join('')}</select>
+          <input name="result" required maxlength="120" placeholder="Resultado" aria-label="Resultado"><input name="date" type="date" aria-label="Fecha"><button class="boton claro">Agregar test</button></form></div>`;
+    }
+
+    function graficoBarras(ms) {
+      const u = ms.slice(-12), t = u.map(m => M.wtotal(m));
+      const max = Math.max(1, Math.max.apply(null, t)), w = 100 / 12;   // siempre 12 lugares: con pocas semanas las barras no se hacen enormes
+      return `<svg class="ent-svg" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Kilómetros por semana">${t.map((v, i) => `<rect x="${(i * w + w * 0.12).toFixed(2)}" y="${(40 - v / max * 38).toFixed(2)}" width="${(w * 0.76).toFixed(2)}" height="${(v / max * 38).toFixed(2)}" rx=".6" fill="var(--verde)"><title>${esc(u[i].semana)}: ${num(v)} km</title></rect>`).join('')}</svg>`;
+    }
+
+    function seccionCarga(a) {
+      const ms = a.metricas || [];
+      const acwr = M.calcACWR(a);
+      const filas = ms.slice(-8).map((m, k, arr) => { const i = ms.length - arr.length + k; return `<tr><td>${esc(m.semana)}</td><td>${num(M.wtotal(m))} km</td><td>${esc(m.fc || '—')}</td><td><button class="ent-x" data-accion="ent-quitar-sem" data-i="${i}" aria-label="Quitar la semana ${esc(m.semana)}">✕</button></td></tr>`; }).join('');
+      const campos = DIAS_SEM.map(d => `<input name="${d}" inputmode="decimal" maxlength="8" placeholder="${NOMBRE_DIA[d]}" aria-label="Km del ${NOMBRE_DIA[d]}">`).join('');
+      return `<h2>Carga de entrenamiento ${acwr ? acwrPill(a) : ''}</h2><div class="ent-caja">
+        ${ms.length ? graficoBarras(ms) + `<table class="ent-met"><thead><tr><th>Semana</th><th>Total</th><th>FC reposo</th><th></th></tr></thead><tbody>${filas}</tbody></table>` : '<p class="ent-aclara">Cargá los km de cada semana y el plan se arma desde lo que el atleta realmente hace.</p>'}
+        <form data-form="ent-semana" autocomplete="off"><div class="ent-met-form"><input name="semana" required maxlength="20" placeholder="Semana" aria-label="Nombre de la semana" value="S${ms.length + 1}">${campos}<input name="fc" inputmode="numeric" maxlength="6" placeholder="FC" aria-label="Frecuencia cardíaca en reposo"></div>
+        <div class="botones" style="margin-top:8px"><button class="boton claro">Agregar semana</button></div></form></div>`;
+    }
+
+    function vistaFicha() {
+      const a = atl(S.id);
+      if (!a) return '<div class="cargando">Cargando…</div>';
+      const borra = esCoord() || a.creado_por === nombre();
+      const datos = [a.sexo, a.fnac ? M.edad(a.fnac) + ' años' : '', a.peso ? a.peso + ' kg' : '', a.altura ? a.altura + ' cm' : '', a.vamK ? 'VAM ' + a.vamK + ' km/h' : '', a.ftp ? 'FTP ' + a.ftp + ' W' : ''].filter(Boolean);
+      return `<div class="ent-barra"><button class="boton claro" data-accion="ent-lista">← Atletas</button></div>
+        <h1 class="titulo">${esc(a.nombre)}</h1>
+        <div class="ent-pie" style="margin-bottom:6px"><span class="ent-pill">${esc(a.dep || 'Sin deporte')}</span>${a.nivel ? `<span class="ent-pill ${nivelClase(a.nivel)}">${esc(a.nivel)}</span>` : ''}${acwrPill(a)}</div>
+        <p class="ent-meta">${esc(datos.join(' · '))}${a.email ? ' · ' + esc(a.email) : ''}</p>
+        ${a.obj ? `<p><b>Objetivo:</b> ${esc(a.obj)}</p>` : ''}
+        ${a.lesiones ? `<div class="ent-alerta"><b>Lesiones y cirugías:</b> ${esc(a.lesiones)}</div>` : ''}
+        <div class="botones"><button class="boton verde" data-accion="ent-ir-generar" data-id="${esc(a.id)}">✨ Generar plan</button><button class="boton claro" data-accion="ent-editar">Editar ficha</button>${borra ? '<button class="boton claro" data-accion="ent-borrar-atl">Borrar</button>' : ''}</div>
+        <p class="ent-aclara">Cargada por ${esc(a.creado_por || '—')}${a.actualizado_por ? ' · última modificación de ' + esc(a.actualizado_por) : ''}.</p>
+        ${seccionPlanes(a)}${seccionCarga(a)}${seccionTests(a)}
+        <h2>Notas</h2><form class="ent-caja" data-form="ent-notas"><label class="campo" style="display:grid;gap:4px"><textarea name="notas" rows="3" maxlength="4000" placeholder="Observaciones sobre este atleta" style="width:100%;padding:9px 11px;border:1.5px solid var(--linea);border-radius:8px;background:var(--hoja)">${esc(a.notas || '')}</textarea></label><div class="botones" style="margin-top:8px"><button class="boton claro">Guardar notas</button></div></form>`;
+    }
+
+    // ---------- Generador ----------
+
+    function avisoDatos(a) {
+      if (!a) return '';
+      const faltan = [];
+      if (!a.fnac) faltan.push('fecha de nacimiento');
+      if (!a.peso) faltan.push('peso');
+      if (!(a.metricas || []).some(m => M.wtotal(m) > 0)) faltan.push('registro de carga');
+      return `<span class="ent-pill ${nivelClase(a.nivel || 'Intermedio')}">El plan se adapta al nivel: ${esc(a.nivel || 'Intermedio')}</span>${faltan.length ? `<div class="ent-aviso">Falta cargar: ${esc(faltan.join(', '))}. Sin eso el plan se arma con supuestos.</div>` : ''}`;
+    }
+
+    function vistaFormGen() {
+      const f = S.form, a = atl(f.atletaId), campo = M.isFieldSport(f.dep);
+      const ocupado = S.gen.estado === 'generando';
+      const checks = (lista, marcadas, tipo) => `<div class="ent-checks">${lista.map(x => `<label><input type="checkbox" data-ent-ctx="${tipo}" value="${esc(x)}"${marcadas.indexOf(x) >= 0 ? ' checked' : ''}> ${esc(x)}</label>`).join('')}</div>`;
+      return `<div class="ent-caja"><div class="ent-grid">
+          <label class="campo ancho">Atleta<select data-ent="atletaId"><option value="">— Sin atleta (plan genérico) —</option>${S.atletas.map(x => opcion(x.id, x.nombre + ' · ' + (x.dep || ''), f.atletaId)).join('')}</select></label>
+        </div>${avisoDatos(a)}
+        <div class="ent-grid" style="margin-top:10px">
+          <label class="campo">Deporte${selectDep('dep', f.dep, false)}</label>
+          <label class="campo">Sumar un segundo deporte${selectDep('dep2', f.dep2, true)}</label>
+          <label class="campo">Objetivo<select data-ent="obj">${opcion('', '— Elegí un objetivo —', f.obj)}${OBJ.map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(o => opcion(o, o, f.obj)).join('')}</optgroup>`).join('')}</select></label>
+          <label class="campo">Días por semana<select data-ent="dias">${[2, 3, 4, 5, 6, 7].map(n => opcion(n, n, f.dias)).join('')}</select></label>
+          <label class="campo">Semanas<select data-ent="sem">${[4, 8, 12, 16, 20, 24].map(n => opcion(n, n, f.sem)).join('')}</select></label>
+          ${campo ? `<label class="campo">Posición<input data-ent="posicion" maxlength="60" value="${esc(f.posicion)}" placeholder="Ej: Delantero, Medio, Arquero"></label>
+          <label class="campo">Momento de la temporada<select data-ent="temporada">${TEMPORADA.map(([v, t]) => opcion(v, t, f.temporada)).join('')}</select></label>`
+          : `<label class="campo">Día de fondo largo<select data-ent="fondoDia">${FONDO.map(d => opcion(d, d, f.fondoDia)).join('')}</select></label>`}
+          <label class="campo">Cómo se mide el trabajo<select data-ent="mon">${MEDICION.map(m => opcion(m, m, f.mon)).join('')}</select></label>
+          <label class="campo">Fecha del evento (si hay)<input data-ent="fechaEvento" type="date" value="${esc(f.fechaEvento)}"></label>
+          <label class="campo ancho">Notas para la IA<textarea data-ent="notas" rows="2" maxlength="600" placeholder="Ej: molestia en la rodilla izquierda, entrena de mañana">${esc(f.notas)}</textarea></label>
+        </div>
+        <h2 style="font-size:14px">Dónde entrena</h2>${checks(LUGARES, f.lugares, 'lugares')}
+        <h2 style="font-size:14px">Con qué cuenta</h2>${checks(MATERIAL, f.material, 'material')}
+        <div class="botones" style="margin-top:14px">
+          <button class="boton verde" data-accion="ent-gen" data-modo="nuevo"${ocupado ? ' disabled' : ''}>✨ Plan nuevo</button>
+          <button class="boton claro" data-accion="ent-gen" data-modo="evolucionar"${ocupado ? ' disabled' : ''} title="Sigue desde el último plan guardado del atleta">🔄 Seguir el plan</button>
+          <button class="boton claro" data-accion="ent-lesion-abrir"${ocupado ? ' disabled' : ''}>🩹 Adaptar por lesión</button>
+          <button class="boton claro" data-accion="ent-gen" data-modo="cambio"${ocupado ? ' disabled' : ''}>🎯 Cambio de objetivo</button></div>
+        ${S.lesionAbierta ? `<div class="ent-caja" style="background:var(--suave)"><div class="ent-alerta">Esto no reemplaza la evaluación de kinesiología. Si hay dolor en reposo o de noche, pérdida de fuerza o de sensibilidad, hinchazón marcada o un golpe fuerte reciente, derivá a evaluación médica antes de entrenar.</div>
+          <div class="ent-grid"><label class="campo ancho">Qué le duele o qué lesión tiene<input data-ent="lesionDetalle" maxlength="300" value="${esc(f.lesionDetalle)}" placeholder="Ej: dolor en el tendón de Aquiles derecho al correr"></label>
+          <label class="campo">Intensidad del dolor<select data-ent="lesionNivel">${DOLOR.map(([v, t]) => opcion(v, v + ' · ' + t, f.lesionNivel)).join('')}</select></label></div>
+          <div class="botones" style="margin-top:10px"><button class="boton verde" data-accion="ent-gen" data-modo="lesion"${ocupado ? ' disabled' : ''}>Generar adaptación</button></div></div>` : ''}</div>`;
+    }
+
+    function acciones(idPlan) {
+      return `<div class="ent-barra"><button class="boton claro" data-accion="ent-imprimir">🖨️ Imprimir / PDF</button><button class="boton claro" data-accion="ent-copiar">📋 Copiar texto</button><button class="boton claro" data-accion="ent-wa">💬 WhatsApp</button>${idPlan ? `<button class="boton claro" data-accion="ent-editar-plan">✏️ Corregir texto</button><button class="boton claro" data-accion="ent-borrar-plan">Borrar plan</button>` : ''}</div>`;
+    }
+
+    function vistaGenerador() {
+      const g = S.gen;
+      let cuerpo = '';
+      if (g.estado === 'generando') cuerpo = `<div class="ent-prog" role="status"><span id="ent-prog">${esc(g.progreso || 'Generando…')}</span><small>Puede tardar uno o dos minutos. Podés ir a otra pestaña: el plan queda esperándote acá.</small></div>`;
+      else if (g.estado === 'error') cuerpo = `<div class="ent-alerta" role="alert">${esc(g.mensaje)}</div>`;
+      else if (g.estado === 'listo') {
+        const r = g.r;
+        cuerpo = `${r.parcial ? `<div class="ent-alerta" role="alert">Plan incompleto (${r.semanas} semanas): ${esc(r.error ? r.error.message : '')}</div>` : ''}
+          ${g.guardado ? `<div class="ent-aviso" style="background:var(--verde-claro);color:var(--verde-texto)">✅ Guardado en la ficha de ${esc(r.a ? r.a.nombre : '')}.</div>` : g.errGuardar ? `<div class="ent-alerta">No se pudo guardar en la ficha: ${esc(g.errGuardar)} <button class="boton claro" data-accion="ent-guardar-gen">Reintentar</button></div>` : !r.aid ? '<div class="ent-aviso">Plan sin atleta: no se guardó en ninguna ficha. Imprimilo o copialo ahora.</div>' : ''}
+          ${acciones('')}<div class="ent-plan"><div id="ent-plan">${r.revision || ''}${r.html}</div></div>`;
+      }
+      const x = atl(S.form.atletaId);
+      return `<div class="ent-barra"><button class="boton claro" data-accion="ent-lista">← Atletas</button>${x ? `<button class="boton claro" data-accion="ent-abrir" data-id="${esc(x.id)}">← ${esc(x.nombre)}</button>` : ''}</div><h1 class="titulo">Generar un plan</h1>${vistaFormGen()}${cuerpo}`;
+    }
+
+    function vistaPlan() {
+      const p = S.plan, a = atl(p.atleta_id);
+      const f = M.parsearFicha(p.txt);
+      const html = f ? M.renderFicha(f) : M.mdToHtml(p.txt);
+      const puedeBorrar = esCoord() || p.por === nombre();
+      return `<div class="ent-barra"><button class="boton claro" data-accion="ent-abrir" data-id="${esc(p.atleta_id)}">← ${esc(a ? a.nombre : 'Atleta')}</button></div>
+        <h1 class="titulo">${esc(p.dep || 'Plan')}</h1>
+        <p class="ent-meta">${esc(p.obj || '')} · ${esc(String(p.fecha).split('-').reverse().join('/'))} · ${esc(p.por || '')}</p>
+        ${S.editarTexto ? `<form data-form="ent-plan-txt"><textarea name="txt" rows="22" maxlength="45000" style="width:100%;padding:10px;border:1.5px solid var(--linea);border-radius:8px;background:var(--hoja);font:13px/1.5 monospace">${esc(p.txt)}</textarea>
+          <p class="ent-aclara">El plan se guarda como texto con el formato de líneas (DIA | A | …). Cambiá lo que haga falta y guardá.</p><div class="botones"><button class="boton verde">Guardar cambios</button><button type="button" class="boton claro" data-accion="ent-cancelar-texto">Cancelar</button></div></form>`
+        : `${acciones(puedeBorrar ? p.id : '')}<div class="ent-plan"><div id="ent-plan">${html}</div></div>`}`;
+    }
+
+    function vista() {
+      if (!S.listo) return '<div class="cargando">Cargando…</div>';
+      const cuerpo = S.v === 'editar' ? vistaEditar() : S.v === 'ficha' ? vistaFicha() : S.v === 'gen' ? vistaGenerador() : S.v === 'plan' && S.plan ? vistaPlan() : vistaLista();
+      return `<section class="ent">${cuerpo}</section>`;
+    }
+
+    // ---------- Generar ----------
+
+    async function asegurarModelo(forzar) {
+      if (S.modeloListo && !forzar) return;
+      try {
+        const r = await cliente.llamar('entr_ia', { ruta: 'models' });
+        if (r.estado === 200) {
+          const ids = (JSON.parse(r.cuerpo).data || []).map(m => m.id).filter(id => id && !M.GROQ_MODEL_EXCLUDE.test(id)).sort();
+          if (ids.length) { M.usarModelo(M.elegirModelo(ids)); S.modeloListo = true; }
+        }
+      } catch (e) { /* si no se puede pedir la lista, se usa el modelo de siempre y el error real sale al generar */ }
+    }
+
+    function parametros(modo, planActual) {
+      const f = S.form, a = atl(f.atletaId);
+      return { atletaId: f.atletaId, atleta: a || null, dep: f.dep, dep2: f.dep2, obj: f.obj, dias: f.dias, sem: f.sem, mon: f.mon, notas: f.notas, fechaEvento: f.fechaEvento,
+        posicion: f.posicion, temporada: f.temporada, fondoDia: f.fondoDia, ctx: { lugares: canon(LUGARES, f.lugares), material: canon(MATERIAL, f.material) },
+        planActual: planActual || '', lesion: { detalle: f.lesionDetalle, nivel: f.lesionNivel }, kb: { plans: [], refs: [] } };
+    }
+
+    function fallaGen(mensaje) { S.gen = { estado: 'error', mensaje: mensaje }; c.recargar(); }
+
+    async function generar(modo) {
+      if (S.gen.estado === 'generando') return;
+      const f = S.form;
+      if (!f.obj) { fallaGen('Elegí un objetivo antes de generar.'); return; }
+      if (modo === 'lesion' && f.lesionDetalle.trim().length < 3) { fallaGen('Contá qué le duele o qué lesión tiene.'); return; }
+      let planActual = '';
+      if (modo === 'evolucionar' || modo === 'lesion') {
+        if (!f.atletaId) { fallaGen('Elegí un atleta: el plan nuevo sigue desde su último plan guardado.'); return; }
+        try { if (S.planes[f.atletaId] === undefined) await cargarPlanes(f.atletaId); } catch (e) { fallaGen(e.message); return; }
+        const ult = (S.planes[f.atletaId] || [])[0];
+        if (!ult) { fallaGen('Este atleta todavía no tiene un plan guardado para seguir. Generá primero un plan nuevo.'); return; }
+        planActual = ult.txt;
+      }
+      S.gen = { estado: 'generando', progreso: 'Preparando…' };
+      c.recargar();
+      M.usarCabecera(LOGO, nombre());
+      const H = { logo: LOGO, profe: nombre(),
+        progreso: m => { S.gen.progreso = m; const n = raiz.document.getElementById('ent-prog'); if (n) n.textContent = m; },
+        llamarIA: (ruta, cuerpo) => cliente.llamar('entr_ia', { ruta: ruta, cuerpo: cuerpo }) };
+      await asegurarModelo(false);
+      let r = null;
+      for (let intento = 0; intento < 2 && !r; intento++) {
+        try {
+          r = await M.generar(modo, parametros(modo, planActual), H);
+          if (r.vacio) { fallaGen('La IA devolvió una respuesta vacía. Probá de nuevo.'); return; }
+        } catch (e) {
+          // un modelo dado de baja se cambia solo por otro vigente y se reintenta una vez
+          if (e.status === 404 && intento === 0) { await asegurarModelo(true); continue; }
+          if (e.status === 401 || e.codigo === 'ia_sin_clave') { fallaGen(e.message); return; }
+          fallaGen(e.message || 'No se pudo generar el plan.');
+          return;
+        }
+      }
+      S.gen = { estado: 'listo', r: r, guardado: null, errGuardar: '' };
+      await guardarGenerado();
+      c.recargar();
+    }
+
+    // El plan se guarda solo en la ficha del atleta, como texto
+    async function guardarGenerado() {
+      const g = S.gen, r = g.r;
+      if (!r || !r.aid) return;
+      try {
+        const resp = await cliente.llamar('entr_plan_guardar', { atleta_id: r.aid, plan: { txt: r.txt, dep: r.dep, obj: r.obj, nivel: (r.a && r.a.nivel) || '' } });
+        g.guardado = resp.plan; g.errGuardar = '';
+        if (S.planes[r.aid] !== undefined) S.planes[r.aid].unshift(resp.plan);
+        cargar().catch(() => {});
+      } catch (e) { g.errGuardar = e.message; }
+    }
+
+    // ---------- Imprimir y compartir ----------
+
+    function textoVisible() {
+      const n = raiz.document.getElementById('ent-plan');
+      return n ? n.innerText : '';
+    }
+
+    function imprimir() {
+      const n = raiz.document.getElementById('ent-plan');
+      if (!n) return;
+      const p = S.v === 'plan' ? S.plan : null;
+      const a = p ? atl(p.atleta_id) : (S.gen.r && S.gen.r.a);
+      const dep = p ? p.dep : S.gen.r.dep, obj = p ? p.obj : S.gen.r.obj;
+      M.usarCabecera(LOGO, nombre());
+      // la revisión automática es para el profe: no se imprime
+      const cuerpo = n.cloneNode(true);
+      cuerpo.querySelectorAll('.no-print').forEach(x => x.remove());
+      const f = raiz.document.createElement('iframe');
+      f.setAttribute('aria-hidden', 'true');
+      f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+      raiz.document.body.appendChild(f);
+      const d = f.contentWindow.document;
+      d.open();
+      d.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Plan · ${esc(a ? a.nombre : '')}</title><style>${CSS_IMPRESION}</style></head><body>${M.cabeceraImpresion(a, dep, obj)}${cuerpo.innerHTML}</body></html>`);
+      d.close();
+      setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { c.aviso('No se pudo abrir la impresión.'); } setTimeout(() => f.remove(), 60000); }, 400);
+    }
+
+    async function copiar(txt, ok) {
+      try { await raiz.navigator.clipboard.writeText(txt); c.aviso(ok); } catch (e) { c.aviso('No se pudo copiar. Seleccioná el texto y copialo a mano.'); }
+    }
+
+    // ---------- Acciones y formularios ----------
+
+    async function accion(a, el) {
+      const id = el.dataset.id;
+      try {
+        if (a === 'ent-nuevo') { S.editar = {}; S.v = 'editar'; c.recargar(); }
+        else if (a === 'ent-editar') { S.editar = Object.assign({}, atl(S.id)); S.v = 'editar'; c.recargar(); }
+        else if (a === 'ent-cancelar') { S.v = S.id ? 'ficha' : 'lista'; c.recargar(); }
+        else if (a === 'ent-lista') { S.v = 'lista'; S.id = null; c.recargar(); }
+        else if (a === 'ent-abrir') {
+          S.id = id; S.v = 'ficha'; S.plan = null; c.recargar(); raiz.scrollTo(0, 0);
+          if (S.planes[id] === undefined) { await cargarPlanes(id); if (S.v === 'ficha' && S.id === id) c.recargar(); }
+        }
+        else if (a === 'ent-ir-generar') {
+          S.v = 'gen'; S.gen = S.gen.estado === 'generando' ? S.gen : { estado: 'libre' };
+          if (id) prefill(id);
+          c.recargar(); raiz.scrollTo(0, 0);
+        }
+        else if (a === 'ent-lesion-abrir') { S.lesionAbierta = !S.lesionAbierta; c.recargar(); }
+        else if (a === 'ent-gen') await generar(el.dataset.modo);
+        else if (a === 'ent-guardar-gen') { await guardarGenerado(); c.recargar(); }
+        else if (a === 'ent-ver-plan') { S.plan = (S.planes[S.id] || []).find(p => p.id === id); S.v = 'plan'; S.editarTexto = false; c.recargar(); raiz.scrollTo(0, 0); }
+        else if (a === 'ent-editar-plan') { S.editarTexto = true; c.recargar(); }
+        else if (a === 'ent-cancelar-texto') { S.editarTexto = false; c.recargar(); }
+        else if (a === 'ent-borrar-plan') {
+          if (!raiz.confirm('¿Borrar este plan? No se puede deshacer desde la app.')) return;
+          const p = S.plan;
+          await cliente.llamar('entr_plan_borrar', { id: p.id });
+          S.planes[p.atleta_id] = (S.planes[p.atleta_id] || []).filter(x => x.id !== p.id);
+          S.plan = null; S.v = 'ficha'; await cargar(); c.recargar(); c.aviso('Plan borrado.');
+        }
+        else if (a === 'ent-borrar-atl') {
+          const x = atl(S.id);
+          if (!raiz.confirm('¿Borrar la ficha de ' + x.nombre + '? Deja de verse en la lista.')) return;
+          await cliente.llamar('entr_atleta_borrar', { id: x.id });
+          S.id = null; S.v = 'lista'; await cargar(); c.recargar(); c.aviso('Ficha borrada.');
+        }
+        else if (a === 'ent-quitar-test') {
+          const x = atl(S.id); const i = Number(el.dataset.i);
+          await guardarAtleta({ tests: x.tests.filter((_, k) => k !== i) }); c.recargar();
+        }
+        else if (a === 'ent-quitar-sem') {
+          const x = atl(S.id); const i = Number(el.dataset.i);
+          if (!raiz.confirm('¿Quitar la semana ' + (x.metricas[i] || {}).semana + '?')) return;
+          await guardarAtleta({ metricas: x.metricas.filter((_, k) => k !== i) }); c.recargar();
+        }
+        else if (a === 'ent-imprimir') imprimir();
+        else if (a === 'ent-copiar') await copiar(textoVisible(), 'Plan copiado.');
+        else if (a === 'ent-wa') {
+          const t = textoVisible().replace(/^(SEMANA \d+.*)$/gm, '*$1*').replace(/^(Día [A-G])\b/gm, '*$1*').trim();
+          await copiar(t, 'Texto copiado, listo para pegar en WhatsApp.');
+        }
+      } catch (e) { c.falla(e); }
+    }
+
+    function prefill(id) {
+      const x = atl(id); if (!x) return;
+      S.form.atletaId = id;
+      const lista = DEP_RES.concat(DEP_CAMPO);
+      const d = lista.indexOf(x.dep) >= 0 ? x.dep : (lista.find(y => x.dep && y.indexOf(x.dep) === 0) || S.form.dep);   // «Spinning» de la ficha es «Spinning / Indoor» acá
+      S.form.dep = d;
+    }
+
+    async function enviar(tipo, form, btn) {
+      const f = new FormData(form);
+      const v = n => String(f.get(n) == null ? '' : f.get(n)).trim();
+      btn.disabled = true;
+      try {
+        if (tipo === 'ent-atleta') {
+          const m = /^(\d{1,2}):(\d{2})$/.exec(v('vamT'));
+          const vamK = m ? (2 / (parseInt(m[1], 10) + parseInt(m[2], 10) / 60) * 60).toFixed(1) : '';
+          const datos = { nombre: v('nombre'), fnac: v('fnac'), sexo: v('sexo'), peso: v('peso'), altura: v('altura'), dep: v('dep'), nivel: v('nivel'), email: v('email'), lesiones: v('lesiones'), vamT: v('vamT'), vamK: v('vamT') ? vamK : '', ftp: v('ftp'), obj: v('obj') };
+          if (S.editar && S.editar.id) { S.id = S.editar.id; await guardarAtleta(datos); }
+          else { const r = await cliente.llamar('entr_atleta_guardar', { atleta: datos }); await cargar(); S.id = r.atleta.id; S.planes[S.id] = []; }
+          S.v = 'ficha'; c.recargar(); c.aviso('✅ Guardado.');
+        } else if (tipo === 'ent-test') {
+          const a = atl(S.id);
+          await guardarAtleta({ tests: (a.tests || []).concat([{ type: v('type'), result: v('result'), date: v('date'), notes: '' }]) }); c.recargar(); c.aviso('✅ Test guardado.');
+        } else if (tipo === 'ent-semana') {
+          const a = atl(S.id), s = { semana: v('semana'), fc: v('fc') };
+          DIAS_SEM.forEach(d => { s[d] = v(d).replace(',', '.'); });
+          await guardarAtleta({ metricas: (a.metricas || []).concat([s]) }); c.recargar(); c.aviso('✅ Semana guardada.');
+        } else if (tipo === 'ent-notas') {
+          await guardarAtleta({ notas: v('notas') }); c.aviso('✅ Notas guardadas.'); btn.disabled = false;
+        } else if (tipo === 'ent-plan-txt') {
+          const p = S.plan;
+          const r = await cliente.llamar('entr_plan_guardar', { atleta_id: p.atleta_id, plan: { id: p.id, txt: String(f.get('txt') || '') } });
+          S.planes[p.atleta_id] = (S.planes[p.atleta_id] || []).map(x => (x.id === p.id ? r.plan : x));
+          S.plan = r.plan; S.editarTexto = false; c.recargar(); c.aviso('✅ Plan guardado.');
+        }
+      } catch (e) { btn.disabled = false; c.falla(e); }
+    }
+
+    // ---------- Campos del generador: se guardan al escribir, sin volver a dibujar la pantalla (así no se pierde el foco) ----------
+    const app = raiz.document && raiz.document.getElementById('app');
+    if (app) {
+      app.addEventListener('input', ev => {
+        const t = ev.target, k = t.dataset && t.dataset.ent;
+        if (!k) return;
+        if (k === 'buscar') { S.buscar = t.value; const l = raiz.document.getElementById('ent-lista'); if (l) l.innerHTML = tarjetas(); return; }
+        if (k in S.form && t.tagName !== 'SELECT') S.form[k] = t.value;
+      });
+      app.addEventListener('change', ev => {
+        const t = ev.target;
+        if (t.dataset && t.dataset.entCtx) {
+          const tipo = t.dataset.entCtx, l = S.form[tipo];
+          S.form[tipo] = t.checked ? l.concat([t.value]) : l.filter(x => x !== t.value);
+          return;
+        }
+        const k = t.dataset && t.dataset.ent;
+        if (!k || !(k in S.form)) return;
+        S.form[k] = t.value;
+        if (k === 'atletaId') prefill(t.value);
+        if (k === 'atletaId' || k === 'dep') c.recargar();   // cambian los campos que se muestran
+      });
+    }
+
+    return { cargar, vista, accion, enviar, cargado: () => S.listo, estado: S };
+  }
+
+  raiz.PulsoEntrenamiento = { crear: crear };
+})(window);

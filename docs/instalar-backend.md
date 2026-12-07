@@ -50,3 +50,27 @@ Los turnos reservados antes de activarlo no se copian a Google. Cambiar un calen
 Bariloche (desde 02/12/2026): se reserva igual desde la Agenda. Solo Sol tiene calendario (`Sol`, que `movebariloche@gmail.com` debe compartir con «Hacer cambios en eventos»); los turnos de Camila, Hugo y Estefanía quedan `sin_calendario` hasta que se agregue su calendario en `AGENDA_CALENDARIOS`.
 
 El Bolsón (desde 02/12/2026): calendarios `Evaluaciones Belen`, `Evaluaciones Enzo`, `Sofi Bertinotti Evaluaciones` y el `Turnero Ema` sin descripción (el de Puelo lleva `LAGOPUELO`; en `AGENDA_CALENDARIOS` la descripción `'-'` significa «sin descripción»). Daniel El Khazen está mapeado a `Pacientes Nutri` pero solo recibe turnos cuando tenga rol `profe` y un horario en `profe_horarios`.
+
+## Entrenamiento: atletas, planes y generador con IA (07/12/2026)
+
+La pestaña **Entrenamiento** (`web/entrenamiento.js`, motor en `web/entrenamiento_motor.js`, servidor en `apps-script/Entrenamiento.js`) la ven profes,
+kinesiólogos, coordinación y administración; recepción no. Todos ven a todos los atletas. Las fichas incluyen lesiones y cirugías (datos de salud).
+
+**Está apagada en producción hasta que se encienda a propósito.** Mientras no se haga el paso 5, mergear no cambia nada de lo que ve la gente.
+En la copia de prueba (`/prueba`) está siempre encendida, con atletas inventados y una IA de juguete.
+
+Orden para ponerla en marcha (el 3 y el 4 los hace el dueño de la cuenta):
+
+1. `npx @google/clasp@3.4.1 push --force` (sube `Entrenamiento.js`; `.claspignore` es una lista de permitidos y ya lo incluye).
+2. En el editor de Apps Script, ejecutar `revisarInstalacion` una vez y **aceptar el permiso nuevo** («conectarse a un servicio externo»): hace falta para llamar a Groq.
+3. Propiedades del script (Configuración del proyecto → Propiedades de la secuencia de comandos): agregar `GROQ_KEY` con la clave de Groq del club.
+   Es **una sola para todo el equipo** y solo la usa el servidor: nunca llega al navegador ni al repositorio. Volver a ejecutar `revisarInstalacion` para ver que diga «puesta».
+4. `npx @google/clasp@3.4.1 update-deployment <id> --description "PulsoMOVE vN"` (la URL no cambia). Las hojas `entr_atletas` y `entr_planes` se crean solas al primer uso.
+5. Encender la pestaña: en `web/config.js`, agregar `window.PULSO_ENTRENAMIENTO = true;`, y publicar.
+
+Para apagarla de nuevo, borrar esa línea. Para sacársela a una persona en particular, el panel Equipo → «Qué ve» (aparece como «Entrenamiento»).
+
+Cosas a tener en cuenta:
+- El plan gratuito de Groq da 8000 tokens por minuto **en total**: como la cuenta es una sola, si dos personas generan a la vez, la segunda espera (el mensaje lo dice).
+- La IA no espera turno en el servidor (`entr_ia` es de lectura): una generación larga no deja a recepción esperando.
+- Los planes se guardan como texto, nunca como HTML, y todo lo que se dibuja se escapa.
