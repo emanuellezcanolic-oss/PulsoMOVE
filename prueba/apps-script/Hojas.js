@@ -247,6 +247,13 @@ function depsGoogle() {
       SECRETO_TOKEN: p.getProperty('SECRETO_TOKEN'),
       PIMIENTA: p.getProperty('PIMIENTA'),
       GROQ_KEY: p.getProperty('GROQ_KEY'),   // la IA del generador de entrenamiento; solo la usa el servidor (Entrenamiento.js)
+      GROQ_KEY_POR: p.getProperty('GROQ_KEY_POR'),
+      GROQ_KEY_TS: p.getProperty('GROQ_KEY_TS'),
+    },
+    // Guarda o borra (valor vacío) la clave de la IA y sus dos datos. Solo esos tres nombres: nada más se puede escribir por acá.
+    guardarPropiedad: (k, v) => {
+      if (['GROQ_KEY', 'GROQ_KEY_POR', 'GROQ_KEY_TS'].indexOf(k) < 0) throw new Error('Propiedad no permitida');
+      if (v == null || v === '') p.deleteProperty(k); else p.setProperty(k, String(v));
     },
     // Salida a internet, solo para la IA. Devuelve el estado y el cuerpo tal cual, también en los errores (un 429 trae cuánto esperar).
     http: (url, o) => {

@@ -225,7 +225,16 @@
   // La organización nueva (Mi día / Operación / Estadísticas / Gestión) es solo para administración: Lucía, Emanuel y Daniel (dueño, sin tareas operativas).
   // Profes, recepción y coordinación de sede siguen como antes (Emanuel, 05/12/2026: "los cambios van a quedar para los admin").
   function pestanasDeRol(roles) {
-    return roles.indexOf('admin') >= 0 ? pestanasAdmin(roles) : pestanasClasicas(roles);
+    return sumarEntrenamiento(roles.indexOf('admin') >= 0 ? pestanasAdmin(roles) : pestanasClasicas(roles), roles);
+  }
+
+  // La pestaña de Entrenamiento va después de «Mi mes» si la persona es profe, o al final. Nunca primera: la app abre en la primera pestaña,
+  // y agregar una pestaña no tiene que cambiar con qué pantalla arranca nadie.
+  function sumarEntrenamiento(p, roles) {
+    if (!ENT || !(roles.indexOf('profe') >= 0 || roles.indexOf('coordinador') >= 0 || roles.indexOf('admin') >= 0 || roles.indexOf('supervision') >= 0)) return p;
+    const i = p.findIndex(x => x[0] === 'pmes');
+    p.splice(i < 0 ? p.length : i + 1, 0, ['entre', '🏃 Entrenamiento', 'Mi día']);
+    return p;
   }
 
   function pestanasClasicas(roles) {
@@ -717,6 +726,10 @@ function bloqueIdeas(D, cuantas) {
   // Pendientes con socios (web/pendientes.js, apps-script/Pendientes.js)
   // Liquidación de profes y kinesiología (web/liqpro.js, apps-script/LiqProfes.js)
   const PLP = PulsoLiqPro.crear({ cliente, E, esc, aviso, falla, dialogo: (h, f) => dialogo(h, f), tiene, recargar: () => render(), nombreMes: m => nombreMes(m) });
+  // Entrenamiento (07/12/2026, web/entrenamiento.js). Apagado en producción hasta que se encienda en config.js (PULSO_ENTRENAMIENTO = true):
+  // sin la llave, o si el módulo no cargó, PulsoMOVE queda exactamente como estaba. En la copia de prueba está siempre encendido.
+  const ENT = ((DEMO || window.PULSO_ENTRENAMIENTO === true) && typeof PulsoEntrenamiento !== 'undefined' && typeof PulsoMotor !== 'undefined')
+    ? PulsoEntrenamiento.crear({ cliente, esc, aviso, falla, tiene, recargar: () => render() }) : null;
   const PDS = PulsoPendientes.crear({ cliente, E, esc, aviso, falla, dialogo: (h, f) => dialogo(h, f), tiene, recargar: () => cargarVista() });
 
   function cargarPedidosMios() {
@@ -3928,6 +3941,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         E.liqMes = E.liq.mes;
       } else if (E.vista === 'liqpro') {
         await PLP.cargar();
+      } else if (E.vista === 'entre') {
+        if (ENT) await ENT.cargar();
       } else if (E.vista === 'chat') {
         await cargarChat();
         render();
@@ -4291,6 +4306,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'reservas' ? vistaReservas()
       : E.vista === 'control' ? PulsoPanel.vista(E.panel, { sede: E.panelSede, abierto: E.panelAbierto }, esc)
       : E.vista === 'liq' ? vistaLiquidacion()
+      : E.vista === 'entre' && ENT ? ENT.vista()
       : E.vista === 'liqpro' ? PLP.vista()
       : E.vista === 'resumen' ? vistaResumen()
       : E.vista === 'consultas' ? vistaConsultas()
@@ -4307,7 +4323,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'phor' || E.vista === 'psab' || E.vista === 'paus' ? (E.planes ? vistaAgendaEquipo(true, E.vista === 'psab' ? 'sabados' : E.vista === 'paus' ? 'ausencias' : 'horarios') : '<div class="cargando">Cargando…</div>')
       : E.vista === 'pliq' ? (E.planes ? `<h1 class="titulo">${tiene('admin') ? 'Comisiones y tareas del mes' : 'Tareas del mes'} <span>·</span> profes</h1>${vistaTareasMesCoord()}${tablaComisiones()}` : '<div class="cargando">Cargando…</div>')
       : '<div class="vacio">Tu usuario no tiene ninguna vista asignada. Avisale a Emanuel.</div>';
-    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, precios: !E.precios, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
+    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), entre: ENT ? !ENT.cargado() : false, resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, precios: !E.precios, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
     const mostrar = E.errorCarga && sinDatos ? `<div class="vacio" style="margin-top:18px"><p>${esc(E.errorCarga)}</p><p>La pantalla vuelve a intentarlo sola. Tus marcas no se pierden.</p><button class="boton" data-accion="reintentar">Reintentar ahora</button></div>` : cuerpo;
     const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() + bandaReservas() : E.vista === 'planes' ? bandaPedidos() : '';
     const sc0 = app.querySelector('.cal-scroll'); if (sc0) E.calScroll = sc0.scrollTop;
@@ -4781,6 +4797,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     if (tipo.indexOf('chat-') === 0) { await enviarFormChat(tipo, form); return; }
     if (tipo.indexOf('ped-') === 0) { await enviarFormPedido(tipo, form, btn); return; }
     if (tipo.indexOf('lp-') === 0) { await PLP.enviar(tipo, form, btn); return; }
+    if (ENT && tipo.indexOf('ent-') === 0) { await ENT.enviar(tipo, form, btn); return; }
     if (tipo === 'login') {
       btn.disabled = true;
       try {
@@ -4995,6 +5012,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     else if (a.indexOf('esp-') === 0) await ESP.accion(a, el);
     else if (a.indexOf('pds-') === 0) await PDS.accion(a, el);
     else if (a.indexOf('lp-') === 0) await PLP.accion(a, el);
+    else if (ENT && a.indexOf('ent-') === 0) await ENT.accion(a, el);
     else if (a === 'fichaje') {
       el.disabled = true;
       try {

@@ -541,6 +541,7 @@
       avisoDesde: '2000-01-01',   // en la práctica el aviso se ve desde hoy, no desde el 30/11
 
     };
+    deps.guardarPropiedad = (k, v) => { if (v) deps.props[k] = v; else delete deps.props[k]; };   // en la práctica la «clave» vive solo en memoria
     return async (url, opciones) => {
       await new Promise(r => setTimeout(r, 150));
       const r = raiz.manejar(JSON.parse(opciones.body), deps);
