@@ -18,7 +18,8 @@ const ENTR_IA_RUTAS = {
 };
 const ENTR_IA_MAX_TOKENS = 6000;
 const ENTR_IA_MAX_LETRAS = 60000;
-const ENTR_IA_MAX_MENSAJES = 12;
+// La continuación automática de un plan largo suma 2 mensajes por vuelta (hasta 8 vueltas): 2 + 16 = 18
+const ENTR_IA_MAX_MENSAJES = 20;
 
 function entrEsCoord(u) {
   return tieneRol(u, 'admin') || tieneRol(u, 'coordinador');

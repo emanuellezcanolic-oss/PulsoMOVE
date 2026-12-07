@@ -223,10 +223,14 @@ test('a Groq solo llegan los campos que usa la app y con tope: la clave no sirve
   assert.equal(pedir(d, BELEN, { accion: 'entr_ia', ruta: 'constructor', cuerpo: CHAT.cuerpo }).error, 'datos_invalidos');
   assert.equal(pedir(d, BELEN, { accion: 'entr_ia', ruta: 'chat', cuerpo: { ...CHAT.cuerpo, messages: [{ role: 'tool', content: 'x' }] } }).error, 'datos_invalidos');
   assert.equal(pedir(d, BELEN, { accion: 'entr_ia', ruta: 'chat', cuerpo: { ...CHAT.cuerpo, messages: [{ role: 'user', content: 'x'.repeat(61000) }] } }).error, 'datos_invalidos');
-  assert.equal(pedir(d, BELEN, { accion: 'entr_ia', ruta: 'chat', cuerpo: { ...CHAT.cuerpo, messages: Array(13).fill({ role: 'user', content: 'x' }) } }).error, 'datos_invalidos');
+  assert.equal(pedir(d, BELEN, { accion: 'entr_ia', ruta: 'chat', cuerpo: { ...CHAT.cuerpo, messages: Array(21).fill({ role: 'user', content: 'x' }) } }).error, 'datos_invalidos');
   assert.equal(pedir(d, BELEN, { accion: 'entr_ia', ruta: 'chat', cuerpo: { ...CHAT.cuerpo, model: 'm'.repeat(100) } }).error, 'datos_invalidos');
   assert.equal(pedir(d, BELEN, { accion: 'entr_ia', ruta: 'chat' }).error, 'datos_invalidos');
-  assert.equal(d.llamadas.length, 1);   // ninguno de los rechazados llegó a Groq
+  // la continuación de un plan largo (sistema + pedido + 8 vueltas de ida y vuelta) sí tiene que pasar
+  const vueltas = [{ role: 'system', content: 's' }, { role: 'user', content: 'u' }];
+  for (let i = 0; i < 8; i++) vueltas.push({ role: 'assistant', content: 'a' }, { role: 'user', content: 'c' });
+  assert.equal(pedir(d, BELEN, { accion: 'entr_ia', ruta: 'chat', cuerpo: { ...CHAT.cuerpo, messages: vueltas } }).ok, true);
+  assert.equal(d.llamadas.length, 2);   // ninguno de los rechazados llegó a Groq
 });
 
 test('la lista de modelos se pide con GET y sin cuerpo', () => {

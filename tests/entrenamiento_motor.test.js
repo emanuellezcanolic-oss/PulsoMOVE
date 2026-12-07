@@ -1,0 +1,146 @@
+// Motor del generador de planes (07/12/2026): lo que no puede cambiar al traerlo de EntrenadorMOVE.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const M = require('../web/entrenamiento_motor.js');
+
+const CANNED = "# SEMANA 1 | 1 h 40 | reconocer\nDIA | A | 30' | Fraccionado\nEC | 10' | la de siempre\nPR | 15' | 15' de trote suave continuo\nAF | 5' | el de siempre";
+const ok = texto => ({ estado: 200, cuerpo: JSON.stringify({ choices: [{ message: { content: texto }, finish_reason: 'stop' }] }) });
+const atleta = (o = {}) => Object.assign({ id: 'a1', nombre: 'Fernando', fnac: '1980-05-10', sexo: 'Masculino', peso: '78', altura: '176', dep: 'Running', nivel: 'Intermedio', lesiones: '', obj: '10K', tests: [], metricas: [] }, o);
+const params = (o = {}) => Object.assign({ atletaId: 'a1', atleta: atleta(), dep: 'Running', obj: '10K', dias: '4', sem: '8', mon: 'Por km y ritmo (min/km)', fondoDia: 'Domingo', ctx: { lugares: ['Parque o aire libre'], material: ['Sin material'] } }, o);
+function hooks(responder) {
+  const h = { llamadas: [], avances: [], logo: '', profe: 'Prueba' };
+  h.progreso = m => h.avances.push(m);
+  h.llamarIA = async (ruta, cuerpo) => { h.llamadas.push({ ruta, cuerpo: JSON.parse(JSON.stringify(cuerpo)) }); return responder ? responder(h.llamadas.length, cuerpo) : ok(CANNED); };
+  return h;
+}
+
+test('el motor no está atado al navegador: sin pantalla, sin almacenamiento local, sin llamadas directas a internet', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'web', 'entrenamiento_motor.js'), 'utf8').split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
+  for (const prohibido of [/\bdocument\./, /\bwindow\./, /localStorage/, /\bfetch\(/, /getElementById/, /querySelector/, /getGroqKey/, /gsk_/]) assert.ok(!prohibido.test(src), String(prohibido));
+});
+
+test('la clave de la IA no pasa por acá: el motor pide por la ruta del servidor y nunca arma un encabezado de autorización', async () => {
+  const h = hooks();
+  await M.generar('nuevo', params(), h);
+  assert.ok(h.llamadas.length >= 1);
+  for (const l of h.llamadas) {
+    assert.equal(l.ruta, 'chat');
+    assert.equal(JSON.stringify(l.cuerpo).includes('Authorization'), false);
+    assert.deepEqual(Object.keys(l.cuerpo).sort(), ['max_tokens', 'messages', 'model', 'temperature']);
+  }
+});
+
+test('un plan corto sale en UNA llamada y uno largo en varias, sin esperas de más', async () => {
+  const cuantas = async (sem, dias, nivel) => { const h = hooks(); await M.generar('nuevo', params({ sem, dias, atleta: atleta({ nivel }) }), h); return h.llamadas.length; };
+  assert.equal(await cuantas('4', '3', 'Principiante'), 1);
+  assert.equal(await cuantas('8', '4', 'Intermedio'), 1);
+  assert.ok(await cuantas('12', '6', 'Intermedio') >= 2);
+  assert.ok(await cuantas('24', '7', 'Avanzado') >= 3);
+});
+
+test('entrada + salida de cada llamada queda debajo de los 8000 tokens por minuto del plan gratuito', async () => {
+  const { estTok, GROQ_TPM } = M._afinacion;
+  let probadas = 0;
+  for (const sem of ['4', '8', '12', '16', '20', '24']) {
+    for (const dias of ['2', '3', '4', '5', '6', '7']) {
+      for (const [dep, nivel] of [['Running', 'Intermedio'], ['Running', 'Principiante'], ['Ciclismo MTB', 'Avanzado'], ['Triatlón', 'Competitivo']]) {
+        const h = hooks();
+        await M.generar('nuevo', params({ sem, dias, dep, atleta: atleta({ dep, nivel, ftp: nivel === 'Principiante' ? '' : '250' }) }), h);
+        for (const l of h.llamadas) {
+          const total = estTok(JSON.stringify(l.cuerpo.messages)) + l.cuerpo.max_tokens;
+          assert.ok(total < GROQ_TPM, `${dep} ${nivel} ${sem}x${dias}: ${total} tokens en una sola llamada`);
+          probadas++;
+        }
+      }
+    }
+  }
+  assert.ok(probadas > 144);
+});
+
+test('lo que escribe el modelo (o una persona) nunca se ejecuta: el plan y la revisión salen escapados', async () => {
+  const malo = "# SEMANA 1 | 1 h | <img src=x onerror=alert(1)>\nDIA | A | 30' | <script>alert(2)</script>\nPR | 15' | trote <b onclick=x>suave</b>";
+  const r = await M.generar('nuevo', params({ sem: '4', dias: '3' }), hooks(() => ok(malo)));
+  for (const campo of [r.html, r.revision]) {
+    // (el <b class="fnom"> es de la propia app; lo que no puede aparecer es lo que vino en el texto)
+    assert.equal(/<img|<script|<b onclick/i.test(campo), false, campo.slice(0, 200));
+  }
+  // y el respaldo en texto libre (cuando el modelo no respeta el formato) también
+  const libre = M.mdToHtml('## Plan\n<img src=x onerror=alert(1)>\n- ítem <script>x</script>');
+  assert.equal(/<img|<script/i.test(libre), false);
+  assert.match(libre, /&lt;img/);
+  assert.equal(M.esc('"><svg onload=1>'), '&quot;&gt;&lt;svg onload=1&gt;');
+});
+
+test('la cabecera de impresión escapa el nombre, el objetivo y quién imprime', async () => {
+  const r = await M.generar('nuevo', params({ sem: '4', dias: '3', obj: '<i>x</i>', atleta: atleta({ nombre: '<b>Ana</b>' }) }), Object.assign(hooks(), { profe: '"><script>1</script>' }));
+  const cab = M.cabeceraImpresion(r.a, r.dep, r.obj);
+  assert.equal(/<script|<b>Ana|<i>x/.test(cab), false);
+  assert.match(cab, /&lt;b&gt;Ana/);
+});
+
+test('el plan se devuelve en formato ficha y corregido, con el aviso de revisión', async () => {
+  const r = await M.generar('nuevo', params({ sem: '4', dias: '3' }), hooks(() => ok(CANNED + '\nPR | 5\' | high-cadence suave')));
+  assert.equal(r.parcial, false);
+  assert.ok(r.semanas >= 1);
+  assert.match(r.html, /class="ficha"/);
+  assert.equal(/high-cadence/i.test(r.txt), false);   // los anglicismos se traducen en código
+  assert.equal(typeof r.revision, 'string');
+});
+
+test('ante un 429 espera lo que dice el propio error y reintenta; si no se libera, devuelve un error claro', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const limite = { estado: 429, cuerpo: JSON.stringify({ error: { message: 'Rate limit reached on tokens per minute (TPM): Limit 8000, Used 5981, Requested 2600. Please try again in 6s.' } }) };
+  const h1 = hooks(n => (n === 1 ? limite : ok(CANNED)));
+  const p = M.generar('nuevo', params({ sem: '4', dias: '3' }), h1);
+  for (let i = 0; i < 20; i++) { t.mock.timers.tick(1000); await new Promise(r => setImmediate(r)); }
+  const r = await p;
+  assert.equal(h1.llamadas.length, 2);
+  assert.ok(h1.avances.some(m => /usaste 5981 de 8000/.test(m)), 'muestra el estado real que informó Groq');
+  // siempre 429: corta por tope y le devuelve el control a la persona
+  const h2 = hooks(() => limite);
+  const q = M.generar('nuevo', params({ sem: '4', dias: '3' }), h2);
+  q.catch(() => {});
+  for (let i = 0; i < 400; i++) { t.mock.timers.tick(1000); await new Promise(r => setImmediate(r)); }
+  await assert.rejects(q, e => e.status === 429 && /todo el equipo/.test(e.message));
+  assert.ok(h2.llamadas.length <= 5);
+  assert.ok(r.txt);
+});
+
+test('si la IA se corta a mitad de camino, el plan parcial no se tira', async () => {
+  const sem = n => `# SEMANA ${n} | 1 h | x\nDIA | A | 30' | Fraccionado\nPR | 15' | trote suave\n`;
+  const h = hooks(n => (n === 1 ? ok(sem(1) + sem(2) + sem(3) + sem(4)) : { estado: 500, cuerpo: '{}' }));
+  const r = await M.generar('nuevo', params({ sem: '24', dias: '7' }), h);
+  assert.equal(r.parcial, true);
+  assert.ok(r.semanas >= 1 && r.semanas < 24);
+  assert.ok(r.error && r.error.status === 500);
+  assert.match(r.html, /class="ficha"/);
+});
+
+test('clave inválida y modelo dado de baja se distinguen por el estado, para que la pantalla decida qué hacer', async () => {
+  await assert.rejects(M.generar('nuevo', params({ sem: '4', dias: '3' }), hooks(() => ({ estado: 401, cuerpo: '{}' }))), e => e.status === 401 && /clave de la IA del club/.test(e.message));
+  await assert.rejects(M.generar('nuevo', params({ sem: '4', dias: '3' }), hooks(() => ({ estado: 404, cuerpo: '{}' }))), e => e.status === 404 && /ya no está disponible/.test(e.message));
+});
+
+test('los otros modos: evolucionar pide un plan anterior; lesión y cambio de objetivo arman su pedido', async () => {
+  await assert.rejects(M.generar('evolucionar', params({ planActual: '' }), hooks()), e => e.aviso === true);
+  const h = hooks();
+  await M.generar('evolucionar', params({ planActual: 'SEMANA 1\n'.repeat(50) }), h);
+  assert.match(h.llamadas[0].cuerpo.messages[1].content, /\[ACTUALIZAR/);
+  const l = hooks();
+  await M.generar('lesion', params({ planActual: 'x'.repeat(100), lesion: { detalle: 'tendón de Aquiles', nivel: '4-6' } }), l);
+  assert.match(l.llamadas[0].cuerpo.messages[1].content, /tendón de Aquiles \| Nivel: 4-6\/10/);
+  const c = hooks();
+  await M.generar('cambio', params(), c);
+  assert.match(c.llamadas[0].cuerpo.messages[1].content, /Rediseñá/);
+  assert.equal(/Redesenh/.test(JSON.stringify(c.llamadas)), false);
+});
+
+test('principiante no recibe jerga de potencia, y sin datos de VAM o FTP la IA trabaja con esfuerzo percibido', async () => {
+  const h = hooks();
+  await M.generar('nuevo', params({ sem: '4', dias: '3', atleta: atleta({ nivel: 'Principiante' }) }), h);
+  const usuario = h.llamadas[0].cuerpo.messages[1].content;
+  assert.doesNotMatch(usuario, /FTP: ND|VAM: ND/);
+  assert.match(usuario, /SIN datos de VAM\/FTP/);
+});
