@@ -52,7 +52,7 @@ function entrAtletaVista(f) {
     lesiones: f.lesiones, vamT: f.vam_t, vamK: f.vam_k, ftp: f.ftp, obj: f.obj, notas: f.notas,
     tests: entrJson(f.tests, []), metricas: entrJson(f.metricas, []),
     creado: f.creado, creado_por: f.creado_nombre, actualizado: f.actualizado, actualizado_por: f.actualizado_nombre,
-    n_planes: Number(f.n_planes) || 0, ultimo_plan: f.ultimo_plan || '',
+    n_planes: Number(f.n_planes) || 0, ultimo_plan: f.ultimo_plan || '', move_id: f.move_id || '',
   };
 }
 
@@ -306,4 +306,117 @@ function entrClaveProbar(req, deps) {
     try { modelos = ((JSON.parse(r.cuerpo).data) || []).length; } catch (e) { modelos = 0; }
   }
   return { estado: Number(r && r.status) || 0, modelos: modelos };
+}
+
+// ---------- Socios de MOVE: traer la ficha ya armada ----------
+// La PC sube a `socios_move` lo que MOVE sabe de cada socio (cargar_socios_move). Desde Entrenamiento se busca al socio y se crea su ficha con esos
+// datos. Lo que MOVE no trae o no se entiende queda vacío y se avisa: sobre todo el nivel, que maneja todo el plan y no se adivina.
+
+const ENTR_MOVE_MAX = 5000;
+const ENTR_MOVE_RESULTADOS = 30;
+
+const entrSinTildes = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+// La PC sube todos los socios de MOVE. Una fila mal armada se descarta y se cuenta, no frena a las demás: los datos de MOVE vienen a medias.
+function cargarSociosMove(req, deps) {
+  exigirClave(req, deps);
+  if (!Array.isArray(req.filas) || req.filas.length > ENTR_MOVE_MAX) falla('datos_invalidos');
+  const ahora = new Date(deps.ahora()).toISOString();
+  const vistos = {};
+  const filas = [];
+  let descartadas = 0;
+  req.filas.forEach(x => {
+    const id = texto(x && x.socio_id), nombre = texto(x && x.nombre).replace(/\s+/g, ' ').slice(0, 120), sede = texto(x && x.sede);
+    if (!id || nombre.length < 2 || AGENDA_SEDES.indexOf(sede) < 0 || vistos[id]) { descartadas++; return; }
+    vistos[id] = true;
+    const extra = x.extra && typeof x.extra === 'object' && !Array.isArray(x.extra) ? JSON.stringify(x.extra) : '';
+    filas.push({ socio_id: id, sede: sede, nombre: nombre, fnac: texto(x.fnac).slice(0, 20), sexo: texto(x.sexo).slice(0, 20), peso: texto(x.peso).slice(0, 10), altura: texto(x.altura).slice(0, 10),
+      objetivo: texto(x.objetivo).slice(0, 600), nivel: texto(x.nivel).slice(0, 40), lesiones: texto(x.lesiones).slice(0, 2000), email: texto(x.email).slice(0, 120),
+      datos: extra.length <= 3000 ? extra : '', actualizado: ahora });
+  });
+  deps.repo.escribir('socios_move', filas);
+  return { filas: filas.length, descartadas: descartadas };
+}
+
+// Las fechas de MOVE vienen como 1985-03-14 o 14/03/1985
+function entrFechaMove(v) {
+  const t = texto(v);
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  if (!m) { const d = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(t); if (d) m = [0, d[3], ('0' + d[2]).slice(-2), ('0' + d[1]).slice(-2)]; }
+  if (!m) return '';
+  const iso = m[1] + '-' + m[2] + '-' + m[3];
+  const f = new Date(iso + 'T12:00:00Z');
+  return isNaN(f) || f.toISOString().slice(0, 10) !== iso || m[1] < 1900 ? '' : iso;
+}
+
+function entrSexoMove(v) {
+  const t = entrSinTildes(v).trim();
+  if (/^(m|masc|masculino|hombre|varon|male)$/.test(t)) return 'Masculino';
+  if (/^(f|fem|femenino|mujer|female)$/.test(t)) return 'Femenino';
+  if (/^(x|nb|no binario|no binarie)$/.test(t)) return 'No binario';
+  return '';
+}
+
+function entrNumeroMove(v, min, max) {
+  const n = parseFloat(String(v == null ? '' : v).replace(',', '.'));
+  return n >= min && n <= max ? String(Math.round(n * 100) / 100) : '';   // dos decimales: 1,65 m no puede quedar en 1,7
+}
+
+// El nivel de MOVE se acepta solo si es uno de los cinco de la app. Cualquier otro valor (por ejemplo A, B, C) no se traduce solo.
+function entrNivelMove(v) {
+  const t = entrSinTildes(v).trim();
+  const hallado = ENTR_NIVELES.find(n => entrSinTildes(n) === t);
+  return hallado || '';
+}
+
+function entrDesdeMove(m) {
+  const avisos = [];
+  const nivel = entrNivelMove(m.nivel);
+  if (texto(m.nivel) && !nivel) avisos.push('En MOVE el nivel figura como «' + texto(m.nivel) + '»: no es uno de los cinco de la app. Elegí el nivel de la ficha antes de generar un plan.');
+  if (!texto(m.nivel)) avisos.push('MOVE no tiene el nivel de este socio. Elegilo en la ficha antes de generar un plan.');
+  const fnac = entrFechaMove(m.fnac);
+  if (texto(m.fnac) && !fnac) avisos.push('No se pudo leer la fecha de nacimiento de MOVE («' + texto(m.fnac) + '»).');
+  if (!texto(m.objetivo)) avisos.push('MOVE no tiene el objetivo de este socio.');
+  const peso = entrNumeroMove(m.peso, 20, 300);
+  let altura = entrNumeroMove(m.altura, 1, 230);
+  if (altura && Number(altura) < 3) altura = String(Math.round(Number(altura) * 100));   // 1,76 m → 176 cm
+  if (altura && (Number(altura) < 100 || Number(altura) > 230)) altura = '';
+  return {
+    campos: { nombre: texto(m.nombre).slice(0, 120), fnac: fnac, sexo: entrSexoMove(m.sexo), peso: peso, altura: altura, dep: '', nivel: nivel, email: texto(m.email).slice(0, 120),
+      lesiones: texto(m.lesiones).slice(0, 2000), obj: texto(m.objetivo).slice(0, 600) },
+    avisos: avisos,
+  };
+}
+
+// Busca socios de MOVE por nombre (sin importar tildes ni mayúsculas). Dice cuáles ya tienen ficha, para no armarla dos veces.
+function entrSociosMove(req, deps) {
+  entrSesion(req, deps);
+  const filas = deps.repo.leer('socios_move');
+  const q = entrSinTildes(req.q).trim();
+  const importados = {};
+  deps.repo.leer('entr_atletas').forEach(a => { if (a.move_id && a.borrado !== '1') importados[a.move_id] = a.id; });
+  const encontrados = q.length < 2 ? [] : filas.filter(f => q.split(/\s+/).every(p => entrSinTildes(f.nombre).indexOf(p) >= 0))
+    .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')).slice(0, ENTR_MOVE_RESULTADOS);
+  return {
+    socios: encontrados.map(f => ({ socio_id: f.socio_id, sede: f.sede, nombre: f.nombre, objetivo: f.objetivo, nivel: f.nivel, atleta_id: importados[f.socio_id] || '' })),
+    total: filas.length, actualizado: filas.length ? filas[0].actualizado : '',
+  };
+}
+
+// Crea la ficha del socio con lo que trae MOVE. Si ya tenía ficha, devuelve esa: nunca se duplica ni se pisa lo que cargó el equipo.
+function entrAtletaImportar(req, deps) {
+  const { usuario } = entrSesion(req, deps);
+  const id = texto(req.socio_id);
+  const m = id ? deps.repo.leer('socios_move').find(x => x.socio_id === id) : null;
+  if (!m) falla('no_existe');
+  const todas = deps.repo.leer('entr_atletas');
+  const ya = todas.find(f => f.move_id === id && f.borrado !== '1');
+  if (ya) return { atleta: entrAtletaVista(ya), ya_existia: true, avisos: [] };
+  if (todas.length >= ENTR_MAX_ATLETAS) falla('datos_invalidos');
+  const { campos, avisos } = entrDesdeMove(m);
+  const ahora = new Date(deps.ahora()).toISOString();
+  const fila = Object.assign({ id: 'at-' + deps.aleatorio(5), vam_t: '', vam_k: '', ftp: '', notas: '', tests: '[]', metricas: '[]', creado: ahora, creado_dni: usuario.dni, creado_nombre: usuario.nombre,
+    actualizado: ahora, actualizado_dni: usuario.dni, actualizado_nombre: usuario.nombre, n_planes: '0', ultimo_plan: '', borrado: '', move_id: id }, campos);
+  deps.repo.agregar('entr_atletas', fila);
+  return { atleta: entrAtletaVista(fila), ya_existia: false, avisos: avisos };
 }

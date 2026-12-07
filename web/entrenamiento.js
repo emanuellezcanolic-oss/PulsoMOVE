@@ -107,6 +107,7 @@ p{margin:4px 0}
     const S = {
       listo: false, v: 'lista', id: null, buscar: '', editar: null, planes: {}, plan: null, editarTexto: false, lesionAbierta: false, modeloListo: false,
       form: formVacio(), gen: { estado: 'libre' },
+      move: { socios: [], total: null, actualizado: '', q: '' }, avisoImport: null,   // socios de MOVE: lo que se buscó y los avisos de la última ficha traída
       clave: null, claveMsg: null,   // la clave de la IA: solo administración ve el estado, y la clave en sí nunca vuelve del servidor
     };
 
@@ -120,7 +121,7 @@ p{margin:4px 0}
     let dueno;
     function reiniciar() {
       Object.assign(S, { listo: false, v: 'lista', id: null, buscar: '', editar: null, atletas: [], planes: {}, plan: null, editarTexto: false, lesionAbierta: false,
-        form: formVacio(), gen: { estado: 'libre' }, clave: null, claveMsg: null });
+        form: formVacio(), gen: { estado: 'libre' }, clave: null, claveMsg: null, move: { socios: [], total: null, actualizado: '', q: '' }, avisoImport: null });
       M.usarCabecera('', '');
     }
     function verificarDueno() {
@@ -196,8 +197,50 @@ p{margin:4px 0}
       return `<h1 class="titulo">Entrenamiento <span>·</span> atletas</h1>
         <p class="ent-aclara">Fichas y planes de todos los socios del club. Las fichas incluyen datos de salud: son de uso interno del equipo.</p>
         <div class="ent-barra"><input class="ent-buscar" data-ent="buscar" type="search" placeholder="Buscar por nombre o deporte" value="${esc(S.buscar)}" aria-label="Buscar atleta">
-          <button class="boton verde" data-accion="ent-nuevo">➕ Nuevo atleta</button><button class="boton claro" data-accion="ent-ir-generar" data-id="">✨ Generar un plan</button></div>
+          <button class="boton verde" data-accion="ent-nuevo">➕ Nuevo atleta</button><button class="boton claro" data-accion="ent-move">⬇️ Traer de MOVE</button><button class="boton claro" data-accion="ent-ir-generar" data-id="">✨ Generar un plan</button></div>
         <div class="ent-lista" id="ent-lista">${tarjetas()}</div>${cajaClave()}`;
+    }
+
+    // ---------- Traer un socio de MOVE ----------
+
+    function resultadosMove() {
+      const m = S.move;
+      if (m.total === null) return '<p class="ent-aclara">Cargando…</p>';
+      if (!m.total) return '<div class="ent-aviso">Todavía no hay socios de MOVE cargados. Se suben desde la PC del club; hasta entonces podés armar la ficha a mano con «Nuevo atleta».</div>';
+      const q = m.q.trim();
+      if (q.length < 2) return '<p class="ent-aclara">Escribí al menos dos letras del nombre.</p>';
+      if (!m.socios.length) return '<p class="ent-aclara">No hay ningún socio con ese nombre en MOVE.</p>';
+      const sedes = { bolson: 'El Bolsón', bariloche: 'Bariloche', puelo: 'Lago Puelo' };
+      return m.socios.map(x => `<div class="ent-plan-item"><span><b>${esc(x.nombre)}</b> <span class="ent-meta">· ${esc(sedes[x.sede] || x.sede)}</span><br>
+        <span class="ent-meta">${x.objetivo ? 'Objetivo: ' + esc(x.objetivo.length > 90 ? x.objetivo.slice(0, 90) + '…' : x.objetivo) : 'Sin objetivo en MOVE'}${x.nivel ? ' · Nivel en MOVE: ' + esc(x.nivel) : ''}</span></span>
+        ${x.atleta_id ? `<button class="boton claro" data-accion="ent-abrir" data-id="${esc(x.atleta_id)}">Ya tiene ficha: abrir</button>` : `<button class="boton verde" data-accion="ent-importar" data-id="${esc(x.socio_id)}">Traer ficha</button>`}</div>`).join('');
+    }
+
+    function metaMove() {
+      const m = S.move, cuando = m.actualizado ? new Date(m.actualizado).toLocaleDateString('es-AR') : '';
+      return 'Busca al socio en MOVE y arma su ficha con lo que MOVE sabe: nacimiento, sexo, peso, altura, objetivo, nivel y lesiones.' + (m.total ? ' Datos de MOVE al ' + esc(cuando) + ' · ' + m.total + ' socios.' : '');
+    }
+
+    function vistaMove() {
+      const m = S.move;
+      return `<div class="ent-barra"><button class="boton claro" data-accion="ent-lista">← Atletas</button></div>
+        <h1 class="titulo">Traer de MOVE</h1>
+        <p class="ent-aclara" id="ent-move-meta">${metaMove()}</p>
+        <div class="ent-barra"><input class="ent-buscar" data-ent="moveQ" type="search" placeholder="Nombre o apellido del socio" value="${esc(m.q)}" aria-label="Buscar socio en MOVE" autocomplete="off"></div>
+        <div id="ent-move-res" class="ent-caja">${resultadosMove()}</div>`;
+    }
+
+    let busquedaMove = 0, relojMove = null;
+    async function buscarMove(q) {
+      const mio = ++busquedaMove;
+      try {
+        const r = await cliente.llamar('entr_socios_move', { q: q });
+        if (mio !== busquedaMove || S.v !== 'move') return;   // llegó tarde: ya se escribió otra cosa o se salió de la pantalla
+        S.move.socios = r.socios; S.move.total = r.total; S.move.actualizado = r.actualizado;
+        const caja = raiz.document.getElementById('ent-move-res'), meta = raiz.document.getElementById('ent-move-meta');
+        if (caja) caja.innerHTML = resultadosMove();
+        if (meta) meta.innerHTML = metaMove();
+      } catch (e) { c.falla(e); }
     }
 
     // ---------- La clave de la IA (solo administración) ----------
@@ -302,7 +345,9 @@ p{margin:4px 0}
         <h1 class="titulo">${esc(a.nombre)}</h1>
         <div class="ent-pie" style="margin-bottom:6px"><span class="ent-pill">${esc(a.dep || 'Sin deporte')}</span>${a.nivel ? `<span class="ent-pill ${nivelClase(a.nivel)}">${esc(a.nivel)}</span>` : ''}${acwrPill(a)}</div>
         <p class="ent-meta">${esc(datos.join(' · '))}${a.email ? ' · ' + esc(a.email) : ''}</p>
+        ${S.avisoImport && S.avisoImport.id === a.id && S.avisoImport.lista.length ? `<div class="ent-aviso" role="status"><b>Ficha traída de MOVE.</b> Revisá esto:<ul style="margin:6px 0 0;padding-left:18px">${S.avisoImport.lista.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
         ${a.obj ? `<p><b>Objetivo:</b> ${esc(a.obj)}</p>` : ''}
+        ${!a.nivel ? '<div class="ent-alerta"><b>Falta el nivel.</b> Maneja todo el plan: elegilo en «Editar ficha» antes de generar.</div>' : ''}
         ${a.lesiones ? `<div class="ent-alerta"><b>Lesiones y cirugías:</b> ${esc(a.lesiones)}</div>` : ''}
         <div class="botones"><button class="boton verde" data-accion="ent-ir-generar" data-id="${esc(a.id)}">✨ Generar plan</button><button class="boton claro" data-accion="ent-editar">Editar ficha</button>${borra ? '<button class="boton claro" data-accion="ent-borrar-atl">Borrar</button>' : ''}</div>
         <p class="ent-aclara">Cargada por ${esc(a.creado_por || '—')}${a.actualizado_por ? ' · última modificación de ' + esc(a.actualizado_por) : ''}.</p>
@@ -317,6 +362,7 @@ p{margin:4px 0}
       const faltan = [];
       if (!a.fnac) faltan.push('fecha de nacimiento');
       if (!a.peso) faltan.push('peso');
+      if (!a.nivel) faltan.push('nivel (sin nivel, el plan se arma como Intermedio)');
       if (!(a.metricas || []).some(m => M.wtotal(m) > 0)) faltan.push('registro de carga');
       return `<span class="ent-pill ${nivelClase(a.nivel || 'Intermedio')}">El plan se adapta al nivel: ${esc(a.nivel || 'Intermedio')}</span>${faltan.length ? `<div class="ent-aviso">Falta cargar: ${esc(faltan.join(', '))}. Sin eso el plan se arma con supuestos.</div>` : ''}`;
     }
@@ -389,7 +435,7 @@ p{margin:4px 0}
     function vista() {
       verificarDueno();
       if (!S.listo) return '<div class="cargando">Cargando…</div>';
-      const cuerpo = S.v === 'editar' ? vistaEditar() : S.v === 'ficha' ? vistaFicha() : S.v === 'gen' ? vistaGenerador() : S.v === 'plan' && S.plan ? vistaPlan() : vistaLista();
+      const cuerpo = S.v === 'move' ? vistaMove() : S.v === 'editar' ? vistaEditar() : S.v === 'ficha' ? vistaFicha() : S.v === 'gen' ? vistaGenerador() : S.v === 'plan' && S.plan ? vistaPlan() : vistaLista();
       return `<section class="ent">${cuerpo}</section>`;
     }
 
@@ -510,7 +556,19 @@ p{margin:4px 0}
         if (a === 'ent-nuevo') { S.editar = {}; S.v = 'editar'; c.recargar(); }
         else if (a === 'ent-editar') { S.editar = Object.assign({}, atl(S.id)); S.v = 'editar'; c.recargar(); }
         else if (a === 'ent-cancelar') { S.v = S.id ? 'ficha' : 'lista'; c.recargar(); }
-        else if (a === 'ent-lista') { S.v = 'lista'; S.id = null; c.recargar(); }
+        else if (a === 'ent-lista') { S.v = 'lista'; S.id = null; S.avisoImport = null; c.recargar(); }
+        else if (a === 'ent-move') {
+          S.v = 'move'; S.move.q = ''; S.move.socios = []; c.recargar(); raiz.scrollTo(0, 0);
+          await buscarMove('');   // trae el total y la fecha de los datos aunque todavía no se haya escrito nada
+        }
+        else if (a === 'ent-importar') {
+          el.disabled = true;
+          const r = await cliente.llamar('entr_atleta_importar', { socio_id: id });
+          await cargar();
+          S.id = r.atleta.id; S.v = 'ficha'; S.avisoImport = { id: r.atleta.id, lista: r.avisos }; S.planes[S.id] = S.planes[S.id] || [];
+          c.recargar(); raiz.scrollTo(0, 0);
+          c.aviso(r.ya_existia ? 'Ese socio ya tenía ficha: la abrí.' : '✅ Ficha armada con los datos de MOVE.');
+        }
         else if (a === 'ent-abrir') {
           S.id = id; S.v = 'ficha'; S.plan = null; c.recargar(); raiz.scrollTo(0, 0);
           if (S.planes[id] === undefined) { await cargarPlanes(id); if (S.v === 'ficha' && S.id === id) c.recargar(); }
@@ -582,7 +640,7 @@ p{margin:4px 0}
           const datos = { nombre: v('nombre'), fnac: v('fnac'), sexo: v('sexo'), peso: v('peso'), altura: v('altura'), dep: v('dep'), nivel: v('nivel'), email: v('email'), lesiones: v('lesiones'), vamT: v('vamT'), vamK: v('vamT') ? vamK : '', ftp: v('ftp'), obj: v('obj') };
           if (S.editar && S.editar.id) { S.id = S.editar.id; await guardarAtleta(datos); }
           else { const r = await cliente.llamar('entr_atleta_guardar', { atleta: datos }); await cargar(); S.id = r.atleta.id; S.planes[S.id] = []; }
-          S.v = 'ficha'; c.recargar(); c.aviso('✅ Guardado.');
+          S.avisoImport = null; S.v = 'ficha'; c.recargar(); c.aviso('✅ Guardado.');
         } else if (tipo === 'ent-test') {
           const a = atl(S.id);
           await guardarAtleta({ tests: (a.tests || []).concat([{ type: v('type'), result: v('result'), date: v('date'), notes: '' }]) }); c.recargar(); c.aviso('✅ Test guardado.');
@@ -613,6 +671,7 @@ p{margin:4px 0}
       app.addEventListener('input', ev => {
         const t = ev.target, k = t.dataset && t.dataset.ent;
         if (!k) return;
+        if (k === 'moveQ') { S.move.q = t.value; clearTimeout(relojMove); relojMove = setTimeout(() => buscarMove(S.move.q), 250); return; }
         if (k === 'buscar') { S.buscar = t.value; const l = raiz.document.getElementById('ent-lista'); if (l) l.innerHTML = tarjetas(); return; }
         if (k in S.form && t.tagName !== 'SELECT') S.form[k] = t.value;
       });
