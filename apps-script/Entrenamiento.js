@@ -244,3 +244,66 @@ function entrIa(req, deps) {
   // El estado y el cuerpo vuelven tal cual: el navegador lee de ahí los límites de Groq (por ejemplo cuánto esperar ante un 429).
   return { estado: Number(r && r.status) || 0, cuerpo: String((r && r.cuerpo) || '').slice(0, 200000) };
 }
+
+// ---------- La clave de la IA (solo administración) ----------
+// Se carga desde la pantalla y queda en las Propiedades del script. Entra una vez y NUNCA vuelve a salir: el panel solo ve si hay una,
+// cómo termina, quién la cargó y cuándo. Así no pasa por ningún navegador de profe ni queda en el repositorio.
+
+const ENTR_CLAVE_FORMA = /^gsk_[A-Za-z0-9]{20,120}$/;
+
+function entrSoloAdmin(req, deps) {
+  const s = sesion(req, deps);
+  if (!tieneRol(s.usuario, 'admin')) falla('prohibido');
+  return s;
+}
+
+function entrClaveVista(deps) {
+  const k = String(deps.props.GROQ_KEY || '');
+  return { puesta: !!k, termina_en: k ? k.slice(-4) : '', por: deps.props.GROQ_KEY_POR || '', ts: deps.props.GROQ_KEY_TS || '' };
+}
+
+function entrClaveEstado(req, deps) {
+  entrSoloAdmin(req, deps);
+  return entrClaveVista(deps);
+}
+
+function entrClaveGuardar(req, deps) {
+  const { usuario } = entrSoloAdmin(req, deps);
+  const k = texto(req.clave);
+  if (!ENTR_CLAVE_FORMA.test(k)) falla('ia_clave_invalida');
+  if (typeof deps.guardarPropiedad !== 'function') falla('interno');
+  const ts = new Date(deps.ahora()).toISOString();
+  deps.guardarPropiedad('GROQ_KEY', k);
+  deps.guardarPropiedad('GROQ_KEY_POR', usuario.nombre);
+  deps.guardarPropiedad('GROQ_KEY_TS', ts);
+  deps.props.GROQ_KEY = k;
+  deps.props.GROQ_KEY_POR = usuario.nombre;
+  deps.props.GROQ_KEY_TS = ts;
+  return entrClaveVista(deps);
+}
+
+function entrClaveBorrar(req, deps) {
+  entrSoloAdmin(req, deps);
+  if (typeof deps.guardarPropiedad !== 'function') falla('interno');
+  ['GROQ_KEY', 'GROQ_KEY_POR', 'GROQ_KEY_TS'].forEach(k => { deps.guardarPropiedad(k, ''); delete deps.props[k]; });
+  return entrClaveVista(deps);
+}
+
+// Pregunta a Groq por la lista de modelos con la clave cargada. Devuelve solo el estado y cuántos modelos hay, nunca el cuerpo.
+function entrClaveProbar(req, deps) {
+  entrSoloAdmin(req, deps);
+  const clave = deps.props.GROQ_KEY;
+  if (!clave) falla('ia_sin_clave');
+  if (typeof deps.http !== 'function') falla('interno');
+  let r;
+  try {
+    r = deps.http(ENTR_IA_RUTAS.models.url, { method: 'get', headers: { Authorization: 'Bearer ' + clave } });
+  } catch (e) {
+    falla('ia_sin_conexion');
+  }
+  let modelos = 0;
+  if (r && Number(r.status) === 200) {
+    try { modelos = ((JSON.parse(r.cuerpo).data) || []).length; } catch (e) { modelos = 0; }
+  }
+  return { estado: Number(r && r.status) || 0, modelos: modelos };
+}

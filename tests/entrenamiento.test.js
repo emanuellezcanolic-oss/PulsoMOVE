@@ -17,6 +17,8 @@ function entorno({ clave = 'gsk_clave_de_prueba', http } = {}) {
   const d = depsFalsas({ repo: repoFalso({ usuarios: [EMA, LUCIA, ANA, BELEN, LEO, KINE, MIXTA] }), hoy: '2026-12-07', ahora: Date.parse('2026-12-07T15:00:00Z') });
   if (clave) d.props.GROQ_KEY = clave;
   d.llamadas = [];
+  d.guardadas = [];
+  d.guardarPropiedad = (k, v) => { d.guardadas.push(k); if (v === '' || v == null) delete d.props[k]; else d.props[k] = v; };
   d.http = http || ((url, o) => { d.llamadas.push({ url, o }); return { status: 200, cuerpo: JSON.stringify({ choices: [{ message: { content: 'hola' }, finish_reason: 'stop' }] }) }; });
   return d;
 }
@@ -260,4 +262,99 @@ test('la IA no espera turno: es de lectura y no deja a recepción esperando', ()
   const lectura = L.accionesDeLectura();
   for (const a of ['entr_atletas', 'entr_planes', 'entr_ia']) assert.ok(lectura.includes(a), a);
   for (const a of ['entr_atleta_guardar', 'entr_atleta_borrar', 'entr_plan_guardar', 'entr_plan_borrar']) assert.ok(!lectura.includes(a), a);
+});
+
+// ---------- La clave de la IA: la carga administración y nunca vuelve a salir ----------
+
+const CLAVE_NUEVA = 'gsk_' + 'AbCd1234'.repeat(5) + 'WXYZ';
+const guardarClave = (d, u, clave) => pedir(d, u, { accion: 'entr_clave_guardar', clave });
+
+test('solo administración ve y toca la clave: ni coordinación, ni profes, ni recepción', () => {
+  const d = entorno();
+  for (const u of [LUCIA, BELEN, KINE, ANA, MIXTA]) {
+    for (const req of [{ accion: 'entr_clave_estado' }, { accion: 'entr_clave_guardar', clave: CLAVE_NUEVA }, { accion: 'entr_clave_borrar' }, { accion: 'entr_clave_probar' }]) {
+      assert.equal(pedir(d, u, req).error, 'prohibido', u.nombre + ' ' + req.accion);
+    }
+  }
+  assert.equal(d.guardadas.length, 0);   // y no se escribió nada
+  assert.equal(L.manejar({ accion: 'entr_clave_estado', token: 'x' }, d).error, 'sin_sesion');
+});
+
+test('la clave se guarda, se usa enseguida y la respuesta no la trae completa', () => {
+  const d = entorno({ clave: '' });
+  assert.equal(pedir(d, EMA, { accion: 'entr_clave_estado' }).data.puesta, false);
+  assert.equal(pedir(d, BELEN, CHAT).error, 'ia_sin_clave');
+  const r = guardarClave(d, EMA, '  ' + CLAVE_NUEVA + '  ');
+  assert.equal(r.ok, true);
+  assert.deepEqual({ puesta: r.data.puesta, termina_en: r.data.termina_en, por: r.data.por }, { puesta: true, termina_en: 'WXYZ', por: 'Emanuel' });
+  assert.equal(JSON.stringify(r).includes(CLAVE_NUEVA), false);
+  assert.equal(JSON.stringify(r).includes(CLAVE_NUEVA.slice(0, 20)), false);
+  assert.equal(d.props.GROQ_KEY, CLAVE_NUEVA);   // se guardó sin los espacios
+  assert.ok(pedir(d, EMA, { accion: 'entr_clave_estado' }).data.ts.startsWith('2026-12-07'));
+  // un profe ya puede generar, y el servidor usa la clave nueva
+  assert.equal(pedir(d, BELEN, CHAT).ok, true);
+  assert.equal(d.llamadas[0].o.headers.Authorization, 'Bearer ' + CLAVE_NUEVA);
+});
+
+test('cambiar la clave reemplaza la anterior', () => {
+  const d = entorno();
+  guardarClave(d, EMA, CLAVE_NUEVA);
+  pedir(d, BELEN, CHAT);
+  assert.equal(d.llamadas[0].o.headers.Authorization, 'Bearer ' + CLAVE_NUEVA);
+  assert.equal(pedir(d, EMA, { accion: 'entr_clave_estado' }).data.termina_en, 'WXYZ');
+});
+
+test('algo que no parece una clave de Groq no se guarda', () => {
+  const d = entorno({ clave: '' });
+  for (const mala of ['', 'hola', 'gsk_', 'gsk_corta', 'gsk_' + 'a'.repeat(19), 'sk-' + 'a'.repeat(40), 'gsk_' + 'a'.repeat(20) + ' ' + 'b'.repeat(10), 'gsk_' + 'a'.repeat(20) + '"><script>1</script>', 'gsk_' + 'a'.repeat(200), 'gsk_' + 'a'.repeat(20) + '\n' + 'b'.repeat(10)]) {
+    assert.equal(guardarClave(d, EMA, mala).error, 'ia_clave_invalida', JSON.stringify(mala).slice(0, 40));
+  }
+  assert.equal(guardarClave(d, EMA, undefined).error, 'ia_clave_invalida');
+  assert.equal(d.guardadas.length, 0);
+  assert.equal(d.props.GROQ_KEY, undefined);
+});
+
+test('quitar la clave la borra del servidor y la IA deja de funcionar', () => {
+  const d = entorno();
+  assert.equal(pedir(d, EMA, { accion: 'entr_clave_borrar' }).data.puesta, false);
+  assert.equal(d.props.GROQ_KEY, undefined);
+  assert.equal(d.props.GROQ_KEY_POR, undefined);
+  assert.equal(pedir(d, BELEN, CHAT).error, 'ia_sin_clave');
+});
+
+test('probar la conexión devuelve solo el estado y cuántos modelos hay, nunca el cuerpo ni la clave', () => {
+  const d = entorno({ http: (url, o) => { d.llamadas.push({ url, o }); return { status: 200, cuerpo: JSON.stringify({ data: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], eco: o.headers.Authorization }) }; } });
+  const r = pedir(d, EMA, { accion: 'entr_clave_probar' });
+  assert.deepEqual(r.data, { estado: 200, modelos: 3 });
+  assert.equal(JSON.stringify(r).includes('gsk_'), false);
+  assert.equal(d.llamadas[0].url, 'https://api.groq.com/openai/v1/models');
+  const rechazada = entorno({ http: () => ({ status: 401, cuerpo: '{"error":{"message":"Invalid API Key"}}' }) });
+  assert.deepEqual(pedir(rechazada, EMA, { accion: 'entr_clave_probar' }).data, { estado: 401, modelos: 0 });
+  assert.equal(pedir(entorno({ clave: '' }), EMA, { accion: 'entr_clave_probar' }).error, 'ia_sin_clave');
+  assert.equal(pedir(entorno({ http: () => { throw new Error('DNS'); } }), EMA, { accion: 'entr_clave_probar' }).error, 'ia_sin_conexion');
+});
+
+test('la clave completa no aparece en ninguna respuesta, hoja ni error, pase lo que pase', () => {
+  const d = entorno({ clave: '' });
+  const vistos = [];
+  const anotar = r => { vistos.push(JSON.stringify(r)); return r; };
+  anotar(guardarClave(d, EMA, CLAVE_NUEVA));
+  anotar(pedir(d, EMA, { accion: 'entr_clave_estado' }));
+  anotar(pedir(d, EMA, { accion: 'entr_clave_probar' }));
+  anotar(pedir(d, BELEN, CHAT));
+  anotar(pedir(d, BELEN, { accion: 'entr_ia', ruta: 'models' }));
+  anotar(pedir(d, ANA, { accion: 'entr_clave_estado' }));
+  anotar(pedir(d, EMA, { accion: 'entr_atletas' }));
+  const caido = entorno({ http: () => { throw new Error('falló con la clave ' + CLAVE_NUEVA); } });
+  guardarClave(caido, EMA, CLAVE_NUEVA);
+  anotar(pedir(caido, BELEN, CHAT));   // el error de conexión no arrastra el mensaje original
+  for (const v of vistos) assert.equal(v.includes(CLAVE_NUEVA), false, v.slice(0, 120));
+  assert.equal(JSON.stringify(d.repo.hojas).includes(CLAVE_NUEVA), false);
+  assert.equal(JSON.stringify(caido.repo.hojas).includes(CLAVE_NUEVA), false);
+});
+
+test('guardar y quitar la clave esperan turno; mirar y probar no', () => {
+  const lectura = L.accionesDeLectura();
+  for (const a of ['entr_clave_estado', 'entr_clave_probar']) assert.ok(lectura.includes(a), a);
+  for (const a of ['entr_clave_guardar', 'entr_clave_borrar']) assert.ok(!lectura.includes(a), a);
 });

@@ -59,12 +59,14 @@ kinesiólogos, coordinación y administración; recepción no. Todos ven a todos
 **Está apagada en producción hasta que se encienda a propósito.** Mientras no se haga el paso 5, mergear no cambia nada de lo que ve la gente.
 En la copia de prueba (`/prueba`) está siempre encendida, con atletas inventados y una IA de juguete.
 
-Orden para ponerla en marcha (el 3 y el 4 los hace el dueño de la cuenta):
+Orden para ponerla en marcha (el 1, el 2 y el 4 los hace el dueño de la cuenta; el 3, administración):
 
 1. `npx @google/clasp@3.4.1 push --force` (sube `Entrenamiento.js`; `.claspignore` es una lista de permitidos y ya lo incluye).
 2. En el editor de Apps Script, ejecutar `revisarInstalacion` una vez y **aceptar el permiso nuevo** («conectarse a un servicio externo»): hace falta para llamar a Groq.
-3. Propiedades del script (Configuración del proyecto → Propiedades de la secuencia de comandos): agregar `GROQ_KEY` con la clave de Groq del club.
-   Es **una sola para todo el equipo** y solo la usa el servidor: nunca llega al navegador ni al repositorio. Volver a ejecutar `revisarInstalacion` para ver que diga «puesta».
+3. Cargar la clave de Groq: **desde la propia pantalla**, entrando como administración a Entrenamiento → «⚙️ IA del club» (pegar la clave, «Guardar» y «Probar conexión»).
+   Es **una sola para todo el equipo**. Se guarda en las Propiedades del script (`GROQ_KEY`, con `GROQ_KEY_POR` y `GROQ_KEY_TS`) y **nunca vuelve a mostrarse**: el panel solo dice
+   cómo termina, quién la cargó y cuándo. No pasa por ningún navegador de profe ni queda en el repositorio. Solo `admin` puede verla o cambiarla.
+   (También se puede cargar a mano en el editor de Apps Script; `revisarInstalacion` dice si está «puesta».)
 4. `npx @google/clasp@3.4.1 update-deployment <id> --description "PulsoMOVE vN"` (la URL no cambia). Las hojas `entr_atletas` y `entr_planes` se crean solas al primer uso.
 5. Encender la pestaña: en `web/config.js`, agregar `window.PULSO_ENTRENAMIENTO = true;`, y publicar.
 
@@ -74,3 +76,4 @@ Cosas a tener en cuenta:
 - El plan gratuito de Groq da 8000 tokens por minuto **en total**: como la cuenta es una sola, si dos personas generan a la vez, la segunda espera (el mensaje lo dice).
 - La IA no espera turno en el servidor (`entr_ia` es de lectura): una generación larga no deja a recepción esperando.
 - Los planes se guardan como texto, nunca como HTML, y todo lo que se dibuja se escapa.
+- Si en una PC compartida sale una persona y entra otra, la pantalla de Entrenamiento se reinicia: no queda abierta la ficha ni el plan de la anterior.

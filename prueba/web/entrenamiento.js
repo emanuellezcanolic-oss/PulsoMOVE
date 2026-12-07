@@ -107,11 +107,27 @@ p{margin:4px 0}
     const S = {
       listo: false, v: 'lista', id: null, buscar: '', editar: null, planes: {}, plan: null, editarTexto: false, lesionAbierta: false, modeloListo: false,
       form: formVacio(), gen: { estado: 'libre' },
+      clave: null, claveMsg: null,   // la clave de la IA: solo administración ve el estado, y la clave en sí nunca vuelve del servidor
     };
 
     function formVacio() {
       return { atletaId: '', dep: 'Running', dep2: '', obj: '', dias: '4', sem: '12', mon: MEDICION[0], fondoDia: 'Sábado', fechaEvento: '', notas: '', posicion: '', temporada: 'pretemporada',
         lugares: ['Parque o aire libre'], material: ['Sin material'], lesionDetalle: '', lesionNivel: '1-3' };
+    }
+
+    // Todo lo que está en pantalla es de la persona que entró. Si en la misma PC entra otra, no puede ver la ficha ni el plan que dejó abierto
+    // la anterior: se vuelve a empezar de cero. Se compara con el token de la sesión, que cambia en cada ingreso.
+    let dueno;
+    function reiniciar() {
+      Object.assign(S, { listo: false, v: 'lista', id: null, buscar: '', editar: null, atletas: [], planes: {}, plan: null, editarTexto: false, lesionAbierta: false,
+        form: formVacio(), gen: { estado: 'libre' }, clave: null, claveMsg: null });
+      M.usarCabecera('', '');
+    }
+    function verificarDueno() {
+      const t = (cliente.sesion() || {}).token || '';
+      if (dueno !== undefined && dueno !== t) reiniciar();
+      dueno = t;
+      return t;
     }
 
     // Los estilos se agregan una sola vez, con prefijo propio: no tocan nada de lo que ya existe
@@ -129,7 +145,9 @@ p{margin:4px 0}
     // ---------- Datos ----------
 
     async function cargar() {
+      verificarDueno();
       const r = await cliente.llamar('entr_atletas', {});
+      if (c.tiene('admin')) { try { S.clave = await cliente.llamar('entr_clave_estado', {}); } catch (e) { S.clave = null; } }
       S.atletas = r.atletas;
       S.listo = true;
       if (S.id && !atl(S.id)) { S.id = null; if (S.v === 'ficha' || S.v === 'editar') S.v = 'lista'; }
@@ -179,7 +197,36 @@ p{margin:4px 0}
         <p class="ent-aclara">Fichas y planes de todos los socios del club. Las fichas incluyen datos de salud: son de uso interno del equipo.</p>
         <div class="ent-barra"><input class="ent-buscar" data-ent="buscar" type="search" placeholder="Buscar por nombre o deporte" value="${esc(S.buscar)}" aria-label="Buscar atleta">
           <button class="boton verde" data-accion="ent-nuevo">➕ Nuevo atleta</button><button class="boton claro" data-accion="ent-ir-generar" data-id="">✨ Generar un plan</button></div>
-        <div class="ent-lista" id="ent-lista">${tarjetas()}</div>`;
+        <div class="ent-lista" id="ent-lista">${tarjetas()}</div>${cajaClave()}`;
+    }
+
+    // ---------- La clave de la IA (solo administración) ----------
+
+    function cajaClave() {
+      if (!c.tiene('admin') || !S.clave) return '';
+      const k = S.clave, m = S.claveMsg;
+      const cuando = k.ts ? new Date(k.ts).toLocaleDateString('es-AR') : '';
+      const estado = k.puesta
+        ? `<span class="ent-pill ok">Clave cargada · termina en ····${esc(k.termina_en)}</span> <span class="ent-meta">${k.por ? 'La cargó ' + esc(k.por) : ''}${cuando ? ' el ' + esc(cuando) : ''}</span>`
+        : '<span class="ent-pill mal">Falta cargar la clave: nadie puede generar planes</span>';
+      return `<h2>⚙️ IA del club <span class="ent-pill">solo administración</span></h2><div class="ent-caja">
+        <p style="margin:0 0 8px">${estado}</p>
+        ${m ? `<div class="${m.ok ? 'ent-aviso' : 'ent-alerta'}" role="status" ${m.ok ? 'style="background:var(--verde-claro);color:var(--verde-texto)"' : ''}>${esc(m.texto)}</div>` : ''}
+        <form data-form="ent-clave" autocomplete="off"><div class="ent-grid"><label class="campo ancho">${k.puesta ? 'Cambiar la clave de Groq' : 'Clave de Groq'}
+          <input name="clave" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" maxlength="140" placeholder="gsk_…" required></label></div>
+          <div class="botones" style="margin-top:10px"><button class="boton verde">${k.puesta ? 'Guardar la nueva clave' : 'Guardar clave'}</button>
+          ${k.puesta ? '<button type="button" class="boton claro" data-accion="ent-clave-probar">Probar conexión</button><button type="button" class="boton claro" data-accion="ent-clave-borrar">Quitar la clave</button>' : ''}</div></form>
+        <p class="ent-aclara">Es una sola clave para todo el equipo. Se guarda en el servidor y <b>no vuelve a mostrarse</b>: ni acá ni en ninguna otra pantalla. Se consigue gratis en console.groq.com/keys.
+        Con el plan gratuito el límite es de 8000 tokens por minuto entre todos los profes juntos.</p></div>`;
+    }
+
+    async function probarClave() {
+      const r = await cliente.llamar('entr_clave_probar', {});
+      S.claveMsg = r.estado === 200 ? { ok: true, texto: '✅ Conectó con Groq: ' + r.modelos + ' modelos disponibles. Los profes ya pueden generar planes.' }
+        : r.estado === 401 ? { ok: false, texto: 'Groq no aceptó esa clave (401): está mal copiada o fue revocada. Generá una nueva en console.groq.com/keys.' }
+        : r.estado === 429 ? { ok: true, texto: 'La clave es válida, pero Groq está en su límite por minuto en este momento. Probá de nuevo en un minuto.' }
+        : { ok: false, texto: 'Groq respondió con el error ' + r.estado + '. Probá de nuevo en un momento.' };
+      S.modeloListo = false;   // que la próxima generación vuelva a buscar el modelo vigente
     }
 
     const opcion = (v, t, sel) => `<option value="${esc(v)}"${String(sel) === String(v) ? ' selected' : ''}>${esc(t == null ? v : t)}</option>`;
@@ -340,6 +387,7 @@ p{margin:4px 0}
     }
 
     function vista() {
+      verificarDueno();
       if (!S.listo) return '<div class="cargando">Cargando…</div>';
       const cuerpo = S.v === 'editar' ? vistaEditar() : S.v === 'ficha' ? vistaFicha() : S.v === 'gen' ? vistaGenerador() : S.v === 'plan' && S.plan ? vistaPlan() : vistaLista();
       return `<section class="ent">${cuerpo}</section>`;
@@ -369,39 +417,43 @@ p{margin:4px 0}
 
     async function generar(modo) {
       if (S.gen.estado === 'generando') return;
+      const mio = verificarDueno();
+      const fallo = m => { if (verificarDueno() === mio) fallaGen(m); };   // un error que llega cuando ya entró otra persona no se le muestra a ella
       const f = S.form;
-      if (!f.obj) { fallaGen('Elegí un objetivo antes de generar.'); return; }
-      if (modo === 'lesion' && f.lesionDetalle.trim().length < 3) { fallaGen('Contá qué le duele o qué lesión tiene.'); return; }
+      if (!f.obj) { fallo('Elegí un objetivo antes de generar.'); return; }
+      if (modo === 'lesion' && f.lesionDetalle.trim().length < 3) { fallo('Contá qué le duele o qué lesión tiene.'); return; }
       let planActual = '';
       if (modo === 'evolucionar' || modo === 'lesion') {
-        if (!f.atletaId) { fallaGen('Elegí un atleta: el plan nuevo sigue desde su último plan guardado.'); return; }
-        try { if (S.planes[f.atletaId] === undefined) await cargarPlanes(f.atletaId); } catch (e) { fallaGen(e.message); return; }
+        if (!f.atletaId) { fallo('Elegí un atleta: el plan nuevo sigue desde su último plan guardado.'); return; }
+        try { if (S.planes[f.atletaId] === undefined) await cargarPlanes(f.atletaId); } catch (e) { fallo(e.message); return; }
         const ult = (S.planes[f.atletaId] || [])[0];
-        if (!ult) { fallaGen('Este atleta todavía no tiene un plan guardado para seguir. Generá primero un plan nuevo.'); return; }
+        if (!ult) { fallo('Este atleta todavía no tiene un plan guardado para seguir. Generá primero un plan nuevo.'); return; }
         planActual = ult.txt;
       }
       S.gen = { estado: 'generando', progreso: 'Preparando…' };
       c.recargar();
       M.usarCabecera(LOGO, nombre());
       const H = { logo: LOGO, profe: nombre(),
-        progreso: m => { S.gen.progreso = m; const n = raiz.document.getElementById('ent-prog'); if (n) n.textContent = m; },
+        progreso: m => { if (verificarDueno() !== mio) return; S.gen.progreso = m; const n = raiz.document.getElementById('ent-prog'); if (n) n.textContent = m; },
         llamarIA: (ruta, cuerpo) => cliente.llamar('entr_ia', { ruta: ruta, cuerpo: cuerpo }) };
       await asegurarModelo(false);
       let r = null;
       for (let intento = 0; intento < 2 && !r; intento++) {
         try {
           r = await M.generar(modo, parametros(modo, planActual), H);
-          if (r.vacio) { fallaGen('La IA devolvió una respuesta vacía. Probá de nuevo.'); return; }
+          if (r.vacio) { fallo('La IA devolvió una respuesta vacía. Probá de nuevo.'); return; }
         } catch (e) {
           // un modelo dado de baja se cambia solo por otro vigente y se reintenta una vez
           if (e.status === 404 && intento === 0) { await asegurarModelo(true); continue; }
-          if (e.status === 401 || e.codigo === 'ia_sin_clave') { fallaGen(e.message); return; }
-          fallaGen(e.message || 'No se pudo generar el plan.');
+          if (e.status === 401 || e.codigo === 'ia_sin_clave') { fallo(e.message); return; }
+          fallo(e.message || 'No se pudo generar el plan.');
           return;
         }
       }
+      if (verificarDueno() !== mio) return;   // la persona que lo pidió ya salió: el plan no se le muestra a otra
       S.gen = { estado: 'listo', r: r, guardado: null, errGuardar: '' };
       await guardarGenerado();
+      if (verificarDueno() !== mio) return;
       c.recargar();
     }
 
@@ -452,6 +504,7 @@ p{margin:4px 0}
     // ---------- Acciones y formularios ----------
 
     async function accion(a, el) {
+      verificarDueno();
       const id = el.dataset.id;
       try {
         if (a === 'ent-nuevo') { S.editar = {}; S.v = 'editar'; c.recargar(); }
@@ -495,6 +548,11 @@ p{margin:4px 0}
           if (!raiz.confirm('¿Quitar la semana ' + (x.metricas[i] || {}).semana + '?')) return;
           await guardarAtleta({ metricas: x.metricas.filter((_, k) => k !== i) }); c.recargar();
         }
+        else if (a === 'ent-clave-probar') { await probarClave(); c.recargar(); }
+        else if (a === 'ent-clave-borrar') {
+          if (!raiz.confirm('¿Quitar la clave de la IA? Hasta que cargues otra, nadie va a poder generar planes.')) return;
+          S.clave = await cliente.llamar('entr_clave_borrar', {}); S.claveMsg = { ok: true, texto: 'Clave quitada.' }; c.recargar();
+        }
         else if (a === 'ent-imprimir') imprimir();
         else if (a === 'ent-copiar') await copiar(textoVisible(), 'Plan copiado.');
         else if (a === 'ent-wa') {
@@ -513,6 +571,7 @@ p{margin:4px 0}
     }
 
     async function enviar(tipo, form, btn) {
+      verificarDueno();
       const f = new FormData(form);
       const v = n => String(f.get(n) == null ? '' : f.get(n)).trim();
       btn.disabled = true;
@@ -531,6 +590,12 @@ p{margin:4px 0}
           const a = atl(S.id), s = { semana: v('semana'), fc: v('fc') };
           DIAS_SEM.forEach(d => { s[d] = v(d).replace(',', '.'); });
           await guardarAtleta({ metricas: (a.metricas || []).concat([s]) }); c.recargar(); c.aviso('✅ Semana guardada.');
+        } else if (tipo === 'ent-clave') {
+          // La clave viaja una sola vez al servidor. No se guarda en ninguna variable: el campo se vacía al volver a dibujar.
+          S.clave = await cliente.llamar('entr_clave_guardar', { clave: v('clave') });
+          form.reset();
+          await probarClave();
+          c.recargar();
         } else if (tipo === 'ent-notas') {
           await guardarAtleta({ notas: v('notas') }); c.aviso('✅ Notas guardadas.'); btn.disabled = false;
         } else if (tipo === 'ent-plan-txt') {

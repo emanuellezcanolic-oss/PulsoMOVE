@@ -46,6 +46,7 @@
     sin_recepcion: 'No hay nadie de recepción cargado en esa sede para pasarle el pedido. Avisale a Emanuel.',
     entr_conflicto: 'Otra persona cambió esta ficha mientras la tenías abierta. Ya se actualizó: revisá y volvé a hacer el cambio.',
     entr_plan_largo: 'Ese plan es demasiado largo para guardarlo. Generá menos semanas o dividilo en dos.',
+    ia_clave_invalida: 'Esa clave no tiene el formato de una clave de Groq: empieza con gsk_ y no lleva espacios. Copiala de nuevo desde console.groq.com/keys.',
     ia_sin_clave: 'La IA todavía no está activada: falta cargar la clave en el servidor. Avisale a Emanuel.',
     ia_sin_conexion: 'No se pudo llegar a la IA. Probá de nuevo en un momento.',
     red: 'No hay conexión. Lo que marques se guarda en este equipo y se envía solo.',
