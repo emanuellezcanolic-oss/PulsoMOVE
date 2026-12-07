@@ -53,7 +53,7 @@ function exigirClave(req, deps) {
 
 // ---------- Qué ve cada persona (Emanuel, 26/11/2026) ----------
 // Por defecto cada una ve lo que le da su rol; acá se guarda solo lo que se le ocultó. A un admin no se le oculta nada.
-const PESTANAS_OCULTABLES = ['control', 'planes', 'pmes', 'ppl', 'mes', 'sede', 'rend', 'consultas', 'pase', 'espera', 'reservas', 'liq', 'liqpro', 'pres', 'profes', 'phor', 'pliq', 'ped', 'chat', 'cal'];
+const PESTANAS_OCULTABLES = ['control', 'planes', 'pmes', 'ppl', 'mes', 'sede', 'rend', 'consultas', 'pase', 'espera', 'reservas', 'liq', 'liqpro', 'pres', 'profes', 'phor', 'pliq', 'ped', 'chat', 'cal', 'entre'];
 
 function ocultasDe(u, deps) {
   if (tieneRol(u, 'admin')) return [];
@@ -1781,11 +1781,19 @@ const ACCIONES = {
   socio_pendiente_anotar: (r, d) => socioPendienteAnotar(r, d),
   socio_pendiente_resolver: (r, d) => socioPendienteResolver(r, d),
   socio_pendiente_derivar: (r, d) => socioPendienteDerivar(r, d),
+  // Entrenamiento: atletas, planes y la IA (Entrenamiento.js)
+  entr_atletas: (r, d) => entrAtletas(r, d),
+  entr_atleta_guardar: (r, d) => entrAtletaGuardar(r, d),
+  entr_atleta_borrar: (r, d) => entrAtletaBorrar(r, d),
+  entr_planes: (r, d) => entrPlanes(r, d),
+  entr_plan_guardar: (r, d) => entrPlanGuardar(r, d),
+  entr_plan_borrar: (r, d) => entrPlanBorrar(r, d),
+  entr_ia: (r, d) => entrIa(r, d),
 };
 
 // Las pantallas que solo miran no esperan turno: un pedido trabado no las frena. Lista cerrada: lo que no esté acá espera.
 // Respaldo, bajadas y lo que usan los procesos de la PC siguen con turno porque necesitan los datos completos y sin cambios a mitad.
-const SOLO_LECTURA = ['panel_control', 'mis_tareas', 'mi_dia', 'contacto_extra_socios', 'sede', 'tareas_de', 'rendimiento', 'cierres_ver', 'profes_ver', 'fichajes_ver', 'usuarios_listar', 'servidor_ver', 'ocupacion_ver', 'profe_tareas', 'profe_estado', 'profe_planilla', 'liquidacion_ver', 'liqpro_ver', 'coberturas_ver', 'ranking_ver', 'ranking_profes', 'resumen_semanal', 'consultas_ver', 'pase_ver', 'chat_personas', 'chat_listar', 'chat_ver', 'chat_novedad', 'pedidos_mios', 'pedidos_ver', 'precios_ver', 'mejoras_mias', 'mejoras_ver', 'espera_ver', 'espera_mensaje', 'espera_historial', 'espera_candidatos', 'espera_beneficios_de', 'espera_metricas', 'socio_pendiente_socios', 'lectura', 'calendario_ver', 'agenda_dia', 'agenda_socios', 'agenda_franjas_ver', 'agenda_avisos'];   // agenda_avisos solo lee (la web la pide en cada carga de Hoy): no tiene que hacer cola
+const SOLO_LECTURA = ['panel_control', 'mis_tareas', 'mi_dia', 'contacto_extra_socios', 'sede', 'tareas_de', 'rendimiento', 'cierres_ver', 'profes_ver', 'fichajes_ver', 'usuarios_listar', 'servidor_ver', 'ocupacion_ver', 'profe_tareas', 'profe_estado', 'profe_planilla', 'liquidacion_ver', 'liqpro_ver', 'coberturas_ver', 'ranking_ver', 'ranking_profes', 'resumen_semanal', 'consultas_ver', 'pase_ver', 'chat_personas', 'chat_listar', 'chat_ver', 'chat_novedad', 'pedidos_mios', 'pedidos_ver', 'precios_ver', 'mejoras_mias', 'mejoras_ver', 'espera_ver', 'espera_mensaje', 'espera_historial', 'espera_candidatos', 'espera_beneficios_de', 'espera_metricas', 'socio_pendiente_socios', 'lectura', 'calendario_ver', 'agenda_dia', 'agenda_socios', 'agenda_franjas_ver', 'agenda_avisos', 'entr_atletas', 'entr_planes', 'entr_ia'];   // agenda_avisos solo lee (la web la pide en cada carga de Hoy): no tiene que hacer cola
 const ESPERA_TURNO_MS = 20000;
 // Freno a los intentos de entrar: no pueden dejar a todas las sedes esperando turno
 const ACCIONES_ENTRADA = ['login', 'lectura_entrar'];
