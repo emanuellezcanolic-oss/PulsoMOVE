@@ -37,7 +37,10 @@ const COLUMNAS = {
   servidor: ['ts', 'evento', 'accion', 'dueno', 'ms'],
   // Entrenamiento (Entrenamiento.js, 07/12/2026): atletas y sus planes. tests y metricas van como JSON; borrado '1' = ocultado, no perdido
   entr_atletas: ['id', 'nombre', 'fnac', 'sexo', 'peso', 'altura', 'dep', 'nivel', 'email', 'lesiones', 'vam_t', 'vam_k', 'ftp', 'obj', 'notas', 'tests', 'metricas',
-                 'creado', 'creado_dni', 'creado_nombre', 'actualizado', 'actualizado_dni', 'actualizado_nombre', 'n_planes', 'ultimo_plan', 'borrado'],
+                 'creado', 'creado_dni', 'creado_nombre', 'actualizado', 'actualizado_dni', 'actualizado_nombre', 'n_planes', 'ultimo_plan', 'borrado', 'move_id'],
+  // Lo que MOVE sabe de cada socio, para armar la ficha sin volver a escribirla (lo sube la PC con cargar_socios_move; reemplaza la hoja entera).
+  // Todo es texto como viene de MOVE: se ordena al traerlo a Entrenamiento. `datos` guarda cualquier otro dato útil como JSON.
+  socios_move: ['socio_id', 'sede', 'nombre', 'fnac', 'sexo', 'peso', 'altura', 'objetivo', 'nivel', 'lesiones', 'email', 'datos', 'actualizado'],
   entr_planes: ['id', 'atleta_id', 'fecha', 'dep', 'obj', 'nivel', 'txt', 'por_dni', 'por_nombre', 'ts', 'borrado'],
   cierres: ['fecha', 'ts', 'dni', 'nombre', 'sede', 'animo', 'respuestas', 'comentario', 'hechas', 'pendientes', 'mensajes', 'consultas', 'sala', 'profes', 'lo_mejor', 'equipo', 'socios', 'pregunta'],
   // PulsoMOVE Profes: planes a renovar por profe. No confundir con `profes`, que es la llegada por QR

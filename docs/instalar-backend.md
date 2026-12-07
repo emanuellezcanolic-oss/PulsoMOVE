@@ -77,3 +77,24 @@ Cosas a tener en cuenta:
 - La IA no espera turno en el servidor (`entr_ia` es de lectura): una generación larga no deja a recepción esperando.
 - Los planes se guardan como texto, nunca como HTML, y todo lo que se dibuja se escapa.
 - Si en una PC compartida sale una persona y entra otra, la pantalla de Entrenamiento se reinicia: no queda abierta la ficha ni el plan de la anterior.
+
+## Socios de MOVE en Entrenamiento (07/12/2026)
+
+Para que «Traer de MOVE» arme la ficha sola, la PC sube a la hoja `socios_move` lo que MOVE sabe de cada socio. Es el mismo estilo que `pulso_socios_sede.py`:
+un POST a la URL de la Apps Script con la clave de carga (`%USERPROFILE%\.move\pulso_clave.txt`), que **reemplaza la hoja entera**.
+
+```json
+{ "accion": "cargar_socios_move", "clave": "<clave de carga>",
+  "filas": [ { "socio_id": "1001", "sede": "bolson", "nombre": "Nombre Apellido",
+               "fnac": "1980-05-10", "sexo": "M", "peso": "78.5", "altura": "176",
+               "objetivo": "texto libre", "nivel": "Intermedio", "lesiones": "texto libre",
+               "email": "a@b.com", "extra": { "cualquier otro dato útil": "…" } } ] }
+```
+
+- Obligatorios: `socio_id`, `nombre` y `sede` (`bolson`, `bariloche` o `puelo`). Todo lo demás puede faltar o venir vacío.
+- Una fila mal armada se descarta y se cuenta (la respuesta trae `filas` y `descartadas`); no frena a las demás. Hasta 5000 filas.
+- `fnac` acepta `1985-03-14` o `14/03/1985`; `sexo`, M/F o masculino/femenino; `altura` en cm o en metros.
+- **`nivel`:** la app solo lo acepta si es uno de `Principiante`, `Intermedio`, `Avanzado`, `Competitivo` o `Élite` (sin importar tildes ni mayúsculas).
+  Cualquier otro valor (por ejemplo `A`, `B`, `C`) **no se traduce solo**: la ficha queda sin nivel y avisa que lo elija el profe, porque el nivel maneja todo el plan.
+- `extra` guarda cualquier otro dato como JSON (hasta 3000 letras). Hoy no se usa en el plan; sirve para ver qué más trae MOVE.
+- Esto lleva datos de salud (lesiones): la hoja es privada y solo la leen profes, kinesiólogos, coordinación y administración, por Entrenamiento.
