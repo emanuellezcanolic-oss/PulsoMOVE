@@ -8,7 +8,7 @@
 let _H=null;   // lo que la pantalla le presta al motor: progreso(msg) y llamarIA(ruta, cuerpo)
 let _modelo="";
 let _cab={logo:"",profe:""};   // membrete de impresión: logo del club y quién imprime
-function usarCabecera(logo,profe){_cab={logo:String(logo||""),profe:String(profe||"")}}
+function usarCabecera(logo,profe,texto){_cab={logo:String(logo||""),profe:String(profe||""),texto:String(texto||"")}}
 function getGroqModel(){return _modelo||GROQ_MODEL_FALLBACK}
 function usarModelo(m){if(String(m||"")!==_modelo)_charsPorTok=3.4;_modelo=String(m||"")}
 function respuestaIA(r){
@@ -417,7 +417,7 @@ function renderFicha(f){
       if(d.alt){et.push("Si no se puede");co.push('<span class="falt">'+esc(d.alt)+"</span>")}
       if(d.af){et.push("Vuelta a la calma "+esc(d.af.min));co.push(esc(d.af.txt))}
       return `<tr><th>Día ${esc(d.letra)}<i>${esc(d.total)}</i></th>
-        <td class="fet">${et.join("<br>")}</td><td class="fco">${d.nombre?'<b class="fnom">'+esc(d.nombre)+"</b><br>":""}${co.join("<br>")}</td></tr>`;
+        <td class="fet">${d.nombre?"<br>":""}${et.join("<br>")}</td><td class="fco">${d.nombre?'<b class="fnom">'+esc(d.nombre)+"</b><br>":""}${co.join("<br>")}</td></tr>`;
     }).join("");
     const der=[s.total,s.etiqueta].filter(Boolean).join(" · ");
     return `<tr class="fwk"><td colspan="3">SEMANA ${s.n}${der?'<span>'+esc(der)+'</span>':''}</td></tr>`+filas;
@@ -1233,9 +1233,9 @@ function cabeceraImpresion(a,dep,obj){
   const src=_cab.logo;
   const hoy=new Date().toLocaleDateString("es-AR");
   return `<div class="print-hdr">
-    ${src?`<img src="${esc(src)}" style="width:52px;height:52px;object-fit:contain">`:""}
+    ${src?`<img src="${esc(src)}" alt="" style="width:64px;height:41px;object-fit:contain;flex:none">`:""}
     <div style="margin-left:14px">
-      <div style="font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:3px">THE MOVE CLUB</div>
+      ${_cab.texto?`<img src="${esc(_cab.texto)}" alt="THE MOVE CLUB" style="display:block;width:190px;height:22px;object-fit:contain;object-position:left;margin-bottom:5px">`:`<div style="font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:3px">THE MOVE CLUB</div>`}
       <div style="font-size:11px;color:#666;letter-spacing:2px">PLAN DE ENTRENAMIENTO</div>
     </div>
     <div style="margin-left:auto;text-align:right;font-size:12px">

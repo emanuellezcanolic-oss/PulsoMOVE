@@ -44,8 +44,8 @@
 .ent-ficha .fwk span{float:right;font-weight:400;font-size:11px;opacity:.9;letter-spacing:.5px}
 .ent-ficha .ftab th{width:62px;text-align:left;vertical-align:top;padding:6px 7px 6px 2px;font-size:13px;border-bottom:1px solid var(--linea);font-weight:600}
 .ent-ficha .ftab th i{display:block;font-style:normal;font-weight:400;font-size:11px;color:var(--verde-texto)}
-.ent-ficha .fet{width:118px;vertical-align:top;padding:6px 9px 6px 0;font-size:11px;color:var(--gris);text-align:right;border-bottom:1px solid var(--linea);line-height:1.55;white-space:nowrap}
-.ent-ficha .fco{vertical-align:top;padding:6px 0 6px 10px;border-bottom:1px solid var(--linea);border-left:2px solid var(--linea);line-height:1.55}
+.ent-ficha .fet{width:118px;vertical-align:top;padding:6px 9px 6px 0;font-size:11px;color:var(--gris);text-align:right;border-bottom:1px solid var(--linea);line-height:20px;white-space:nowrap}
+.ent-ficha .fco{vertical-align:top;padding:6px 0 6px 10px;border-bottom:1px solid var(--linea);border-left:2px solid var(--linea);line-height:20px}
 .ent-ficha .fnota{color:var(--gris);font-style:italic}
 .ent-ficha .fnom{display:inline-block;color:var(--verde-texto);letter-spacing:1px;text-transform:uppercase;font-size:11px;margin-bottom:2px}
 .ent-ficha .falt{color:var(--gris);font-size:12px}
@@ -87,9 +87,10 @@
 .ent-alerta{background:var(--rojo-claro);color:var(--rojo);border-radius:8px;padding:8px 11px;font-size:13.5px;margin:8px 0}
 .ent-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
 .ent-grid .campo{display:grid;gap:4px;font-size:13px;font-weight:600}
-.ent-grid .campo input,.ent-grid .campo select,.ent-grid .campo textarea{width:100%;padding:9px 11px;border:1.5px solid var(--linea);border-radius:8px;background:var(--hoja);font-weight:400}
+.ent-grid .campo input:not([type=checkbox]),.ent-grid .campo select,.ent-grid .campo textarea{width:100%;padding:9px 11px;border:1.5px solid var(--linea);border-radius:8px;background:var(--hoja);font-weight:400}
 .ent-grid .campo.ancho{grid-column:1/-1}
 .ent-checks{display:flex;flex-wrap:wrap;gap:2px 14px}
+.ent-checks input{width:auto;flex:none;margin:0}
 .ent-checks label{display:inline-flex;gap:6px;align-items:center;font-size:13.5px;padding:4px 0}
 .ent-fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .ent-plan{border:1px solid var(--linea);border-radius:var(--radio);background:var(--hoja);padding:14px;margin:10px 0}
@@ -107,7 +108,11 @@
 
   const CSS_IMPRESION = `
 :root{--verde:#798254;--verde-texto:#5a6240;--linea:#e4e4e4;--gris:#777;--hoja:#fff;--suave:#f7faf6;--tinta:#000;--rojo:#a93226;--rojo-claro:#fdf4f3}
-@page{margin:14mm}
+@page{margin:0}
+.hoja-imp{width:100%;border-collapse:collapse}
+.hoja-imp>thead>tr>td,.hoja-imp>tfoot>tr>td{height:12mm;padding:0}
+.hoja-imp>tbody>tr>td{padding:0 13mm;vertical-align:top}
+.ent-ficha .fwk{break-after:avoid;page-break-after:avoid}
 body{font:9pt/1.38 'Helvetica Neue',Arial,sans-serif;color:#000;margin:0}
 .print-hdr{display:flex;align-items:center;border-bottom:2px solid #5a6240;padding-bottom:10px;margin-bottom:14px}
 h2,h3{font-size:11pt;margin:12px 0 4px}
@@ -118,7 +123,8 @@ p{margin:4px 0}
     const esc = c.esc;
     const M = raiz.PulsoMotor;
     const cliente = c.cliente;
-    const LOGO = (() => { try { return new URL('web/logo.png', raiz.document.baseURI).href; } catch (e) { return ''; } })();
+    const archivo = ruta => { try { return new URL(ruta, raiz.document.baseURI).href; } catch (e) { return ''; } };
+    const LOGO = archivo('web/logo-isotipo.svg'), LOGO_TEXTO = archivo('web/logo-texto.svg');
     const nombre = () => (cliente.sesion() || {}).nombre || '';
     const esCoord = () => c.tiene('admin') || c.tiene('coordinador');
 
@@ -787,7 +793,7 @@ p{margin:4px 0}
       if (f.medida) { try { await cargarBib(); } catch (e) { fallo(e.message); return; } }   // las referencias de esfuerzo salen de la biblioteca
       S.gen = { estado: 'generando', progreso: 'Preparando…' };
       c.recargar();
-      M.usarCabecera(LOGO, nombre());
+      M.usarCabecera(LOGO, nombre(), LOGO_TEXTO);
       const H = { logo: LOGO, profe: nombre(),
         progreso: m => { if (verificarDueno() !== mio) return; S.gen.progreso = m; const n = raiz.document.getElementById('ent-prog'); if (n) n.textContent = m; },
         llamarIA: (ruta, cuerpo) => cliente.llamar('entr_ia', { ruta: ruta, cuerpo: cuerpo }) };
@@ -842,7 +848,7 @@ p{margin:4px 0}
       const p = S.v === 'plan' ? S.plan : null;
       const a = p ? atl(p.atleta_id) : (S.gen.r && S.gen.r.a);
       const dep = p ? p.dep : S.gen.r.dep, obj = p ? p.obj : S.gen.r.obj;
-      M.usarCabecera(LOGO, nombre());
+      M.usarCabecera(LOGO, nombre(), LOGO_TEXTO);
       // la revisión automática es para el profe: no se imprime
       const cuerpo = n.cloneNode(true);
       cuerpo.querySelectorAll('.no-print').forEach(x => x.remove());
@@ -852,9 +858,11 @@ p{margin:4px 0}
       raiz.document.body.appendChild(f);
       const d = f.contentWindow.document;
       d.open();
-      d.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Plan · ${esc(a ? a.nombre : '')}</title><style>${CSS_IMPRESION}</style></head><body>${M.cabeceraImpresion(a, dep, obj)}${cuerpo.innerHTML}</body></html>`);
+      d.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Plan · ${esc(a ? a.nombre : '')}</title><style>${CSS_IMPRESION}</style></head><body><table class="hoja-imp"><thead><tr><td></td></tr></thead><tbody><tr><td>${M.cabeceraImpresion(a, dep, obj)}${cuerpo.innerHTML}</td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table></body></html>`);
       d.close();
-      setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { c.aviso('No se pudo abrir la impresión.'); } setTimeout(() => f.remove(), 60000); }, 400);
+      // se imprime recién cuando cargaron los logos (con un tope, para no quedar esperando sin internet)
+      const logos = Promise.all(Array.from(d.images).map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })));
+      Promise.race([logos, new Promise(r => setTimeout(r, 4000))]).then(() => setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { c.aviso('No se pudo abrir la impresión.'); } setTimeout(() => f.remove(), 60000); }, 300));
     }
 
     async function copiar(txt, ok) {
