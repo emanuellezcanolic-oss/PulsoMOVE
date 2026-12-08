@@ -1855,6 +1855,7 @@ const ACCIONES = {
   entr_plan_borrar: (r, d) => entrPlanBorrar(r, d),
   entr_ia: (r, d) => entrIa(r, d),
   cargar_socios_move: (r, d) => cargarSociosMove(r, d),
+  cargar_plan_entrenamiento: (r, d) => cargarPlanEntrenamiento(r, d),
   entr_socios_move: (r, d) => entrSociosMove(r, d),
   entr_atleta_importar: (r, d) => entrAtletaImportar(r, d),
   entr_plantillas: (r, d) => entrPlantillas(r, d),

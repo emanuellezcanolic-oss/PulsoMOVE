@@ -346,7 +346,8 @@ function parsearFicha(txt){
     if(/^#{1,3}\s*BASES/i.test(l)){ sem=null; dia=null; return; }
     const c=l.split("|").map(x=>x.trim());
     const tag=(c[0]||"").toUpperCase().replace("Í","I");
-    if(tag==="DIA"&&sem){ dia={letra:c[1]||"",total:c[2]||"",nombre:c[3]||"",ec:null,pr:[],nota:"",alt:"",af:null}; sem.dias.push(dia); return; }
+    if(tag==="DIA"&&sem){ dia={letra:c[1]||"",total:c[2]||"",nombre:c[3]||"",ec:null,pr:[],rec:[],nota:"",alt:"",af:null}; sem.dias.push(dia); return; }
+    if(tag==="REC"&&dia){ dia.rec.push({titulo:c[1]||"",dosis:c[2]||"",tramos:c[3]||"",nota:c.slice(4).join(" · ")}); return; }
     if(tag==="EC"){ dia?dia.ec={min:c[1]||"",txt:c.slice(2).join(" · ")}:out.bases.ec=c.slice(1).filter(esItemReal); return; }
     if(tag==="AF"){ dia?dia.af={min:c[1]||"",txt:c.slice(2).join(" · ")}:out.bases.af=c.slice(1).filter(esItemReal); return; }
     if(tag==="OJO"&&!dia){ out.bases.ojo=c.slice(1).filter(esItemReal); return; }
@@ -371,6 +372,7 @@ function fichaATexto(f){
       L.push("DIA | "+lim(d.letra)+" | "+lim(d.total)+" | "+lim(d.nombre));
       if(d.ec)L.push("EC | "+lim(d.ec.min)+" | "+lim(d.ec.txt));
       (d.pr||[]).forEach(x=>L.push("PR | "+lim(x.min)+" | "+lim(x.txt)));
+      (d.rec||[]).forEach(r=>L.push("REC | "+lim(r.titulo)+" | "+lim(r.dosis)+" | "+lim(r.tramos)+" | "+lim(r.nota)));
       if(d.nota)L.push("NOTA | "+lim(d.nota));
       if(d.alt)L.push("ALT | "+lim(d.alt));
       if(d.af)L.push("AF | "+lim(d.af.min)+" | "+lim(d.af.txt));
@@ -400,6 +402,82 @@ function recalcularFicha(f){
 
 function esc(t){return String(t||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 
+/* ─────── RECORRIDOS DE CAMPO (F3.5 de Basecamp) ───────
+   Línea del día: REC | título | dosis | tramos | nota
+   Tramos separados por «;», cada uno «tipo metros %velocidad giro»: giro en grados al final del tramo (+ derecha, - izquierda).
+   Con «~» después del tipo el tramo es una curva y el último número son los grados que dobla. El dibujo sale solo de esos datos. */
+const REC_TIPOS={acel:["#798254",5,"","Acelerar"],freno:["#a4432f",5,"","Frenar"],trote:["#8a8784",3,"8 6","Trote"],atras:["#1e1e1b",3,"2 6","Retroceso"],pelota:["#c08a2c",5,"","Con pelota"]};
+
+function parsearTramos(txt){
+  const lim=(v,a,b)=>Math.max(a,Math.min(b,v));
+  return String(txt||"").split(";").slice(0,12).map(t=>{
+    const m=/^\s*([a-z]+)(~?)\s+(\d+(?:[.,]\d+)?)(?:\s+(\d+))?(?:\s+([+-]?\d+))?\s*$/i.exec(t);
+    if(!m||!Object.prototype.hasOwnProperty.call(REC_TIPOS,m[1].toLowerCase()))return null;
+    const metros=lim(parseFloat(m[3].replace(",",".")),0,200), ang=lim(parseInt(m[5]||"0",10),-180,180);
+    return metros?{tipo:m[1].toLowerCase(),m:metros,pct:lim(parseInt(m[4]||"0",10),0,100),giro:m[2]?0:ang,barrido:m[2]?ang:0}:null;
+  }).filter(Boolean);
+}
+
+function svgRecorrido(tramos){
+  if(!tramos.length)return "";
+  const rad=g=>g*Math.PI/180, n1=v=>v.toFixed(1);
+  let x=0,y=0,h=0;
+  const rec=tramos.map(t=>{
+    const pts=[[x,y]], pasos=t.barrido?24:1;
+    for(let i=0;i<pasos;i++){
+      h+=t.barrido/pasos/2;
+      x+=t.m/pasos*Math.cos(rad(h)); y+=t.m/pasos*Math.sin(rad(h));
+      h+=t.barrido/pasos/2;
+      pts.push([x,y]);
+    }
+    const fin=h;
+    // la vuelta de 180° se dibuja apenas abierta para que ida y vuelta no se pisen
+    h+=Math.abs(t.giro)<180?t.giro:173;
+    return {t,pts,h:fin};
+  });
+  const todos=[].concat(...rec.map(r=>r.pts)), xs=todos.map(a=>a[0]), ys=todos.map(a=>a[1]);
+  const minX=Math.min(...xs), minY=Math.min(...ys), ancho=Math.max(...xs)-minX, alto=Math.max(...ys)-minY;
+  const W=340,H=220,M=44, k=Math.min((W-2*M)/Math.max(ancho,1),(H-2*M)/Math.max(alto,1));
+  const ox=(W-ancho*k)/2-minX*k, oy=(H-alto*k)/2-minY*k;
+  const p=a=>[a[0]*k+ox,a[1]*k+oy];
+  const lineas=[], giros=[], textos=[];
+  const texto=(tx,ty,s,tam,color,peso)=>`<text x="${n1(tx)}" y="${n1(ty)}" text-anchor="middle" font-family="Arial" font-size="${tam}" font-weight="${peso||400}" fill="${color}">${s}</text>`;
+  rec.forEach((r,i)=>{
+    const t=r.t, [color,grosor,trazo]=REC_TIPOS[t.tipo], q=r.pts.map(p), curva=q.length>2;
+    lineas.push(`<path d="M${q.map(a=>n1(a[0])+" "+n1(a[1])).join(" L")}" fill="none" stroke="${color}" stroke-width="${grosor}" stroke-dasharray="${trazo}" stroke-linecap="round"/>`);
+    const j=Math.max(1,Math.floor(q.length*0.62)), a=q[j-1], b=q[j], f=curva?1:0.62;
+    lineas.push(`<path d="M-6 -6 L5 0 L-6 6 Z" fill="${color}" transform="translate(${n1(a[0]+(b[0]-a[0])*f)} ${n1(a[1]+(b[1]-a[1])*f)}) rotate(${Math.round(Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI)})"/>`);
+    const medio=Math.floor(q.length/2);
+    const mid=curva?q[medio]:[(q[0][0]+q[1][0])/2,(q[0][1]+q[1][1])/2];
+    const a0=curva?q[medio-1]:q[0], a1=curva?q[medio+1]:q[1];
+    const nv=Math.atan2(a1[1]-a0[1],a1[0]-a0[0])-Math.PI/2, tx=mid[0]+25*Math.cos(nv), ty=mid[1]+25*Math.sin(nv);
+    textos.push(texto(tx,ty,String(t.m).replace(".",",")+" m",17,"#1e1e1b",700)+(t.pct?texto(tx,ty+15,t.pct+"%",13,"#666"):""));
+    if(t.giro&&i<rec.length-1){
+      const v=q[q.length-1], g=Math.abs(t.giro), antes=r.h, despues=r.h+(g<180?t.giro:173), R=17;
+      const en=(ang,d)=>[v[0]+d*Math.cos(rad(ang)),v[1]+d*Math.sin(rad(ang))];
+      const ini=en(antes,R), fin=en(despues,R), guia=en(antes,30), et=en(antes+(despues-antes)/2,38);
+      giros.push(`<line x1="${n1(v[0])}" y1="${n1(v[1])}" x2="${n1(guia[0])}" y2="${n1(guia[1])}" stroke="#bbb" stroke-dasharray="3 3"/>`+
+        `<path d="M${n1(ini[0])} ${n1(ini[1])} A${R} ${R} 0 0 ${t.giro>0?1:0} ${n1(fin[0])} ${n1(fin[1])}" fill="none" stroke="#a4432f" stroke-width="1.5"/>`+
+        `<circle cx="${n1(v[0])}" cy="${n1(v[1])}" r="5" fill="#e8892b"/>`+texto(et[0],et[1]+6,g+"°",18,"#a4432f",700));
+    }
+  });
+  const s=p(rec[0].pts[0]), e=p(rec[rec.length-1].pts[rec[rec.length-1].pts.length-1]);
+  const marcas=`<circle cx="${n1(s[0])}" cy="${n1(s[1])}" r="6" fill="#798254"/>`+texto(s[0],s[1]+23,"SALIDA",12,"#555")+`<rect x="${n1(e[0]-5)}" y="${n1(e[1]-5)}" width="10" height="10" fill="#1e1e1b"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img">${lineas.join("")}${giros.join("")}${marcas}${textos.join("")}</svg>`;
+}
+
+function htmlRecorridos(recs){
+  if(!recs||!recs.length)return "";
+  const usados={};
+  const figs=recs.map(r=>{
+    const tramos=parsearTramos(r.tramos);
+    tramos.forEach(t=>{usados[t.tipo]=true});
+    return `<figure><figcaption>${esc(r.titulo)}<i>${esc(r.dosis)}</i></figcaption>${svgRecorrido(tramos)}<p>${esc(r.nota)}</p></figure>`;
+  }).join("");
+  const leyenda=Object.keys(REC_TIPOS).filter(k=>usados[k]).map(k=>{const [c,g,tz,n]=REC_TIPOS[k];return `<span><svg width="30" height="8"><line x1="2" y1="4" x2="28" y2="4" stroke="${c}" stroke-width="${g}" stroke-dasharray="${tz}"/></svg>${n}</span>`}).join("");
+  return `<div class="frecs">${figs}</div><div class="fley">${leyenda}</div>`;
+}
+
 function renderFicha(f){
   const caja=(t,items,cls)=>items&&items.length
     ? `<div class="fbx ${cls||""}"><h4>${esc(t)}</h4><ol>${items.map(i=>"<li>"+esc(i)+"</li>").join("")}</ol></div>`:"";
@@ -417,7 +495,7 @@ function renderFicha(f){
       if(d.alt){et.push("Si no se puede");co.push('<span class="falt">'+esc(d.alt)+"</span>")}
       if(d.af){et.push("Vuelta a la calma "+esc(d.af.min));co.push(esc(d.af.txt))}
       return `<tr><th>Día ${esc(d.letra)}<i>${esc(d.total)}</i></th>
-        <td class="fdia" colspan="2">${d.nombre?'<div class="fl"><span class="fet"></span><span class="fco"><b class="fnom">'+esc(d.nombre)+"</b></span></div>":""}${co.map((t,i)=>'<div class="fl"><span class="fet">'+(et[i]||"")+'</span><span class="fco">'+t+"</span></div>").join("")}</td></tr>`;
+        <td class="fdia" colspan="2">${d.nombre?'<div class="fl"><span class="fet"></span><span class="fco"><b class="fnom">'+esc(d.nombre)+"</b></span></div>":""}${co.map((t,i)=>'<div class="fl"><span class="fet">'+(et[i]||"")+'</span><span class="fco">'+t+"</span></div>").join("")}${htmlRecorridos(d.rec)}</td></tr>`;
     }).join("");
     const der=[s.total,s.etiqueta].filter(Boolean).join(" · ");
     return `<tr class="fwk"><td colspan="3">SEMANA ${s.n}${der?'<span>'+esc(der)+'</span>':''}</td></tr>`+filas;
@@ -1247,7 +1325,7 @@ function cabeceraImpresion(a,dep,obj){
 }
 
 function generar(modo,P,H){return generarPlan(modo,P,H)}
-const exportar={generar,usarModelo,usarCabecera,elegirModelo,GROQ_MODEL_EXCLUDE,GROQ_MODEL_FALLBACK,parsearFicha,renderFicha,fichaATexto,recalcularFicha,mdToHtml,corregirAnglicismos,auditarPlan,panelRevision,cabeceraImpresion,
+const exportar={generar,usarModelo,usarCabecera,elegirModelo,GROQ_MODEL_EXCLUDE,GROQ_MODEL_FALLBACK,parsearFicha,renderFicha,parsearTramos,fichaATexto,recalcularFicha,mdToHtml,corregirAnglicismos,auditarPlan,panelRevision,cabeceraImpresion,
   contarSemanas,isFieldSport,FIELD_SPORTS,edad,wtotal,calcACWR,esc,bloqueNivel,groqErrorMsgDe:groqErrorMsg,leerLimites,
   _afinacion:{reiniciarCalibracion,calibracion:()=>_charsPorTok,planificarTramos,salidaParaTramo,salidaQueEntra,estTok,MARGEN_TPM,TOPE_SALIDA,GROQ_TPM}};
 if (typeof module !== 'undefined' && module.exports) module.exports = exportar;

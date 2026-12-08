@@ -54,6 +54,15 @@
 .ent-ficha .fnom{display:inline-block;color:var(--verde-texto);letter-spacing:1px;text-transform:uppercase;font-size:11px;margin-bottom:2px}
 .ent-ficha .falt{color:var(--gris);font-size:12px}
 .ent-ficha .ftab tr{page-break-inside:avoid}
+.ent-ficha .frecs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;padding:4px 0 6px}
+.ent-ficha .frecs figure{margin:0;padding:5px 7px;background:#fff;color:#1e1e1b;border:1px solid #d9d6d3;border-radius:6px;break-inside:avoid}
+.ent-ficha .frecs figcaption{font-weight:700;font-size:12px;line-height:1.35}
+.ent-ficha .frecs figcaption i{display:block;font-style:normal;font-weight:400;font-size:11px;color:#555}
+.ent-ficha .frecs svg{display:block;width:100%;height:auto}
+.ent-ficha .frecs p{margin:0;font-size:11px;color:#555}
+.ent-ficha .fley{display:flex;flex-wrap:wrap;gap:10px;padding-bottom:7px;font-size:11px;color:var(--gris)}
+.ent-ficha .fley:empty,.ent-ficha .frecs:empty{display:none}
+.ent-ficha .fley svg{vertical-align:middle;margin-right:4px;background:#fff;border-radius:2px}
 @media (max-width:520px){.ent-ficha .fet{width:84px;text-align:left}.ent-ficha .ftab th{width:44px}}
 `;
 
