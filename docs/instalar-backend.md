@@ -101,3 +101,20 @@ un POST a la URL de la Apps Script con la clave de carga (`%USERPROFILE%\.move\p
   Cualquier otro valor (`0`, `4`, `A`, `B`, `C`...) **no se traduce solo**: la ficha queda sin nivel y avisa, porque el nivel maneja todo el plan.
 - `extra` guarda cualquier otro dato como JSON (hasta 3000 letras). Hoy no se usa en el plan; sirve para ver qué más trae MOVE.
 - Esto lleva datos de salud (lesiones): la hoja es privada y solo la leen profes, kinesiólogos, coordinación y administración, por Entrenamiento.
+
+## Entrenamiento: biblioteca de planes, plantillas del equipo y editor (08/12/2026)
+
+La pestaña Entrenamiento suma la **Biblioteca** (planes modelo para correr, trail, bici, natación y caminata, con condiciones y lesiones por etapas),
+«Armar plan» sin IA, el editor del plan en pantalla, el día a día, los días de pasos y la forma de contar el esfuerzo (habla, esfuerzo de 0 a 10 y pulsaciones).
+Los archivos nuevos de la web son `web/entrenamiento_biblioteca.js`, `web/entrenamiento_condiciones.js`, `web/entrenamiento_plantillas.js` y
+`web/planificacion_2022.js` (se cargan solos, solo cuando se abre la Biblioteca o se arma un plan; no pesan al entrar).
+
+**Servidor primero, web después.** Sin el servidor nuevo todo anda, salvo la pestaña «Del equipo» de la Biblioteca y «Guardar como plantilla».
+
+1. `npx @google/clasp@3.4.1 push --force` (sube `Entrenamiento.js`, `Api.js` y `Hojas.js`).
+2. `npx @google/clasp@3.4.1 update-deployment <id> --description "PulsoMOVE vN"` (la URL no cambia).
+3. Nada que configurar a mano: la hoja `entr_planes` suma sola tres columnas al final (`plantilla`, `plantilla_por`, `origen`) y `entr_atletas` una (`move_id`); los datos que ya hay no se tocan.
+
+Acciones nuevas (todas con la sesión del equipo; recepción no entra): `entr_plantillas` (lista, sin el texto), `entr_plan_plantilla` (marcar o quitar una plantilla),
+`entr_plantilla_usar` (copiar una plantilla a otro socio). `entr_plan_guardar` ahora también guarda con qué variables se armó un plan de la biblioteca
+(solo valores conocidos), para poder decir cuánto se editó respecto del original.
