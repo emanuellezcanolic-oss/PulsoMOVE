@@ -63,7 +63,27 @@
   const V = [];
   const TODAS_FASES = ['base', 'construccion', 'puesta_a_punto', 'transicion'];
   const def = (deps, rol, id, nombre, o, gen) => V.push(Object.assign({ deps, rol, id, nombre, tags: [], nivelMin: 0, fases: TODAS_FASES, desn: ['plano', 'ondulado', 'montana'], intens: 'suave' }, o, { gen }));
-  const HABLA = 'que puedas hablar de corrido', FRASES = 'hablás en frases cortas', DURO = 'solo podés decir palabras sueltas';
+// Cómo se cuenta el esfuerzo. Siempre se dice con la prueba del habla (hablar de corrido, entrecortado, palabras sueltas); a pedido se suma el esfuerzo
+  // percibido de 0 a 10 (escala de Borg) y las pulsaciones (porcentaje del pulso máximo: la persona lo sabe, o se estima por la edad).
+  // Las cuatro zonas coinciden con las zonas 2 a 5 de los relojes (60-70, 70-80, 80-90 y 90-100% del pulso máximo).
+  const ESFUERZOS = {
+    suave: { nombre: 'suave', habla: 'podés hablar de corrido', rpe: '2 a 3', fc: [60, 70] },
+    sostenido: { nombre: 'sostenido', habla: 'hablás entrecortado, en frases cortas', rpe: '5 a 6', fc: [70, 80] },
+    fuerte: { nombre: 'fuerte', habla: 'solo podés decir palabras sueltas', rpe: '7 a 8', fc: [80, 90] },
+    maximo: { nombre: 'muy fuerte', habla: 'no podés hablar', rpe: '9 a 10', fc: [90, 100] },
+  };
+  const ESF = { medida: 'habla', fcMax: 0 };   // lo fija armar() mientras arma un plan
+  // lo que se suma al habla según la medida elegida: «esfuerzo 5 a 6 de 10 · de 126 a 144 pulsaciones»
+  const extrasEsfuerzo = n => {
+    const e = ESFUERZOS[n], x = [];
+    if (ESF.medida !== 'habla') x.push(`esfuerzo ${e.rpe} de 10`);
+    if (ESF.medida === 'fc') x.push(ESF.fcMax ? `de ${Math.round(ESF.fcMax * e.fc[0] / 100)} a ${Math.round(ESF.fcMax * e.fc[1] / 100)} pulsaciones` : `entre el ${e.fc[0]} y el ${e.fc[1]}% de tu pulso máximo`);
+    return x;
+  };
+  const esfuerzo = n => [ESFUERZOS[n].habla].concat(extrasEsfuerzo(n)).join(' · ');
+  const HABLA = { toString: () => 'que puedas hablar de corrido' + (extrasEsfuerzo('suave').length ? ' (' + extrasEsfuerzo('suave').join(' · ') + ')' : '') };
+  const FRASES = { toString: () => esfuerzo('sostenido') };
+  const DURO = { toString: () => esfuerzo('fuerte') };
   const T = (m, t) => [[m, t]];
   // «n veces: a' de A y b' de B», con lo que sobra al principio como entrada en ritmo; si la sesión es muy corta para repetir, queda continua
   function reps(m, a, b, ta, tb, entrada) {
@@ -277,6 +297,8 @@
       base: ['Nielsen RO et al. Excessive progression in weekly running distance and risk of running-related injuries. J Orthop Sports Phys Ther 2014;44:739-747.', 'Buist I et al. No effect of a graded training program on the number of running-related injuries in novice runners. Am J Sports Med 2010;38:248-257.', 'Gabbett TJ. The training-injury prevention paradox. Br J Sports Med 2016;50:273-280.'] },
     { id: 'habla', tema: 'Cómo se cuenta el esfuerzo en el plan (prueba del habla)', texto: 'Se describe con lo que puede decir la persona mientras se mueve, porque no hace falta pulsómetro ni potenciómetro: si habla de corrido, está por debajo del primer umbral ventilatorio (esfuerzo suave); si solo dice frases cortas, está cerca de ese umbral (ritmo sostenido); si dice palabras sueltas, cerca o por encima del segundo umbral (esfuerzo duro). Es una guía aproximada y varía entre personas.',
       base: ['Persinger R, Foster C, Gibson M, Fater DCW, Porcari JP. Consistency of the talk test for exercise prescription. Med Sci Sports Exerc 2004;36:1632-1636.', 'Reed JL, Pipe AL. The talk test: a useful tool for prescribing and monitoring exercise intensity. Curr Opin Cardiol 2014.'] },
+    { id: 'esfuerzo', tema: 'Esfuerzo percibido (0 a 10) y pulsaciones', texto: 'Los cuatro niveles del plan se relacionan así: suave (hablás de corrido, esfuerzo 2 a 3, 60-70% del pulso máximo), sostenido (entrecortado, 5 a 6, 70-80%), fuerte (palabras sueltas, 7 a 8, 80-90%) y muy fuerte (no podés hablar, 9 a 10, 90-100%). Coinciden con las zonas 2 a 5 de los relojes deportivos. El pulso máximo se estima por la edad (208 menos 0,7 por la edad), con un error habitual de unos 10 latidos; si hay una prueba máxima, usar ese valor. Las pulsaciones se desvían con el calor, el sueño, la deshidratación, la medicación (betabloqueantes) y el tipo de actividad (en bici y en agua suelen ser más bajas); por eso el esfuerzo percibido y el habla mandan cuando no coinciden.',
+      base: ['Borg GAV. Psychophysical bases of perceived exertion. Med Sci Sports Exerc 1982;14:377-381.', 'Borg G. Borg\'s Perceived Exertion and Pain Scales. Human Kinetics, 1998.', 'Tanaka H, Monahan KD, Seals DR. Age-predicted maximal heart rate revisited. J Am Coll Cardiol 2001;37:153-156.', 'Garber CE et al. ACSM position stand: quantity and quality of exercise for developing and maintaining fitness in apparently healthy adults. Med Sci Sports Exerc 2011;43:1334-1359 (clasificación de la intensidad por pulsaciones y esfuerzo percibido).'] },
     { id: 'intensidad', tema: 'Distribución de la intensidad', texto: 'La mayor parte del volumen a intensidad baja y una porción menor a intensidad alta, según el nivel y la fase. En principiantes no hay sesiones de intensidad alta.',
       base: ['Seiler S. What is best practice for training intensity and duration distribution in endurance athletes? Int J Sports Physiol Perform 2010;5:276-291.', 'Stöggl T, Sperlich B. Polarized training has greater impact on key endurance variables than threshold, high intensity, or high volume training. Front Physiol 2014;5:33.'] },
   ];
@@ -303,6 +325,8 @@
       semanas: clamp(1, 24, Math.round(Number(o.semanas) || 8)),
       agenda: Array.from({ length: clamp(2, 7, Math.round(Number(o.dias) || 4)) }, (_, i) => (Array.isArray(o.agenda) && AGENDA_OPCIONES.indexOf(o.agenda[i]) >= 0 ? o.agenda[i] : '')),
       pasosCam: o.pasosCam === true || o.pasosCam === 'si',
+      medida: ['habla', 'rpe', 'fc'].indexOf(o.medida) >= 0 ? o.medida : 'habla',
+      fcMax: Number(o.fcMax) >= 100 && Number(o.fcMax) <= 230 ? Math.round(Number(o.fcMax)) : 0,
       pasos: (Number(o.pasos) >= 2000 && Number(o.pasos) <= 30000) ? Math.round(Number(o.pasos) / 500) * 500 : 0,
       condicion: condicion,
       etapa: condicion ? clamp(1, CONDICIONES[condicion].etapas.length, Math.round(Number(o.etapa) || 1)) : 0,
@@ -357,6 +381,11 @@
 
   function armar(opciones) {
     const op = normalizar(opciones);
+    ESF.medida = op.medida; ESF.fcMax = op.fcMax;
+    try { return armarPlan(op); } finally { ESF.medida = 'habla'; ESF.fcMax = 0; }
+  }
+
+  function armarPlan(op) {
     const k = NIVELES.indexOf(op.nivel);
     const cond = op.condicion ? CONDICIONES[op.condicion] : null, et = cond ? cond.etapas[op.etapa - 1] : null;
     const deportes = op.agenda.map(a => a || op.deporte), esRun = deportes.some(corre), personalizada = op.agenda.some(Boolean);   // si algún día se corre, la política de las condiciones y del principiante rige para esos días
@@ -380,6 +409,15 @@
     L.push('AF | ' + base.afTxt.join(' | '));
     const ojo = ['si algo molesta de una forma distinta a la de siempre, se corta ahí y se consulta', 'el ritmo es el de poder hablar de corrido: si no podés, bajalo'];
     if (et) et.pautas.forEach(p => ojo.push(p));
+    if (op.medida !== 'habla') {
+      // la escala completa, una sola vez, para que la persona tenga las referencias a mano
+      ojo.push('cómo medir el esfuerzo: ' + ['suave', 'sostenido', 'fuerte', 'maximo'].map(n => `${ESFUERZOS[n].nombre} (${esfuerzo(n)})`).join('; '));
+    }
+    if (op.medida === 'fc') {
+      ojo.push(op.fcMax ? `las pulsaciones se calcularon con un pulso máximo de ${op.fcMax} por minuto: si el tuyo es otro, avisale al profe` : 'tu pulso máximo se estima restando a 208 el 70% de tu edad (a los 40 años: 208 menos 28, unas 180 pulsaciones) y puede errar en 10 pulsaciones');
+      ojo.push('las pulsaciones son una guía y cambian con el calor, el sueño y el cansancio: si tomás medicación que modifica el pulso, guiate por el esfuerzo y el habla');
+      if (deportes.some(d => d === 'Ciclismo de Ruta' || d === 'Ciclismo MTB' || d === 'Natación')) ojo.push('en bici las pulsaciones suelen dar entre 5 y 10 por debajo que corriendo, y en natación todavía menos: guiate sobre todo por cómo te sentís');
+    }
     if (op.pasos) ojo.push('meta de pasos diarios: ' + op.pasos + '; son los días entre sesiones y se suman al entrenamiento');
     ojo.push('si aparece dolor en el pecho, mareo o falta de aire fuera de lo normal, se corta y se consulta con un médico');
     L.push('OJO | ' + ojo.join(' | '));
@@ -462,7 +500,7 @@
   }
   // Qué evidencia de diseño aplica a este plan (para el profe)
   function disenoDe(op) {
-    return EVIDENCIA.filter(e => e.id !== 'taper' || op.fase === 'puesta_a_punto').map(e => ({ id: e.id, tema: e.tema, texto: e.texto, base: e.base.slice() }));
+    return EVIDENCIA.filter(e => (e.id !== 'taper' || op.fase === 'puesta_a_punto') && (e.id !== 'esfuerzo' || op.medida !== 'habla')).map(e => ({ id: e.id, tema: e.tema, texto: e.texto, base: e.base.slice() }));
   }
   // Lo que se le muestra al profe (nunca al socio): en qué se apoya, cuándo derivar y cuándo pasar a la etapa siguiente
   function profeDe(op) {
@@ -507,7 +545,7 @@
   }
   function piezas() { return V.map(v => ({ id: v.id, nombre: v.nombre, deps: v.deps.slice(), rol: v.rol, tags: v.tags.slice(), nivelMin: v.nivelMin, intens: v.intens, fases: v.fases.slice(), desn: v.desn.slice(), especial: !!v.especial, origen: v.origen || '' })); }
 
-  const exportar = { armar, normalizar, titulo, EVIDENCIA, AGENDA_OPCIONES, PASOS, etiquetasDe, porcentajeEditado, facetas, listar, piezas, DEPORTES, FASES, NIVELES, OBJETIVOS, INTENSIDADES, DESNIVELES, ETIQUETAS, CONDICIONES };
+  const exportar = { armar, normalizar, titulo, EVIDENCIA, ESFUERZOS, AGENDA_OPCIONES, PASOS, etiquetasDe, porcentajeEditado, facetas, listar, piezas, DEPORTES, FASES, NIVELES, OBJETIVOS, INTENSIDADES, DESNIVELES, ETIQUETAS, CONDICIONES };
   if (typeof module !== 'undefined' && module.exports) module.exports = exportar;
   else raiz.PulsoBiblioteca = exportar;
 })(typeof window !== 'undefined' ? window : globalThis);

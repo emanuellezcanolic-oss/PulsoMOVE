@@ -542,3 +542,81 @@ test('lo que dice el texto de cada estructura de bici coincide con los minutos q
   }
   assert.deepEqual(Object.keys(visto).sort(), ['bici-alternado', 'bici-cadencia-escalera', 'bici-escalera-ritmo', 'bici-fartlek', 'bici-larga-picos', 'bici-picos', 'bici-piramide', 'bici-sprints', 'bici-treinta']);
 });
+
+// ---------- Cómo se cuenta el esfuerzo: habla, esfuerzo de 0 a 10 y pulsaciones ----------
+const SOSTENIDO = /hablás entrecortado, en frases cortas([^)]*)\)/g;
+const textoDe = o => B.armar(Object.assign({ deporte: 'Ciclismo de Ruta', nivel: 'Avanzado', fase: 'construccion', dias: 6, semanas: 8, objetivo: 'competencia', intensidad: 'exigente', desnivel: 'montana' }, o)).txt;
+
+test('por defecto el esfuerzo se cuenta solo con el habla (de corrido, entrecortado, palabras sueltas), sin números', () => {
+  const t = textoDe({});
+  assert.ok(/hablás entrecortado, en frases cortas/.test(t) && /que puedas hablar de corrido/.test(t) && /solo podés decir palabras sueltas/.test(t));
+  assert.ok(!/esfuerzo \d|pulsaciones|pulso máximo|de 10/.test(t));
+  assert.ok(!B.armar({ dias: 3 }).diseno.some(e => e.id === 'esfuerzo'));
+});
+
+test('con «habla + esfuerzo de 0 a 10» cada referencia del plan suma su número, y la escala completa queda en los avisos', () => {
+  const t = textoDe({ medida: 'rpe' });
+  const frases = [...t.matchAll(/hablás entrecortado, en frases cortas([^)]*)\)/g)], duras = [...t.matchAll(/solo podés decir palabras sueltas([^)]*)\)/g)], suaves = [...t.matchAll(/que puedas hablar de corrido \(([^)]*)\)/g)];
+  assert.ok(frases.length > 3 && duras.length > 1 && suaves.length > 1, `${frases.length} ${duras.length} ${suaves.length}`);
+  frases.forEach(m => assert.equal(m[1], ' · esfuerzo 5 a 6 de 10'));
+  duras.forEach(m => assert.equal(m[1], ' · esfuerzo 7 a 8 de 10'));
+  suaves.forEach(m => assert.equal(m[1], 'esfuerzo 2 a 3 de 10'));
+  assert.ok(!/pulsaciones|pulso máximo/.test(t));
+  const ojo = M.parsearFicha(t).bases.ojo;
+  assert.ok(ojo.some(x => /^cómo medir el esfuerzo: suave \(podés hablar de corrido · esfuerzo 2 a 3 de 10\); sostenido .* esfuerzo 5 a 6 de 10\); fuerte .* esfuerzo 7 a 8 de 10\); muy fuerte \(no podés hablar · esfuerzo 9 a 10 de 10\)$/.test(x)));
+  assert.ok(!ojo.some(x => /medicación/.test(x)), 'la nota de pulsaciones es solo con pulsaciones');
+});
+
+test('con pulsaciones, las cuentas salen del pulso máximo: 60-70, 70-80, 80-90 y 90-100%', () => {
+  for (const fcMax of [150, 171, 180, 193, 205]) {
+    const t = textoDe({ medida: 'fc', fcMax });
+    const r = (a, b) => `de ${Math.round(fcMax * a / 100)} a ${Math.round(fcMax * b / 100)} pulsaciones`;
+    assert.ok([...t.matchAll(/hablás entrecortado, en frases cortas · esfuerzo 5 a 6 de 10 · ([^)]*)\)/g)].every(m => m[1] === r(70, 80)), 'sostenido ' + fcMax);
+    assert.ok([...t.matchAll(/solo podés decir palabras sueltas · esfuerzo 7 a 8 de 10 · ([^)]*)\)/g)].every(m => m[1] === r(80, 90)), 'fuerte ' + fcMax);
+    assert.ok([...t.matchAll(/que puedas hablar de corrido \(esfuerzo 2 a 3 de 10 · ([^)]*)\)/g)].every(m => m[1] === r(60, 70)), 'suave ' + fcMax);
+    const ojo = M.parsearFicha(t).bases.ojo.join(' | ');
+    assert.ok(ojo.includes(`muy fuerte (no podés hablar · esfuerzo 9 a 10 de 10 · ${r(90, 100)})`));
+    assert.ok(ojo.includes(`pulso máximo de ${fcMax} por minuto`) && /medicación que modifica el pulso/.test(ojo));
+  }
+  const t = textoDe({ medida: 'fc' });
+  assert.ok(/entre el 70 y el 80% de tu pulso máximo/.test(t) && !/pulsaciones\)/.test(t.replace(/unas 180 pulsaciones/, '')));
+  assert.ok(M.parsearFicha(t).bases.ojo.some(x => /se estima restando a 208 el 70% de tu edad/.test(x)));
+});
+
+test('la aclaración de bici y natación solo aparece cuando el plan las incluye, y el plan con pulsaciones pasa la revisión', () => {
+  const ojo = o => M.parsearFicha(B.armar(Object.assign({ dias: 4, semanas: 4, medida: 'fc', fcMax: 180 }, o)).txt).bases.ojo.join(' | ');
+  assert.ok(/en bici las pulsaciones suelen dar entre 5 y 10 por debajo/.test(ojo({ deporte: 'Ciclismo MTB' })));
+  assert.ok(/en bici las pulsaciones/.test(ojo({ deporte: 'Natación' })));
+  assert.ok(/en bici las pulsaciones/.test(ojo({ deporte: 'Running', agenda: ['', 'Ciclismo de Ruta', '', ''] })));
+  assert.ok(!/en bici las pulsaciones/.test(ojo({ deporte: 'Running' })));
+  assert.ok(!/en bici las pulsaciones/.test(ojo({ deporte: 'Caminata / Trekking' })));
+  for (const deporte of B.DEPORTES) for (const nivel of B.NIVELES) for (const medida of ['habla', 'rpe', 'fc']) {
+    const r = B.armar({ deporte, nivel, dias: 5, semanas: 6, medida, fcMax: 175, objetivo: 'competencia', intensidad: 'exigente' });
+    assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 6, dias: 5, nivel }, CTX)), [], `${deporte} ${nivel} ${medida}`);
+    assert.ok(M.parsearFicha(r.txt));
+  }
+});
+
+test('la forma de contar el esfuerzo no se filtra de un plan al siguiente, y los valores raros se acotan', () => {
+  const antes = textoDe({});
+  textoDe({ medida: 'fc', fcMax: 190 }); textoDe({ medida: 'rpe' });
+  assert.equal(textoDe({}), antes);
+  assert.equal(B.normalizar({ medida: 'potencia' }).medida, 'habla');
+  assert.equal(B.normalizar({}).medida, 'habla');
+  assert.equal(B.normalizar({ medida: 'fc', fcMax: 99 }).fcMax, 0);
+  assert.equal(B.normalizar({ medida: 'fc', fcMax: 231 }).fcMax, 0);
+  assert.equal(B.normalizar({ medida: 'fc', fcMax: 'x' }).fcMax, 0);
+  assert.equal(B.normalizar({ medida: 'fc', fcMax: 180.4 }).fcMax, 180);
+  assert.equal(B.normalizar({ fcMax: 100 }).fcMax, 100); assert.equal(B.normalizar({ fcMax: 230 }).fcMax, 230);
+  // las mismas variables dan el mismo plan: el plan guardado se puede recalcular para saber cuánto se editó
+  const o = { deporte: 'Running', nivel: 'Intermedio', dias: 4, semanas: 4, medida: 'fc', fcMax: 182 };
+  assert.equal(B.armar(o).txt, B.armar(o).txt);
+});
+
+test('el profe ve la evidencia del esfuerzo percibido y las pulsaciones (Borg, Tanaka, ACSM) solo cuando se usan, y el socio no', () => {
+  const r = B.armar({ deporte: 'Running', nivel: 'Intermedio', dias: 4, semanas: 4, medida: 'rpe' });
+  const e = r.diseno.find(x => x.id === 'esfuerzo');
+  assert.ok(e && e.base.some(b => /Borg/.test(b)) && e.base.some(b => /Tanaka/.test(b)) && e.base.some(b => /Garber/.test(b)) && /betabloqueantes/.test(e.texto) && /zonas 2 a 5 de los relojes/.test(e.texto));
+  assert.ok(!/Borg|Tanaka|Garber|betabloqueantes|ACSM/.test(r.txt));
+  assert.ok(!B.armar({ deporte: 'Running', dias: 4, semanas: 4 }).diseno.some(x => x.id === 'esfuerzo'));
+});

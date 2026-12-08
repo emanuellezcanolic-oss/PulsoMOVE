@@ -143,3 +143,14 @@ test('el día a día y los pasos de un plan de la biblioteca se guardan; un día
   assert.equal(JSON.parse(guardar({ deporte: 'Running', pasos: 99999 })).pasos, undefined);
   assert.equal(JSON.parse(guardar({ deporte: 'Running', pasosCam: 'x' })).pasosCam, undefined);
 });
+
+test('el servidor guarda cómo se contó el esfuerzo (esfuerzo de 0 a 10 o pulsaciones) y el pulso máximo, solo con valores conocidos', () => {
+  const { d, a1 } = escenario();
+  const guardar = bib => JSON.parse(pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a1, plan: { txt: PLAN + '\nNOTA | ' + Math.random(), dep: 'Running', bib: JSON.stringify(Object.assign({ deporte: 'Running' }, bib)) } }).data.plan.bib);
+  assert.deepEqual([guardar({ medida: 'fc', fcMax: 182 }).medida, guardar({ medida: 'fc', fcMax: 182 }).fcMax], ['fc', 182]);
+  assert.equal(guardar({ medida: 'rpe' }).medida, 'rpe');
+  assert.equal(guardar({ medida: 'habla' }).medida, undefined, 'el habla es lo de siempre y no se guarda');
+  assert.equal(guardar({ medida: 'potencia' }).medida, undefined);
+  for (const malo of [99, 231, 'x', null]) assert.equal(guardar({ fcMax: malo }).fcMax, undefined, 'pulso máximo ' + malo);
+  assert.equal(guardar({ fcMax: 180.4 }).fcMax, 180);
+});

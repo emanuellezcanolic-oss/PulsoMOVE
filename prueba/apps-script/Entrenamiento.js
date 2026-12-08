@@ -176,6 +176,8 @@ function entrOrigenBib(v) {
   ['dias', 'semanas', 'etapa', 'seed'].forEach(k => { if (o[k] != null && isFinite(Number(o[k]))) limpio[k] = Math.max(0, Math.min(999, Math.round(Number(o[k])))); });
   if (o.pasos != null && isFinite(Number(o.pasos)) && Number(o.pasos) >= 2000 && Number(o.pasos) <= 30000) limpio.pasos = Math.round(Number(o.pasos));
   if (o.pasosCam === true) limpio.pasosCam = true;
+  if (['rpe', 'fc'].indexOf(o.medida) >= 0) limpio.medida = o.medida;   // 'habla' es lo de siempre y no hace falta guardarlo
+  if (o.fcMax != null && isFinite(Number(o.fcMax)) && Number(o.fcMax) >= 100 && Number(o.fcMax) <= 230) limpio.fcMax = Math.round(Number(o.fcMax));
   // lo que se hace cada día: solo los deportes conocidos ('' = lo decide el algoritmo)
   if (Array.isArray(o.agenda) && o.agenda.length <= 7) {
     const ok = ['', 'Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking', 'Día de pasos'];

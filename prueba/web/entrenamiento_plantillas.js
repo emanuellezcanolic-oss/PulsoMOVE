@@ -123,7 +123,7 @@
     if (/continuo uniforme/.test(t)) E.push('Continuo uniforme: el mismo ritmo todo el tiempo, uno con el que puedas hablar.');
     if (/test de 2 km/.test(t)) E.push('Test de 2 km: corrés parejo desde el primer metro, anotás el tiempo y sirve para ver cómo venís mejorando.');
     if (/pausa corta|pausa larga/.test(t)) E.push('La pausa corta es la que hacés entre repeticiones y la pausa larga, la que hacés entre series.');
-    if (/algo duro|moderado|\bduro\b/.test(t)) E.push('Cómo se siente: moderado, podés hablar en frases; algo duro, en frases cortas; duro, con palabras sueltas.');
+    if (/algo duro|moderado|\bduro\b/.test(t)) E.push('Cómo se siente: moderado, hablás con frases; algo duro, hablás entrecortado, en frases cortas; duro, solo palabras sueltas.');
     return E.join(' ').replace(/\|/g, '/');
   }
 
@@ -194,13 +194,13 @@
   const ESCALERA_TROTE = [[1, 3, 5], [1, 2, 8], [2, 2, 6], [3, 2, 5], [4, 2, 5], [5, 2, 5], [6, 2, 5], [8, 2, 4], [10, 2, 4]];
   const VARIANTES_CAMINATA = [
     { n: 'Caminata a paso firme', t: 'caminata a paso firme: podés hablar, pero no cantar' },
-    { n: 'Caminata con tramos más rápidos', t: "caminata a paso firme con 4 tramos de 3' más rápidos (hablás en frases cortas) y 2' suaves entre cada uno", desde: 3 },
+    { n: 'Caminata con tramos más rápidos', t: "caminata a paso firme con 4 tramos de 3' más rápidos (hablás entrecortado, en frases cortas) y 2' suaves entre cada uno", desde: 3 },
     { n: 'Caminata en subidas suaves', t: 'caminata a paso firme por subidas suaves, bajando sin apuro' },
     { n: 'Caminata y movilidad', t: 'caminata cómoda, parando cada 10 minutos a mover cadera, hombros y espalda' },
   ];
   const VARIANTES_BICI = [
     { n: 'Bici suave', t: 'pedaleo cómodo, que puedas hablar de corrido' },
-    { n: 'Bici con tramos de más ritmo', t: "pedaleo cómodo con 3 tramos de 3' con más ritmo (hablás en frases cortas) y 2' suaves entre cada uno", desde: 3 },
+    { n: 'Bici con tramos de más ritmo', t: "pedaleo cómodo con 3 tramos de 3' con más ritmo (hablás entrecortado, en frases cortas) y 2' suaves entre cada uno", desde: 3 },
     { n: 'Bici por terreno variado', t: 'pedaleo cómodo por un camino con subidas y bajadas suaves' },
   ];
   const variante = (lista, rot, w) => { const v = lista[rot % lista.length]; return v.desde && w < v.desde ? lista[0] : v; };
