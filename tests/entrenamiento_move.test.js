@@ -109,6 +109,34 @@ test('el nivel de MOVE se acepta solo si es uno de los cinco: A, B o C no se tra
   assert.equal(imp('4').atleta.nivel, 'Principiante');
 });
 
+test('los niveles 1, 2 y 3 de MOVE se traducen a Principiante, Intermedio y Avanzado, y se avisa para que el profe los revise', () => {
+  const d = entorno();
+  cargarPC(d, [{ ...SOCIO, nivel: '1' }, { ...SOCIO, socio_id: '2', nombre: 'Dos Intermedio', nivel: '2' }, { ...SOCIO, socio_id: '3', nombre: 'Tres Avanzado', nivel: ' 3 ' }, { ...SOCIO, socio_id: '4', nombre: 'Con Palabra', nivel: 'Nivel 2' }]);
+  const imp = id => pedir(d, BELEN, { accion: 'entr_atleta_importar', socio_id: id }).data;
+  const uno = imp('1001');
+  assert.equal(uno.atleta.nivel, 'Principiante');
+  assert.match(uno.avisos[0], /«1» y se tradujo a Principiante/);
+  assert.match(uno.avisos[0], /competitivo o de élite/);
+  assert.equal(imp('2').atleta.nivel, 'Intermedio');
+  assert.equal(imp('3').atleta.nivel, 'Avanzado');
+  assert.equal(imp('4').atleta.nivel, 'Intermedio');
+  // el profe lo puede cambiar y lo cambiado no se pisa
+  const a = imp('2').atleta;
+  assert.equal(pedir(d, BELEN, { accion: 'entr_atleta_guardar', atleta: { id: a.id, nivel: 'Competitivo' } }).data.atleta.nivel, 'Competitivo');
+  assert.equal(imp('2').atleta.nivel, 'Competitivo');
+});
+
+test('lo que no es 1, 2 ni 3 sigue sin traducirse: 0, 4, 10, 1.5, A o textos raros dejan la ficha sin nivel', () => {
+  const d = entorno();
+  const valores = ['0', '4', '10', '1.5', '1,5', '12', '-1', 'A', 'B', 'alto', 'nivel', '1 y 2', '2º'];
+  cargarPC(d, valores.map((v, i) => ({ ...SOCIO, socio_id: 'x' + i, nombre: 'Prueba ' + i, nivel: v })));
+  valores.forEach((v, i) => {
+    const r = pedir(d, BELEN, { accion: 'entr_atleta_importar', socio_id: 'x' + i }).data;
+    assert.equal(r.atleta.nivel, '', JSON.stringify(v));
+    assert.match(r.avisos[0], /no es uno de los cinco/, JSON.stringify(v));
+  });
+});
+
 test('los datos sucios de MOVE se ordenan o se dejan vacíos, y se avisa', () => {
   const d = entorno();
   cargarPC(d, [

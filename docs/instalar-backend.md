@@ -94,7 +94,10 @@ un POST a la URL de la Apps Script con la clave de carga (`%USERPROFILE%\.move\p
 - Obligatorios: `socio_id`, `nombre` y `sede` (`bolson`, `bariloche` o `puelo`). Todo lo demás puede faltar o venir vacío.
 - Una fila mal armada se descarta y se cuenta (la respuesta trae `filas` y `descartadas`); no frena a las demás. Hasta 5000 filas.
 - `fnac` acepta `1985-03-14` o `14/03/1985`; `sexo`, M/F o masculino/femenino; `altura` en cm o en metros.
-- **`nivel`:** la app solo lo acepta si es uno de `Principiante`, `Intermedio`, `Avanzado`, `Competitivo` o `Élite` (sin importar tildes ni mayúsculas).
-  Cualquier otro valor (por ejemplo `A`, `B`, `C`) **no se traduce solo**: la ficha queda sin nivel y avisa que lo elija el profe, porque el nivel maneja todo el plan.
+- **`nivel`:** mandalo **tal cual está en MOVE**, sin traducir. La app lo traduce al traer la ficha:
+  `1` → Principiante, `2` → Intermedio, `3` → Avanzado (equivalencia definida por Emanuel el 08/12/2026), y también acepta los cinco nombres de la app
+  (`Principiante`, `Intermedio`, `Avanzado`, `Competitivo`, `Élite`, sin importar tildes ni mayúsculas). La ficha avisa que el nivel se tradujo y el profe lo puede cambiar.
+  Competitivo y Élite no tienen número en MOVE: los elige el profe a mano.
+  Cualquier otro valor (`0`, `4`, `A`, `B`, `C`...) **no se traduce solo**: la ficha queda sin nivel y avisa, porque el nivel maneja todo el plan.
 - `extra` guarda cualquier otro dato como JSON (hasta 3000 letras). Hoy no se usa en el plan; sirve para ver qué más trae MOVE.
 - Esto lleva datos de salud (lesiones): la hoja es privada y solo la leen profes, kinesiólogos, coordinación y administración, por Entrenamiento.
