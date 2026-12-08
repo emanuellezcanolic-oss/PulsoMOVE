@@ -323,3 +323,48 @@ test('es código puro: sin red, sin claves, sin pantalla, y los textos del socio
     assert.ok(!/\bafloje\b/i.test(src.replace(/\/\*[\s\S]*?\*\//g, '')), a + ': usar «vuelta a la calma»');
   }
 });
+
+test('las sesiones de la planilla del club están en la biblioteca como piezas: se arman en Running y Trail, con otra dosis por nivel, sin nada propio del club ni fuerza', () => {
+  const club = B.piezas().filter(p => p.origen === 'club');
+  assert.deepEqual(club.map(p => p.nombre).sort(), ['Continuo variable (cambios de ritmo)', 'Fraccionado alternando sentido', 'Fraccionado con distancias variadas', 'Fraccionado en 1000 metros', 'Fraccionado en circuito',
+    'Fraccionado en escaleras y cuestas', 'Fraccionado en progresivo', 'Test de 2 kilómetros'].sort());
+  assert.ok(club.every(p => p.deps.includes('Running') && p.deps.includes('Trail Running') && p.rol === 'calidad' && p.nivelMin === 1 && p.tags.includes('impacto')));
+  // cada una sale en algún plan de running y de trail, y respeta lo que corresponde
+  const vistas = new Set();
+  for (const deporte of ['Running', 'Trail Running']) for (const nivel of ['Intermedio', 'Avanzado']) for (const fase of FASES) for (const seed of [0, 1, 2, 3]) {
+    const r = B.armar({ deporte, nivel, fase, dias: 5, semanas: 12, desnivel: 'montana', objetivo: 'competencia', intensidad: 'exigente', seed });
+    r.sesiones.filter(s => club.some(p => p.id === s.id)).forEach(s => vistas.add(s.id));
+    const { f } = armar({ deporte, nivel, fase, dias: 5, semanas: 12, desnivel: 'montana', objetivo: 'competencia', intensidad: 'exigente', seed });
+    assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 12, dias: 5, nivel }, CTX)), []);
+    assert.ok(!/circuito [U0]|Rosario|Turmalina|Valholl|Fuerza|zona media/i.test(r.txt));
+  }
+  assert.equal(vistas.size, club.length, 'faltan: ' + club.filter(p => !vistas.has(p.id)).map(p => p.id));
+  // la dosis cambia con el nivel: la pausa es más corta en el avanzado
+  const lineas = (nivel, rx) => { const out = []; for (let seed = 0; seed < 12; seed++) out.push(...B.armar({ deporte: 'Running', nivel, fase: 'construccion', dias: 5, semanas: 12, desnivel: 'montana', objetivo: 'competencia', intensidad: 'exigente', seed }).txt.split('\n').filter(l => rx.test(l))); return out; };
+  const inter = lineas('Intermedio', /\d veces: 1000 metros duros/), avanz = lineas('Avanzado', /\d veces: 1000 metros duros/);
+  assert.ok(inter.length && avanz.length && inter.every(l => /con 2' de pausa caminando/.test(l)) && avanz.every(l => /con 1' de pausa caminando/.test(l)));
+  // las condiciones los dejan afuera mientras hay que evitar el impacto
+  for (const [condicion, etapa] of CASOS) {
+    const et = C.CONDICIONES[condicion].etapas[etapa - 1];
+    if (et.running === 'libre' || et.running === 'suave') continue;
+    const r = B.armar({ deporte: 'Running', nivel: 'Avanzado', fase: 'construccion', dias: 5, semanas: 8, objetivo: 'competencia', intensidad: 'exigente', condicion, etapa });
+    assert.ok(!r.sesiones.some(s => club.some(p => p.id === s.id)), `${condicion} ${etapa}`);
+  }
+});
+
+test('las series por distancia respetan los topes de la planilla (6 a 10 de 500 m, 3 a 6 de 1000 m) y se leen como las escribiría un profe', () => {
+  const tope = { 'Fraccionado en progresivo': [8, 10], 'Fraccionado en 1000 metros': [4, 6], 'Fraccionado alternando sentido': [4, 8] };
+  for (const nivel of ['Intermedio', 'Avanzado']) for (let seed = 0; seed < 12; seed++) {
+    const { f } = armar({ deporte: 'Running', nivel, fase: 'construccion', dias: 5, semanas: 12, desnivel: 'montana', objetivo: 'competencia', intensidad: 'exigente', seed });
+    f.semanas.flatMap(s => s.dias).forEach(d => {
+      const t = tope[d.nombre]; if (!t) return;
+      const m = /(\d+) veces: (.+), con (\d+)' de pausa caminando/.exec(d.pr.map(p => p.txt).join(' '));
+      assert.ok(m, d.nombre + ': ' + d.pr.map(p => p.txt).join(' / '));
+      assert.ok(Number(m[1]) <= t[nivel === 'Avanzado' ? 1 : 0], `${nivel} ${d.nombre}: ${m[1]} repeticiones`);
+      assert.ok(!/^\d+'/.test(m[2]), 'la repetición se dice por distancia y no «5\' 1000 metros»: ' + m[2]);
+    });
+  }
+  const test2k = [];
+  for (let seed = 0; seed < 12; seed++) test2k.push(...B.armar({ deporte: 'Running', nivel: 'Avanzado', fase: 'construccion', dias: 5, semanas: 12, objetivo: 'competencia', intensidad: 'exigente', seed }).txt.split('\n').filter(l => /^PR \| \d+' \| trote suave y 3 pasadas/.test(l)));
+  test2k.forEach(l => assert.ok(minutos(l.split('|')[1]) <= 22, 'entrada en calor desmedida antes del test: ' + l));
+});
