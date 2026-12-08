@@ -310,3 +310,9 @@ test('un plan editado se ve igual que uno recién armado: se dibuja con renderFi
   assert.match(M.renderFicha(M.parsearFicha(txt)), /editado por el profe/);
   assert.equal(M.parsearFicha(txt).semanas[2].dias.length, 3);
 });
+
+test('el ejemplo del prompt no le enseña a la IA a proponer alternativas por lluvia: la alternativa es para el día en que el cuerpo no da', async () => {
+  const p = await promptDe({});
+  assert.ok(!/si llovi[oó]|si llueve/i.test(p));
+  assert.ok(/ALT \| si el cuerpo no da/.test(p));
+});

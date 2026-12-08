@@ -329,7 +329,7 @@ DIA | B | 45' | Cuestas
 EC | 12' | la de siempre + 3 trotes de 20 m
 PR | 28' | 8 subidas de 45" a ritmo fuerte, bajando trotando · 3' de trote entre la cuarta y la quinta
 NOTA | la octava tiene que salir como la primera; si la sexta ya se te cae, cortá ahí
-ALT | si llovió, 6 subidas y evitá el pasto; si te quedan 30', hacés 5 y volvés
+ALT | si el cuerpo no da, 6 subidas y volvés suave; si te quedan 30', hacés 5 y volvés
 AF | 5' | el de siempre`;
 
 /* Convierte el texto del modelo en una estructura. Devuelve null si no vino

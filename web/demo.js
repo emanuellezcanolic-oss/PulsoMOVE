@@ -525,7 +525,7 @@
     const etiquetas = ['arrancamos', 'sumamos un poco', 'la más fuerte del mes', 'aflojamos para asimilar'];
     let out = desde === 1 ? "# BASES\nEC | 10' de trote suave | movilidad de cadera | 3 progresivos de 20 segundos\nAF | 5' caminando | estirar suave\nOJO | si algo molesta, cortá ahí\n\n" : '';
     for (let n = desde; n <= hasta; n++) {
-      out += `# SEMANA ${n} | 1 h 30 | ${etiquetas[(n - 1) % 4]}\nDIA | A | 30' | Continuo uniforme\nEC | 8' | el de siempre\nPR | 17' | trote suave de poder hablar\nALT | si llueve, 14' y lo cerrás en la vereda\nAF | 5' | el de siempre\n`;
+      out += `# SEMANA ${n} | 1 h 30 | ${etiquetas[(n - 1) % 4]}\nDIA | A | 30' | Continuo uniforme\nEC | 8' | el de siempre\nPR | 17' | trote suave de poder hablar\nALT | si el cuerpo no da, 14' y lo cerrás caminando\nAF | 5' | el de siempre\n`;
       out += `DIA | B | 40' | Fraccionado\nEC | 10' | el de siempre\nPR | 25' | 5 x 3' algo duro · 2' de trote entre cada una\nNOTA | la última tiene que salir como la primera\nAF | 5' | el de siempre\n`;
       out += `DIA | C | 20' | Fondo\nEC | 5' | el de siempre\nPR | 12' | trote cómodo y parejo\nAF | 3' | el de siempre\n\n`;
     }

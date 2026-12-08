@@ -274,7 +274,7 @@
           const v = variante(VARIANTES_BICI, rot, w);
           nombre = larga ? 'Salida larga en bici' : v.n;
           pr = (min - 10) + "' | " + (larga ? 'pedaleo cómodo y parejo, por un lugar que te guste, que puedas hablar' : v.t);
-          alt = 'si hoy no hay bici o llueve, caminata a paso firme del mismo tiempo';
+          alt = 'si hoy el cuerpo no da, hacé la mitad del tiempo pedaleando muy suave';
         } else {
           const larga = a === 'larga-caminata';
           min = redondeo5((larga ? cfg.larga : cfg.caminata) * f);

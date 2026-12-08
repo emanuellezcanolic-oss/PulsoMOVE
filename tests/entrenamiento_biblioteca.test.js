@@ -235,11 +235,13 @@ test('en todas las condiciones y etapas se respeta lo que hay que evitar, el top
 test('la metrónomo/cadencia sale en las sesiones de trote de las etapas que la piden, y solo ahí', () => {
   for (const [condicion, etapa] of CASOS) {
     const et = C.CONDICIONES[condicion].etapas[etapa - 1];
-    const { f } = armar({ deporte: 'Running', nivel: 'Intermedio', fase: 'base', dias: 5, semanas: 8, condicion, etapa });
-    const notas = f.semanas.flatMap(s => s.dias).filter(d => d.nota && /metrónomo/.test(d.nota));
-    const conTrote = f.semanas.flatMap(s => s.dias).filter(d => /trote/.test(d.pr.map(p => p.txt).join(' ')));
-    if (et.cadencia && et.running !== 'no') assert.ok(notas.length >= 1 && notas.length <= conTrote.length, `${condicion} ${etapa}`);
-    else assert.equal(notas.length, 0, `${condicion} ${etapa}`);
+    const { r, f } = armar({ deporte: 'Running', nivel: 'Intermedio', fase: 'base', dias: 5, semanas: 8, condicion, etapa });
+    const dias = f.semanas.flatMap(s => s.dias);
+    dias.forEach((d, i) => {
+      const trota = r.sesiones[i].tags.includes('impacto');   // la nota va en cada sesión en la que se trota (o se corre)
+      assert.equal(!!(d.nota && /metrónomo/.test(d.nota)), !!(et.cadencia && trota), `${condicion} ${etapa} sesión ${i}: ${r.sesiones[i].nombre}`);
+    });
+    if (et.cadencia && et.running !== 'no') assert.ok(r.sesiones.some(s => s.tags.includes('impacto')), `${condicion} ${etapa}: hay trote`);
   }
 });
 
@@ -465,4 +467,78 @@ test('una agenda con valores raros se acota: nombres desconocidos pasan a «lo d
   assert.equal(B.normalizar({ pasosCam: 'si' }).pasosCam, true);
   assert.equal(B.normalizar({ pasosCam: 'no' }).pasosCam, false);
   assert.ok(M.parsearFicha(B.armar({ dias: 3, agenda: ['Ajedrez', null, 7] }).txt));
+});
+
+// ---------- Bici con cambios de ritmo, alternativas que sirven y prueba del habla ----------
+test('ningún plan sugiere salir o no salir por la lluvia ni habla de «no hay bici» o «no hay pileta»: la alternativa es para el día en que el cuerpo no da', () => {
+  const P = require('../web/entrenamiento_plantillas.js');
+  const malo = /llueve|llovi|lluvia|no hay bici|no hay pileta/i;
+  for (const deporte of B.DEPORTES) for (const nivel of B.NIVELES) {
+    const r = B.armar({ deporte, nivel, dias: 6, semanas: 4, objetivo: 'competencia', agenda: ['', 'Día de pasos', '', '', '', ''] });
+    assert.ok(!malo.test(r.txt), `${deporte} ${nivel}: ${(malo.exec(r.txt) || [])[0]}`);
+    M.parsearFicha(r.txt).semanas.flatMap(s => s.dias).forEach(d => assert.ok(!d.alt || /el cuerpo no da|no llegás|llegás a la meta/.test(d.alt), 'alternativa rara: ' + d.alt));
+  }
+  assert.ok(!malo.test(P.armarMix({ nivel: 'Intermedio', semanas: 8, dias: 6 }).txt));
+  const bici = M.parsearFicha(B.armar({ deporte: 'Ciclismo de Ruta', dias: 3, semanas: 4 }).txt).semanas[0].dias[0].alt;
+  assert.equal(bici, 'si hoy el cuerpo no da, hacé la mitad del tiempo pedaleando muy suave');
+});
+
+test('un plan de bici ya no es plano: cada semana tiene al menos una sesión con cambios de ritmo y se usan muchas estructuras distintas', () => {
+  for (const deporte of ['Ciclismo de Ruta', 'Ciclismo MTB']) for (const nivel of B.NIVELES) for (const objetivo of ['salud', 'base', 'rendimiento', 'competencia']) {
+    const r = B.armar({ deporte, nivel, fase: 'base', dias: 4, semanas: 12, objetivo, desnivel: 'ondulado' });
+    for (let w = 1; w <= 12; w++) assert.ok(r.sesiones.some(s => s.semana === w && s.intens !== 'suave'), `${deporte} ${nivel} ${objetivo} semana ${w}: toda la semana a ritmo suave`);
+    const estructuras = new Set(r.sesiones.filter(s => s.intens !== 'suave').map(s => s.id));
+    assert.ok(estructuras.size >= 4, `${deporte} ${nivel} ${objetivo}: solo ${estructuras.size} estructuras (${[...estructuras]})`);
+  }
+  const ids = B.piezas().filter(p => p.deps.includes('Ciclismo de Ruta')).map(p => p.id);
+  for (const id of ['bici-picos', 'bici-fartlek', 'bici-piramide', 'bici-escalera-ritmo', 'bici-treinta', 'bici-sprints', 'bici-alternado', 'bici-largos', 'bici-cadencia-escalera', 'bici-larga-picos', 'bici-marchas-suave']) assert.ok(ids.includes(id), id);
+  assert.ok(B.piezas().find(p => p.id === 'mtb-tramos-rapidos').deps.join() === 'Ciclismo MTB');
+});
+
+test('cada estructura nueva de bici sale con sus cuentas cerradas y se lee como la escribiría un profe', () => {
+  const vistas = {};
+  for (const nivel of B.NIVELES) for (const fase of FASES) for (const seed of [0, 1, 2, 3, 4, 5]) for (const deporte of ['Ciclismo de Ruta', 'Ciclismo MTB']) {
+    const r = B.armar({ deporte, nivel, fase, dias: 6, semanas: 12, objetivo: 'competencia', intensidad: 'exigente', desnivel: 'montana', seed });
+    assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 12, dias: 6, nivel }, CTX)), []);
+    const f = M.parsearFicha(r.txt);
+    f.semanas.flatMap(s => s.dias).forEach((d, i) => { const s = r.sesiones[i]; if (/^bici-(picos|fartlek|piramide|escalera-ritmo|largos|treinta|sprints|alternado|cadencia-escalera|larga-picos)$|mtb-tramos-rapidos/.test(s.id)) vistas[s.id] = d.pr.map(p => p.txt).join(' / '); });
+  }
+  assert.equal(Object.keys(vistas).length, 11, Object.keys(vistas).join());
+  Object.entries(vistas).forEach(([id, t]) => { assert.ok(!/undefined|NaN|\d+ ?veces: ?\d+ veces/.test(t) && !PROHIBIDO.test(t), id + ': ' + t); });
+  assert.match(vistas['bici-treinta'], /8 repeticiones: 30 segundos fuerte/);
+  assert.match(vistas['bici-sprints'], /10 segundos de sprint/);
+  assert.match(vistas['bici-picos'], /4 minutos y medio de pedaleo suave/);
+});
+
+test('el objetivo «salud» ya no es todo suave por defecto, y el profe ve cómo se mide el esfuerzo (prueba del habla) con su evidencia', () => {
+  assert.equal(B.normalizar({ objetivo: 'salud' }).intensidad, 'mixta');
+  assert.equal(B.normalizar({ objetivo: 'salud', intensidad: 'suave' }).intensidad, 'suave', 'se puede elegir suave igual');
+  const r = B.armar({ deporte: 'Ciclismo de Ruta', nivel: 'Intermedio', dias: 4, semanas: 4 });
+  const habla = r.diseno.find(e => e.id === 'habla');
+  assert.ok(habla && habla.base.some(b => /Persinger/.test(b)) && habla.base.some(b => /Reed/.test(b)) && /palabras sueltas/.test(habla.texto));
+  assert.ok(!/Persinger|Reed JL|umbral ventilatorio/.test(r.txt), 'la evidencia no va en el plan del socio');
+});
+
+test('lo que dice el texto de cada estructura de bici coincide con los minutos que se le asignan', () => {
+  const visto = {};
+  for (const nivel of B.NIVELES) for (const fase of FASES) for (const seed of [0, 1, 2, 3, 4, 5]) for (const dias of [4, 6]) {
+    const r = B.armar({ deporte: 'Ciclismo de Ruta', nivel, fase, dias, semanas: 12, objetivo: 'competencia', intensidad: 'exigente', desnivel: 'montana', seed });
+    const f = M.parsearFicha(r.txt);
+    f.semanas.flatMap(s => s.dias).forEach((d, i) => {
+      const id = r.sesiones[i].id, parte = d.pr[d.pr.length - 1], txt = parte.txt, min = minutos(parte.min);
+      let m;
+      if (id === 'bici-piramide' && /^1, 2, 3, 2 y 1 minutos/.test(txt)) { assert.equal(min, 1 + 2 + 3 + 2 + 1 + 4 * 2, txt); visto[id] = 1; }
+      else if (id === 'bici-escalera-ritmo' && /^5, 4, 3, 2 y 1 minutos/.test(txt)) { assert.equal(min, 5 + 4 + 3 + 2 + 1 + 4 * 2, txt); visto[id] = 1; }
+      else if (id === 'bici-cadencia-escalera' && (m = /^4 veces: 3 minutos/.exec(txt))) { assert.equal(min, 4 * 3, txt); visto[id] = 1; }
+      else if (id === 'bici-treinta' && (m = /^(\d) bloques? de 8 repeticiones: 30 segundos fuerte .* y 30 segundos suave(, con (\d+) minutos de pedaleo suave entre bloques)?/.exec(txt))) {
+        const b = Number(m[1]); assert.equal(min, b * 8 + (b - 1) * Number(m[3] || 0), txt); if (b > 1) assert.equal(m[3], '4'); visto[id] = 1;
+      }
+      else if (id === 'bici-picos' && (m = /^(\d+) veces: 30 segundos de pico/.exec(txt))) { assert.equal(min, Number(m[1]) * 5, txt); visto[id] = 1; }
+      else if (id === 'bici-sprints' && (m = /^(\d+) veces: 10 segundos de sprint/.exec(txt))) { assert.equal(min, Number(m[1]) * 3, txt); visto[id] = 1; }
+      else if (id === 'bici-alternado' && (m = /^(\d+) veces: 3 minutos a ritmo sostenido/.exec(txt))) { assert.equal(min, Number(m[1]) * 4, txt); visto[id] = 1; }
+      else if (id === 'bici-larga-picos' && (m = /^(\d+) veces: 14 minutos de pedaleo/.exec(txt))) { assert.equal(min, Number(m[1]) * 15, txt); visto[id] = 1; }
+      else if (id === 'bici-fartlek' && (m = /^(\d+) veces: (\d+)' más rápido.* y (\d+)' pedaleo suave/.exec(txt))) { assert.equal(min, Number(m[1]) * (Number(m[2]) + Number(m[3])), txt); visto[id] = 1; }
+    });
+  }
+  assert.deepEqual(Object.keys(visto).sort(), ['bici-alternado', 'bici-cadencia-escalera', 'bici-escalera-ritmo', 'bici-fartlek', 'bici-larga-picos', 'bici-picos', 'bici-piramide', 'bici-sprints', 'bici-treinta']);
 });
