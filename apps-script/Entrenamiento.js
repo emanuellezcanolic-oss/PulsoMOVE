@@ -451,13 +451,23 @@ function cargarPlanEntrenamiento(req, deps) {
     atleta = entrAtletaNuevo(socio, entrDesdeMove(m).campos, { dni: '', nombre: por }, ahora, deps);
     deps.repo.agregar('entr_atletas', atleta);
   }
-  const ya = deps.repo.leer('entr_planes').find(x => x.atleta_id === atleta.id && x.borrado !== '1' && x.txt === txt);
-  if (ya) return { atleta_id: atleta.id, plan_id: ya.id, ya_estaba: true };
+  // `reemplaza`: saca la versión anterior que subió la PC. Si alguien del equipo la corrigió en la app (ya tiene su DNI), no se toca.
+  const planes = deps.repo.leer('entr_planes');
+  const viejo = planes.findIndex(x => x.id === texto(req.reemplaza) && x.atleta_id === atleta.id && x.borrado !== '1');
+  if (viejo >= 0 && planes[viejo].por_dni) falla('prohibido');
+  const ya = planes.find(x => x.atleta_id === atleta.id && x.borrado !== '1' && x.txt === txt);
+  const sacarViejo = id => {
+    if (viejo < 0 || planes[viejo].id === id) return false;
+    deps.repo.actualizar('entr_planes', viejo, Object.assign({}, planes[viejo], { borrado: '1' }));
+    entrActualizarResumen(atleta.id, deps);
+    return true;
+  };
+  if (ya) return { atleta_id: atleta.id, plan_id: ya.id, ya_estaba: true, reemplazado: sacarViejo(ya.id) };
   const fila = { id: 'pl-' + deps.aleatorio(5), atleta_id: atleta.id, fecha: entrTxt(p.fecha, 10) || deps.hoy(), dep: entrTxt(p.dep, 120), obj: entrTxt(p.obj, 300),
     nivel: entrTxt(p.nivel, 20), txt: txt, por_dni: '', por_nombre: por, ts: ahora, borrado: '', origen: '' };
   deps.repo.agregar('entr_planes', fila);
   entrActualizarResumen(atleta.id, deps);
-  return { atleta_id: atleta.id, plan_id: fila.id, ya_estaba: false };
+  return { atleta_id: atleta.id, plan_id: fila.id, ya_estaba: false, reemplazado: sacarViejo(fila.id) };
 }
 
 function entrAtletaNuevo(moveId, campos, usuario, ahora, deps) {

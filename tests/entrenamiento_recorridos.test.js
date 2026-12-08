@@ -43,3 +43,17 @@ test('la PC carga un plan con su clave: crea la ficha una vez y no repite el pla
   const planes = pedir(d, BELEN, { accion: 'entr_planes', atleta_id: a.atleta_id }).data.planes;
   assert.equal(planes[0].por, 'Emanuel');
 });
+
+test('una versión nueva reemplaza a la anterior de la PC, pero no a la que corrigió una persona', () => {
+  const d = entorno();
+  L.manejar({ accion: 'cargar_socios_move', clave: PROPS.CLAVE_CARGA, filas: [SOCIO] }, d);
+  const cargar = (txt, reemplaza) => L.manejar({ accion: 'cargar_plan_entrenamiento', clave: PROPS.CLAVE_CARGA, socio_id: '1001', por_nombre: 'Emanuel', reemplaza, plan: { txt } }, d);
+  const a = cargar(TXT).data;
+  const b = cargar(TXT + '\nNOTA | dos', a.plan_id).data;
+  assert.equal(b.reemplazado, true);
+  const lista = () => pedir(d, BELEN, { accion: 'entr_planes', atleta_id: a.atleta_id }).data.planes;
+  assert.deepEqual(lista().map(p => p.id), [b.plan_id]);
+  pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a.atleta_id, plan: { id: b.plan_id, txt: TXT + '\nNOTA | corregido a mano' } });
+  assert.equal(cargar(TXT + '\nNOTA | tres', b.plan_id).error, 'prohibido');
+  assert.equal(lista().length, 1);
+});
