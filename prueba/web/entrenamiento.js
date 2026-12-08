@@ -73,6 +73,15 @@
 .ent-profe{background:var(--suave);border:1px solid var(--linea);border-radius:var(--radio);padding:8px 12px;margin:8px 0;font-size:12.5px}
 .ent-profe summary{cursor:pointer;font-weight:600}
 .ent-profe ul{margin:4px 0 8px 18px;padding:0}
+.ent-ed-sem{background:var(--hoja);border:1px solid var(--linea);border-radius:var(--radio);padding:8px 12px;margin:8px 0}
+.ent-ed-sem>summary{cursor:pointer;padding:4px 0}
+.ent-ed-dia{border:1px solid var(--linea);border-radius:var(--radio);padding:10px;margin:10px 0;background:var(--suave)}
+.ent-ed-fila{display:flex;gap:6px;align-items:flex-start;margin:5px 0}
+.ent-ed-fila span{width:118px;flex:none;font-size:12px;color:var(--gris);padding-top:9px}
+.ent-ed-in{padding:8px 10px;border:1.5px solid var(--linea);border-radius:8px;background:var(--hoja);font:inherit;min-width:0;width:100%}
+.ent-ed-fila .ent-ed-min{flex:none;width:66px;text-align:center}
+.ent-ed-dia .campo{margin:5px 0}
+@media (max-width:520px){.ent-ed-fila{flex-wrap:wrap}.ent-ed-fila span{width:100%}}
 .ent-caja{background:var(--hoja);border:1px solid var(--linea);border-radius:var(--radio);padding:14px;margin:12px 0}
 .ent-aviso{background:var(--naranja-claro);color:#7a5209;border-radius:8px;padding:8px 11px;font-size:13px;margin:8px 0}
 .ent-alerta{background:var(--rojo-claro);color:var(--rojo);border-radius:8px;padding:8px 11px;font-size:13.5px;margin:8px 0}
@@ -117,7 +126,7 @@ p{margin:4px 0}
       listo: false, v: 'lista', id: null, buscar: '', editar: null, planes: {}, plan: null, editarTexto: false, lesionAbierta: false, modeloListo: false,
       form: formVacio(), gen: { estado: 'libre' },
       hechos: { dosis: 'B', semanas: '8', plantillas: null }, move: { socios: [], total: null, actualizado: '', q: '' }, avisoImport: null,   // socios de MOVE: lo que se buscó y los avisos de la última ficha traída
-      bib: bibVacio(),
+      bib: bibVacio(), edicion: null,   // edicion: el plan que se está editando en pantalla
       clave: null, claveMsg: null,   // la clave de la IA: solo administración ve el estado, y la clave en sí nunca vuelve del servidor
     };
 
@@ -125,7 +134,7 @@ p{margin:4px 0}
     function bibVacio() { return { fuente: 'algoritmo', f: { deporte: '', nivel: '', fase: '', objetivo: '', desnivel: '', dias: '', semanas: '', condicion: '', etapa: '1' }, sel: null, seed: 0 }; }
 
     function formVacio() {
-      return { atletaId: '', dep: 'Running', dep2: '', otras: [], pasos: '', fase: '', desnivel: '', intensidad: '', nivelBib: '', condicion: '', etapa: '1', version: '0', obj: '', dias: '4', sem: '12', mon: MEDICION[0], fondoDia: 'Sábado', fechaEvento: '', notas: '', posicion: '', temporada: 'pretemporada',
+      return { atletaId: '', dep: 'Running', dep2: '', otras: [], pasos: '', agenda: [], pasosCam: '', fase: '', desnivel: '', intensidad: '', nivelBib: '', condicion: '', etapa: '1', version: '0', obj: '', dias: '4', sem: '12', mon: MEDICION[0], fondoDia: 'Sábado', fechaEvento: '', notas: '', posicion: '', temporada: 'pretemporada',
         lugares: ['Parque o aire libre'], material: ['Sin material'], lesionDetalle: '', lesionNivel: '1-3' };
     }
 
@@ -134,7 +143,7 @@ p{margin:4px 0}
     let dueno;
     function reiniciar() {
       Object.assign(S, { listo: false, v: 'lista', id: null, buscar: '', editar: null, atletas: [], planes: {}, plan: null, editarTexto: false, lesionAbierta: false,
-        form: formVacio(), gen: { estado: 'libre' }, bib: bibVacio(), clave: null, claveMsg: null, hechos: { dosis: 'B', semanas: '8', plantillas: null }, move: { socios: [], total: null, actualizado: '', q: '' }, avisoImport: null });
+        form: formVacio(), gen: { estado: 'libre' }, bib: bibVacio(), edicion: null, clave: null, claveMsg: null, hechos: { dosis: 'B', semanas: '8', plantillas: null }, move: { socios: [], total: null, actualizado: '', q: '' }, avisoImport: null });
       M.usarCabecera('', '');
     }
     function verificarDueno() {
@@ -243,10 +252,12 @@ p{margin:4px 0}
     function opcionesBib(f) {
       const a = atl(f.atletaId), obj = objetivoBib(f.obj);
       return { deporte: f.dep, nivel: f.nivelBib || nivelDe(a && a.nivel) || 'Principiante', fase: f.fase || FASE_DE_OBJETIVO[obj], objetivo: obj, intensidad: f.intensidad || undefined,
-        desnivel: f.desnivel || undefined, dias: Number(f.dias), semanas: Number(f.sem), pasos: Number(f.pasos) || 0, condicion: f.condicion || '', etapa: Number(f.etapa) || 1, seed: Number(f.version) || 0 };
+        desnivel: f.desnivel || undefined, dias: Number(f.dias), semanas: Number(f.sem), pasos: Number(f.pasos) || 0, pasosCam: f.pasosCam === 'si', agenda: Array.from({ length: Number(f.dias) || 4 }, (_, i) => f.agenda[i] || ''), condicion: f.condicion || '', etapa: Number(f.etapa) || 1, seed: Number(f.version) || 0 };
     }
     // Qué camino toma «Armar plan»: la biblioteca, el plan combinado de caminata + bici + trote (también sin IA), o la IA para lo que no está resuelto
     function rutaDe(f) {
+      // si se eligió qué hacer cada día, lo arma la biblioteca (y no se mezcla con «También hace»)
+      if (f.agenda.slice(0, Number(f.dias) || 4).some(Boolean)) return f.otras.length || f.dep2 ? 'agenda-y-otras' : DEP_BIB.indexOf(f.dep) < 0 ? 'agenda-deporte' : 'bib';
       const extras = f.otras.map(x => ACT_DE_OTRA[x] || 'otra').concat(f.dep2 ? [ACT_DE_DEP[f.dep2] || 'otra'] : []);
       if (!extras.length) return DEP_BIB.indexOf(f.dep) >= 0 ? 'bib' : 'ia';
       if (f.condicion) return 'condicion-varias';
@@ -493,8 +504,11 @@ p{margin:4px 0}
           <label class="campo">Condición o lesión<select data-ent="condicion">${opcion('', 'Ninguna', f.condicion)}${cond.map(x => opcion(x.id, x.nombre, f.condicion)).join('')}</select></label>
           ${ec ? `<label class="campo">Etapa<select data-ent="etapa">${ec.etapas.map(e => opcion(e.n, e.n + ' · ' + e.nombre, f.etapa)).join('')}</select></label>` : ''}
           <label class="campo">Versión<select data-ent="version">${[0, 1, 2, 3, 4, 5].map(n => opcion(n, 'Versión ' + (n + 1), f.version)).join('')}</select></label>
+          <label class="campo">Pasos en las caminatas<select data-ent="pasosCam">${opcion('', 'No indicar', f.pasosCam)}${opcion('si', 'Indicar los pasos de cada caminata', f.pasosCam)}</select></label>
         </div>
-        <p class="ent-aclara">«Armar plan» usa la biblioteca cuando el deporte está resuelto (correr, trail, bici, natación, caminata, o caminata + bici + trote suave) y le pide a la IA solo lo que no. Con una condición, el plan evita lo que irrita y baja la carga; no reemplaza la evaluación de kinesiología.</p>`;
+        <h2 style="font-size:13.5px;margin-top:14px">Qué hacés cada día <span class="ent-meta">(opcional: si lo dejás así, lo decide el algoritmo)</span></h2>
+        <div class="ent-grid">${Array.from({ length: Number(f.dias) || 4 }, (_, i) => `<label class="campo">Día ${String.fromCharCode(65 + i)}<select data-ent-ag="${i}">${opcion('', 'Lo decide el algoritmo', f.agenda[i] || '')}${B.AGENDA_OPCIONES.map(x => opcion(x, x === B.PASOS ? 'Día de pasos (meta de pasos)' : x, f.agenda[i] || '')).join('')}</select></label>`).join('')}</div>
+        <p class="ent-aclara">Podés alternar actividades (un día bici, otro caminata, otro trote suave…) y poner días de pasos: la meta de pasos se escribe arriba y la persona la controla con el contador de su celular o reloj. «Armar plan» usa la biblioteca cuando el deporte está resuelto (correr, trail, bici, natación, caminata, o caminata + bici + trote suave) y le pide a la IA solo lo que no. Con una condición, el plan evita lo que irrita y baja la carga; no reemplaza la evaluación de kinesiología.</p>`;
     }
 
     function vistaFormGen() {
@@ -535,8 +549,84 @@ p{margin:4px 0}
     }
 
     // idPlan: el plan guardado que se está mirando. compartir: se puede guardar como plantilla (cualquiera del equipo). editar: se puede corregir o borrar (quien lo hizo o coordinación).
-    function acciones(idPlan, compartir, editar) {
-      return `<div class="ent-barra"><button class="boton claro" data-accion="ent-imprimir">🖨️ Imprimir / PDF</button><button class="boton claro" data-accion="ent-copiar">📋 Copiar texto</button><button class="boton claro" data-accion="ent-wa">💬 WhatsApp</button>${idPlan && compartir ? '<button class="boton claro" data-accion="ent-plantilla-marcar">⭐ Guardar como plantilla</button>' : ''}${idPlan && editar ? '<button class="boton claro" data-accion="ent-editar-plan">✏️ Corregir texto</button><button class="boton claro" data-accion="ent-borrar-plan">Borrar plan</button>' : ''}</div>`;
+    function acciones(idPlan, compartir, editar, desdeGen) {
+      return `<div class="ent-barra"><button class="boton claro" data-accion="ent-imprimir">🖨️ Imprimir / PDF</button><button class="boton claro" data-accion="ent-copiar">📋 Copiar texto</button><button class="boton claro" data-accion="ent-wa">💬 WhatsApp</button>${idPlan && compartir ? '<button class="boton claro" data-accion="ent-plantilla-marcar">⭐ Guardar como plantilla</button>' : ''}${desdeGen ? '<button class="boton claro" data-accion="ent-editar-gen">✏️ Editar plan</button>' : ''}${idPlan && editar ? '<button class="boton claro" data-accion="ent-editar-plan">✏️ Editar plan</button><button class="chip" data-accion="ent-editar-texto" title="Para quien prefiera ver el plan como líneas de texto">Editar como texto</button><button class="boton claro" data-accion="ent-borrar-plan">Borrar plan</button>' : ''}</div>`;
+    }
+
+    // ---------- Editar el plan en pantalla ----------
+    // Cada sesión tiene sus campos (nombre, tiempos y texto); los totales de cada día y de cada semana se vuelven a sumar al guardar.
+
+    const celda = (path, x, titulo) => x ? `<div class="ent-ed-fila"><span>${titulo}</span><input class="ent-ed-in ent-ed-min" data-ed="${path}.min" value="${esc(x.min)}" aria-label="${titulo}: minutos" inputmode="numeric"><textarea class="ent-ed-in" rows="2" data-ed="${path}.txt" aria-label="${titulo}">${esc(x.txt)}</textarea></div>` : '';
+
+    function vistaEditor() {
+      const e = S.edicion, f = e.f;
+      const bases = [['ec', 'Entrada en calor (un paso por línea)'], ['af', 'Vuelta a la calma (un paso por línea)'], ['ojo', 'Tener en cuenta (un aviso por línea)']]
+        .map(([k, t]) => `<label class="campo ancho">${t}<textarea data-ed="b.${k}" rows="${Math.max(2, f.bases[k].length + 1)}">${esc(f.bases[k].join('\n'))}</textarea></label>`).join('');
+      const semanas = f.semanas.map((sm, i) => `<details class="ent-ed-sem"${i === 0 ? ' open' : ''}><summary><b>Semana ${esc(sm.n)}</b> <span class="ent-meta">${esc(sm.total)} · ${esc(sm.etiqueta)}</span></summary>
+        <label class="campo ancho">Cómo se la cuento al socio<input class="ent-ed-in" data-ed="s.${i}.etiqueta" value="${esc(sm.etiqueta)}"></label>
+        ${sm.dias.map((d, j) => `<div class="ent-ed-dia"><div class="ent-fila"><b>Día ${esc(d.letra)}</b>
+            <input class="ent-ed-in" data-ed="d.${i}.${j}.nombre" value="${esc(d.nombre)}" style="flex:1;min-width:150px" aria-label="Nombre de la sesión"><span class="ent-pill">${esc(d.total)}</span>
+            <button class="chip" data-accion="ent-ed-quitar" data-i="${i}" data-j="${j}">Quitar día</button></div>
+          ${celda(`d.${i}.${j}.ec`, d.ec, 'Entrada en calor')}${d.pr.map((p, k) => celda(`d.${i}.${j}.pr.${k}`, p, 'Parte principal')).join('')}
+          <label class="campo ancho">Nota<textarea class="ent-ed-in" rows="2" data-ed="d.${i}.${j}.nota">${esc(d.nota)}</textarea></label>
+          <label class="campo ancho">Si no se puede<textarea class="ent-ed-in" rows="2" data-ed="d.${i}.${j}.alt">${esc(d.alt)}</textarea></label>
+          ${celda(`d.${i}.${j}.af`, d.af, 'Vuelta a la calma')}</div>`).join('')}
+        <div class="botones"><button class="boton claro" data-accion="ent-ed-agregar" data-i="${i}">➕ Agregar día</button></div></details>`).join('');
+      return `<div class="ent-barra"><button class="boton claro" data-accion="ent-ed-cancelar">← Volver sin guardar</button></div>
+        <h1 class="titulo">Editar el plan</h1>
+        <p class="ent-aclara">Cambiá lo que haga falta: los nombres, los tiempos y los textos. Los totales de cada día y de cada semana se suman solos al guardar. Después lo imprimís desde el plan.</p>
+        <div class="botones" style="margin:10px 0"><button class="boton verde" data-accion="ent-ed-guardar">💾 Guardar cambios</button><button class="boton claro" data-accion="ent-ed-guardar-imprimir">🖨️ Guardar e imprimir</button></div>
+        <details class="ent-ed-sem"><summary><b>Entrada en calor, vuelta a la calma y avisos</b> <span class="ent-meta">(valen para todo el plan)</span></summary><div class="ent-grid">${bases}</div></details>
+        ${semanas}
+        <div class="botones" style="margin:14px 0"><button class="boton verde" data-accion="ent-ed-guardar">💾 Guardar cambios</button><button class="boton claro" data-accion="ent-ed-cancelar">Cancelar</button></div>`;
+    }
+
+    // Lo que se escribe en un campo va directo a la ficha que se está editando (sin volver a dibujar: así no se pierde el cursor)
+    function setEd(e, path, v) {
+      if (!e) return;
+      const p = path.split('.'), f = e.f;
+      if (p[0] === 'b') f.bases[p[1]] = v.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      else if (p[0] === 's') f.semanas[Number(p[1])][p[2]] = v;
+      else if (p[0] === 'd') {
+        const d = f.semanas[Number(p[1])].dias[Number(p[2])];
+        if (!d) return;
+        if (p[3] === 'nombre' || p[3] === 'nota' || p[3] === 'alt') d[p[3]] = v;
+        else if (p[3] === 'ec' || p[3] === 'af') { if (d[p[3]]) d[p[3]][p[4]] = v; }
+        else if (p[3] === 'pr') { if (d.pr[Number(p[4])]) d.pr[Number(p[4])][p[5]] = v; }
+      }
+    }
+
+    function abrirEditor(destino) {
+      const txt = destino === 'plan' ? (S.plan && S.plan.txt) : (S.gen.r && S.gen.r.txt);
+      const f = M.parsearFicha(txt || '');
+      if (!f) {
+        if (destino === 'plan') { S.editarTexto = true; c.recargar(); c.aviso('Este plan no tiene el formato de ficha: se edita como texto.'); } else c.aviso('Este plan no se puede editar en pantalla.');
+        return;
+      }
+      S.edicion = { destino: destino, f: JSON.parse(JSON.stringify(f)) };
+      c.recargar(); raiz.scrollTo(0, 0);
+    }
+
+    async function guardarEdicion(imprimirDespues) {
+      const e = S.edicion;
+      if (!e) return;
+      M.recalcularFicha(e.f);
+      const txt = M.fichaATexto(e.f);
+      if (!M.parsearFicha(txt)) { c.aviso('El plan no puede quedar sin sesiones.'); return; }
+      if (txt.length > 45000) { c.aviso('El plan quedó demasiado largo para guardarlo.'); return; }
+      try {
+        if (e.destino === 'plan') {
+          const p = S.plan;
+          const r = await cliente.llamar('entr_plan_guardar', { atleta_id: p.atleta_id, plan: { id: p.id, txt: txt } });
+          if (S.planes[p.atleta_id] !== undefined) S.planes[p.atleta_id] = S.planes[p.atleta_id].map(x => (x.id === p.id ? r.plan : x));   // si la lista de ese socio todavía no se cargó, se carga sola al abrir su ficha
+          S.plan = r.plan;
+        } else {
+          const r = S.gen.r;
+          r.txt = txt; r.html = M.renderFicha(M.parsearFicha(txt)); r.semanas = M.contarSemanas(txt);
+        }
+      } catch (err) { c.falla(err); return; }
+      S.edicion = null; c.recargar(); raiz.scrollTo(0, 0); c.aviso('✅ Cambios guardados.');
+      if (imprimirDespues) setTimeout(imprimir, 350);
     }
 
     // ---------- Biblioteca de planes ----------
@@ -578,6 +668,7 @@ p{margin:4px 0}
     }
 
     function vistaGenerador() {
+      if (S.edicion && S.edicion.destino === 'gen') return vistaEditor();
       const g = S.gen;
       let cuerpo = '';
       if (g.estado === 'generando') cuerpo = `<div class="ent-prog" role="status"><span id="ent-prog">${esc(g.progreso || 'Generando…')}</span><small>Puede tardar uno o dos minutos. Podés ir a otra pestaña: el plan queda esperándote acá.</small></div>`;
@@ -586,13 +677,14 @@ p{margin:4px 0}
         const r = g.r;
         cuerpo = `${r.parcial ? `<div class="ent-alerta" role="alert">Plan incompleto (${r.semanas} semanas): ${esc(r.error ? r.error.message : '')}</div>` : ''}
           ${g.guardado ? `<div class="ent-aviso" style="background:var(--verde-claro);color:var(--verde-texto)">✅ Guardado en la ficha de ${esc(r.a ? r.a.nombre : '')}.</div>` : g.errGuardar ? `<div class="ent-alerta">No se pudo guardar en la ficha: ${esc(g.errGuardar)} <button class="boton claro" data-accion="ent-guardar-gen">Reintentar</button></div>` : !r.aid ? '<div class="ent-aviso">Plan sin atleta: no se guardó en ninguna ficha. Imprimilo o copialo ahora.</div>' : ''}
-          ${acciones(g.guardado ? g.guardado.id : '', true, false)}<div class="ent-plan"><div id="ent-plan">${r.revision || ''}${r.html}</div></div>`;
+          ${acciones(g.guardado ? g.guardado.id : '', true, false, true)}<div class="ent-plan"><div id="ent-plan">${r.revision || ''}${r.html}</div></div>`;
       }
       const x = atl(S.form.atletaId);
       return `<div class="ent-barra"><button class="boton claro" data-accion="ent-lista">← Atletas</button>${x ? `<button class="boton claro" data-accion="ent-abrir" data-id="${esc(x.id)}">← ${esc(x.nombre)}</button>` : ''}</div><h1 class="titulo">Generar un plan</h1>${vistaFormGen()}${cuerpo}`;
     }
 
     function vistaPlan() {
+      if (S.edicion && S.edicion.destino === 'plan') return vistaEditor();
       const p = S.plan, a = atl(p.atleta_id);
       const f = M.parsearFicha(p.txt);
       const html = f ? M.renderFicha(f) : M.mdToHtml(p.txt);
@@ -609,6 +701,7 @@ p{margin:4px 0}
 
     function vista() {
       verificarDueno();
+      if (S.edicion && !((S.edicion.destino === 'plan' && S.v === 'plan') || (S.edicion.destino === 'gen' && S.v === 'gen'))) S.edicion = null;   // el editor solo vive en la pantalla del plan
       if (!S.listo) return '<div class="cargando">Cargando…</div>';
       const cuerpo = S.v === 'biblio' ? vistaBiblio() : S.v === 'move' ? vistaMove() : S.v === 'editar' ? vistaEditar() : S.v === 'ficha' ? vistaFicha() : S.v === 'gen' ? vistaGenerador() : S.v === 'plan' && S.plan ? vistaPlan() : vistaLista();
       return `<section class="ent">${cuerpo}</section>`;
@@ -667,6 +760,8 @@ p{margin:4px 0}
       if (modo === 'lesion' && f.lesionDetalle.trim().length < 3) { fallo('Contá qué le duele o qué lesión tiene.'); return; }
       if (modo === 'nuevo' && !forzarIA) {
         const ruta = rutaDe(f);
+        if (ruta === 'agenda-y-otras') { fallo('Elegí una sola forma de combinar: qué hacés cada día, o «También hace». Las dos juntas no.'); return; }
+        if (ruta === 'agenda-deporte') { fallo('Para elegir qué hacer cada día, el deporte principal tiene que ser correr, trail, bici, natación o caminata.'); return; }
         if (ruta === 'condicion-varias') { fallo('Con una condición o lesión se arma un deporte por vez: sacá las actividades que se suman, o dejá la condición en «Ninguna».'); return; }
         if (ruta === 'ia' && f.condicion) { fallo('Para una condición o lesión la biblioteca necesita un deporte de resistencia: correr, trail, bici, natación o caminata. Para otros deportes usá «Adaptar por lesión».'); return; }
         if (ruta !== 'ia') { await armarSinIA(ruta); return; }
@@ -783,7 +878,7 @@ p{margin:4px 0}
         }
         else if (a === 'ent-ir-generar') {
           S.v = 'gen'; S.gen = S.gen.estado === 'generando' ? S.gen : { estado: 'libre' };
-          if ((id || '') !== S.form.atletaId) { S.form.otras = []; S.form.pasos = ''; S.form.condicion = ''; S.form.etapa = '1'; }   // lo que se suma, los pasos y la condición son de una persona: no se arrastran a otra
+          if ((id || '') !== S.form.atletaId) { S.form.otras = []; S.form.pasos = ''; S.form.agenda = []; S.form.pasosCam = ''; S.form.condicion = ''; S.form.etapa = '1'; }   // lo que se suma, los pasos, el día a día y la condición son de una persona: no se arrastran a otra
           if (id) prefill(id);
           c.recargar(); raiz.scrollTo(0, 0);
           cargarBib().then(() => c.recargar()).catch(() => {});
@@ -849,7 +944,25 @@ p{margin:4px 0}
         }
         else if (a === 'ent-guardar-gen') { await guardarGenerado(); c.recargar(); }
         else if (a === 'ent-ver-plan') { S.plan = (S.planes[S.id] || []).find(p => p.id === id); S.v = 'plan'; S.editarTexto = false; c.recargar(); raiz.scrollTo(0, 0); }
-        else if (a === 'ent-editar-plan') { S.editarTexto = true; c.recargar(); }
+        else if (a === 'ent-editar-plan') abrirEditor('plan');
+        else if (a === 'ent-editar-gen') { if (S.gen.guardado) { irAlPlan(); abrirEditor('plan'); } else abrirEditor('gen'); }
+        else if (a === 'ent-editar-texto') { S.editarTexto = true; c.recargar(); }
+        else if (a === 'ent-ed-cancelar') { S.edicion = null; c.recargar(); raiz.scrollTo(0, 0); }
+        else if (a === 'ent-ed-guardar') await guardarEdicion(false);
+        else if (a === 'ent-ed-guardar-imprimir') await guardarEdicion(true);
+        else if (a === 'ent-ed-quitar') {
+          const sm = S.edicion.f.semanas[Number(el.dataset.i)];
+          if (sm.dias.length < 2) { c.aviso('Cada semana necesita al menos un día.'); return; }
+          sm.dias.splice(Number(el.dataset.j), 1);
+          sm.dias.forEach((d, n) => { d.letra = String.fromCharCode(65 + n); });
+          c.recargar();
+        }
+        else if (a === 'ent-ed-agregar') {
+          const sm = S.edicion.f.semanas[Number(el.dataset.i)];
+          if (sm.dias.length >= 7) { c.aviso('Una semana tiene como máximo 7 días.'); return; }
+          sm.dias.push({ letra: String.fromCharCode(65 + sm.dias.length), total: "30'", nombre: 'Nueva sesión', ec: { min: "5'", txt: 'caminata suave' }, pr: [{ min: "20'", txt: 'escribí acá el trabajo de la sesión' }], nota: '', alt: '', af: { min: "5'", txt: 'caminando y estirar suave' } });
+          c.recargar();
+        }
         else if (a === 'ent-cancelar-texto') { S.editarTexto = false; c.recargar(); }
         else if (a === 'ent-borrar-plan') {
           if (!raiz.confirm('¿Borrar este plan? No se puede deshacer desde la app.')) return;
@@ -908,7 +1021,7 @@ p{margin:4px 0}
 
     function prefill(id) {
       const x = atl(id); if (!x) return;
-      if (S.form.atletaId !== id) { S.form.otras = []; S.form.pasos = ''; S.form.condicion = ''; S.form.etapa = '1'; }
+      if (S.form.atletaId !== id) { S.form.otras = []; S.form.pasos = ''; S.form.agenda = []; S.form.pasosCam = ''; S.form.condicion = ''; S.form.etapa = '1'; }
       S.form.atletaId = id;
       const lista = DEP_RES.concat(DEP_CAMPO);
       const d = lista.indexOf(x.dep) >= 0 ? x.dep : (lista.find(y => x.dep && y.indexOf(x.dep) === 0) || S.form.dep);   // «Spinning» de la ficha es «Spinning / Indoor» acá
@@ -946,7 +1059,7 @@ p{margin:4px 0}
         } else if (tipo === 'ent-plan-txt') {
           const p = S.plan;
           const r = await cliente.llamar('entr_plan_guardar', { atleta_id: p.atleta_id, plan: { id: p.id, txt: String(f.get('txt') || '') } });
-          S.planes[p.atleta_id] = (S.planes[p.atleta_id] || []).map(x => (x.id === p.id ? r.plan : x));
+          if (S.planes[p.atleta_id] !== undefined) S.planes[p.atleta_id] = S.planes[p.atleta_id].map(x => (x.id === p.id ? r.plan : x));
           S.plan = r.plan; S.editarTexto = false; c.recargar(); c.aviso('✅ Plan guardado.');
         }
       } catch (e) { btn.disabled = false; c.falla(e); }
@@ -957,6 +1070,7 @@ p{margin:4px 0}
     if (app) {
       app.addEventListener('input', ev => {
         const t = ev.target, k = t.dataset && t.dataset.ent;
+        if (t.dataset && t.dataset.ed) { setEd(S.edicion, t.dataset.ed, t.value); return; }
         if (!k) return;
         if (k === 'moveQ') { S.move.q = t.value; clearTimeout(relojMove); relojMove = setTimeout(() => buscarMove(S.move.q), 250); return; }
         if (k === 'buscar') { S.buscar = t.value; const l = raiz.document.getElementById('ent-lista'); if (l) l.innerHTML = tarjetas(); return; }
@@ -965,6 +1079,7 @@ p{margin:4px 0}
       app.addEventListener('change', ev => {
         const t = ev.target;
         if (t.dataset && t.dataset.entH) { S.hechos[t.dataset.entH] = t.value; return; }
+        if (t.dataset && t.dataset.entAg !== undefined) { S.form.agenda[Number(t.dataset.entAg)] = t.value; return; }
         if (t.dataset && t.dataset.entB) {
           const k = t.dataset.entB;
           if (k === 'seed') S.bib.seed = Number(t.value) || 0; else { S.bib.f[k] = t.value; if (k === 'condicion') S.bib.f.etapa = '1'; S.bib.sel = null; }
@@ -979,7 +1094,7 @@ p{margin:4px 0}
         if (!k || !(k in S.form)) return;
         S.form[k] = t.value;
         if (k === 'atletaId') prefill(t.value);
-        if (k === 'atletaId' || k === 'dep' || k === 'condicion') { if (k === 'condicion') S.form.etapa = '1'; c.recargar(); }   // cambian los campos que se muestran
+        if (k === 'atletaId' || k === 'dep' || k === 'condicion' || k === 'dias') { if (k === 'condicion') S.form.etapa = '1'; c.recargar(); }   // cambian los campos que se muestran
       });
     }
 
