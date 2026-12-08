@@ -134,7 +134,7 @@ p{margin:4px 0}
     function bibVacio() { return { fuente: 'algoritmo', f: { deporte: '', nivel: '', fase: '', objetivo: '', desnivel: '', dias: '', semanas: '', condicion: '', etapa: '1' }, sel: null, seed: 0 }; }
 
     function formVacio() {
-      return { atletaId: '', dep: 'Running', dep2: '', otras: [], pasos: '', agenda: [], pasosCam: '', fase: '', desnivel: '', intensidad: '', nivelBib: '', condicion: '', etapa: '1', version: '0', obj: '', dias: '4', sem: '12', mon: MEDICION[0], fondoDia: 'Sábado', fechaEvento: '', notas: '', posicion: '', temporada: 'pretemporada',
+      return { atletaId: '', dep: 'Running', dep2: '', otras: [], pasos: '', agenda: [], pasosCam: '', medida: '', fcMax: '', fase: '', desnivel: '', intensidad: '', nivelBib: '', condicion: '', etapa: '1', version: '0', obj: '', dias: '4', sem: '12', mon: MEDICION[0], fondoDia: 'Sábado', fechaEvento: '', notas: '', posicion: '', temporada: 'pretemporada',
         lugares: ['Parque o aire libre'], material: ['Sin material'], lesionDetalle: '', lesionNivel: '1-3' };
     }
 
@@ -252,7 +252,7 @@ p{margin:4px 0}
     function opcionesBib(f) {
       const a = atl(f.atletaId), obj = objetivoBib(f.obj);
       return { deporte: f.dep, nivel: f.nivelBib || nivelDe(a && a.nivel) || 'Principiante', fase: f.fase || FASE_DE_OBJETIVO[obj], objetivo: obj, intensidad: f.intensidad || undefined,
-        desnivel: f.desnivel || undefined, dias: Number(f.dias), semanas: Number(f.sem), pasos: Number(f.pasos) || 0, pasosCam: f.pasosCam === 'si', agenda: Array.from({ length: Number(f.dias) || 4 }, (_, i) => f.agenda[i] || ''), condicion: f.condicion || '', etapa: Number(f.etapa) || 1, seed: Number(f.version) || 0 };
+        desnivel: f.desnivel || undefined, dias: Number(f.dias), semanas: Number(f.sem), pasos: Number(f.pasos) || 0, pasosCam: f.pasosCam === 'si', medida: f.medida || 'habla', fcMax: Number(f.fcMax) || (f.medida === 'fc' && atl(f.atletaId) && atl(f.atletaId).fnac ? Math.round(208 - 0.7 * M.edad(atl(f.atletaId).fnac)) : 0), agenda: Array.from({ length: Number(f.dias) || 4 }, (_, i) => f.agenda[i] || ''), condicion: f.condicion || '', etapa: Number(f.etapa) || 1, seed: Number(f.version) || 0 };
     }
     // Qué camino toma «Armar plan»: la biblioteca, el plan combinado de caminata + bici + trote (también sin IA), o la IA para lo que no está resuelto
     function rutaDe(f) {
@@ -504,6 +504,8 @@ p{margin:4px 0}
           <label class="campo">Condición o lesión<select data-ent="condicion">${opcion('', 'Ninguna', f.condicion)}${cond.map(x => opcion(x.id, x.nombre, f.condicion)).join('')}</select></label>
           ${ec ? `<label class="campo">Etapa<select data-ent="etapa">${ec.etapas.map(e => opcion(e.n, e.n + ' · ' + e.nombre, f.etapa)).join('')}</select></label>` : ''}
           <label class="campo">Versión<select data-ent="version">${[0, 1, 2, 3, 4, 5].map(n => opcion(n, 'Versión ' + (n + 1), f.version)).join('')}</select></label>
+          <label class="campo">Cómo se cuenta el esfuerzo<select data-ent="medida">${opcion('', 'Solo con el habla (de corrido, entrecortado, palabras sueltas)', f.medida)}${opcion('rpe', 'Habla + esfuerzo de 0 a 10', f.medida)}${opcion('fc', 'Habla + esfuerzo + pulsaciones', f.medida)}</select></label>
+          ${f.medida === 'fc' ? `<label class="campo">Pulso máximo (opcional)<input type="number" min="100" max="230" data-ent="fcMax" value="${esc(f.fcMax)}" placeholder="${a && a.fnac ? 'Si no lo sabés: ' + Math.round(208 - 0.7 * M.edad(a.fnac)) + ' (por la edad)' : 'Si no lo sabés, se explica cómo estimarlo'}"></label>` : ''}
           <label class="campo">Pasos en las caminatas<select data-ent="pasosCam">${opcion('', 'No indicar', f.pasosCam)}${opcion('si', 'Indicar los pasos de cada caminata', f.pasosCam)}</select></label>
         </div>
         <h2 style="font-size:13.5px;margin-top:14px">Qué hacés cada día <span class="ent-meta">(opcional: si lo dejás así, lo decide el algoritmo)</span></h2>
@@ -878,7 +880,7 @@ p{margin:4px 0}
         }
         else if (a === 'ent-ir-generar') {
           S.v = 'gen'; S.gen = S.gen.estado === 'generando' ? S.gen : { estado: 'libre' };
-          if ((id || '') !== S.form.atletaId) { S.form.otras = []; S.form.pasos = ''; S.form.agenda = []; S.form.pasosCam = ''; S.form.condicion = ''; S.form.etapa = '1'; }   // lo que se suma, los pasos, el día a día y la condición son de una persona: no se arrastran a otra
+          if ((id || '') !== S.form.atletaId) { S.form.otras = []; S.form.pasos = ''; S.form.agenda = []; S.form.pasosCam = ''; S.form.fcMax = ''; S.form.condicion = ''; S.form.etapa = '1'; }   // lo que se suma, los pasos, el día a día y la condición son de una persona: no se arrastran a otra
           if (id) prefill(id);
           c.recargar(); raiz.scrollTo(0, 0);
           cargarBib().then(() => c.recargar()).catch(() => {});
@@ -1021,7 +1023,7 @@ p{margin:4px 0}
 
     function prefill(id) {
       const x = atl(id); if (!x) return;
-      if (S.form.atletaId !== id) { S.form.otras = []; S.form.pasos = ''; S.form.agenda = []; S.form.pasosCam = ''; S.form.condicion = ''; S.form.etapa = '1'; }
+      if (S.form.atletaId !== id) { S.form.otras = []; S.form.pasos = ''; S.form.agenda = []; S.form.pasosCam = ''; S.form.fcMax = ''; S.form.condicion = ''; S.form.etapa = '1'; }
       S.form.atletaId = id;
       const lista = DEP_RES.concat(DEP_CAMPO);
       const d = lista.indexOf(x.dep) >= 0 ? x.dep : (lista.find(y => x.dep && y.indexOf(x.dep) === 0) || S.form.dep);   // «Spinning» de la ficha es «Spinning / Indoor» acá
@@ -1094,7 +1096,7 @@ p{margin:4px 0}
         if (!k || !(k in S.form)) return;
         S.form[k] = t.value;
         if (k === 'atletaId') prefill(t.value);
-        if (k === 'atletaId' || k === 'dep' || k === 'condicion' || k === 'dias') { if (k === 'condicion') S.form.etapa = '1'; c.recargar(); }   // cambian los campos que se muestran
+        if (k === 'atletaId' || k === 'dep' || k === 'condicion' || k === 'dias' || k === 'medida') { if (k === 'condicion') S.form.etapa = '1'; c.recargar(); }   // cambian los campos que se muestran
       });
     }
 
