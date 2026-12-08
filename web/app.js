@@ -3617,10 +3617,11 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     let sede = sedes.indexOf(sedePedida) >= 0 ? sedePedida : propia;
     const d = dialogo(`<h3>Reservar evaluación</h3>
       <form class="marca-form" style="border:0;padding:0">
-        <p class="bajada" style="margin:0">${esc(ddmm(fecha))} · turnos en punto</p>
+        <p class="bajada" style="margin:0">${esc(ddmm(fecha))}</p>
         <label class="campo">Sede<select name="sede">${sedes.map(s => `<option value="${esc(s)}" ${s === sede ? 'selected' : ''}>${esc(SEDES[s] || s)}</option>`).join('')}</select></label>
         <label class="campo">Qué es<select name="tipo"><option value="reevaluacion">Reevaluación (30 min · 1 punto)</option><option value="ingreso">Evaluación de ingreso (60 min · 2 puntos)</option></select></label>
         <label class="campo">Profe y hora<select name="hueco" required><option value="">Cargando…</option></select><span class="aclara" data-cupo></span></label>
+        <div class="ag-aviso" data-aviso-cupo role="alert" hidden></div>
         <label class="campo">Socio<input name="socio" list="ag-socios" autocomplete="off" required placeholder="Escribí el nombre"><span class="aclara" data-ayuda-socio></span></label>
         <div class="ag-sugs" data-sugs hidden></div>
         <datalist id="ag-socios"></datalist>
@@ -3630,14 +3631,30 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       </form>`);
     const form = d.querySelector('form'), hueco = form.querySelector('[name=hueco]'), porNombre = {};
     d.querySelector('[data-cerrar]').onclick = () => d.close();
+    // Recomendación (no bloquea): el profe elegido ya tiene varias evaluaciones ese día
+    let delDia = [];
+    const recomendacion = () => {
+      const p = delDia.find(x => x.dni === String(hueco.value).split('|')[0]);
+      if (!p || !(p.lleno || (p.turnos || []).length >= 3)) return '';
+      const horas = p.turnos.map(t => t.hora + (t.sede ? ' en ' + (SEDES[t.sede] || t.sede) : '')).join(', ');
+      return `${p.nombre.split(' ')[0]} ya tiene ${p.turnos.length} ${p.turnos.length === 1 ? 'evaluación' : 'evaluaciones'} ese día (${horas})${p.lleno ? ' y llegó a su cupo recomendado' : ''}. Podés reservar igual; si se puede, ofrecé otro profe u otro día.`;
+    };
+    const avisarCupo = () => {
+      const caja = d.querySelector('[data-aviso-cupo]'), t = recomendacion();
+      caja.textContent = t ? '⚠️ ' + t : '';
+      caja.hidden = !t;
+    };
+    hueco.addEventListener('change', avisarCupo);
     const cargarHuecos = async () => {
       hueco.innerHTML = '<option value="">Cargando…</option>';
+      delDia = []; avisarCupo();
       try {
         const r = await cliente.llamar('agenda_dia', { fecha: fecha, sede: sede, tipo: form.querySelector('[name=tipo]').value });
         const PREF = { p1: '★ preferida', p2: 'segunda opción', turno: 'en su turno' };
-        const grupos = r.profes.filter(p => p.horas.length).map(p => `<optgroup label="${esc(p.nombre)} · ${p.usados} de ${p.tope} puntos">${p.horas.map(h => `<option value="${esc(p.dni)}|${h.hora}">${h.hora} · ${esc(p.nombre.split(' ')[0])} · ${PREF[h.pref]}${h.evitar ? ' · ⚠️ mejor no' : ''}</option>`).join('')}</optgroup>`).join('');
+        delDia = r.profes;
+        const grupos = r.profes.filter(p => p.horas.length).map(p => `<optgroup label="${esc(p.nombre)}${p.tope ? ` · ${p.usados} de ${p.tope} puntos` : ''}${p.lleno ? ' · ⚠️ cupo completo' : ''}">${p.horas.map(h => `<option value="${esc(p.dni)}|${h.hora}">${h.hora} · ${esc(p.nombre.split(' ')[0])} · ${PREF[h.pref]}${h.evitar ? ' · ⚠️ mejor no' : ''}</option>`).join('')}</optgroup>`).join('');
         hueco.innerHTML = grupos ? '<option value="">Elegí…</option>' + grupos : '<option value="">No hay horas libres</option>';
-        d.querySelector('[data-cupo]').textContent = grupos ? '' : (r.motivo || 'Los profes de ese día ya llegaron a su cupo. Probá otro día.');
+        d.querySelector('[data-cupo]').textContent = grupos ? '' : (r.motivo || 'No quedan horas libres ese día. Probá otro día.');
       } catch (e) { falla(e); }
     };
     // Ingreso: todavía no es socio → nombre libre y celular obligatorio. Reevaluación: se elige de los socios de la sede.
@@ -3696,12 +3713,12 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         if (escrito.split(/\s+/).length < 2) { aviso('Hace falta nombre y apellido.', true); return; }
         if (String(f.get('telefono') || '').replace(/\D/g, '').length < 8) { aviso('El celular es obligatorio en una evaluación de ingreso.', true); return; }
       } else if (!s && escrito.split(/\s+/).length < 2) { aviso('Elegí al socio de la lista o escribí nombre y apellido.', true); return; }
-      const btn = form.querySelector('button.verde');
+      const btn = form.querySelector('button.verde'), nota = recomendacion();
       btn.disabled = true;
       try {
         await cliente.llamar('agenda_guardar', { fecha: fecha, sede: sede, tipo: f.get('tipo'), hora: hora, profe_dni: profe, socio_id: !esIngreso() && s ? s.socio_id : '', socio_nombre: !esIngreso() && s ? s.nombre : escrito, telefono: esIngreso() ? String(f.get('telefono')).trim() : '', nota: String(f.get('nota') || '') });
         d.close();
-        aviso(`✅ Reservado: ${s ? s.nombre : escrito}, ${ddmm(fecha)} a las ${hora}.`);
+        aviso(`✅ Reservado: ${s ? s.nombre : escrito}, ${ddmm(fecha)} a las ${hora}.${nota ? ' ⚠️ ' + nota.split('. Podés')[0] + '.' : ''}`);
         cargarVista();
       } catch (e) { btn.disabled = false; falla(e); cargarHuecos(); }
     };

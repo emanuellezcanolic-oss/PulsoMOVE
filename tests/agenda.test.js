@@ -27,15 +27,16 @@ test('sin horas marcadas se ofrecen las de su turno, en punto, con tope de 5 pun
   assert.deepEqual(p.horas.map(h => h.hora), ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00']);
 });
 
-test('2 ingresos y 1 reevaluación llenan el día; no se pisa la hora ni se repite el socio', () => {
+test('2 ingresos y 1 reevaluación llenan el cupo (avisa, no bloquea); no se pisa la hora ni se repite el socio', () => {
   const d = entorno();
   assert.equal(reservar(d, { tipo: 'ingreso', hora: '08:00', telefono: '2944 123456' }).ok, true);
   assert.equal(reservar(d, { hora: '08:00', socio_id: '2' }).error, 'sin_lugar');
   assert.equal(reservar(d, { tipo: 'ingreso', hora: '10:00', telefono: '2944 123456' }).error, 'turno_repetido');
   assert.equal(reservar(d, { tipo: 'ingreso', hora: '10:00', socio_id: '2', socio_nombre: 'Beto Gil', telefono: '2944 123456' }).ok, true);
-  assert.equal(javier(d, 'ingreso').horas.length, 0);
+  assert.equal(javier(d, 'ingreso').lleno, true);
   assert.equal(reservar(d, { hora: '12:00', socio_id: '3', socio_nombre: 'Caro Luz' }).ok, true);
-  assert.equal(reservar(d, { hora: '13:00', socio_id: '4', socio_nombre: 'Dani Ruiz' }).error, 'sin_lugar');
+  assert.equal(reservar(d, { hora: '13:00', socio_id: '4', socio_nombre: 'Dani Ruiz' }).ok, true);
+  assert.deepEqual(javier(d).turnos.map(t => t.hora), ['08:00', '10:00', '12:00', '13:00']);
   assert.equal(reservar(d, { hora: '09:30' }).error, 'datos_invalidos');
 });
 
@@ -72,4 +73,17 @@ test('quién puede qué; cancelar libera la hora; el calendario muestra el turno
   assert.equal(pedir(d, PROFE.dni, { accion: 'agenda_estado', id, estado: 'cancelado' }).error, 'prohibido');
   assert.equal(pedir(d, RECE.dni, { accion: 'agenda_estado', id, estado: 'cancelado' }).ok, true);
   assert.equal(reservar(d, {}).ok, true);
+});
+
+test('Santiago (sin usuario) se ofrece en Bariloche martes y jueves, a las y media, y no va a Google', () => {
+  const d = entorno();
+  const MARTES = '2026-12-01';
+  const dia = fecha => pedir(d, COORD.dni, { accion: 'agenda_dia', fecha, sede: 'bariloche', tipo: 'ingreso' }).data.profes.find(p => p.nombre === 'Santiago');
+  assert.equal(dia(LUNES), undefined);
+  d.repo.hojas.agenda = [{ id: 'imp', tipo: 'ingreso', sede: 'bariloche', fecha: MARTES, hora: '08:30', profe: 'Santiago', profe_dni: '', estado: 'agendado' }];
+  assert.deepEqual(dia(MARTES).horas.map(h => h.hora), ['09:30', '10:30', '11:30']);
+  const g = hora => pedir(d, COORD.dni, { accion: 'agenda_guardar', fecha: MARTES, sede: 'bariloche', tipo: 'ingreso', hora, profe_dni: '1', socio_nombre: 'Eva Mar', telefono: '2944 123456' });
+  assert.equal(g('09:00').error, 'datos_invalidos');
+  assert.equal(g('09:30').ok, true);
+  assert.equal(d.repo.hojas.agenda.find(t => t.hora === '09:30').google_estado, '');
 });

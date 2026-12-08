@@ -10,6 +10,9 @@ const AGENDA_PUNTOS_POR_6H = 5;
 const AGENDA_DIAS_ADELANTE = 60;
 const FRANJAS_PROFE = ['p1', 'p2', 'evitar'];    // primera opción, segunda, mejor no
 const FRANJAS_COORD = ['no', 'evitar'];          // bloqueado, mejor no
+// Quien evalúa sin tener usuario en la app (Emanuel, 08/12/2026): Santiago, martes y jueves en Bariloche, turnos «y media».
+// El dni «1» es solo su identificador en la agenda. No tiene calendario de Google conectado ni tope de puntos.
+const AGENDA_EXTERNOS = [{ dni: '1', nombre: 'Santiago', sede: 'bariloche', dias: [1, 3], horas: ['08:30', '09:30', '10:30', '11:30'] }];      // dias: 0 = lunes
 
 const horaEntera = h => /^([01]\d|2[0-3]):00$/.test(h);
 const hh = n => (n < 10 ? '0' : '') + n + ':00';
@@ -64,15 +67,30 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
     // si el profe marcó horas para ese día, solo esas; si no marcó nada, las de su turno
     const base = elegidas.length ? elegidas.map(f => f.hora) : [].concat.apply([], trabaja.map(t => horasDe(t.desde, t.hasta)));
     const bloqueada = h => mias.some(f => f.hora === h && f.tipo === 'no');
-    const horas = usados + AGENDA_TIPOS[tipo].puntos > tope ? [] : base.filter((h, i) => base.indexOf(h) === i && h > yaPaso && !bloqueada(h) && !propios.some(t => t.hora === h))
+    // el cupo es una recomendación (Emanuel, 08/12/2026): se puede reservar igual y recepción ve el aviso
+    const horas = base.filter((h, i) => base.indexOf(h) === i && h > yaPaso && !bloqueada(h) && !propios.some(t => t.hora === h))
       .sort().map(h => {
         const e = elegidas.find(f => f.hora === h);
         return { hora: h, pref: e ? e.tipo : 'turno', evitar: mias.some(f => f.hora === h && f.tipo === 'evitar') };
       });
     horas.sort((a, b) => (a.evitar - b.evitar) || (a.pref === 'p1' ? 0 : a.pref === 'p2' ? 1 : 2) - (b.pref === 'p1' ? 0 : b.pref === 'p2' ? 1 : 2) || a.hora.localeCompare(b.hora));
-    return { dni: p.dni, nombre: p.nombre, tope: tope, usados: usados, horas: horas };
+    return { dni: p.dni, nombre: p.nombre, tope: tope, usados: usados, lleno: usados + AGENDA_TIPOS[tipo].puntos > tope, turnos: agendaTurnosDe(propios, sede), horas: horas };
   }).filter(Boolean);
+  AGENDA_EXTERNOS.filter(x => x.sede === sede && x.dias.indexOf(dia) >= 0).forEach(x => {
+    if (bloqueos.some(b => b.profe_dni === x.dni && b.desde <= fecha && fecha <= b.hasta)) return;
+    // lo importado de Google no trae dni: se reconoce por el nombre
+    const propios = turnos.filter(t => t.profe_dni === x.dni || (!t.profe_dni && mismoProfe(t.profe, x.nombre)));
+    const horas = x.horas.filter(h => h > yaPaso && !propios.some(t => t.hora === h)).map(h => ({ hora: h, pref: 'turno', evitar: false }));
+    const usados = propios.reduce((a, t) => a + (AGENDA_TIPOS[t.tipo] || { puntos: 1 }).puntos, 0);
+    profes.push({ dni: x.dni, nombre: x.nombre, tope: 0, usados: usados, lleno: false, turnos: agendaTurnosDe(propios, sede), horas: horas });
+  });
+  profes.sort((a, b) => a.lleno - b.lleno);      // primero quienes todavía tienen cupo
   return { motivo: profes.length ? '' : 'Ese día no hay ningún profe cargado en la sede.', profes: profes };
+}
+
+// Lo que ya tiene ese día, para avisarle a quien reserva
+function agendaTurnosDe(propios, sede) {
+  return propios.map(t => ({ hora: t.hora, sede: t.sede === sede ? '' : t.sede })).sort((a, b) => a.hora.localeCompare(b.hora));
 }
 
 function agendaFechaValida(deps, fecha) {
@@ -116,7 +134,8 @@ function agendaGuardar(req, deps) {
   const p = agendaPedido(req, deps);
   const hora = texto(req.hora), dni = normalizarDni(req.profe_dni);
   const socioId = texto(req.socio_id).slice(0, 20), nombre = texto(req.socio_nombre).slice(0, 80);
-  if (!horaEntera(hora) || !dni || nombre.length < 3) falla('datos_invalidos');
+  const externo = AGENDA_EXTERNOS.find(x => x.dni === dni);
+  if (!(externo ? externo.horas.indexOf(hora) >= 0 : horaEntera(hora)) || !dni || nombre.length < 3) falla('datos_invalidos');
   // ingreso: el celular es obligatorio (todavía no es socio, es la única forma de avisarle). Reevaluación: se elige de los socios de la sede.
   let telefono = '';
   if (p.tipo === 'ingreso') { telefono = leNormalizarCelular(req.telefono); if (!telefono) falla('celular_invalido'); }
@@ -129,7 +148,7 @@ function agendaGuardar(req, deps) {
   const ts = new Date(deps.ahora()).toISOString();
   const fila = { id: 'ag-' + deps.aleatorio(8), tipo: p.tipo, sede: p.sede, fecha: p.fecha, hora: hora, profe: profe.nombre, profe_dni: dni,
     socio_id: socioId, socio_nombre: nombre, estado: 'agendado', nota: texto(req.nota).slice(0, 200), creado_por: usuario.dni, creado: ts, actualizado: ts,
-    google_estado: agendaGoogleMarca(p.sede), telefono: telefono };      // AgendaGoogle.js: la tarea programada lo escribe en el calendario del profe
+    google_estado: externo ? '' : agendaGoogleMarca(p.sede), telefono: telefono };      // AgendaGoogle.js: la tarea programada lo escribe en el calendario del profe
   filas.push(fila);
   deps.repo.escribir('agenda', filas);
   return { id: fila.id };
@@ -204,7 +223,8 @@ function agendaBloqueoSede(usuario, sede) {
 
 function agendaProfesDeSede(deps, usuarios, sede) {
   const horarios = deps.repo.leer('profe_horarios').map(filaHorario).filter(h => h.sede === sede);
-  return profesDelEquipo(usuarios).filter(p => p.sede === sede || horarios.some(h => mismoProfe(h.profe, p.nombre)));
+  return profesDelEquipo(usuarios).filter(p => p.sede === sede || horarios.some(h => mismoProfe(h.profe, p.nombre)))
+    .concat(AGENDA_EXTERNOS.filter(x => x.sede === sede));
 }
 
 function agendaBloqueosVer(req, deps) {

@@ -1285,3 +1285,4 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .pre-personas { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; margin: 10px 0; }
 .pre-admin { margin: 10px 0; }
 @media (max-width: 640px) { .pre-item { grid-template-columns: 1fr; } .pre-precios { justify-content: flex-start; } .pre-precio { align-items: flex-start; } }
+.ag-aviso{margin:0 0 8px;padding:10px 12px;border:2px solid #f59e0b;border-radius:10px;background:#fef3c7;color:#78350f;font-weight:600;font-size:.95rem}
