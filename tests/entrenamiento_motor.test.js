@@ -146,3 +146,64 @@ test('principiante no recibe jerga de potencia, y sin datos de VAM o FTP la IA t
   assert.doesNotMatch(usuario, /FTP: ND|VAM: ND/);
   assert.match(usuario, /SIN datos de VAM\/FTP/);
 });
+
+// ---------- Arreglos del 08/12/2026, vistos en una generación real ----------
+
+test('si Groq rechaza un pedido por pasarse del minuto (413), aprende cuánto pesa de verdad, achica la salida y reintenta', async () => {
+  M._afinacion.reiniciarCalibracion();
+  const REAL = 2.7;   // letras por token de un modelo más "pesado" que el 3,4 que se supone (en la realidad: Limit 8000, Requested 8708)
+  const rechazos = [];
+  const simular = h => (n, cuerpo) => {
+    const letras = cuerpo.messages.reduce((a, m) => a + m.content.length + 4, 0);
+    const pedido = Math.ceil(letras / REAL) + cuerpo.max_tokens;
+    if (pedido > 8000) {
+      rechazos.push(pedido);
+      return { estado: 413, cuerpo: JSON.stringify({ error: { message: 'Request too large for model `x` in organization `y` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested ' + pedido + ', please reduce your message size and try again.' } }) };
+    }
+    return ok(CANNED);
+  };
+  const h1 = hooks();
+  h1.llamarIA = async (ruta, cuerpo) => { h1.llamadas.push({ ruta, cuerpo }); return simular(h1)(h1.llamadas.length, cuerpo); };
+  const r = await M.generar('nuevo', params({ sem: '8', dias: '5' }), h1);
+  assert.ok(r.txt && !r.parcial, 'el plan sale igual');
+  assert.ok(rechazos.length >= 1, 'el primer pedido se pasaba del límite');
+  assert.ok(rechazos.length <= 2, 'pero no se queda reintentando: ' + rechazos.length);
+  const aprendido = M._afinacion.calibracion();
+  assert.ok(aprendido < 3.0 && aprendido > 2.4, 'aprendió el peso real: ' + aprendido);
+  // y la siguiente generación ya no recibe ningún rechazo
+  const antes = rechazos.length;
+  const h2 = hooks();
+  h2.llamarIA = async (ruta, cuerpo) => { h2.llamadas.push({ ruta, cuerpo }); return simular(h2)(h2.llamadas.length, cuerpo); };
+  await M.generar('nuevo', params({ sem: '12', dias: '6' }), h2);
+  assert.equal(rechazos.length, antes);
+  M._afinacion.reiniciarCalibracion();
+});
+
+test('si ni achicando la salida entra, el error es claro y no se reintenta sin fin', async () => {
+  M._afinacion.reiniciarCalibracion();
+  let pedidos = 0;
+  const h = hooks();
+  h.llamarIA = async () => { pedidos++; return { estado: 413, cuerpo: JSON.stringify({ error: { message: 'Request too large ... on tokens per minute (TPM): Limit 8000, Requested 12000, please reduce your message size' } }) }; };
+  await assert.rejects(M.generar('nuevo', params({ sem: '4', dias: '3' }), h), e => e.status === 413 && /demasiado largo/.test(e.message));
+  assert.ok(pedidos <= 3, 'pedidos: ' + pedidos);
+  M._afinacion.reiniciarCalibracion();
+});
+
+test('el formato que se le manda a la IA ya no tiene marcadores para copiar, y si igual los copia no se dibujan y se avisa', async () => {
+  const h = hooks();
+  await M.generar('nuevo', params({ sem: '4', dias: '3' }), h);
+  const sistema = h.llamadas[0].cuerpo.messages[0].content;
+  assert.doesNotMatch(sistema, /EC \| paso/);
+  assert.doesNotMatch(sistema, /OJO \| cuidado/);
+  assert.match(sistema, /EC \| 8' de trote o caminata suave/);
+  const copiado = '# BASES\nEC | paso | paso | paso\nAF | paso | paso\nOJO | cuidado | cuidado\n\n' + CANNED;
+  const r = await M.generar('nuevo', params({ sem: '4', dias: '3' }), hooks(() => ok(copiado)));
+  assert.doesNotMatch(r.html, /<li>paso<\/li>/);
+  assert.doesNotMatch(r.html, /<li>cuidado<\/li>/);
+  assert.match(r.revision, /bases \(entrada en calor, afloje y cuidados\) salieron sin completar/);
+  // las bases bien escritas siguen dibujándose y no avisan
+  const bien = "# BASES\nEC | 8' de trote suave | movilidad de cadera\nAF | 5' caminando\nOJO | si algo duele, se corta ahí\n\n" + CANNED;
+  const r2 = await M.generar('nuevo', params({ sem: '4', dias: '3' }), hooks(() => ok(bien)));
+  assert.match(r2.html, /movilidad de cadera/);
+  assert.doesNotMatch(r2.revision, /salieron sin completar/);
+});
