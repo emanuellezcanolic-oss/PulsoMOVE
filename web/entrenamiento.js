@@ -44,13 +44,17 @@
 .ent-ficha .fwk span{float:right;font-weight:400;font-size:11px;opacity:.9;letter-spacing:.5px}
 .ent-ficha .ftab th{width:62px;text-align:left;vertical-align:top;padding:6px 7px 6px 2px;font-size:13px;border-bottom:1px solid var(--linea);font-weight:600}
 .ent-ficha .ftab th i{display:block;font-style:normal;font-weight:400;font-size:11px;color:var(--verde-texto)}
-.ent-ficha .fet{width:118px;vertical-align:top;padding:6px 9px 6px 0;font-size:11px;color:var(--gris);text-align:right;border-bottom:1px solid var(--linea);line-height:20px;white-space:nowrap}
-.ent-ficha .fco{vertical-align:top;padding:6px 0 6px 10px;border-bottom:1px solid var(--linea);border-left:2px solid var(--linea);line-height:20px}
+.ent-ficha .fdia{padding:0;border-bottom:1px solid var(--linea);vertical-align:top}
+.ent-ficha .fl{display:flex;align-items:stretch;line-height:20px}
+.ent-ficha .fl:first-child>span{padding-top:6px}
+.ent-ficha .fl:last-child>span{padding-bottom:6px}
+.ent-ficha .fet{flex:none;width:118px;padding-right:9px;font-size:11px;color:var(--gris);text-align:right}
+.ent-ficha .fco{flex:1;min-width:0;padding-left:10px;border-left:2px solid var(--linea)}
 .ent-ficha .fnota{color:var(--gris);font-style:italic}
 .ent-ficha .fnom{display:inline-block;color:var(--verde-texto);letter-spacing:1px;text-transform:uppercase;font-size:11px;margin-bottom:2px}
 .ent-ficha .falt{color:var(--gris);font-size:12px}
 .ent-ficha .ftab tr{page-break-inside:avoid}
-@media (max-width:520px){.ent-ficha .fet{width:auto;white-space:normal;text-align:left}.ent-ficha .ftab th{width:44px}}
+@media (max-width:520px){.ent-ficha .fet{width:84px;text-align:left}.ent-ficha .ftab th{width:44px}}
 `;
 
   const CSS = CSS_FICHA + `

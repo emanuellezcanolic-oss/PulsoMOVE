@@ -417,7 +417,7 @@ function renderFicha(f){
       if(d.alt){et.push("Si no se puede");co.push('<span class="falt">'+esc(d.alt)+"</span>")}
       if(d.af){et.push("Vuelta a la calma "+esc(d.af.min));co.push(esc(d.af.txt))}
       return `<tr><th>Día ${esc(d.letra)}<i>${esc(d.total)}</i></th>
-        <td class="fet">${d.nombre?"<br>":""}${et.join("<br>")}</td><td class="fco">${d.nombre?'<b class="fnom">'+esc(d.nombre)+"</b><br>":""}${co.join("<br>")}</td></tr>`;
+        <td class="fdia" colspan="2">${d.nombre?'<div class="fl"><span class="fet"></span><span class="fco"><b class="fnom">'+esc(d.nombre)+"</b></span></div>":""}${co.map((t,i)=>'<div class="fl"><span class="fet">'+(et[i]||"")+'</span><span class="fco">'+t+"</span></div>").join("")}</td></tr>`;
     }).join("");
     const der=[s.total,s.etiqueta].filter(Boolean).join(" · ");
     return `<tr class="fwk"><td colspan="3">SEMANA ${s.n}${der?'<span>'+esc(der)+'</span>':''}</td></tr>`+filas;
