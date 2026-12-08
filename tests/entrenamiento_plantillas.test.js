@@ -115,7 +115,7 @@ test('hay un tope de plantillas y buscar plantillas no espera turno', () => {
 
 test('un plan de la biblioteca guarda con qué variables se armó (solo las conocidas) y lo devuelve; si no viene de la biblioteca, queda vacío', () => {
   const { d, a1 } = escenario();
-  const bib = { deporte: 'Running', nivel: 'Intermedio', fase: 'base', objetivo: 'salud', intensidad: 'suave', desnivel: 'plano', dias: 4, semanas: 8, condicion: 'sfp', etapa: 2, seed: 3 };
+  const bib = { deporte: 'Running', nivel: 'Intermedio', fase: 'base', objetivo: 'salud', intensidad: 'suave', desnivel: 'plano', dias: 4, semanas: 8, condicion: 'sfp', etapa: 2, seed: 3, pasos: 8000, pasosCam: true, agenda: ['Ciclismo de Ruta', '', 'Día de pasos', 'Natación'] };
   const r = pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a1, plan: { txt: PLAN + '\nPR | 5\' | otra cosa', dep: 'Running', obj: 'x', nivel: 'Intermedio', bib: JSON.stringify(Object.assign({ inyectado: '<script>', hack: 1 }, bib)) } });
   assert.equal(r.ok, true);
   assert.deepEqual(JSON.parse(r.data.plan.bib), bib);
@@ -130,4 +130,16 @@ test('un plan de la biblioteca guarda con qué variables se armó (solo las cono
   }
   const normal = pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a1, plan: { txt: PLAN + '\nNOTA | sin biblioteca', dep: 'Running' } });
   assert.equal(normal.data.plan.bib, '');
+});
+
+test('el día a día y los pasos de un plan de la biblioteca se guardan; un día con un deporte desconocido o una agenda larga se descartan', () => {
+  const { d, a1 } = escenario();
+  const guardar = bib => pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a1, plan: { txt: PLAN + '\nNOTA | ' + Math.random(), dep: 'Running', bib: JSON.stringify(bib) } }).data.plan.bib;
+  assert.deepEqual(JSON.parse(guardar({ deporte: 'Running', agenda: ['', 'Natación', 'Día de pasos'], pasosCam: true, pasos: 7000 })).agenda, ['', 'Natación', 'Día de pasos']);
+  assert.deepEqual(JSON.parse(guardar({ deporte: 'Running', agenda: ['Ajedrez', 'Natación'] })).agenda, ['', 'Natación']);
+  assert.equal(JSON.parse(guardar({ deporte: 'Running', agenda: ['', ''] })).agenda, undefined, 'una agenda vacía no se guarda');
+  assert.equal(JSON.parse(guardar({ deporte: 'Running', agenda: [1, 2, 3, 4, 5, 6, 7, 8] })).agenda, undefined, 'más de 7 días no se guarda');
+  assert.equal(JSON.parse(guardar({ deporte: 'Running', pasos: 5 })).pasos, undefined);
+  assert.equal(JSON.parse(guardar({ deporte: 'Running', pasos: 99999 })).pasos, undefined);
+  assert.equal(JSON.parse(guardar({ deporte: 'Running', pasosCam: 'x' })).pasosCam, undefined);
 });

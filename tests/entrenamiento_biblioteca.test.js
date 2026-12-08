@@ -368,3 +368,101 @@ test('las series por distancia respetan los topes de la planilla (6 a 10 de 500 
   for (let seed = 0; seed < 12; seed++) test2k.push(...B.armar({ deporte: 'Running', nivel: 'Avanzado', fase: 'construccion', dias: 5, semanas: 12, objetivo: 'competencia', intensidad: 'exigente', seed }).txt.split('\n').filter(l => /^PR \| \d+' \| trote suave y 3 pasadas/.test(l)));
   test2k.forEach(l => assert.ok(minutos(l.split('|')[1]) <= 22, 'entrada en calor desmedida antes del test: ' + l));
 });
+
+// ---------- Qué se hace cada día, y los pasos ----------
+const AG = ['Ciclismo de Ruta', 'Caminata / Trekking', 'Running', 'Día de pasos', 'Natación'];
+
+test('se elige qué se hace cada día: bici, caminata, trote, pasos y natación se alternan como se pidió, con las cuentas cerradas', () => {
+  for (const nivel of B.NIVELES) for (const fase of FASES) for (const dias of [2, 3, 5, 7]) {
+    const agenda = Array.from({ length: dias }, (_, i) => AG[i % AG.length]);
+    const { r, f } = armar({ deporte: 'Ciclismo MTB', nivel, fase, dias, semanas: 6, agenda, pasos: 8000, objetivo: 'rendimiento' });
+    const rotulo = `${nivel} ${fase} ${dias}d`;
+    assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 6, dias, nivel }, CTX)), [], rotulo);
+    assert.ok(!PROHIBIDO.test(r.txt) && !CITAS.test(r.txt), rotulo);
+    r.sesiones.forEach(s => {
+      const pedido = agenda[s.indice];
+      if (pedido === 'Running' && nivel === 'Principiante') assert.ok(s.dep === 'Running' || s.dep === 'Caminata / Trekking', rotulo);
+      else assert.equal(s.dep, pedido, `${rotulo} semana ${s.semana} día ${s.letra}`);
+    });
+    f.semanas.forEach(sm => assert.equal(totalDe(sm.total), sm.dias.reduce((a, d) => a + minutos(d.total), 0), rotulo));
+  }
+  assert.match(B.armar({ agenda: AG, dias: 5 }).titulo, /día a día: Ciclismo de Ruta, Caminata \/ Trekking, Running, Día de pasos, Natación/);
+  assert.ok(B.armar({ agenda: AG, dias: 5 }).etiquetas.some(e => /^Día a día:/.test(e)));
+  assert.ok(!/día a día/.test(B.armar({ dias: 5 }).titulo));
+});
+
+test('un día de pasos lleva la meta del día, que sube de a poco y respeta la que se pidió', () => {
+  for (const nivel of B.NIVELES) {
+    const k = B.NIVELES.indexOf(nivel), inicio = [6000, 8000, 10000][k];
+    const { r, f } = armar({ deporte: 'Caminata / Trekking', nivel, dias: 3, semanas: 12, agenda: ['', 'Día de pasos', ''] });
+    const metas = f.semanas.map(s => Number((/meta del día: (\d+) pasos/.exec(s.dias[1].pr.map(p => p.txt).join(' ')) || [])[1]));
+    assert.equal(metas[0], inicio, nivel);
+    metas.forEach((m, i) => { assert.ok(m >= (metas[i - 1] || 0), nivel + ' no baja'); assert.ok(m <= inicio * 1.5, nivel + ' tope'); });
+    assert.ok(metas[11] > metas[0], nivel + ': sube');
+    assert.ok(r.sesiones.filter(s => s.id.startsWith('pasos-')).length === 12);
+  }
+  const { f } = armar({ deporte: 'Running', nivel: 'Intermedio', dias: 3, semanas: 4, agenda: ['Día de pasos', '', ''], pasos: 9000 });
+  assert.match(f.semanas[0].dias[0].pr[0].txt, /meta del día: 9000 pasos/);
+  assert.match(f.semanas[0].dias[0].pr[0].txt, /contador de pasos del celular o reloj|contador de pasos de tu celular o reloj/);
+  assert.ok(f.semanas[0].dias[0].alt && /caminatas cortas/.test(f.semanas[0].dias[0].alt));
+  // la parte de caminata de un día de pasos son los minutos de la sesión
+  const dia = f.semanas[0].dias[0];
+  assert.match(dia.pr[0].txt, new RegExp('(al menos |con |sumá )' + minutos(dia.pr[0].min) + ' minutos'));
+});
+
+test('con «pasos en las caminatas» cada caminata dice unos cuántos pasos son; sin eso, no', () => {
+  const o = { deporte: 'Caminata / Trekking', nivel: 'Intermedio', dias: 5, semanas: 4, agenda: ['', 'Natación', '', 'Ciclismo de Ruta', ''] };
+  const con = armar(Object.assign({ pasosCam: true }, o)), sin = armar(o);
+  let vistas = 0;
+  con.f.semanas.flatMap(s => s.dias).forEach((d, i) => {
+    const s = con.r.sesiones[i], txt = d.pr.map(p => p.txt).join(' '), m = /\(unos (\d+) pasos\)/.exec(txt);
+    if (s.dep === 'Caminata / Trekking') {
+      assert.ok(m, d.nombre + ': ' + txt); vistas++;
+      assert.equal(Number(m[1]), Math.round(Math.max(...d.pr.map(p => minutos(p.min))) * 110 / 100) * 100);
+    } else assert.ok(!m, d.nombre + ' no es caminata');
+  });
+  assert.ok(vistas >= 12);
+  sin.f.semanas.forEach(s => s.dias.forEach(d => assert.ok(!/unos \d+ pasos/.test(d.pr.map(p => p.txt).join(' ')))));
+});
+
+test('con una condición, los días en que se corre siguen la política de la etapa y el resto del día a día no se toca', () => {
+  for (const [condicion, etapa] of CASOS) {
+    const et = C.CONDICIONES[condicion].etapas[etapa - 1];
+    const { r, f } = armar({ deporte: 'Running', nivel: 'Intermedio', fase: 'base', dias: 5, semanas: 8, agenda: AG, condicion, etapa, objetivo: 'competencia', intensidad: 'exigente', desnivel: 'montana' });
+    const rotulo = `${condicion} etapa ${etapa}`;
+    assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 8, dias: 5, nivel: 'Intermedio' }, CTX)), [], rotulo);
+    r.sesiones.forEach(s => {
+      assert.ok(!s.tags.some(t => et.evitar.includes(t)), `${rotulo}: «${s.nombre}» lleva una etiqueta que hay que evitar`);
+      assert.ok(ORDEN[s.intens] <= ORDEN[et.maxIntens], rotulo);
+      if (et.maxMin) assert.ok(s.min <= et.maxMin, rotulo);
+      if (s.indice !== 2) assert.equal(s.dep, AG[s.indice], `${rotulo}: el día ${s.letra} no es de correr y no cambia`);
+      else if (et.running === 'no') assert.ok(s.dep !== 'Running' && !s.tags.includes('impacto'), `${rotulo}: no se corre`);
+      else if (et.running === 'caminata-trote') assert.ok(!s.tags.includes('impacto') || s.id === 'run-caminata-trote', rotulo);
+    });
+    et.pautas.forEach(p => assert.ok(f.bases.ojo.includes(p), rotulo));
+  }
+});
+
+test('el principiante que elige días de correr los hace alternando trote y caminata, y los demás días siguen como se pidieron', () => {
+  const { r } = armar({ deporte: 'Ciclismo de Ruta', nivel: 'Principiante', dias: 6, semanas: 8, agenda: ['Running', 'Ciclismo de Ruta', 'Running', 'Natación', 'Running', 'Caminata / Trekking'] });
+  r.sesiones.forEach(s => {
+    if (s.indice % 2 === 0 && s.indice < 5) assert.ok(s.id === 'run-caminata-trote' || s.dep === 'Caminata / Trekking', `semana ${s.semana} día ${s.letra}: ${s.nombre}`);
+    else assert.equal(s.dep, ['Running', 'Ciclismo de Ruta', 'Running', 'Natación', 'Running', 'Caminata / Trekking'][s.indice]);
+  });
+  for (let w = 1; w <= 8; w++) {
+    const t = r.sesiones.filter(s => s.semana === w).map(s => s.id === 'run-caminata-trote');
+    assert.ok(t.filter(Boolean).length <= 3);
+    for (let i = 1; i < t.length; i++) assert.ok(!(t[i] && t[i - 1]));
+  }
+});
+
+test('una agenda con valores raros se acota: nombres desconocidos pasan a «lo decide el algoritmo», se corta a los días del plan y se completa si es corta', () => {
+  const a = B.normalizar({ dias: 3, agenda: ['Ajedrez', 'Natación', 'Día de pasos', 'Running', 'x'] });
+  assert.deepEqual(a.agenda, ['', 'Natación', 'Día de pasos']);
+  assert.deepEqual(B.normalizar({ dias: 4, agenda: ['Running'] }).agenda, ['Running', '', '', '']);
+  assert.deepEqual(B.normalizar({ dias: 4 }).agenda, ['', '', '', '']);
+  assert.deepEqual(B.normalizar({ dias: 2, agenda: 'Running' }).agenda, ['', '']);
+  assert.equal(B.normalizar({ pasosCam: 'si' }).pasosCam, true);
+  assert.equal(B.normalizar({ pasosCam: 'no' }).pasosCam, false);
+  assert.ok(M.parsearFicha(B.armar({ dias: 3, agenda: ['Ajedrez', null, 7] }).txt));
+});

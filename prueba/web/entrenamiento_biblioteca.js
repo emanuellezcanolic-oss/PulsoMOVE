@@ -21,6 +21,9 @@
   const DESNIVELES = [['plano', 'Plano'], ['ondulado', 'Ondulado'], ['montana', 'Montaña']];
   const DESNIVEL_DEFECTO = { 'Running': 'plano', 'Trail Running': 'ondulado', 'Ciclismo de Ruta': 'plano', 'Ciclismo MTB': 'ondulado', 'Natación': 'plano', 'Caminata / Trekking': 'plano' };
   const INTENSIDAD_DE_OBJETIVO = { salud: 'suave', base: 'mixta', rendimiento: 'mixta', competencia: 'exigente' };
+  const PASOS = 'Día de pasos';   // un día que no se mide en kilómetros ni en series sino en cantidad de pasos del día (la persona los cuenta con su celular o reloj)
+  const AGENDA_OPCIONES = DEPORTES.concat([PASOS]);
+  const corre = d => d === 'Running' || d === 'Trail Running';
   const ORDEN = { suave: 0, media: 1, alta: 2 };
   const nombreDe = (lista, id) => (lista.find(x => x[0] === id) || [])[1] || id;
   const ETIQUETAS = {   // lo que una sesión puede tener, y que una condición puede pedir que se evite
@@ -35,6 +38,7 @@
     'Ciclismo MTB': { suave: [40, 60, 75], calidad: [45, 65, 85], larga: [70, 110, 160], tecnica: [40, 55, 65], recup: [30, 40, 50] },
     'Natación': { suave: [25, 35, 45], calidad: [30, 40, 50], larga: [35, 50, 65], tecnica: [25, 35, 40], recup: [20, 25, 30] },
     'Caminata / Trekking': { suave: [35, 50, 65], calidad: [40, 55, 70], larga: [60, 90, 150], tecnica: [30, 40, 50], recup: [25, 30, 40] },
+    'Día de pasos': { suave: [30, 40, 50], calidad: [30, 40, 50], larga: [45, 60, 75], tecnica: [30, 40, 50], recup: [25, 30, 35] },
   };
   TIEMPOS['Trail Running'] = {};
   Object.keys(TIEMPOS.Running).forEach(r => { TIEMPOS['Trail Running'][r] = TIEMPOS.Running[r].map(x => Math.round(x * 1.1)); });
@@ -50,6 +54,7 @@
     'Caminata / Trekking': { ec: [5, 'caminata lenta y movilidad'], af: [5, 'caminata lenta y estirar'], ecTxt: ["5' de caminata lenta", 'movilidad de tobillos y cadera'], afTxt: ["5' de caminata lenta", 'estirar suave lo que se trabajó'],
       alt: 'si hoy no llegás con el tiempo, dividilo en dos caminatas cortas durante el día' },
   };
+  BASE_DEP['Día de pasos'] = Object.assign({}, BASE_DEP['Caminata / Trekking'], { alt: 'si hoy no llegás a la meta, sumá lo que falte con caminatas cortas de 10 minutos durante el día' });
   BASE_DEP['Trail Running'] = BASE_DEP.Running; BASE_DEP['Ciclismo MTB'] = BASE_DEP['Ciclismo de Ruta'];
 
   // ---------- Piezas: las sesiones, con sus versiones ----------
@@ -202,6 +207,12 @@
   def(NAT, 'recup', 'nat-recup-espalda', 'Espalda suave', {}, m => T(m, 'nado suave de espalda, soltando hombros y respiración'));
   def(NAT, 'recup', 'nat-recup-patada', 'Patada suave y brazada cómoda', {}, m => T(m, 'patada suave con tabla y brazada cómoda, sin apuro'));
 
+  // Día de pasos: la meta es la cantidad de pasos de todo el día; adentro va una caminata de la duración de la sesión
+  const DIA_PASOS = ['Día de pasos'];
+  def(DIA_PASOS, 'suave', 'pasos-meta', 'Día de pasos', { origen: 'pasos' }, (m, c) => T(m, `meta del día: ${c.pasos} pasos en total, juntados como quieras (mirá el contador de pasos de tu celular o reloj); al menos ${m} minutos seguidos son de caminata a paso firme`));
+  def(DIA_PASOS, 'suave', 'pasos-repartido', 'Día de pasos repartido', { origen: 'pasos' }, (m, c) => T(m, `meta del día: ${c.pasos} pasos en total (contador de pasos del celular o reloj); repartilos en caminatas cortas durante el día y sumá ${m} minutos de caminata a paso firme`));
+  def(DIA_PASOS, 'suave', 'pasos-movilidad', 'Día de pasos y movilidad', { origen: 'pasos' }, (m, c) => T(m, `meta del día: ${c.pasos} pasos en total (contador de pasos del celular o reloj), con ${m} minutos de caminata cómoda y algunas pausas para mover cadera, hombros y espalda`));
+
   // Caminata y trekking
   def(CAM, 'suave', 'cam-firme', 'Caminata a paso firme', {}, m => T(m, 'caminata a paso firme: podés hablar, pero no cantar'));
   def(CAM, 'suave', 'cam-movilidad', 'Caminata y movilidad', {}, m => T(m, 'caminata cómoda, parando cada 10 minutos a mover cadera, hombros y espalda'));
@@ -252,6 +263,8 @@
       desnivel: DESNIVELES.some(x => x[0] === o.desnivel) ? o.desnivel : DESNIVEL_DEFECTO[dep],
       dias: clamp(2, 7, Math.round(Number(o.dias) || 4)),
       semanas: clamp(1, 24, Math.round(Number(o.semanas) || 8)),
+      agenda: Array.from({ length: clamp(2, 7, Math.round(Number(o.dias) || 4)) }, (_, i) => (Array.isArray(o.agenda) && AGENDA_OPCIONES.indexOf(o.agenda[i]) >= 0 ? o.agenda[i] : '')),
+      pasosCam: o.pasosCam === true || o.pasosCam === 'si',
       pasos: (Number(o.pasos) >= 2000 && Number(o.pasos) <= 30000) ? Math.round(Number(o.pasos) / 500) * 500 : 0,
       condicion: condicion,
       etapa: condicion ? clamp(1, CONDICIONES[condicion].etapas.length, Math.round(Number(o.etapa) || 1)) : 0,
@@ -281,17 +294,16 @@
 
   // A qué deporte toca cada día de la semana, y cuáles son los de caminata-trote
   function depsDeLaSemana(op, roles, pol, trotes) {
-    const esRun = op.deporte === 'Running' || op.deporte === 'Trail Running';
-    const salida = roles.map(() => ({ dep: op.deporte, trote: false }));
-    if (!esRun) return salida;
+    const base = roles.map((r, i) => op.agenda[i] || op.deporte);   // lo que eligió quien arma el plan para cada día, o el deporte principal
+    const salida = base.map(d => ({ dep: d, dep0: d, trote: false }));
     const cruzado = i => (pol === 'principiante' ? 'Caminata / Trekking' : (i % 2 === 0 ? 'Caminata / Trekking' : 'Ciclismo de Ruta'));
-    if (pol === 'no') return salida.map((s, i) => ({ dep: cruzado(i), trote: false }));
+    if (pol === 'no') return salida.map((x, i) => corre(x.dep0) ? { dep: cruzado(i), dep0: x.dep0, trote: false } : x);
     if (pol === 'caminata-trote' || pol === 'principiante') {
       let n = 0;
-      const ok = (i, ronda) => !salida[i].trote && !(i > 0 && salida[i - 1].trote) && !(i < salida.length - 1 && salida[i + 1].trote)
+      const ok = (i, ronda) => corre(base[i]) && !salida[i].trote && !(i > 0 && salida[i - 1].trote) && !(i < salida.length - 1 && salida[i + 1].trote)
         && (ronda === 1 ? ['suave', 'tecnica', 'calidad'].indexOf(roles[i]) >= 0 : roles[i] !== 'recup');
       for (const ronda of [1, 2]) for (let i = 0; i < roles.length && n < trotes; i++) if (ok(i, ronda)) { salida[i].trote = true; n++; }
-      return salida.map((s, i) => s.trote ? s : { dep: cruzado(i), trote: false });
+      return salida.map((x, i) => (x.trote || !corre(x.dep0)) ? x : { dep: cruzado(i), dep0: x.dep0, trote: false });
     }
     return salida;
   }
@@ -309,7 +321,7 @@
     const op = normalizar(opciones);
     const k = NIVELES.indexOf(op.nivel);
     const cond = op.condicion ? CONDICIONES[op.condicion] : null, et = cond ? cond.etapas[op.etapa - 1] : null;
-    const esRun = op.deporte === 'Running' || op.deporte === 'Trail Running';
+    const deportes = op.agenda.map(a => a || op.deporte), esRun = deportes.some(corre), personalizada = op.agenda.some(Boolean);   // si algún día se corre, la política de las condiciones y del principiante rige para esos días
     // lo que se puede pedir como máximo
     let tope = { suave: 'suave', mixta: 'media', exigente: 'alta' }[op.intensidad];
     const bajar = c => { if (ORDEN[c] < ORDEN[tope]) tope = c; };
@@ -320,7 +332,7 @@
     const evitar = et ? et.evitar : [];
     const pol = et ? (esRun ? et.running : 'libre') : (esRun && k === 0 ? 'principiante' : 'libre');
     const trotes = pol === 'caminata-trote' ? (et.trotes || 2) : (pol === 'principiante' ? Math.min(3, Math.ceil(op.dias / 2)) : 0);
-    const base = BASE_DEP[(pol === 'no') ? 'Caminata / Trekking' : op.deporte];
+    const base = BASE_DEP[(pol === 'no' && deportes.every(corre)) || new Set(deportes).size > 1 ? 'Caminata / Trekking' : (deportes[0] === 'Día de pasos' ? 'Caminata / Trekking' : op.agenda[0] || op.deporte)];
     const L = [], semanas = [], sesiones = [], usos = {};
     const roles0 = rolesDe(op.dias, tope === 'suave' ? 'suave' : op.intensidad);
 
@@ -334,6 +346,9 @@
     ojo.push('si aparece dolor en el pecho, mareo o falta de aire fuera de lo normal, se corta y se consulta con un médico');
     L.push('OJO | ' + ojo.join(' | '));
 
+    // La meta de pasos por día sube de a poco (500 cada dos semanas, hasta un 50% más) y es la misma en la semana de descarga
+    const pasosBase = op.pasos || [6000, 8000, 10000][k];
+    const pasosDe = w => Math.min(Math.max(pasosBase, Math.round(pasosBase * 1.5 / 500) * 500), Math.round((pasosBase + 500 * Math.floor((w - 1) / 2)) / 500) * 500);
     let escPrev = -1;
     for (let w = 1; w <= op.semanas; w++) {
       const f = factorSemana(op.fase, w, op.semanas), descarga = esDescarga(op.fase, w);
@@ -359,17 +374,21 @@
           v = c.map((x, j) => ({ x, p: (usos[x.id] || 0) * 10 + (x.id === previa ? 100 : 0) + ((j - arranque + c.length) % c.length) })).sort((a, b2) => a.p - b2.p)[0].x;
         }
         usos[v.id] = (usos[v.id] || 0) + 1;
-        const tabla = TIEMPOS[d.trote ? op.deporte : dep] || TIEMPOS['Caminata / Trekking'];
+        const tabla = TIEMPOS[d.trote ? d.dep0 : dep] || TIEMPOS['Caminata / Trekking'];
         const ideal = tabla[rol][k] * f * (et ? et.factor : 1) + resto;
         let min = m5(ideal); resto = ideal - min;
         if (et && et.maxMin) min = Math.min(min, et.maxMin);
         const ecMin = d.trote ? BASE_DEP.Running.ec[0] : b.ec[0], afMin = d.trote ? BASE_DEP.Running.af[0] : b.af[0];
         min = Math.max(Math.max(20, Math.floor((ecMin + afMin + 10) / 5) * 5), min);   // como mínimo, entrada en calor, vuelta a la calma y 10 minutos de trabajo
         const bd = d.trote ? BASE_DEP.Running : b;
-        const partes = v.gen(min - ecMin - afMin, { k, w, esc, fase: op.fase });
+        const partes = v.gen(min - ecMin - afMin, { k, w, esc, fase: op.fase, pasos: pasosDe(w) });
+        if (op.pasosCam && dep === 'Caminata / Trekking' && !d.trote) {   // «unos 2200 pasos»: con unos 110 pasos por minuto de caminata a paso firme
+          let g = 0; partes.forEach((x, j) => { if (x[0] > partes[g][0]) g = j; });
+          if (partes[g][0] >= 10) partes[g] = [partes[g][0], partes[g][1] + ' (unos ' + Math.round(partes[g][0] * 110 / 100) * 100 + ' pasos)'];
+        }
         total += min;
         const nota = (et && et.cadencia && v.tags.indexOf('impacto') >= 0) ? 'usá el metrónomo o la app: tu cantidad de pasos por minuto subida de 5 a 10%, con pasos cortos y livianos' : '';
-        return { rol, v, min, ecMin, afMin, bd, partes, nota, dep: d.trote ? op.deporte : dep };
+        return { rol, v, min, ecMin, afMin, bd, partes, nota, dep: d.trote ? d.dep0 : dep };
       });
       const etiqueta = op.fase === 'transicion' ? 'volvemos con calma, sin apuro'
         : op.fase === 'puesta_a_punto' ? (w <= op.semanas - semanasDeTaper(op.semanas) ? 'trabajo específico, con todo el ritmo' : w === op.semanas ? 'última semana: poco volumen y buenas piernas para la prueba' : 'bajamos el volumen y mantenemos el ritmo')
@@ -394,10 +413,12 @@
   function titulo(op) {
     op = normalizar(op);
     const c = op.condicion ? ' · ' + CONDICIONES[op.condicion].nombre + ' (etapa ' + op.etapa + ')' : '';
-    return [op.deporte, op.nivel, nombreDe(FASES, op.fase), op.semanas + ' semanas', op.dias + ' días por semana'].join(' · ') + c;
+    const ag = op.agenda.some(Boolean) ? ' · día a día: ' + op.agenda.map(a => a || op.deporte).join(', ') : '';
+    return [op.deporte, op.nivel, nombreDe(FASES, op.fase), op.semanas + ' semanas', op.dias + ' días por semana'].join(' · ') + ag + c;
   }
   function etiquetasDe(op) {
     const e = [op.deporte, op.nivel, nombreDe(FASES, op.fase), nombreDe(OBJETIVOS, op.objetivo), 'Intensidad ' + nombreDe(INTENSIDADES, op.intensidad).toLowerCase(), 'Desnivel: ' + nombreDe(DESNIVELES, op.desnivel).toLowerCase(), op.dias + ' días', op.semanas + ' semanas'];
+    if (op.agenda.some(Boolean)) e.push('Día a día: ' + op.agenda.map(a => a || op.deporte).join(', '));
     if (op.condicion) e.push(CONDICIONES[op.condicion].nombre);
     return e;
   }
@@ -448,7 +469,7 @@
   }
   function piezas() { return V.map(v => ({ id: v.id, nombre: v.nombre, deps: v.deps.slice(), rol: v.rol, tags: v.tags.slice(), nivelMin: v.nivelMin, intens: v.intens, fases: v.fases.slice(), desn: v.desn.slice(), especial: !!v.especial, origen: v.origen || '' })); }
 
-  const exportar = { armar, normalizar, titulo, EVIDENCIA, etiquetasDe, porcentajeEditado, facetas, listar, piezas, DEPORTES, FASES, NIVELES, OBJETIVOS, INTENSIDADES, DESNIVELES, ETIQUETAS, CONDICIONES };
+  const exportar = { armar, normalizar, titulo, EVIDENCIA, AGENDA_OPCIONES, PASOS, etiquetasDe, porcentajeEditado, facetas, listar, piezas, DEPORTES, FASES, NIVELES, OBJETIVOS, INTENSIDADES, DESNIVELES, ETIQUETAS, CONDICIONES };
   if (typeof module !== 'undefined' && module.exports) module.exports = exportar;
   else raiz.PulsoBiblioteca = exportar;
 })(typeof window !== 'undefined' ? window : globalThis);

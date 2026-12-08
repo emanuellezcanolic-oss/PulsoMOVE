@@ -358,6 +358,46 @@ function parsearFicha(txt){
   return (out.semanas.length&&dias)?out:null;
 }
 
+/* El camino de vuelta de parsearFicha: una ficha (la que se editó en pantalla) otra vez en el formato de líneas.
+   El «|» separa campos: si alguien lo escribe adentro de un texto, se cambia por «/» para no romper la ficha. */
+function fichaATexto(f){
+  const lim=t=>String(t==null?"":t).replace(/\s*\|\s*/g," / ").replace(/[\r\n]+/g," ").trim();
+  const L=["# BASES"];
+  ["ec","af","ojo"].forEach(k=>{ const it=(f.bases&&f.bases[k]||[]).map(lim).filter(Boolean); if(it.length)L.push(k.toUpperCase()+" | "+it.join(" | ")); });
+  f.semanas.forEach(s=>{
+    L.push("");
+    L.push("# SEMANA "+lim(s.n)+" | "+lim(s.total)+" | "+lim(s.etiqueta));
+    s.dias.forEach(d=>{
+      L.push("DIA | "+lim(d.letra)+" | "+lim(d.total)+" | "+lim(d.nombre));
+      if(d.ec)L.push("EC | "+lim(d.ec.min)+" | "+lim(d.ec.txt));
+      (d.pr||[]).forEach(x=>L.push("PR | "+lim(x.min)+" | "+lim(x.txt)));
+      if(d.nota)L.push("NOTA | "+lim(d.nota));
+      if(d.alt)L.push("ALT | "+lim(d.alt));
+      if(d.af)L.push("AF | "+lim(d.af.min)+" | "+lim(d.af.txt));
+    });
+  });
+  return L.join("\n");
+}
+
+/* Después de editar: «5» pasa a «5'», y el total de cada día y de cada semana se vuelve a sumar (si los tiempos están en minutos;
+   los planes escritos en kilómetros se dejan como están). */
+function recalcularFicha(f){
+  const aMin=x=>{const m=/^\s*(\d+)\s*['’´]?\s*$/.exec(String(x==null?"":x));return m?+m[1]:null};
+  const horasTxt=m=>m>=60?Math.floor(m/60)+" h"+(m%60?" "+String(m%60).padStart(2,"0"):""):m+"'";
+  f.semanas.forEach(s=>{
+    let todos=true,total=0;
+    s.dias.forEach(d=>{
+      const partes=[d.ec].concat(d.pr||[],[d.af]).filter(Boolean);
+      partes.forEach(p=>{ if(/^\s*\d+\s*$/.test(String(p.min==null?"":p.min)))p.min=String(p.min).trim()+"'"; });
+      const mins=partes.map(p=>aMin(p.min));
+      if(partes.length&&mins.every(x=>x!==null)){ const t=mins.reduce((a,b)=>a+b,0); d.total=t+"'"; total+=t; }
+      else todos=false;
+    });
+    if(todos&&s.dias.length)s.total=horasTxt(total);
+  });
+  return f;
+}
+
 function esc(t){return String(t||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 
 function renderFicha(f){
@@ -1188,7 +1228,7 @@ function cabeceraImpresion(a,dep,obj){
 }
 
 function generar(modo,P,H){return generarPlan(modo,P,H)}
-const exportar={generar,usarModelo,usarCabecera,elegirModelo,GROQ_MODEL_EXCLUDE,GROQ_MODEL_FALLBACK,parsearFicha,renderFicha,mdToHtml,corregirAnglicismos,auditarPlan,panelRevision,cabeceraImpresion,
+const exportar={generar,usarModelo,usarCabecera,elegirModelo,GROQ_MODEL_EXCLUDE,GROQ_MODEL_FALLBACK,parsearFicha,renderFicha,fichaATexto,recalcularFicha,mdToHtml,corregirAnglicismos,auditarPlan,panelRevision,cabeceraImpresion,
   contarSemanas,isFieldSport,FIELD_SPORTS,edad,wtotal,calcACWR,esc,bloqueNivel,groqErrorMsgDe:groqErrorMsg,leerLimites,
   _afinacion:{reiniciarCalibracion,calibracion:()=>_charsPorTok,planificarTramos,salidaParaTramo,salidaQueEntra,estTok,MARGEN_TPM,TOPE_SALIDA,GROQ_TPM}};
 if (typeof module !== 'undefined' && module.exports) module.exports = exportar;

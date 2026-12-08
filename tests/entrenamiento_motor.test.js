@@ -257,3 +257,56 @@ test('los pasos y las actividades también viajan en los tramos siguientes de un
   assert.ok(h.llamadas.length >= 2);
   for (const l of h.llamadas) { const sys = l.cuerpo.messages[0].content; assert.ok(/PLAN COMBINADO: Caminata \/ Trekking \+ Bici \+ Trote suave/.test(sys) && /7000/.test(sys)); }
 });
+
+// ---- Editar el plan en pantalla y volver a guardarlo (08/12/2026) ----
+test('una ficha pasa a texto y vuelve igual: nada se pierde al editar (biblioteca, plan combinado y plan dinámico)', () => {
+  const B = require('../web/entrenamiento_biblioteca.js');
+  const P = require('../web/entrenamiento_plantillas.js');
+  const D = require('../web/planificacion_2022.js');
+  const textos = [];
+  for (const deporte of B.DEPORTES) for (const nivel of B.NIVELES) textos.push(B.armar({ deporte, nivel, dias: 5, semanas: 6, pasos: 8000, pasosCam: true, agenda: ['Natación', '', 'Día de pasos', 'Running', ''] }).txt);
+  for (const [condicion, etapa] of [['lca', 3], ['sfp', 2], ['lumbalgia', 1]]) textos.push(B.armar({ deporte: 'Running', nivel: 'Intermedio', dias: 4, semanas: 4, condicion, etapa }).txt);
+  textos.push(P.armarMix({ nivel: 'Intermedio', semanas: 8, dias: 5, pasos: 8500 }).txt);
+  for (const dosis of ['A', 'B', 'C']) textos.push(P.armarClub(D, { dosis, semanas: 22 }).txt);
+  textos.push(CANNED);
+  for (const t of textos) {
+    const a = M.parsearFicha(t), b = M.parsearFicha(M.fichaATexto(a));
+    assert.ok(a && b);
+    assert.deepEqual(b, a);
+  }
+});
+
+test('al editar se recalculan los totales: un día suma su entrada en calor, su parte principal y su vuelta a la calma, y la semana suma los días', () => {
+  const f = M.parsearFicha("# SEMANA 1 | 9 h | x\nDIA | A | 99' | Caminata\nEC | 5 | suave\nPR | 20 | firme\nPR | 10' | tramos\nAF | 5' | estirar\nDIA | B | 1' | Bici\nPR | 55 | rodaje\nAF | 5 | soltar");
+  M.recalcularFicha(f);
+  const d = f.semanas[0].dias;
+  assert.equal(d[0].total, "40'"); assert.equal(d[1].total, "60'");
+  assert.equal(f.semanas[0].total, '1 h 40');
+  assert.deepEqual(d[0].ec, { min: "5'", txt: 'suave' });                 // «5» pasa a «5'»
+  f.semanas[0].dias[0].pr[0].min = '50';
+  M.recalcularFicha(f);
+  assert.equal(f.semanas[0].dias[0].total, "70'"); assert.equal(f.semanas[0].total, '2 h 10');
+});
+
+test('los planes escritos en kilómetros se dejan como están al recalcular, y el «|» que se escribe adentro de un texto no rompe la ficha', () => {
+  const f = M.parsearFicha("# SEMANA 1 | 38 km | arrancamos\nDIA | A | 8 km | Fraccionado\nEC | | 2 km suave\nPR | | 6 x 500 m\nAF | | 1 km");
+  M.recalcularFicha(f);
+  assert.equal(f.semanas[0].total, '38 km'); assert.equal(f.semanas[0].dias[0].total, '8 km');
+  f.semanas[0].dias[0].nombre = 'Series | pasadas'; f.semanas[0].dias[0].pr[0].txt = '6 x 500 m | pausa 1\'';
+  const g = M.parsearFicha(M.fichaATexto(f));
+  assert.equal(g.semanas[0].dias[0].nombre, 'Series / pasadas');
+  assert.equal(g.semanas[0].dias[0].pr[0].txt, "6 x 500 m / pausa 1'");
+  assert.equal(g.semanas[0].dias.length, 1);
+});
+
+test('un plan editado se ve igual que uno recién armado: se dibuja con renderFicha y sigue pasando la revisión de sumas', () => {
+  const B = require('../web/entrenamiento_biblioteca.js');
+  const f = M.parsearFicha(B.armar({ deporte: 'Running', nivel: 'Intermedio', dias: 4, semanas: 4 }).txt);
+  f.semanas[1].dias[0].pr[0].min = '30'; f.semanas[1].dias[0].pr[0].txt = 'trote suave y parejo, editado por el profe';
+  f.semanas[2].dias.splice(1, 1);   // se quita un día
+  M.recalcularFicha(f);
+  const txt = M.fichaATexto(f);
+  assert.deepEqual(M.auditarPlan(txt, { semanas: 4, dias: 4, nivel: 'Intermedio' }), []);
+  assert.match(M.renderFicha(M.parsearFicha(txt)), /editado por el profe/);
+  assert.equal(M.parsearFicha(txt).semanas[2].dias.length, 3);
+});
