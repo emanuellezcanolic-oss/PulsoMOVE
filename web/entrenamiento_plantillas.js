@@ -38,6 +38,7 @@
     s = s.replace(/\bver circuito\s*\((\d+)\s*m(?:ts)?\)/gi, 'un circuito de $1 m').replace(/\bver circuito\b/gi, 'el circuito');
     if (pie) s = s.replace(/\(ver abajo\)/gi, pie);
     s = s.replace(/\(?\s*ver\s+[^)\n]*abajo\s*\)?/gi, '').replace(/^vuelta del test$/gim, '');
+    s = s.replace(/\b(?:como|de)\s+afloje\b/gi, 'de vuelta a la calma').replace(/\bafloje\b/gi, 'vuelta a la calma');
     // faltas de ortografía de la planilla
     s = s.replace(/\bprimiero\b/gi, 'primero').replace(/\bssalto\b/gi, 'salto').replace(/\bdinamicos\b/gi, 'dinámicos').replace(/\btecnica\b/gi, 'técnica')
       .replace(/\belongacion\b/gi, 'elongación').replace(/\bsegundo turno\b/gi, 'segundo turno').replace(/\bmax\b/gi, 'máx.');
@@ -150,7 +151,7 @@
   // cada cuatro semanas, el trote se introduce de a ratos alternando con caminata, y se avisa cuándo cortar. Es un punto de partida para revisar.
 
   const NIVELES_MIX = {
-    // minutos de la primera semana (con entrada en calor y afloje), pasos diarios de partida, en qué escalón del trote arranca
+    // minutos de la primera semana (con entrada en calor y vuelta a la calma), pasos diarios de partida, en qué escalón del trote arranca
     // y cuántas semanas pasan antes de que aparezca el primer trote
     Principiante: { caminata: 30, bici: 35, larga: 45, pasos: 6000, trote: 0, pasoTrote: 2 },
     Intermedio: { caminata: 40, bici: 45, larga: 70, pasos: 8000, trote: 2, pasoTrote: 0 },

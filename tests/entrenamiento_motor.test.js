@@ -200,7 +200,7 @@ test('el formato que se le manda a la IA ya no tiene marcadores para copiar, y s
   const r = await M.generar('nuevo', params({ sem: '4', dias: '3' }), hooks(() => ok(copiado)));
   assert.doesNotMatch(r.html, /<li>paso<\/li>/);
   assert.doesNotMatch(r.html, /<li>cuidado<\/li>/);
-  assert.match(r.revision, /bases \(entrada en calor, afloje y cuidados\) salieron sin completar/);
+  assert.match(r.revision, /bases \(entrada en calor, vuelta a la calma y cuidados\) salieron sin completar/);
   // las bases bien escritas siguen dibujándose y no avisan
   const bien = "# BASES\nEC | 8' de trote suave | movilidad de cadera\nAF | 5' caminando\nOJO | si algo duele, se corta ahí\n\n" + CANNED;
   const r2 = await M.generar('nuevo', params({ sem: '4', dias: '3' }), hooks(() => ok(bien)));

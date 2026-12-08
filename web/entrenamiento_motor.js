@@ -255,7 +255,7 @@ const REPERTORIO=`
 function escalaNivel(nivel){
   return `
 📊 LA MISMA SESIÓN, DISTINTA DOSIS — nivel de este atleta: ${nivel}.
-El nivel NO cambia el tipo de trabajo ni la estructura de la semana. Entrada en calor y afloje son iguales para todos. Lo que cambia es la dosis, en este orden:
+El nivel NO cambia el tipo de trabajo ni la estructura de la semana. Entrada en calor y vuelta a la calma son iguales para todos. Lo que cambia es la dosis, en este orden:
 1. Repeticiones: 6 × 500 m / 8 × 500 m / 10 × 500 m. Tres escaleras / cuatro / cinco. Tres vueltas al circuito / cuatro / cinco.
 2. Pausa: más corta a mayor nivel (1'30 → 1'). Subir la densidad sin tocar el volumen.
 3. Volumen de las continuas: 4 / 5 / 6 km. O 20' / 30' / 40'.
@@ -322,7 +322,7 @@ ALT | la versión alternativa
 AF | minutos | el de siempre
 
 ALT es la versión reducida de ESA sesión: menos series, menos tiempo, u otra superficie donde hacer el mismo trabajo. No son consejos generales ni advertencias de seguridad: nada de llevar agua, avisar a dónde vas, hidratarte, abrigarte ni usar protector. Si no tenés una alternativa de entrenamiento concreta, no pongas la línea.
-REGLAS: BASES va una sola vez al principio, escrita para ESTE socio y su deporte (el ejemplo de arriba es solo el formato) (entrada en calor, afloje y cuidados comunes). Los días son A, B, C, nunca lunes ni martes. EC + PR + AF suman exacto la duración del día. PR es UNA línea; si hay varios bloques separalos con ·. NOTA y ALT son opcionales: ALT solo en la sesión más dura y en la más larga. Si la entrada en calor cambia ese día, describila en vez de "la de siempre". Sin asteriscos, negritas, viñetas ni tablas.
+REGLAS: BASES va una sola vez al principio, escrita para ESTE socio y su deporte (el ejemplo de arriba es solo el formato) (entrada en calor, vuelta a la calma y cuidados comunes). Los días son A, B, C, nunca lunes ni martes. EC + PR + AF suman exacto la duración del día. PR es UNA línea; si hay varios bloques separalos con ·. NOTA y ALT son opcionales: ALT solo en la sesión más dura y en la más larga. Si la entrada en calor cambia ese día, describila en vez de "la de siempre". Sin asteriscos, negritas, viñetas ni tablas.
 
 EJEMPLO:
 DIA | B | 45' | Cuestas
@@ -365,7 +365,7 @@ function renderFicha(f){
     ? `<div class="fbx ${cls||""}"><h4>${esc(t)}</h4><ol>${items.map(i=>"<li>"+esc(i)+"</li>").join("")}</ol></div>`:"";
   const bases=`<div class="fbases">
     ${caja("Entrada en calor",f.bases.ec)}
-    ${caja("Afloje",f.bases.af)}
+    ${caja("Vuelta a la calma",f.bases.af)}
     ${caja("Tener en cuenta",f.bases.ojo,"ojo")}
   </div>`;
   const semanas=f.semanas.map(s=>{
@@ -375,7 +375,7 @@ function renderFicha(f){
       d.pr.forEach(x=>{et.push("Principal "+esc(x.min));co.push("<b>"+esc(x.txt)+"</b>")});
       if(d.nota)co[co.length-1]=(co[co.length-1]||"")+' <span class="fnota">— '+esc(d.nota)+"</span>";
       if(d.alt){et.push("Si no se puede");co.push('<span class="falt">'+esc(d.alt)+"</span>")}
-      if(d.af){et.push("Afloje "+esc(d.af.min));co.push(esc(d.af.txt))}
+      if(d.af){et.push("Vuelta a la calma "+esc(d.af.min));co.push(esc(d.af.txt))}
       return `<tr><th>Día ${esc(d.letra)}<i>${esc(d.total)}</i></th>
         <td class="fet">${et.join("<br>")}</td><td class="fco">${d.nombre?'<b class="fnom">'+esc(d.nombre)+"</b><br>":""}${co.join("<br>")}</td></tr>`;
     }).join("");
@@ -817,7 +817,7 @@ ${libBlock}
 ESTRUCTURA DE CADA SESIÓN:
 **Entrada en calor (10-15 min):** ejercicios de técnica específicos + activación + rodaje suave
 **Parte principal:** series×distancia, intensidad (Zona + EEP), pausa cronometrada
-**Vuelta a la calma:** 1-2 km trote suave como afloje + estiramientos 8-10 min
+**Vuelta a la calma:** 1-2 km de trote muy suave + estiramientos 8-10 min
 **Carga:** km totales | RPE: X/10 | Zona: Z[X]
 ${isTrail?"TRAIL: incluir D+ estimado, tipo terreno, técnica subida (cadencia corta 85-90spm) y bajada (excéntrico)":""}
 
@@ -1144,7 +1144,7 @@ function auditarPlan(txt,ctx){
   av.push(...auditarRecursos(txt,ctx));
   av.push(...auditarJergaDeProfe(txt));
   av.push(...auditarRelleno(txt));
-  if(/^\s*(EC|AF|OJO)\s*\|\s*(paso|cuidado)\s*(\||$)/im.test(txt)) av.push("Las bases (entrada en calor, afloje y cuidados) salieron sin completar: pedí el plan de nuevo o escribilas a mano en «Corregir texto».");
+  if(/^\s*(EC|AF|OJO)\s*\|\s*(paso|cuidado)\s*(\||$)/im.test(txt)) av.push("Las bases (entrada en calor, vuelta a la calma y cuidados) salieron sin completar: pedí el plan de nuevo o escribilas a mano en «Corregir texto».");
   if(/^principiante/i.test(ctx.nivel||"")){
     const j=txt.match(/\bFTP\b|\bTSS\b|\bVO2\s?m[áa]x\b|%\s*FC\s?m[áa]x|\bZ[1-5]\b|\bvatios\b|\bumbral\b/gi)||[];
     const u=[...new Set(j.map(x=>x.toUpperCase()))];

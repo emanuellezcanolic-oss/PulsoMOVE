@@ -16,7 +16,7 @@ test('la planificación se leyó completa: 22 microciclos con sus tres dosis y l
 });
 
 test('las 66 combinaciones (3 dosis x 22 semanas) salen como ficha, completas y sin jerga de profe', () => {
-  const prohibido = /\bVAM\b|%|\bZ[1-5]\b|microciclo|mesociclo|ver .*abajo|\bonline\b|\bapp\b|SocioPlus|\bdrill|⏎|undefined|\bNaN\b/i;
+  const prohibido = /\bVAM\b|%|\bZ[1-5]\b|microciclo|mesociclo|ver .*abajo|\bonline\b|\bapp\b|SocioPlus|\bdrill|⏎|undefined|\bNaN\b|\bafloje\b/i;
   let sesiones = 0;
   for (const dosis of DOSIS) {
     for (let n = 1; n <= 22; n++) {
@@ -89,7 +89,8 @@ test('la limpieza saca lo que es del profe, arregla la ortografía de la planill
   assert.equal(l('Fraccionado\nIntensidad: 85% Ritmo VAM (algo duro)\nPausa: 1\''), "Fraccionado · Intensidad: algo duro · Pausa: 1'");
   assert.equal(l('Continuo uniforme\n4 kilometros, suave (60% VAM)'), 'Continuo uniforme · 4 kilómetros, suave');
   assert.equal(l('Drilles tecnicos (5min) + 2km de trote suave'), 'Ejercicios de técnica (5 min) + 2 km de trote suave');
-  assert.equal(l('3 kilometro suave de afloje'), '3 kilómetros suave de afloje');
+  assert.equal(l('3 kilometro suave de afloje'), '3 kilómetros suave de vuelta a la calma');
+  assert.equal(l('1600mts suave como afloje'), '1600 m suave de vuelta a la calma');
   assert.equal(l('1 kilometro suave'), '1 kilómetro suave');
   assert.equal(l('Circuito de fuerza (ver abajo) 10 min', '(a, b)'), 'Circuito de fuerza (a, b) 10 min');
   assert.equal(l('Circuito de fuerza (ver abajo) 10 min'), 'Circuito de fuerza 10 min');

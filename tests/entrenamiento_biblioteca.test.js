@@ -1,0 +1,288 @@
+// Biblioteca de planes outdoor (08/12/2026): piezas etiquetadas + algoritmo, sin IA. Deportes cíclicos y condiciones frecuentes.
+const test = require('node:test');
+const assert = require('node:assert');
+const B = require('../web/entrenamiento_biblioteca.js');
+const C = require('../web/entrenamiento_condiciones.js');
+const M = require('../web/entrenamiento_motor.js');
+
+const CTX = { lugares: ['Parque o aire libre', 'Pileta'], material: ['Sin material'] };
+const FASES = B.FASES.map(x => x[0]);
+const minutos = s => Number(String(s).replace(/[^0-9]/g, ''));
+const totalDe = t => { const h = /(\d+) h(?: (\d+))?/.exec(t); return h ? Number(h[1]) * 60 + Number(h[2] || 0) : minutos(t); };
+const armar = o => { const r = B.armar(o); const f = M.parsearFicha(r.txt); assert.ok(f, 'tiene que leerse como ficha: ' + JSON.stringify(o)); return { r, f }; };
+const ORDEN = { suave: 0, media: 1, alta: 2 };
+const CASOS = [];
+for (const id of Object.keys(C.CONDICIONES)) for (let etapa = 1; etapa <= C.CONDICIONES[id].etapas.length; etapa++) CASOS.push([id, etapa]);
+const PROHIBIDO = /microciclo|mesociclo|ACWR|\bTSS\b|umbral|VO2|\bdrill|\bwarm|\bcool|undefined|\bNaN\b|\bonline\b|\bafloje\b|sentadilla|peso muerto|mancuerna|prensa|estocada|gimnasio|\bpress\b/i;
+const CITAS = /JOSPT|BJSM|Br J Sports|Scand J|Sports Med|et al\.|Lancet|Silbernagel|Willy|Cook JL|Grindem|Kongsgaard/;
+
+test('las categorías están completas y cada condición trae etapas, pautas, evidencia para el profe y banderas rojas', () => {
+  assert.deepEqual(B.DEPORTES, ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking']);
+  assert.deepEqual(B.FASES.map(x => x[0]), ['base', 'construccion', 'afinacion', 'transicion']);
+  assert.deepEqual(Object.keys(C.CONDICIONES).sort(), ['banda', 'fascitis', 'lca', 'lumbalgia', 'mtss', 'sfp', 'tend_aquiles', 'tend_gluteo', 'tend_rotuliana']);
+  for (const [id, c] of Object.entries(C.CONDICIONES)) {
+    assert.ok(c.base.length >= 2 && c.banderas.length >= 3 && c.resumen, id);
+    assert.equal(c.etapas.length, id === 'lca' ? 4 : 3, id);
+    c.etapas.forEach((e, i) => {
+      assert.ok(e.nombre && e.pasa && e.pautas.length >= 2 && e.factor > 0 && e.factor <= 1, `${id} etapa ${i + 1}`);
+      assert.ok(['no', 'caminata-trote', 'suave', 'libre'].includes(e.running), id);
+      assert.ok(['suave', 'media', 'alta'].includes(e.maxIntens), id);
+      e.evitar.forEach(t => assert.ok(t in B.ETIQUETAS, `${id}: la etiqueta «${t}» no existe`));
+      e.pautas.forEach(p => assert.ok(!p.includes('|') && !CITAS.test(p) && !PROHIBIDO.test(p), `${id}: pauta con jerga, cita o «|»: ${p}`));
+    });
+  }
+});
+
+test('hay al menos dos versiones de cada tipo de sesión en cada deporte, para no repetir siempre lo mismo', () => {
+  const piezas = B.piezas().filter(p => !p.especial);
+  for (const dep of B.DEPORTES) for (const rol of ['suave', 'calidad', 'larga', 'tecnica', 'recup']) {
+    const n = piezas.filter(p => p.deps.includes(dep) && p.rol === rol).length;
+    assert.ok(n >= 2, `${dep} · ${rol}: ${n} versión(es)`);
+  }
+  assert.equal(new Set(piezas.map(p => p.id)).size, piezas.length, 'ids repetidos');
+  assert.ok(B.piezas().length >= 55);
+});
+
+test('todas las combinaciones de deporte, nivel, fase, días, semanas y desnivel salen como ficha completa, con las cuentas cerradas y sin jerga ni gimnasio', () => {
+  let n = 0;
+  for (const deporte of B.DEPORTES) for (const nivel of B.NIVELES) for (const fase of FASES) for (const dias of [2, 3, 4, 5, 6, 7]) for (const semanas of [4, 8]) for (const desnivel of ['plano', 'ondulado', 'montana']) {
+    const objetivo = B.OBJETIVOS[(dias + semanas) % 4][0];
+    const { r, f } = armar({ deporte, nivel, fase, dias, semanas, desnivel, objetivo });
+    const rotulo = `${deporte} ${nivel} ${fase} ${dias}d ${semanas}s ${desnivel}`;
+    assert.equal(f.semanas.length, semanas, rotulo);
+    assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas, dias, nivel }, CTX)), [], rotulo);
+    assert.ok(!PROHIBIDO.test(r.txt) && !CITAS.test(r.txt), rotulo + ': jerga, cita o gimnasio en el plan');
+    f.semanas.forEach(s => {
+      assert.equal(s.dias.length, dias, rotulo);
+      assert.equal(totalDe(s.total), s.dias.reduce((a, d) => a + minutos(d.total), 0), `${rotulo} semana ${s.n}: el total no es la suma de los días`);
+      s.dias.forEach(d => assert.ok(d.ec && d.af && d.pr.length && d.alt, rotulo));
+    });
+    n++;
+  }
+  assert.equal(n, 6 * 3 * 4 * 6 * 2 * 3);
+});
+
+test('ninguna parte principal dura menos de 3 minutos: los sobrantes chicos se juntan con otra parte', () => {
+  for (const deporte of B.DEPORTES) for (const nivel of B.NIVELES) for (const fase of FASES) for (const dias of [2, 4, 6]) {
+    const { f } = armar({ deporte, nivel, fase, dias, semanas: 8, desnivel: 'ondulado', objetivo: 'rendimiento', intensidad: 'exigente' });
+    f.semanas.forEach(s => s.dias.forEach(d => d.pr.forEach(p => assert.ok(minutos(p.min) >= 3, `${deporte} ${nivel} ${fase} semana ${s.n} día ${d.letra}: parte de ${p.min} («${p.txt}»)`))));
+  }
+  for (const [condicion, etapa] of CASOS) {
+    const { f } = armar({ deporte: 'Running', nivel: 'Principiante', fase: 'base', dias: 5, semanas: 12, condicion, etapa });
+    f.semanas.forEach(s => s.dias.forEach(d => d.pr.forEach(p => assert.ok(minutos(p.min) >= 3, `${condicion} ${etapa} semana ${s.n}: parte de ${p.min}`))));
+  }
+});
+
+test('la estructura de cada sesión es siempre la misma: entrada en calor, parte principal y vuelta a la calma', () => {
+  const { f } = armar({ deporte: 'Natación', nivel: 'Intermedio', fase: 'construccion', dias: 5, semanas: 4 });
+  f.semanas.forEach(s => s.dias.forEach(d => {
+    const suma = minutos(d.ec.min) + d.pr.reduce((a, p) => a + minutos(p.min), 0) + minutos(d.af.min);
+    assert.equal(suma, minutos(d.total));
+  }));
+  assert.match(M.renderFicha(f), /Vuelta a la calma/);
+  assert.doesNotMatch(M.renderFicha(f), /Afloje/);
+});
+
+test('la carga sube de a poco, cada cuarta semana baja, la afinación afloja el volumen y la transición es liviana', () => {
+  for (const deporte of B.DEPORTES) for (const nivel of B.NIVELES) for (const dias of [3, 5]) {
+    const t = fase => armar({ deporte, nivel, fase, dias, semanas: 12 }).f.semanas.map(s => totalDe(s.total));
+    for (const fase of ['base', 'construccion']) {
+      const x = t(fase);
+      for (let i = 1; i < 12; i++) {
+        const desc = (i + 1) % 4 === 0;
+        if (desc) assert.ok(x[i] < x[i - 1], `${deporte} ${nivel} ${fase} semana ${i + 1}: la descarga tiene que bajar`);
+        else if (i % 4 !== 0) assert.ok(x[i] <= x[i - 1] * 1.13, `${deporte} ${nivel} ${fase} semana ${i + 1}: ${x[i - 1]} → ${x[i]}`);
+      }
+    }
+    const a = t('afinacion').slice(0, 4);
+    for (let i = 1; i < 4; i++) assert.ok(a[i] <= a[i - 1], `${deporte} ${nivel} afinación`);
+    assert.ok(a[3] < a[0]);
+    const tr = t('transicion');
+    assert.ok(tr.every(v => v <= t('base')[0]), `${deporte} ${nivel}: la transición no puede pasar de la primera semana de base`);
+  }
+});
+
+test('el mismo pedido da el mismo plan; con otra versión (seed) salen otras sesiones; y una misma sesión no se repite en el mismo día de dos semanas seguidas', () => {
+  const o = { deporte: 'Running', nivel: 'Intermedio', fase: 'construccion', dias: 5, semanas: 8, desnivel: 'ondulado', objetivo: 'rendimiento' };
+  const copia = JSON.stringify(o);
+  assert.equal(B.armar(o).txt, B.armar(o).txt);
+  assert.equal(JSON.stringify(o), copia);
+  const textos = new Set([0, 1, 2, 3, 4, 5].map(seed => B.armar(Object.assign({ seed }, o)).txt));
+  assert.ok(textos.size >= 5, 'solo ' + textos.size + ' versiones distintas');
+  for (const dep of B.DEPORTES) {
+    const r = B.armar({ deporte: dep, nivel: 'Avanzado', fase: 'construccion', dias: 5, semanas: 8, desnivel: 'ondulado', objetivo: 'competencia' });
+    for (let w = 2; w <= 8; w++) r.sesiones.filter(s => s.semana === w).forEach(s => {
+      const antes = r.sesiones.find(x => x.semana === w - 1 && x.indice === s.indice);
+      assert.notEqual(s.id, antes.id, `${dep} semana ${w} día ${s.letra}: repite «${s.nombre}»`);
+    });
+  }
+});
+
+test('en un plan largo se usan todas las versiones de cada tipo de sesión y parejo, no siempre las mismas', () => {
+  const ORD = { suave: 0, media: 1, alta: 2 };
+  for (const deporte of B.DEPORTES) {
+    const r = B.armar({ deporte, nivel: 'Avanzado', fase: 'construccion', dias: 6, semanas: 16, desnivel: 'plano', objetivo: 'competencia', intensidad: 'exigente' });
+    for (const rol of ['suave', 'larga', 'tecnica', 'recup']) {
+      const posibles = B.piezas().filter(p => !p.especial && p.deps.includes(deporte) && p.rol === rol && p.fases.includes('construccion') && p.desn.includes('plano') && ORD[p.intens] <= 2);
+      const usos = posibles.map(p => r.sesiones.filter(s => s.id === p.id).length);
+      assert.ok(usos.every(u => u >= 1), `${deporte} · ${rol}: hay versiones que nunca salen (${posibles.map((p, i) => p.id + ':' + usos[i]).join(', ')})`);
+      assert.ok(Math.max(...usos) - Math.min(...usos) <= 3, `${deporte} · ${rol}: reparto muy desparejo (${usos})`);
+    }
+  }
+});
+
+test('el nivel y la fase cambian las sesiones: el principiante no hace series fuertes y la transición no hace calidad', () => {
+  for (const deporte of B.DEPORTES) {
+    const p = B.armar({ deporte, nivel: 'Principiante', fase: 'construccion', dias: 6, semanas: 8, objetivo: 'competencia', intensidad: 'exigente' });
+    assert.ok(p.sesiones.every(s => s.intens !== 'alta'), deporte + ': el principiante no hace series fuertes');
+    const t = B.armar({ deporte, nivel: 'Avanzado', fase: 'transicion', dias: 6, semanas: 4, objetivo: 'competencia', intensidad: 'exigente' });
+    assert.ok(t.sesiones.every(s => s.intens === 'suave' && !s.tags.includes('intervalos')), deporte + ': en la transición todo es suave');
+  }
+  for (const deporte of ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking']) for (const desnivel of ['ondulado', 'montana']) {
+    const base = B.armar({ deporte, nivel: 'Avanzado', fase: 'base', dias: 6, semanas: 8, desnivel, objetivo: 'competencia', intensidad: 'exigente' });
+    assert.ok(base.sesiones.every(s => s.intens !== 'alta'), deporte + ': en la base no hay series ni cuestas fuertes');
+  }
+});
+
+test('el desnivel manda: las cuestas y subidas solo aparecen donde hay desnivel', () => {
+  for (const deporte of B.DEPORTES) {
+    const plano = B.armar({ deporte, nivel: 'Avanzado', fase: 'construccion', dias: 6, semanas: 8, desnivel: 'plano', objetivo: 'competencia' });
+    assert.ok(plano.sesiones.every(s => !s.tags.includes('subida')), deporte + ' plano sin subidas');
+  }
+  const monte = B.armar({ deporte: 'Trail Running', nivel: 'Avanzado', fase: 'construccion', dias: 6, semanas: 8, desnivel: 'montana', objetivo: 'competencia' });
+  assert.ok(monte.sesiones.some(s => s.tags.includes('subida')));
+});
+
+test('el principiante que corre arranca alternando trote y caminata, con pocos días de trote y nunca seguidos', () => {
+  for (const dias of [2, 3, 4, 5, 6, 7]) {
+    const { r, f } = armar({ deporte: 'Running', nivel: 'Principiante', fase: 'base', dias, semanas: 8 });
+    for (let w = 1; w <= 8; w++) {
+      const dd = r.sesiones.filter(s => s.semana === w), t = dd.map(s => s.id === 'run-caminata-trote');
+      assert.ok(t.filter(Boolean).length >= 1 && t.filter(Boolean).length <= Math.min(3, Math.ceil(dias / 2)), `${dias}d semana ${w}`);
+      for (let i = 1; i < t.length; i++) assert.ok(!(t[i] && t[i - 1]), `${dias}d semana ${w}: trote dos días seguidos`);
+      dd.filter(s => s.id !== 'run-caminata-trote').forEach(s => assert.ok(!s.tags.includes('impacto'), `${dias}d semana ${w}: el resto no lleva impacto`));
+    }
+    assert.match(f.semanas[0].dias.find(d => /trote/.test(d.pr.map(p => p.txt).join())).pr.map(p => p.txt).join(' '), /1' de trote muy suave y 3' de caminata/);
+  }
+});
+
+// ---------- Condiciones ----------
+
+test('en todas las condiciones y etapas se respeta lo que hay que evitar, el tope de intensidad, el tope de minutos y la política de correr', () => {
+  let n = 0;
+  for (const [condicion, etapa] of CASOS) {
+    const et = C.CONDICIONES[condicion].etapas[etapa - 1];
+    for (const deporte of B.DEPORTES) for (const nivel of B.NIVELES) for (const dias of [3, 5]) for (const fase of ['base', 'construccion']) {
+      const o = { deporte, nivel, fase, dias, semanas: 8, condicion, etapa, objetivo: 'competencia', intensidad: 'exigente', desnivel: 'montana' };
+      const { r, f } = armar(o);
+      const rotulo = `${condicion} etapa ${etapa} · ${deporte} ${nivel} ${fase} ${dias}d`;
+      assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 8, dias, nivel }, CTX)), [], rotulo);
+      r.sesiones.forEach(s => {
+        assert.ok(!s.tags.some(t => et.evitar.includes(t)), `${rotulo}: «${s.nombre}» lleva una etiqueta que hay que evitar (${s.tags})`);
+        assert.ok(ORDEN[s.intens] <= ORDEN[et.maxIntens], `${rotulo}: «${s.nombre}» pasa el tope de intensidad`);
+        if (et.maxMin) assert.ok(s.min <= et.maxMin, `${rotulo}: ${s.min} min pasa el tope de ${et.maxMin}`);
+      });
+      const corre = deporte === 'Running' || deporte === 'Trail Running';
+      if (corre && et.running === 'no') r.sesiones.forEach(s => assert.ok(!s.tags.includes('impacto') && s.dep !== deporte, `${rotulo}: no se corre en esta etapa`));
+      if (corre && et.running === 'caminata-trote') {
+        for (let w = 1; w <= 8; w++) {
+          const dd = r.sesiones.filter(s => s.semana === w), t = dd.map(s => s.id === 'run-caminata-trote');
+          assert.ok(t.filter(Boolean).length <= et.trotes, `${rotulo} semana ${w}: demasiados días de trote`);
+          for (let i = 1; i < t.length; i++) assert.ok(!(t[i] && t[i - 1]), `${rotulo} semana ${w}: trote dos días seguidos`);
+          dd.filter(s => s.tags.includes('impacto')).forEach(s => assert.equal(s.id, 'run-caminata-trote', `${rotulo}: solo se trota alternando con caminata`));
+        }
+      }
+      // el plan del socio lleva las pautas de la etapa, y la evidencia no
+      et.pautas.forEach(p => assert.ok(f.bases.ojo.includes(p), `${rotulo}: falta la pauta «${p.slice(0, 40)}…»`));
+      assert.ok(!CITAS.test(r.txt) && !PROHIBIDO.test(r.txt), rotulo);
+      assert.ok(r.profe && r.profe.base.length >= 2 && r.profe.banderas.length >= 3 && r.profe.pasa && r.profe.etapa === etapa, rotulo + ': falta lo del profe');
+      n++;
+    }
+  }
+  assert.equal(n, 28 * 6 * 3 * 2 * 2);
+});
+
+test('la metrónomo/cadencia sale en las sesiones de trote de las etapas que la piden, y solo ahí', () => {
+  for (const [condicion, etapa] of CASOS) {
+    const et = C.CONDICIONES[condicion].etapas[etapa - 1];
+    const { f } = armar({ deporte: 'Running', nivel: 'Intermedio', fase: 'base', dias: 5, semanas: 8, condicion, etapa });
+    const notas = f.semanas.flatMap(s => s.dias).filter(d => d.nota && /metrónomo/.test(d.nota));
+    const conTrote = f.semanas.flatMap(s => s.dias).filter(d => /trote/.test(d.pr.map(p => p.txt).join(' ')));
+    if (et.cadencia && et.running !== 'no') assert.ok(notas.length >= 1 && notas.length <= conTrote.length, `${condicion} ${etapa}`);
+    else assert.equal(notas.length, 0, `${condicion} ${etapa}`);
+  }
+});
+
+test('post-LCA: no se trota sin la etapa 3, que avisa que necesita el alta del kinesiólogo, y los criterios no son por semanas', () => {
+  for (const etapa of [1, 2]) assert.ok(B.armar({ deporte: 'Running', nivel: 'Intermedio', dias: 5, semanas: 12, condicion: 'lca', etapa }).sesiones.every(s => !s.tags.includes('impacto')));
+  const e3 = armar({ deporte: 'Running', nivel: 'Intermedio', dias: 5, semanas: 12, condicion: 'lca', etapa: 3 });
+  assert.ok(e3.f.bases.ojo.some(p => /autorizó a trotar/.test(p)));
+  assert.ok(e3.r.sesiones.some(s => s.id === 'run-caminata-trote'));
+  assert.ok(e3.r.sesiones.every(s => !s.tags.includes('tecnico') && !s.tags.includes('sprint')));
+  assert.match(e3.r.profe.pasa, /saltos|fuerza/i);
+  for (const e of C.CONDICIONES.lca.etapas) assert.doesNotMatch(e.nombre + e.pasa, /\d+\s*semanas/, 'los criterios del LCA no son por semanas');
+});
+
+test('lumbalgia: en todas las etapas el plan lleva las señales de alarma en palabras simples', () => {
+  for (const etapa of [1, 2, 3]) {
+    const { f } = armar({ deporte: 'Ciclismo de Ruta', nivel: 'Principiante', dias: 4, semanas: 4, condicion: 'lumbalgia', etapa });
+    assert.ok(f.bases.ojo.some(p => /consultá hoy mismo a un médico/.test(p) && /orina/.test(p)), 'etapa ' + etapa);
+  }
+});
+
+test('cada condición cambia de verdad el plan: dolor de rodilla en etapa 1 no corre ni baja, y el plan sin condición sí', () => {
+  const libre = B.armar({ deporte: 'Trail Running', nivel: 'Intermedio', fase: 'construccion', dias: 5, semanas: 8, desnivel: 'montana', objetivo: 'rendimiento' });
+  const sfp = B.armar({ deporte: 'Trail Running', nivel: 'Intermedio', fase: 'construccion', dias: 5, semanas: 8, desnivel: 'montana', objetivo: 'rendimiento', condicion: 'sfp', etapa: 1 });
+  assert.ok(libre.sesiones.some(s => s.tags.includes('impacto')) && libre.sesiones.some(s => s.tags.includes('subida')));
+  assert.ok(sfp.sesiones.every(s => !s.tags.includes('impacto') && !s.tags.includes('bajada')));
+  const t = r => r.semanas.reduce((a, s) => a + s.total, 0);
+  assert.ok(t(sfp) < t(libre) * 0.75, 'el volumen baja');
+});
+
+test('un deporte que no está en la lista o una etapa fuera de rango se acotan sin romper nada', () => {
+  const a = B.armar({ deporte: 'Ajedrez', nivel: 'Dios', fase: 'x', dias: 99, semanas: -4, condicion: 'inexistente', etapa: 50 });
+  assert.equal(a.opciones.deporte, 'Running');
+  assert.equal(a.opciones.dias, 7);
+  assert.equal(a.opciones.semanas, 1);
+  assert.equal(a.opciones.condicion, '');
+  assert.equal(B.armar({ condicion: 'lca', etapa: 50 }).opciones.etapa, 4);
+  assert.ok(M.parsearFicha(a.txt));
+  assert.ok(B.armar({}).semanas.length === 8);
+});
+
+// ---------- Porcentaje editado y pantalla ----------
+test('el porcentaje editado mide cuánto cambió el profe: sin cambios 0, todo distinto 100, tres de diez líneas 30', () => {
+  const diez = Array.from({ length: 10 }, (_, i) => 'línea ' + i).join('\n');
+  assert.equal(B.porcentajeEditado(diez, diez), 0);
+  assert.equal(B.porcentajeEditado(diez, Array.from({ length: 10 }, (_, i) => 'otra ' + i).join('\n')), 100);
+  const tres = diez.replace('línea 1', 'cambiada 1').replace('línea 4', 'cambiada 4').replace('línea 8', 'cambiada 8');
+  assert.equal(B.porcentajeEditado(diez, tres), 30);
+  assert.equal(B.porcentajeEditado(diez, diez + '\nextra'), 9);
+  assert.equal(B.porcentajeEditado('', ''), 0);
+  assert.equal(B.porcentajeEditado('', 'algo'), 100);
+  assert.equal(B.porcentajeEditado('  a  \n\n b', 'a\nb\r'), 0, 'los espacios y las líneas vacías no cuentan');
+  const r = B.armar({ deporte: 'Running', nivel: 'Intermedio', dias: 4, semanas: 4 });
+  assert.equal(B.porcentajeEditado(r.txt, r.txt.replace(/trote suave/g, 'trote tranquilo')) > 0, true);
+});
+
+test('la lista de la biblioteca filtra por categoría, trae título y etiquetas, y cada tarjeta se puede armar', () => {
+  const f = B.facetas();
+  assert.equal(f.deportes.length, 6);
+  assert.equal(f.condiciones.length, 9);
+  const l = B.listar({ deporte: 'Natación', nivel: 'Intermedio', fase: 'construccion' }, 100);
+  assert.ok(l.length > 0 && l.every(x => x.opciones.deporte === 'Natación' && x.opciones.nivel === 'Intermedio' && x.opciones.fase === 'construccion'));
+  assert.equal(new Set(l.map(x => x.titulo)).size, l.length, 'títulos repetidos');
+  assert.ok(l.every(x => x.etiquetas.length >= 8));
+  l.slice(0, 6).forEach(x => assert.ok(M.parsearFicha(B.armar(x.opciones).txt)));
+  assert.equal(B.listar({}, 25).length, 25);
+  assert.ok(B.listar({ deporte: 'Running', condicion: 'sfp', etapa: 2 }, 5).every(x => x.opciones.condicion === 'sfp' && x.opciones.etapa === 2));
+});
+
+test('es código puro: sin red, sin claves, sin pantalla, y los textos del socio no usan «afloje»', () => {
+  const fs = require('fs');
+  for (const a of ['entrenamiento_biblioteca.js', 'entrenamiento_condiciones.js']) {
+    const src = fs.readFileSync(require.resolve('../web/' + a), 'utf8').split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
+    for (const x of [/fetch\(/, /XMLHttpRequest/, /groq/i, /localStorage/, /\bdocument\./, /\bwindow\./, /gsk_/]) assert.ok(!x.test(src), a + ' ' + x);
+    assert.ok(!/\bafloje\b/i.test(src.replace(/\/\*[\s\S]*?\*\//g, '')), a + ': usar «vuelta a la calma»');
+  }
+});

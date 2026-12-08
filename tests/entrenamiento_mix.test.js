@@ -10,7 +10,7 @@ const diasDe = s => s.dias.map(d => minutos(d.total));
 const NIVELES = ['Principiante', 'Intermedio'];
 
 test('todas las combinaciones (nivel × días × semanas × actividades) son fichas válidas, con las cuentas cerradas y sin jerga', () => {
-  const prohibido = /microciclo|mesociclo|ACWR|\bTSS\b|umbral|VO2|\bdrill|\bwarm|\bcool|undefined|\bNaN\b|\bonline\b/i;
+  const prohibido = /microciclo|mesociclo|ACWR|\bTSS\b|umbral|VO2|\bdrill|\bwarm|\bcool|undefined|\bNaN\b|\bonline\b|\bafloje\b/i;
   const combos = [['caminata'], ['bici'], ['trote'], ['caminata', 'bici'], ['caminata', 'trote'], ['bici', 'trote'], ['caminata', 'bici', 'trote']];
   let n = 0;
   for (const nivel of NIVELES) for (const dias of [2, 3, 4, 5, 6, 7]) for (const semanas of [4, 8, 12]) for (const actividades of combos) {
