@@ -12,7 +12,12 @@
     ['Salud', ['Bajar de peso', 'Mejorar la composición corporal', 'Mejorar salud cardiovascular', 'Iniciarse en el deporte', 'Recuperación y rehabilitación']],
     ['Competencia', ['5K', '10K', 'Media Maratón (21K)', 'Maratón (42K)', 'Trail corto (hasta 25K)', 'Trail medio (25-50K)', 'Ultra Trail (+50K)', 'Triatlón Sprint', 'Triatlón Olímpico', 'Ironman', 'Ciclismo en ruta', 'MTB XCO', 'Mejorar marca personal']],
   ];
-  const OTRAS = ['Caminata', 'Bici', 'Trote suave', 'Natación', 'Fuerza o gimnasio'];
+  const OTRAS = ['Caminata', 'Bici', 'Trote suave', 'Natación'];
+  // Lo que resuelve la biblioteca sin IA, y cómo se traduce lo que se elige en la pantalla a sus categorías
+  const DEP_BIB = ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking'];
+  const ACT_DE_DEP = { 'Caminata / Trekking': 'caminata', 'Ciclismo de Ruta': 'bici', 'Ciclismo MTB': 'bici', 'Running': 'trote', 'Trail Running': 'trote' };
+  const ACT_DE_OTRA = { 'Caminata': 'caminata', 'Bici': 'bici', 'Trote suave': 'trote' };
+  const FASE_DE_OBJETIVO = { salud: 'base', base: 'base', rendimiento: 'construccion', competencia: 'construccion' };
   const MEDICION = ['Por km y ritmo (min/km)', 'Por tiempo y FC', 'Combinación km + tiempo + FC', 'Potencia y TSS (ciclismo)', 'Metros y tiempos (natación)'];
   const FONDO = ['Sábado', 'Domingo', 'Viernes', 'Jueves'];
   const TEMPORADA = [['pretemporada', 'Pretemporada (8-12 sem antes)'], ['preparacion', 'Período preparatorio general'], ['temporada', 'En temporada (competencias semanales)'], ['postemporada', 'Postemporada / Transición']];
@@ -65,6 +70,9 @@
 .ent-pill.ok{background:var(--verde-claro);color:var(--verde-texto)}
 .ent-pill.medio{background:var(--naranja-claro);color:#7a5209}
 .ent-pill.mal{background:var(--rojo-claro);color:var(--rojo)}
+.ent-profe{background:var(--suave);border:1px solid var(--linea);border-radius:var(--radio);padding:8px 12px;margin:8px 0;font-size:12.5px}
+.ent-profe summary{cursor:pointer;font-weight:600}
+.ent-profe ul{margin:4px 0 8px 18px;padding:0}
 .ent-caja{background:var(--hoja);border:1px solid var(--linea);border-radius:var(--radio);padding:14px;margin:12px 0}
 .ent-aviso{background:var(--naranja-claro);color:#7a5209;border-radius:8px;padding:8px 11px;font-size:13px;margin:8px 0}
 .ent-alerta{background:var(--rojo-claro);color:var(--rojo);border-radius:8px;padding:8px 11px;font-size:13.5px;margin:8px 0}
@@ -108,12 +116,16 @@ p{margin:4px 0}
     const S = {
       listo: false, v: 'lista', id: null, buscar: '', editar: null, planes: {}, plan: null, editarTexto: false, lesionAbierta: false, modeloListo: false,
       form: formVacio(), gen: { estado: 'libre' },
-      hechos: { abierto: false, pestana: 'club', plan: 'club', dosis: 'B', semanas: '8', plantillas: null, mix: { nivel: '', dias: '5', semanas: '8', pasos: '', act: ['caminata', 'bici', 'trote'] } }, move: { socios: [], total: null, actualizado: '', q: '' }, avisoImport: null,   // socios de MOVE: lo que se buscó y los avisos de la última ficha traída
+      hechos: { dosis: 'B', semanas: '8', plantillas: null }, move: { socios: [], total: null, actualizado: '', q: '' }, avisoImport: null,   // socios de MOVE: lo que se buscó y los avisos de la última ficha traída
+      bib: bibVacio(),
       clave: null, claveMsg: null,   // la clave de la IA: solo administración ve el estado, y la clave en sí nunca vuelve del servidor
     };
 
+    // La pantalla de biblioteca: qué se mira, con qué filtros y qué plan modelo está abierto
+    function bibVacio() { return { fuente: 'algoritmo', f: { deporte: '', nivel: '', fase: '', objetivo: '', desnivel: '', dias: '', semanas: '', condicion: '', etapa: '1' }, sel: null, seed: 0 }; }
+
     function formVacio() {
-      return { atletaId: '', dep: 'Running', dep2: '', otras: [], pasos: '', obj: '', dias: '4', sem: '12', mon: MEDICION[0], fondoDia: 'Sábado', fechaEvento: '', notas: '', posicion: '', temporada: 'pretemporada',
+      return { atletaId: '', dep: 'Running', dep2: '', otras: [], pasos: '', fase: '', desnivel: '', intensidad: '', nivelBib: '', condicion: '', etapa: '1', version: '0', obj: '', dias: '4', sem: '12', mon: MEDICION[0], fondoDia: 'Sábado', fechaEvento: '', notas: '', posicion: '', temporada: 'pretemporada',
         lugares: ['Parque o aire libre'], material: ['Sin material'], lesionDetalle: '', lesionNivel: '1-3' };
     }
 
@@ -122,7 +134,7 @@ p{margin:4px 0}
     let dueno;
     function reiniciar() {
       Object.assign(S, { listo: false, v: 'lista', id: null, buscar: '', editar: null, atletas: [], planes: {}, plan: null, editarTexto: false, lesionAbierta: false,
-        form: formVacio(), gen: { estado: 'libre' }, clave: null, claveMsg: null, hechos: { abierto: false, pestana: 'club', plan: 'club', dosis: 'B', semanas: '8', plantillas: null, mix: { nivel: '', dias: '5', semanas: '8', pasos: '', act: ['caminata', 'bici', 'trote'] } }, move: { socios: [], total: null, actualizado: '', q: '' }, avisoImport: null });
+        form: formVacio(), gen: { estado: 'libre' }, bib: bibVacio(), clave: null, claveMsg: null, hechos: { dosis: 'B', semanas: '8', plantillas: null }, move: { socios: [], total: null, actualizado: '', q: '' }, avisoImport: null });
       M.usarCabecera('', '');
     }
     function verificarDueno() {
@@ -198,28 +210,48 @@ p{margin:4px 0}
       return `<h1 class="titulo">Entrenamiento <span>·</span> atletas</h1>
         <p class="ent-aclara">Fichas y planes de todos los socios del club. Las fichas incluyen datos de salud: son de uso interno del equipo.</p>
         <div class="ent-barra"><input class="ent-buscar" data-ent="buscar" type="search" placeholder="Buscar por nombre o deporte" value="${esc(S.buscar)}" aria-label="Buscar atleta">
-          <button class="boton verde" data-accion="ent-nuevo">➕ Nuevo atleta</button><button class="boton claro" data-accion="ent-move">⬇️ Traer de MOVE</button><button class="boton claro" data-accion="ent-ir-generar" data-id="">✨ Generar un plan</button></div>
+          <button class="boton verde" data-accion="ent-nuevo">➕ Nuevo atleta</button><button class="boton claro" data-accion="ent-move">⬇️ Traer de MOVE</button><button class="boton claro" data-accion="ent-biblio">📚 Biblioteca</button><button class="boton claro" data-accion="ent-ir-generar" data-id="">✨ Generar un plan</button></div>
         <div class="ent-lista" id="ent-lista">${tarjetas()}</div>${cajaClave()}`;
     }
 
     // ---------- Planes ya hechos: sin gastar IA ----------
     // Dos fuentes: los que están en el sistema (la planificación del club) y los que el equipo guarda como plantilla. La IA queda para lo que no esté resuelto.
 
-    let promesaClub = null;
-    // Los datos del club pesan ~70 KB y casi nadie los necesita: se cargan solo cuando alguien abre el panel
-    function cargarClub() {
-      if (raiz.PULSO_PLAN_2022 && raiz.PulsoPlantillas) return Promise.resolve();
-      if (promesaClub) return promesaClub;
+    const promesas = {};
+    function cargarScript(nombre) {
+      if (promesas[nombre]) return promesas[nombre];
       const yo = raiz.document.querySelector('script[src*="entrenamiento.js"]');
       const base = (yo && yo.src) || '';
-      const cargar = nombre => new Promise((ok, mal) => {
+      promesas[nombre] = new Promise((ok, mal) => {
         const t = raiz.document.createElement('script');
         t.src = base.replace(/entrenamiento\.js/, nombre);
-        t.onload = ok; t.onerror = () => mal(new Error('No se pudo cargar ' + nombre));
+        t.onload = ok; t.onerror = () => { delete promesas[nombre]; mal(new Error('No se pudo cargar ' + nombre)); };
         raiz.document.head.appendChild(t);
       });
-      promesaClub = Promise.all([cargar('planificacion_2022.js'), cargar('entrenamiento_plantillas.js')]).catch(e => { promesaClub = null; throw e; });
-      return promesaClub;
+      return promesas[nombre];
+    }
+    // La biblioteca (motor y condiciones), las plantillas y los datos del club pesan y casi nadie los necesita al entrar: se piden cuando hacen falta
+    const cargarBib = () => (raiz.PulsoBiblioteca ? Promise.resolve() : cargarScript('entrenamiento_condiciones.js').then(() => cargarScript('entrenamiento_biblioteca.js')));
+    const cargarPlantillasJs = () => (raiz.PulsoPlantillas ? Promise.resolve() : cargarScript('entrenamiento_plantillas.js'));
+    const cargarClub = () => ((raiz.PULSO_PLAN_2022 && raiz.PulsoPlantillas) ? Promise.resolve() : Promise.all([cargarScript('planificacion_2022.js'), cargarPlantillasJs()]));
+
+    const nivelDe = n => (n === 'Principiante' ? 'Principiante' : n === 'Intermedio' ? 'Intermedio' : n ? 'Avanzado' : '');
+    function objetivoBib(o) {
+      const g = (OBJ.find(([, l]) => l.indexOf(o) >= 0) || [])[0];
+      return g === 'Salud' ? 'salud' : g === 'Competencia' ? (o === 'Mejorar marca personal' ? 'rendimiento' : 'competencia') : 'rendimiento';
+    }
+    function opcionesBib(f) {
+      const a = atl(f.atletaId), obj = objetivoBib(f.obj);
+      return { deporte: f.dep, nivel: f.nivelBib || nivelDe(a && a.nivel) || 'Principiante', fase: f.fase || FASE_DE_OBJETIVO[obj], objetivo: obj, intensidad: f.intensidad || undefined,
+        desnivel: f.desnivel || undefined, dias: Number(f.dias), semanas: Number(f.sem), pasos: Number(f.pasos) || 0, condicion: f.condicion || '', etapa: Number(f.etapa) || 1, seed: Number(f.version) || 0 };
+    }
+    // Qué camino toma «Armar plan»: la biblioteca, el plan combinado de caminata + bici + trote (también sin IA), o la IA para lo que no está resuelto
+    function rutaDe(f) {
+      const extras = f.otras.map(x => ACT_DE_OTRA[x] || 'otra').concat(f.dep2 ? [ACT_DE_DEP[f.dep2] || 'otra'] : []);
+      if (!extras.length) return DEP_BIB.indexOf(f.dep) >= 0 ? 'bib' : 'ia';
+      if (f.condicion) return 'condicion-varias';
+      const acts = [ACT_DE_DEP[f.dep]].concat(extras).filter(Boolean);
+      return acts.length === 1 + extras.length && new Set(acts).size >= 2 && acts.every(x => x !== 'otra') ? 'mix' : 'ia';
     }
 
     // Las plantillas del equipo que más se parecen a lo que se pide (mismo deporte, objetivo y nivel) van primero
@@ -229,60 +261,54 @@ p{margin:4px 0}
       return (S.hechos.plantillas || []).slice().sort((x, y) => puntos(y) - puntos(x) || String(x.nombre).localeCompare(String(y.nombre), 'es')).map(t => Object.assign({ puntos: puntos(t) }, t));
     }
 
-    function contenidoHechos() {
+    function contenidoFuente(fuente) {
       const h = S.hechos, f = S.form;
-      if (h.pestana === 'equipo') {
+      if (fuente === 'equipo') {
         if (h.plantillas === null) return '<p class="ent-aclara">Cargando…</p>';
         const lista = plantillasOrdenadas();
-        if (!lista.length) return '<p class="ent-aclara">Todavía no hay plantillas del equipo. Abrí un plan guardado y tocá «⭐ Guardar como plantilla»: queda para que lo use cualquier profe con otro socio.</p>';
+        if (!lista.length) return '<p class="ent-aclara">Todavía no hay planes del equipo. Abrí un plan guardado y tocá «⭐ Guardar como plantilla»: queda para que lo use cualquier profe con otro socio.</p>';
         const hay = !!f.atletaId;
-        return (hay ? '' : '<div class="ent-aviso">Elegí un atleta arriba: el plan se guarda en su ficha.</div>') + lista.slice(0, 15).map(t => `<div class="ent-plan-item"><span><b>${esc(t.nombre)}</b>${t.puntos >= 3 ? ' <span class="ent-pill ok">parecido a lo que pedís</span>' : ''}<br>
+        return (hay ? '' : '<div class="ent-aviso">Elegí un socio arriba: el plan se guarda en su ficha.</div>') + lista.slice(0, 15).map(t => `<div class="ent-plan-item"><span><b>${esc(t.nombre)}</b>${t.puntos >= 3 ? ' <span class="ent-pill ok">parecido a lo que pedís</span>' : ''}<br>
           <span class="ent-meta">${esc(t.dep || '')}${t.obj ? ' · ' + esc(t.obj) : ''}${t.nivel ? ' · ' + esc(t.nivel) : ''} · ${t.semanas} ${t.semanas === 1 ? 'semana' : 'semanas'} · de ${esc(t.por || '')}</span></span>
           <button class="boton verde" data-accion="ent-plantilla-usar" data-id="${esc(t.id)}"${hay ? '' : ' disabled'}>Usar</button></div>`).join('') + (lista.length > 15 ? `<p class="ent-aclara">Hay ${lista.length - 15} más: se muestran primero las más parecidas.</p>` : '');
       }
       if (!(raiz.PULSO_PLAN_2022 && raiz.PulsoPlantillas)) return '<p class="ent-aclara">Cargando…</p>';
-      const selPlan = `<label class="campo">Plan<select data-ent-h="plan">${opcion('club', 'Running · planificación del club 2022', h.plan)}${opcion('mix', 'Caminata, bici y trote suave (salud y composición corporal)', h.plan)}</select></label>`;
-      if (h.plan === 'mix') {
-        const m = h.mix, a = atl(f.atletaId), nivelAtl = a && a.nivel;
-        const nivel = m.nivel || (nivelAtl === 'Principiante' ? 'Principiante' : nivelAtl ? 'Intermedio' : 'Principiante');
-        const acts = [['caminata', 'Caminata'], ['bici', 'Bici'], ['trote', 'Trote suave']];
-        return `<div class="ent-grid">${selPlan}
-          <label class="campo">Nivel<select data-ent-m="nivel">${['Principiante', 'Intermedio'].map(n => opcion(n, n, nivel)).join('')}</select></label>
-          <label class="campo">Días por semana<select data-ent-m="dias">${[2, 3, 4, 5, 6, 7].map(n => opcion(n, n, m.dias)).join('')}</select></label>
-          <label class="campo">Semanas<select data-ent-m="semanas">${[4, 8, 12].map(n => opcion(n, n, m.semanas)).join('')}</select></label>
-          <label class="campo">Pasos por día (opcional)<input type="number" min="3000" max="12000" step="500" data-ent-m="pasos" value="${esc(m.pasos)}" placeholder="${nivel === 'Intermedio' ? 8000 : 6000}"></label></div>
-        <div class="ent-checks" style="margin:6px 0"><b style="font-size:13px">Actividades:</b> ${acts.map(x => `<label><input type="checkbox" data-ent-act value="${x[0]}"${m.act.indexOf(x[0]) >= 0 ? ' checked' : ''}> ${x[1]}</label>`).join(' ')}</div>
-        <p class="ent-aclara">Una combinación de actividades suaves para arrancar con constancia: se reparten los días, la salida más larga va al final, el trote entra de a poco alternando con caminata y cada cuarta semana se afloja. Es un punto de partida: revisalo con la persona (lesiones, salud) antes de entregarlo.</p>
-        <div class="botones" style="margin-top:8px"><button class="boton verde" data-accion="ent-mix-armar">⚡ Armar el plan al instante</button></div>`;
-      }
       const km = d => raiz.PulsoPlantillas.kmSemanaTipica(raiz.PULSO_PLAN_2022, d);
       return `<div class="ent-grid">
-          ${selPlan}
           <label class="campo">Dosis<select data-ent-h="dosis">${['A', 'B', 'C'].map(d => opcion(d, d + ' · unos ' + km(d) + ' km por semana', h.dosis)).join('')}</select></label>
           <label class="campo">Semanas<select data-ent-h="semanas">${[4, 8, 12, 16, 20, 22].map(n => opcion(n, n, h.semanas)).join('')}</select></label>
         </div>
-        <p class="ent-aclara">A, B y C son el mismo plan en tres dosis (más o menos kilómetros y series), no tres planes distintos: elegí la que le corresponde a la persona. Cada semana es distinta —arranque, trabajo, la más fuerte, descarga— como en la planificación del club.</p>
-        <div class="botones" style="margin-top:8px"><button class="boton verde" data-accion="ent-club-armar">⚡ Armar el plan al instante</button></div>`;
+        <p class="ent-aclara">Plan dinámico de running en tres dosis (A, B y C): es el mismo plan con más o menos kilómetros y series, no tres planes distintos. Elegí la que le corresponde a la persona. Cada semana es distinta —arranque, trabajo, la más fuerte, descarga— y cada día tiene su sesión con nombre. Después se personaliza.</p>
+        <div class="botones" style="margin-top:8px"><button class="boton verde" data-accion="ent-club-armar">⚡ Armar el plan</button></div>`;
     }
 
-    function vistaHechos() {
-      const h = S.hechos;
-      if (!h.abierto) return `<div class="ent-caja" style="background:var(--verde-claro)"><b>📚 Planes ya hechos</b> <span class="ent-pill ok">sin gastar IA · al instante</span>
-        <p class="ent-aclara" style="color:var(--verde-texto)">Antes de pedirle un plan a la IA, mirá si ya hay uno: el del club o uno que guardó otro profe.</p>
-        <div class="botones"><button class="boton verde" data-accion="ent-hechos">Ver planes ya hechos</button></div></div>`;
-      return `<div class="ent-caja" style="background:var(--verde-claro)"><div class="ent-fila" style="justify-content:space-between"><span><b>📚 Planes ya hechos</b> <span class="ent-pill ok">sin gastar IA</span></span>
-        <button class="chip" data-accion="ent-hechos">Cerrar</button></div>
-        <div class="ent-fila" style="margin:8px 0"><button class="chip" aria-pressed="${h.pestana === 'club'}" data-accion="ent-hechos-pestana" data-p="club">Del club</button>
-          <button class="chip" aria-pressed="${h.pestana === 'equipo'}" data-accion="ent-hechos-pestana" data-p="equipo">Del equipo${h.plantillas ? ' (' + h.plantillas.length + ')' : ''}</button></div>
-        ${contenidoHechos()}</div>`;
+    // La evidencia y lo que hay que revisar: es para el profe, no se imprime ni se copia
+    function panelProfe(out) {
+      const p = out.profe, d = out.diseno || [];
+      const lista = xs => '<ul>' + xs.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+      let h = '<details class="no-print ent-profe"><summary>🎓 Para el profe: en qué se basa y qué revisar</summary>';
+      if (p) h += `<p><b>${esc(p.nombre)}</b> · etapa ${p.etapa}: ${esc(p.etapaNombre)}</p><p>${esc(p.resumen)}</p><p><b>Para pasar a la etapa siguiente:</b> ${esc(p.pasa)}</p><p><b>Derivar a evaluación si hay:</b></p>${lista(p.banderas)}<p><b>Evidencia de la condición:</b></p>${lista(p.base)}`;
+      d.forEach(e => { h += `<p><b>${esc(e.tema)}.</b> ${esc(e.texto)}</p>${lista(e.base)}`; });
+      return h + '<p class="ent-aclara">Las citas están escritas de memoria: confirmalas antes de usarlas como referencia. Esto no reemplaza la evaluación de kinesiología.</p></details>';
+    }
+    const avisoBib = out => `<div class="no-print ent-aviso"><b>📚 Armado con la biblioteca, sin gastar IA.</b> Es un punto de partida: se recomienda personalizarlo al menos un 30% para este socio (sus tiempos, sus días, su historia). Editalo desde su ficha.</div>${panelProfe(out)}`;
+
+    // En la pantalla del plan guardado: de dónde salió y cuánto se editó respecto del original (el algoritmo siempre da el mismo plan para las mismas variables)
+    function infoBib(p) {
+      let o; try { o = JSON.parse(p.bib); } catch (e) { return ''; }
+      const B = raiz.PulsoBiblioteca;
+      if (!B) { cargarBib().then(() => c.recargar()).catch(() => {}); return '<p class="ent-aclara">📚 Plan de la biblioteca…</p>'; }
+      const orig = B.armar(o), pct = B.porcentajeEditado(orig.txt, p.txt);
+      return `<p><span class="ent-pill ok">📚 De la biblioteca</span> <span class="ent-pill ${pct >= 30 ? 'ok' : 'medio'}">editado ${pct}%</span></p>
+        ${pct >= 30 ? '' : '<div class="ent-aviso">Todavía se parece mucho al plan modelo. Se recomienda personalizarlo al menos un 30% para este socio antes de entregarlo.</div>'}${panelProfe(orig)}`;
     }
 
     // Un plan ya hecho se muestra, se revisa y se guarda en la ficha igual que uno hecho con IA
-    function mostrarHecho(txt, dep, obj, aviso) {
+    function mostrarHecho(txt, dep, obj, aviso, bib) {
       const ficha = M.parsearFicha(txt);
       const a = atl(S.form.atletaId) || null;
       S.gen = { estado: 'listo', guardado: null, errGuardar: '',
-        r: { txt: txt, html: ficha ? M.renderFicha(ficha) : M.mdToHtml(txt), revision: aviso || '', a: a, dep: dep, obj: obj, aid: S.form.atletaId || '', parcial: false, semanas: M.contarSemanas(txt) } };
+        r: { txt: txt, html: ficha ? M.renderFicha(ficha) : M.mdToHtml(txt), revision: aviso || '', a: a, dep: dep, obj: obj, aid: S.form.atletaId || '', parcial: false, semanas: M.contarSemanas(txt), bib: bib || '' } };
     }
 
     // ---------- Traer un socio de MOVE ----------
@@ -453,6 +479,24 @@ p{margin:4px 0}
       return `<span class="ent-pill ${nivelClase(a.nivel || 'Intermedio')}">El plan se adapta al nivel: ${esc(a.nivel || 'Intermedio')}</span>${faltan.length ? `<div class="ent-aviso">Falta cargar: ${esc(faltan.join(', '))}. Sin eso el plan se arma con supuestos.</div>` : ''}`;
     }
 
+    // Lo que la biblioteca necesita además de lo que ya tiene el formulario
+    function ajustesBib(f, a) {
+      const B = raiz.PulsoBiblioteca;
+      if (!B) return '<p class="ent-aclara">Cargando la biblioteca…</p>';
+      const cond = B.facetas().condiciones, ec = cond.find(x => x.id === f.condicion);
+      return `<h2 style="font-size:14px">Plan de la biblioteca <span class="ent-pill ok">sin IA · al instante</span></h2>
+        <div class="ent-grid">
+          <label class="campo">Fase<select data-ent="fase">${opcion('', 'Según el objetivo', f.fase)}${B.FASES.map(([v, t]) => opcion(v, t, f.fase)).join('')}</select></label>
+          <label class="campo">Nivel<select data-ent="nivelBib">${opcion('', a && a.nivel ? 'El del atleta (' + a.nivel + ')' : 'Principiante', f.nivelBib)}${B.NIVELES.map(n => opcion(n, n, f.nivelBib)).join('')}</select></label>
+          <label class="campo">Intensidad<select data-ent="intensidad">${opcion('', 'Según el objetivo', f.intensidad)}${B.INTENSIDADES.map(([v, t]) => opcion(v, t, f.intensidad)).join('')}</select></label>
+          <label class="campo">Desnivel<select data-ent="desnivel">${opcion('', 'Según el deporte', f.desnivel)}${B.DESNIVELES.map(([v, t]) => opcion(v, t, f.desnivel)).join('')}</select></label>
+          <label class="campo">Condición o lesión<select data-ent="condicion">${opcion('', 'Ninguna', f.condicion)}${cond.map(x => opcion(x.id, x.nombre, f.condicion)).join('')}</select></label>
+          ${ec ? `<label class="campo">Etapa<select data-ent="etapa">${ec.etapas.map(e => opcion(e.n, e.n + ' · ' + e.nombre, f.etapa)).join('')}</select></label>` : ''}
+          <label class="campo">Versión<select data-ent="version">${[0, 1, 2, 3, 4, 5].map(n => opcion(n, 'Versión ' + (n + 1), f.version)).join('')}</select></label>
+        </div>
+        <p class="ent-aclara">«Armar plan» usa la biblioteca cuando el deporte está resuelto (correr, trail, bici, natación, caminata, o caminata + bici + trote suave) y le pide a la IA solo lo que no. Con una condición, el plan evita lo que irrita y baja la carga; no reemplaza la evaluación de kinesiología.</p>`;
+    }
+
     function vistaFormGen() {
       const f = S.form, a = atl(f.atletaId), campo = M.isFieldSport(f.dep);
       const ocupado = S.gen.estado === 'generando';
@@ -460,7 +504,6 @@ p{margin:4px 0}
       return `<div class="ent-caja"><div class="ent-grid">
           <label class="campo ancho">Atleta<select data-ent="atletaId"><option value="">— Sin atleta (plan genérico) —</option>${S.atletas.map(x => opcion(x.id, x.nombre + ' · ' + (x.dep || ''), f.atletaId)).join('')}</select></label>
         </div>${avisoDatos(a)}
-        ${vistaHechos()}
         <div class="ent-grid" style="margin-top:10px">
           <label class="campo">Deporte${selectDep('dep', f.dep, false)}</label>
           <label class="campo">Sumar un segundo deporte${selectDep('dep2', f.dep2, true)}</label>
@@ -476,10 +519,12 @@ p{margin:4px 0}
           <label class="campo">Fecha del evento (si hay)<input data-ent="fechaEvento" type="date" value="${esc(f.fechaEvento)}"></label>
           <label class="campo ancho">Notas para la IA<textarea data-ent="notas" rows="2" maxlength="600" placeholder="Ej: molestia en la rodilla izquierda, entrena de mañana">${esc(f.notas)}</textarea></label>
         </div>
+        ${ajustesBib(f, a)}
         <h2 style="font-size:14px">Dónde entrena</h2>${checks(LUGARES, f.lugares, 'lugares')}
         <h2 style="font-size:14px">Con qué cuenta</h2>${checks(MATERIAL, f.material, 'material')}
         <div class="botones" style="margin-top:14px">
-          <button class="boton verde" data-accion="ent-gen" data-modo="nuevo"${ocupado ? ' disabled' : ''}>✨ Plan nuevo</button>
+          <button class="boton verde" data-accion="ent-gen" data-modo="nuevo"${ocupado ? ' disabled' : ''}>⚡ Armar plan</button>
+          <button class="boton claro" data-accion="ent-gen" data-modo="nuevo-ia"${ocupado ? ' disabled' : ''} title="Lo escribe la IA desde cero: tarda y usa la cuota">🤖 Plan nuevo con IA</button>
           <button class="boton claro" data-accion="ent-gen" data-modo="evolucionar"${ocupado ? ' disabled' : ''} title="Sigue desde el último plan guardado del atleta">🔄 Seguir el plan</button>
           <button class="boton claro" data-accion="ent-lesion-abrir"${ocupado ? ' disabled' : ''}>🩹 Adaptar por lesión</button>
           <button class="boton claro" data-accion="ent-gen" data-modo="cambio"${ocupado ? ' disabled' : ''}>🎯 Cambio de objetivo</button></div>
@@ -492,6 +537,44 @@ p{margin:4px 0}
     // idPlan: el plan guardado que se está mirando. compartir: se puede guardar como plantilla (cualquiera del equipo). editar: se puede corregir o borrar (quien lo hizo o coordinación).
     function acciones(idPlan, compartir, editar) {
       return `<div class="ent-barra"><button class="boton claro" data-accion="ent-imprimir">🖨️ Imprimir / PDF</button><button class="boton claro" data-accion="ent-copiar">📋 Copiar texto</button><button class="boton claro" data-accion="ent-wa">💬 WhatsApp</button>${idPlan && compartir ? '<button class="boton claro" data-accion="ent-plantilla-marcar">⭐ Guardar como plantilla</button>' : ''}${idPlan && editar ? '<button class="boton claro" data-accion="ent-editar-plan">✏️ Corregir texto</button><button class="boton claro" data-accion="ent-borrar-plan">Borrar plan</button>' : ''}</div>`;
+    }
+
+    // ---------- Biblioteca de planes ----------
+
+    function contenidoAlgoritmo(B) {
+      const b = S.bib, f = b.f, fa = B.facetas(), ec = fa.condiciones.find(x => x.id === f.condicion);
+      const sel = (k, titulo, ops, todos) => `<label class="campo">${titulo}<select data-ent-b="${k}">${opcion('', todos, f[k])}${ops.map(([v, t]) => opcion(v, t, f[k])).join('')}</select></label>`;
+      const lista = B.listar({ deporte: f.deporte, nivel: f.nivel, fase: f.fase, objetivo: f.objetivo, desnivel: f.desnivel, dias: f.dias, semanas: f.semanas, condicion: f.condicion, etapa: Number(f.etapa) || 1 }, 18);
+      let abierto = '';
+      if (b.sel) {
+        const out = B.armar(Object.assign({}, b.sel, { seed: b.seed })), hay = !!S.form.atletaId;
+        const ficha = M.parsearFicha(out.txt);
+        abierto = `<div class="ent-caja" id="ent-bib-abierto"><h2 style="margin-top:0">${esc(out.titulo)}</h2>
+          <div class="ent-fila"><label class="campo" style="margin:0">Versión <select data-ent-b="seed">${[0, 1, 2, 3, 4, 5].map(n => opcion(n, 'Versión ' + (n + 1), b.seed)).join('')}</select></label>
+            <button class="boton verde" data-accion="ent-bib-usar"${hay ? '' : ' disabled'}>Usar con este socio</button><button class="chip" data-accion="ent-bib-cerrar">Cerrar</button></div>
+          ${hay ? '' : '<div class="ent-aviso">Elegí un socio arriba: el plan se guarda en su ficha y ahí se personaliza.</div>'}
+          ${panelProfe(out)}<div class="ent-plan"><div id="ent-plan">${ficha ? M.renderFicha(ficha) : ''}</div></div></div>`;
+      }
+      return `<div class="ent-grid">
+          ${sel('deporte', 'Deporte', fa.deportes.map(x => [x, x]), 'Todos')}${sel('nivel', 'Nivel', fa.niveles.map(x => [x, x]), 'Todos')}${sel('fase', 'Fase', fa.fases, 'Todas')}
+          ${sel('objetivo', 'Objetivo', fa.objetivos, 'Todos')}${sel('desnivel', 'Desnivel', fa.desniveles, 'Todos')}${sel('dias', 'Días por semana', fa.dias.map(x => [x, x]), 'Todos')}
+          ${sel('semanas', 'Semanas', fa.semanas.map(x => [x, x]), 'Todas')}${sel('condicion', 'Condición o lesión', fa.condiciones.map(x => [x.id, x.nombre]), 'Ninguna')}
+          ${ec ? `<label class="campo">Etapa<select data-ent-b="etapa">${ec.etapas.map(e => opcion(String(e.n), e.n + ' · ' + e.nombre, f.etapa)).join('')}</select></label>` : ''}</div>
+        ${abierto}
+        <h2 style="font-size:14px">Planes modelo <span class="ent-pill">${lista.length === 18 ? 'primeros 18 · afiná los filtros' : lista.length}</span></h2>
+        ${lista.map((x, i) => `<div class="ent-plan-item"><span><b>${esc(x.titulo)}</b><br><span class="ent-meta">${x.etiquetas.slice(3).map(esc).join(' · ')}</span></span>
+          <button class="boton claro" data-accion="ent-bib-ver" data-i="${i}">Ver</button></div>`).join('') || '<p class="ent-aclara">No hay planes con esa combinación.</p>'}`;
+    }
+
+    function vistaBiblio() {
+      const B = raiz.PulsoBiblioteca, b = S.bib, h = S.hechos;
+      const pestana = (id, t) => `<button class="chip" aria-pressed="${b.fuente === id}" data-accion="ent-bib-fuente" data-p="${id}">${t}</button>`;
+      const cuerpo = b.fuente === 'equipo' ? contenidoFuente('equipo') : b.fuente === 'dinamico' ? contenidoFuente('club') : (B ? contenidoAlgoritmo(B) : '<p class="ent-aclara">Cargando la biblioteca…</p>');
+      return `<div class="ent-barra"><button class="boton claro" data-accion="ent-lista">← Atletas</button></div>
+        <h1 class="titulo">Biblioteca de planes</h1>
+        <p class="ent-aclara">Planes modelo para correr, trail, bici, natación y caminata, ordenados por fase, nivel, objetivo y desnivel. Son un punto de partida: se usan con un socio y se personalizan (se recomienda cambiar al menos un 30%). Los de condiciones o lesiones apoyan el trabajo de kinesiología y no lo reemplazan.</p>
+        <div class="ent-caja"><label class="campo ancho">Para qué socio<select data-ent="atletaId"><option value="">— Elegí un socio para guardar el plan en su ficha —</option>${S.atletas.map(x => opcion(x.id, x.nombre + ' · ' + (x.dep || ''), S.form.atletaId)).join('')}</select></label></div>
+        <div class="ent-fila" style="margin:8px 0">${pestana('algoritmo', 'Planes modelo')}${pestana('dinamico', 'Running dinámico (A, B, C)')}${pestana('equipo', 'Del equipo' + (h.plantillas ? ' (' + h.plantillas.length + ')' : ''))}</div>${cuerpo}`;
     }
 
     function vistaGenerador() {
@@ -517,6 +600,7 @@ p{margin:4px 0}
       return `<div class="ent-barra"><button class="boton claro" data-accion="ent-abrir" data-id="${esc(p.atleta_id)}">← ${esc(a ? a.nombre : 'Atleta')}</button></div>
         <h1 class="titulo">${esc(p.dep || 'Plan')}</h1>
         <p class="ent-meta">${esc(p.obj || '')} · ${esc(String(p.fecha).split('-').reverse().join('/'))} · ${esc(p.por || '')}</p>
+        ${p.bib ? infoBib(p) : ''}
         ${p.plantilla ? `<p><span class="ent-pill ok">⭐ Plantilla del equipo: ${esc(p.plantilla)}</span> ${esCoord() || p.por === nombre() || p.plantilla_por === nombre() ? '<button class="chip" data-accion="ent-plantilla-quitar">Quitar de plantillas</button>' : ''}</p>` : ''}
         ${S.editarTexto ? `<form data-form="ent-plan-txt"><textarea name="txt" rows="22" maxlength="45000" style="width:100%;padding:10px;border:1.5px solid var(--linea);border-radius:8px;background:var(--hoja);font:13px/1.5 monospace">${esc(p.txt)}</textarea>
           <p class="ent-aclara">El plan se guarda como texto con el formato de líneas (DIA | A | …). Cambiá lo que haga falta y guardá.</p><div class="botones"><button class="boton verde">Guardar cambios</button><button type="button" class="boton claro" data-accion="ent-cancelar-texto">Cancelar</button></div></form>`
@@ -526,7 +610,7 @@ p{margin:4px 0}
     function vista() {
       verificarDueno();
       if (!S.listo) return '<div class="cargando">Cargando…</div>';
-      const cuerpo = S.v === 'move' ? vistaMove() : S.v === 'editar' ? vistaEditar() : S.v === 'ficha' ? vistaFicha() : S.v === 'gen' ? vistaGenerador() : S.v === 'plan' && S.plan ? vistaPlan() : vistaLista();
+      const cuerpo = S.v === 'biblio' ? vistaBiblio() : S.v === 'move' ? vistaMove() : S.v === 'editar' ? vistaEditar() : S.v === 'ficha' ? vistaFicha() : S.v === 'gen' ? vistaGenerador() : S.v === 'plan' && S.plan ? vistaPlan() : vistaLista();
       return `<section class="ent">${cuerpo}</section>`;
     }
 
@@ -552,13 +636,41 @@ p{margin:4px 0}
 
     function fallaGen(mensaje) { S.gen = { estado: 'error', mensaje: mensaje }; c.recargar(); }
 
+    // El plan sale de la biblioteca (o del plan combinado) en el momento, sin tocar la IA
+    async function armarSinIA(ruta) {
+      const mio = verificarDueno(), f = S.form;
+      try { await cargarBib(); if (ruta === 'mix') await cargarPlantillasJs(); } catch (e) { fallaGen(e.message); return; }
+      if (verificarDueno() !== mio) return;
+      if (ruta === 'mix') {
+        const o = opcionesBib(f), nombres = { caminata: 'caminata', bici: 'bici', trote: 'trote suave' };
+        const acts = [ACT_DE_DEP[f.dep]].concat(f.otras.map(x => ACT_DE_OTRA[x]), f.dep2 ? [ACT_DE_DEP[f.dep2]] : []).filter((x, i, l) => x && l.indexOf(x) === i);
+        const out = raiz.PulsoPlantillas.armarMix({ nivel: o.nivel === 'Principiante' ? 'Principiante' : 'Intermedio', dias: o.dias, semanas: o.semanas, pasos: o.pasos, actividades: acts });
+        mostrarHecho(out.txt, f.dep, f.obj + ' · ' + acts.map(x => nombres[x]).join(' + '), '<div class="no-print ent-aviso"><b>Plan combinado armado sin IA.</b> Revisá que sirva para este socio (nivel, salud, lesiones) y personalizalo al menos un 30%.'
+          + (o.semanas > 12 ? ' El combinado se arma hasta 12 semanas.' : '') + '</div>');
+      } else {
+        const out = raiz.PulsoBiblioteca.armar(opcionesBib(f));
+        mostrarHecho(out.txt, f.dep, f.obj, avisoBib(out), JSON.stringify(out.opciones));
+      }
+      await guardarGenerado();
+      if (verificarDueno() !== mio) return;
+      c.recargar(); escrolearAlPlan();
+    }
+
     async function generar(modo) {
       if (S.gen.estado === 'generando') return;
+      const forzarIA = modo === 'nuevo-ia';
+      if (forzarIA) modo = 'nuevo';
       const mio = verificarDueno();
       const fallo = m => { if (verificarDueno() === mio) fallaGen(m); };   // un error que llega cuando ya entró otra persona no se le muestra a ella
       const f = S.form;
       if (!f.obj) { fallo('Elegí un objetivo antes de generar.'); return; }
       if (modo === 'lesion' && f.lesionDetalle.trim().length < 3) { fallo('Contá qué le duele o qué lesión tiene.'); return; }
+      if (modo === 'nuevo' && !forzarIA) {
+        const ruta = rutaDe(f);
+        if (ruta === 'condicion-varias') { fallo('Con una condición o lesión se arma un deporte por vez: sacá las actividades que se suman, o dejá la condición en «Ninguna».'); return; }
+        if (ruta === 'ia' && f.condicion) { fallo('Para una condición o lesión la biblioteca necesita un deporte de resistencia: correr, trail, bici, natación o caminata. Para otros deportes usá «Adaptar por lesión».'); return; }
+        if (ruta !== 'ia') { await armarSinIA(ruta); return; }
+      }
       let planActual = '';
       if (modo === 'evolucionar' || modo === 'lesion') {
         if (!f.atletaId) { fallo('Elegí un atleta: el plan nuevo sigue desde su último plan guardado.'); return; }
@@ -599,7 +711,7 @@ p{margin:4px 0}
       const g = S.gen, r = g.r;
       if (!r || !r.aid) return;
       try {
-        const resp = await cliente.llamar('entr_plan_guardar', { atleta_id: r.aid, plan: { txt: r.txt, dep: r.dep, obj: r.obj, nivel: (r.a && r.a.nivel) || '' } });
+        const resp = await cliente.llamar('entr_plan_guardar', { atleta_id: r.aid, plan: { txt: r.txt, dep: r.dep, obj: r.obj, nivel: (r.a && r.a.nivel) || '', bib: r.bib || '' } });
         g.guardado = resp.plan; g.errGuardar = '';
         if (S.planes[r.aid] !== undefined) S.planes[r.aid].unshift(resp.plan);
         cargar().catch(() => {});
@@ -610,7 +722,12 @@ p{margin:4px 0}
 
     function textoVisible() {
       const n = raiz.document.getElementById('ent-plan');
-      return n ? n.innerText : '';
+      if (!n) return '';
+      const ocultos = Array.from(n.querySelectorAll('.no-print'));   // avisos y evidencia son del profe: no viajan en el texto del socio
+      ocultos.forEach(x => { x.style.display = 'none'; });
+      const t = n.innerText;
+      ocultos.forEach(x => { x.style.display = ''; });
+      return t;
     }
 
     function imprimir() {
@@ -666,34 +783,42 @@ p{margin:4px 0}
         }
         else if (a === 'ent-ir-generar') {
           S.v = 'gen'; S.gen = S.gen.estado === 'generando' ? S.gen : { estado: 'libre' };
-          if ((id || '') !== S.form.atletaId) { S.form.otras = []; S.form.pasos = ''; }   // lo que se suma y los pasos son de una persona: no se arrastran a otra
+          if ((id || '') !== S.form.atletaId) { S.form.otras = []; S.form.pasos = ''; S.form.condicion = ''; S.form.etapa = '1'; }   // lo que se suma, los pasos y la condición son de una persona: no se arrastran a otra
           if (id) prefill(id);
           c.recargar(); raiz.scrollTo(0, 0);
+          cargarBib().then(() => c.recargar()).catch(() => {});
         }
         else if (a === 'ent-lesion-abrir') { S.lesionAbierta = !S.lesionAbierta; c.recargar(); }
         else if (a === 'ent-gen') await generar(el.dataset.modo);
-        else if (a === 'ent-hechos') {
-          S.hechos.abierto = !S.hechos.abierto; c.recargar();
-          if (S.hechos.abierto) { cargarClub().then(() => c.recargar()).catch(e => c.falla(e)); await recargarPlantillas(); }
+        else if (a === 'ent-biblio') {
+          S.v = 'biblio'; c.recargar(); raiz.scrollTo(0, 0);
+          cargarBib().then(() => c.recargar()).catch(e => c.falla(e));
         }
-        else if (a === 'ent-hechos-pestana') { S.hechos.pestana = el.dataset.p; c.recargar(); if (S.hechos.pestana === 'equipo') await recargarPlantillas(); }
+        else if (a === 'ent-bib-fuente') {
+          S.bib.fuente = el.dataset.p; c.recargar();
+          if (S.bib.fuente === 'equipo') await recargarPlantillas();
+          if (S.bib.fuente === 'dinamico') cargarClub().then(() => c.recargar()).catch(e => c.falla(e));
+        }
+        else if (a === 'ent-bib-ver') {
+          const B = raiz.PulsoBiblioteca, f = S.bib.f;
+          const l = B.listar({ deporte: f.deporte, nivel: f.nivel, fase: f.fase, objetivo: f.objetivo, desnivel: f.desnivel, dias: f.dias, semanas: f.semanas, condicion: f.condicion, etapa: Number(f.etapa) || 1 }, 18);
+          S.bib.sel = (l[Number(el.dataset.i)] || {}).opciones || null; S.bib.seed = 0; c.recargar();
+          setTimeout(() => { const n = raiz.document.getElementById('ent-bib-abierto'); if (n && n.scrollIntoView) n.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+        }
+        else if (a === 'ent-bib-cerrar') { S.bib.sel = null; c.recargar(); }
+        else if (a === 'ent-bib-usar') {
+          if (!S.form.atletaId || !S.bib.sel) { c.aviso('Elegí un socio arriba: el plan se guarda en su ficha.'); return; }
+          const out = raiz.PulsoBiblioteca.armar(Object.assign({}, S.bib.sel, { seed: S.bib.seed }));
+          el.disabled = true;
+          mostrarHecho(out.txt, out.opciones.deporte, out.titulo, avisoBib(out), JSON.stringify(out.opciones));
+          await guardarGenerado(); irAlPlan(); c.recargar(); raiz.scrollTo(0, 0);
+        }
         else if (a === 'ent-club-armar') {
           await cargarClub();
           const dosis = S.hechos.dosis, n = Number(S.hechos.semanas) || 8;
           const out = raiz.PulsoPlantillas.armarClub(raiz.PULSO_PLAN_2022, { dosis: dosis, semanas: n });
-          mostrarHecho(out.txt, 'Running', 'Plan del club · dosis ' + dosis + ' · ' + out.semanas.length + ' semanas');
-          await guardarGenerado(); c.recargar(); escrolearAlPlan();
-        }
-        else if (a === 'ent-mix-armar') {
-          await cargarClub();
-          const m = S.hechos.mix, at = atl(S.form.atletaId), nivelAtl = at && at.nivel;
-          const nivel = m.nivel || (nivelAtl === 'Principiante' ? 'Principiante' : nivelAtl ? 'Intermedio' : 'Principiante');
-          if (!m.act.length) { c.aviso('Elegí al menos una actividad.'); return; }
-          const out = raiz.PulsoPlantillas.armarMix({ nivel: nivel, dias: m.dias, semanas: m.semanas, pasos: m.pasos, actividades: m.act });
-          const nombres = { caminata: 'caminata', bici: 'bici', trote: 'trote suave' };
-          mostrarHecho(out.txt, 'Caminata / Trekking', m.act.map(x => nombres[x]).join(' + ') + ' · ' + out.semanas.length + ' semanas',
-            '<div class="no-print ent-aviso"><b>Plan combinado armado sin IA.</b> Revisá que sirva para este socio: su nivel, su salud y sus lesiones.</div>');
-          await guardarGenerado(); c.recargar(); escrolearAlPlan();
+          mostrarHecho(out.txt, 'Running', 'Running dinámico · dosis ' + dosis + ' · ' + out.semanas.length + ' semanas');
+          await guardarGenerado(); irAlPlan(); c.recargar(); raiz.scrollTo(0, 0);
         }
         else if (a === 'ent-plantilla-usar') {
           if (!S.form.atletaId) { c.aviso('Elegí un atleta arriba: el plan se guarda en su ficha.'); return; }
@@ -704,7 +829,7 @@ p{margin:4px 0}
           S.gen.guardado = r.plan;
           if (S.planes[aid] !== undefined) S.planes[aid].unshift(r.plan);
           cargar().catch(() => {});
-          c.recargar(); escrolearAlPlan();
+          irAlPlan(); c.recargar(); raiz.scrollTo(0, 0);
         }
         else if (a === 'ent-plantilla-marcar') {
           const p = S.v === 'plan' ? S.plan : (S.gen.guardado || null);
@@ -771,13 +896,19 @@ p{margin:4px 0}
       } catch (e) { c.falla(e); }
     }
 
+    // Un plan que se acaba de guardar se abre en su pantalla; si no se pudo guardar (o no hay socio), queda en el generador con el aviso
+    function irAlPlan() {
+      const g = S.gen;
+      if (g.guardado) { S.plan = g.guardado; S.id = g.guardado.atleta_id; S.v = 'plan'; S.editarTexto = false; } else S.v = 'gen';
+    }
+
     function escrolearAlPlan() {
       setTimeout(() => { const n = raiz.document.getElementById('ent-plan'); if (n && n.scrollIntoView) n.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
     }
 
     function prefill(id) {
       const x = atl(id); if (!x) return;
-      if (S.form.atletaId !== id) { S.form.otras = []; S.form.pasos = ''; }
+      if (S.form.atletaId !== id) { S.form.otras = []; S.form.pasos = ''; S.form.condicion = ''; S.form.etapa = '1'; }
       S.form.atletaId = id;
       const lista = DEP_RES.concat(DEP_CAMPO);
       const d = lista.indexOf(x.dep) >= 0 ? x.dep : (lista.find(y => x.dep && y.indexOf(x.dep) === 0) || S.form.dep);   // «Spinning» de la ficha es «Spinning / Indoor» acá
@@ -833,12 +964,11 @@ p{margin:4px 0}
       });
       app.addEventListener('change', ev => {
         const t = ev.target;
-        if (t.dataset && t.dataset.entH) { S.hechos[t.dataset.entH] = t.value; if (t.dataset.entH === 'plan') c.recargar(); return; }
-        if (t.dataset && t.dataset.entM) { S.hechos.mix[t.dataset.entM] = t.value; return; }
-        if (t.dataset && t.dataset.entAct !== undefined) {
-          const l = S.hechos.mix.act;
-          S.hechos.mix.act = t.checked ? l.concat([t.value]) : l.filter(x => x !== t.value);
-          return;
+        if (t.dataset && t.dataset.entH) { S.hechos[t.dataset.entH] = t.value; return; }
+        if (t.dataset && t.dataset.entB) {
+          const k = t.dataset.entB;
+          if (k === 'seed') S.bib.seed = Number(t.value) || 0; else { S.bib.f[k] = t.value; if (k === 'condicion') S.bib.f.etapa = '1'; S.bib.sel = null; }
+          c.recargar(); return;
         }
         if (t.dataset && t.dataset.entCtx) {
           const tipo = t.dataset.entCtx, l = S.form[tipo];
@@ -849,7 +979,7 @@ p{margin:4px 0}
         if (!k || !(k in S.form)) return;
         S.form[k] = t.value;
         if (k === 'atletaId') prefill(t.value);
-        if (k === 'atletaId' || k === 'dep') c.recargar();   // cambian los campos que se muestran
+        if (k === 'atletaId' || k === 'dep' || k === 'condicion') { if (k === 'condicion') S.form.etapa = '1'; c.recargar(); }   // cambian los campos que se muestran
       });
     }
 

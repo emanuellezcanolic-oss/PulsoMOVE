@@ -57,7 +57,9 @@ function entrAtletaVista(f) {
 }
 
 function entrPlanVista(f) {
-  return { id: f.id, atleta_id: f.atleta_id, fecha: f.fecha, dep: f.dep, obj: f.obj, nivel: f.nivel, txt: f.txt, por: f.por_nombre, ts: f.ts, plantilla: f.plantilla || '', plantilla_por: f.plantilla_por || '' };
+  return { id: f.id, atleta_id: f.atleta_id, fecha: f.fecha, dep: f.dep, obj: f.obj, nivel: f.nivel, txt: f.txt, por: f.por_nombre, ts: f.ts, plantilla: f.plantilla || '', plantilla_por: f.plantilla_por || '',
+    // si el plan salió de la biblioteca: con qué variables se armó (el algoritmo es siempre el mismo, así se recalcula el original para saber cuánto se editó)
+    bib: /^bib:\{/.test(f.origen || '') ? f.origen.slice(4) : '' };
 }
 
 // Los tests son {type, result, date, notes}. Se limpia lo que no corresponde y se acota el tamaño.
@@ -164,6 +166,17 @@ function entrActualizarResumen(atletaId, deps) {
 
 // Guarda un plan nuevo o corrige el texto de uno existente. Solo se guarda el texto: se dibuja siempre desde cero y escapado, así lo que
 // escribe una persona nunca se ejecuta en la pantalla de otra.
+// Las variables con las que se armó un plan de la biblioteca: solo un objeto JSON chico con las llaves conocidas
+function entrOrigenBib(v) {
+  let o;
+  try { o = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return ''; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return '';
+  const limpio = {};
+  ['deporte', 'nivel', 'fase', 'objetivo', 'intensidad', 'desnivel', 'condicion'].forEach(k => { if (o[k] != null) limpio[k] = entrTxt(o[k], 40); });
+  ['dias', 'semanas', 'etapa', 'seed'].forEach(k => { if (o[k] != null && isFinite(Number(o[k]))) limpio[k] = Math.max(0, Math.min(999, Math.round(Number(o[k])))); });
+  return Object.keys(limpio).length ? 'bib:' + JSON.stringify(limpio) : '';
+}
+
 function entrPlanGuardar(req, deps) {
   const { usuario } = entrSesion(req, deps);
   const p = req.plan;
@@ -188,7 +201,7 @@ function entrPlanGuardar(req, deps) {
   const repetido = todos.find(x => x.atleta_id === atletaId && x.borrado !== '1' && x.txt === txt && Date.parse(x.ts) > deps.ahora() - 5 * 60000);
   if (repetido) return { plan: entrPlanVista(repetido) };
   const fila = { id: 'pl-' + deps.aleatorio(5), atleta_id: atletaId, fecha: entrTxt(p.fecha, 10) || deps.hoy(), dep: entrTxt(p.dep, 120), obj: entrTxt(p.obj, 300),
-    nivel: entrTxt(p.nivel, 20), txt: txt, por_dni: usuario.dni, por_nombre: usuario.nombre, ts: ahora, borrado: '' };
+    nivel: entrTxt(p.nivel, 20), txt: txt, por_dni: usuario.dni, por_nombre: usuario.nombre, ts: ahora, borrado: '', origen: entrOrigenBib(p.bib) };
   deps.repo.agregar('entr_planes', fila);
   entrActualizarResumen(atletaId, deps);
   return { plan: entrPlanVista(fila) };

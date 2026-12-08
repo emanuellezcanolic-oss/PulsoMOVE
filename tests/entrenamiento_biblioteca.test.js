@@ -18,7 +18,7 @@ const CITAS = /JOSPT|BJSM|Br J Sports|Scand J|Sports Med|et al\.|Lancet|Silberna
 
 test('las categorías están completas y cada condición trae etapas, pautas, evidencia para el profe y banderas rojas', () => {
   assert.deepEqual(B.DEPORTES, ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking']);
-  assert.deepEqual(B.FASES.map(x => x[0]), ['base', 'construccion', 'afinacion', 'transicion']);
+  assert.deepEqual(B.FASES.map(x => x[0]), ['base', 'construccion', 'puesta_a_punto', 'transicion']);
   assert.deepEqual(Object.keys(C.CONDICIONES).sort(), ['banda', 'fascitis', 'lca', 'lumbalgia', 'mtss', 'sfp', 'tend_aquiles', 'tend_gluteo', 'tend_rotuliana']);
   for (const [id, c] of Object.entries(C.CONDICIONES)) {
     assert.ok(c.base.length >= 2 && c.banderas.length >= 3 && c.resumen, id);
@@ -33,14 +33,14 @@ test('las categorías están completas y cada condición trae etapas, pautas, ev
   }
 });
 
-test('hay al menos dos versiones de cada tipo de sesión en cada deporte, para no repetir siempre lo mismo', () => {
+test('hay al menos tres versiones de cada tipo de sesión en cada deporte, para no repetir siempre lo mismo', () => {
   const piezas = B.piezas().filter(p => !p.especial);
   for (const dep of B.DEPORTES) for (const rol of ['suave', 'calidad', 'larga', 'tecnica', 'recup']) {
     const n = piezas.filter(p => p.deps.includes(dep) && p.rol === rol).length;
-    assert.ok(n >= 2, `${dep} · ${rol}: ${n} versión(es)`);
+    assert.ok(n >= 3, `${dep} · ${rol}: ${n} versión(es)`);
   }
   assert.equal(new Set(piezas.map(p => p.id)).size, piezas.length, 'ids repetidos');
-  assert.ok(B.piezas().length >= 55);
+  assert.ok(B.piezas().length >= 70);
 });
 
 test('todas las combinaciones de deporte, nivel, fase, días, semanas y desnivel salen como ficha completa, con las cuentas cerradas y sin jerga ni gimnasio', () => {
@@ -83,7 +83,7 @@ test('la estructura de cada sesión es siempre la misma: entrada en calor, parte
   assert.doesNotMatch(M.renderFicha(f), /Afloje/);
 });
 
-test('la carga sube de a poco, cada cuarta semana baja, la afinación afloja el volumen y la transición es liviana', () => {
+test('la carga sube de a poco, cada cuarta semana baja, la puesta a punto baja el volumen sin tocar la intensidad y la transición es liviana', () => {
   for (const deporte of B.DEPORTES) for (const nivel of B.NIVELES) for (const dias of [3, 5]) {
     const t = fase => armar({ deporte, nivel, fase, dias, semanas: 12 }).f.semanas.map(s => totalDe(s.total));
     for (const fase of ['base', 'construccion']) {
@@ -94,9 +94,12 @@ test('la carga sube de a poco, cada cuarta semana baja, la afinación afloja el 
         else if (i % 4 !== 0) assert.ok(x[i] <= x[i - 1] * 1.13, `${deporte} ${nivel} ${fase} semana ${i + 1}: ${x[i - 1]} → ${x[i]}`);
       }
     }
-    const a = t('afinacion').slice(0, 4);
-    for (let i = 1; i < 4; i++) assert.ok(a[i] <= a[i - 1], `${deporte} ${nivel} afinación`);
-    assert.ok(a[3] < a[0]);
+    // puesta a punto de 4 semanas: 2 de trabajo específico a carga plena y 2 de tapering (-25% y -45%, hasta un 40-60% menos), sin cambiar la frecuencia
+    const a = armar({ deporte, nivel, fase: 'puesta_a_punto', dias, semanas: 4 }).f.semanas.map(s => totalDe(s.total));
+    assert.ok(a[1] >= a[0] * 0.95 && a[1] <= a[0] * 1.05, `${deporte} ${nivel}: antes del tapering la carga es plena`);
+    assert.ok(a[2] < a[1] && a[3] < a[2], `${deporte} ${nivel}: el tapering baja cada semana`);
+    // los principiantes tienen sesiones tan cortas que el piso mínimo de cada sesión limita cuánto se puede bajar
+    assert.ok(a[3] <= a[0] * (nivel === 'Principiante' ? 0.8 : 0.65) && a[3] >= a[0] * 0.4, `${deporte} ${nivel}: la última semana baja de más o de menos (${a})`);
     const tr = t('transicion');
     assert.ok(tr.every(v => v <= t('base')[0]), `${deporte} ${nivel}: la transición no puede pasar de la primera semana de base`);
   }
@@ -109,6 +112,10 @@ test('el mismo pedido da el mismo plan; con otra versión (seed) salen otras ses
   assert.equal(JSON.stringify(o), copia);
   const textos = new Set([0, 1, 2, 3, 4, 5].map(seed => B.armar(Object.assign({ seed }, o)).txt));
   assert.ok(textos.size >= 5, 'solo ' + textos.size + ' versiones distintas');
+  for (const deporte of B.DEPORTES) {
+    const v = new Set([0, 1, 2, 3, 4, 5].map(seed => B.armar({ deporte, nivel: 'Intermedio', fase: 'base', dias: 3, semanas: 4, seed }).txt));
+    assert.ok(v.size >= 5, `${deporte}: de 6 versiones solo salen ${v.size} distintas`);
+  }
   for (const dep of B.DEPORTES) {
     const r = B.armar({ deporte: dep, nivel: 'Avanzado', fase: 'construccion', dias: 5, semanas: 8, desnivel: 'ondulado', objetivo: 'competencia' });
     for (let w = 2; w <= 8; w++) r.sesiones.filter(s => s.semana === w).forEach(s => {
@@ -129,6 +136,29 @@ test('en un plan largo se usan todas las versiones de cada tipo de sesión y par
       assert.ok(Math.max(...usos) - Math.min(...usos) <= 3, `${deporte} · ${rol}: reparto muy desparejo (${usos})`);
     }
   }
+});
+
+test('puesta a punto (tapering): la frecuencia y la intensidad se mantienen mientras el volumen baja, y el rótulo le cuenta al socio qué pasa', () => {
+  for (const deporte of B.DEPORTES) {
+    const { r, f } = armar({ deporte, nivel: 'Avanzado', fase: 'puesta_a_punto', dias: 5, semanas: 6, desnivel: 'ondulado', objetivo: 'competencia', intensidad: 'exigente' });
+    const por = w => r.sesiones.filter(s => s.semana === w);
+    for (let w = 1; w <= 6; w++) {
+      assert.equal(por(w).length, 5, `${deporte} semana ${w}: la frecuencia no cambia`);
+      const q = por(w).filter(s => s.rol === 'calidad');
+      assert.ok(q.length >= 1 && q.every(s => s.intens !== 'suave'), `${deporte} semana ${w}: la sesión de calidad mantiene su intensidad (también en el tapering)`);
+    }
+    const t = f.semanas.map(s => totalDe(s.total));
+    assert.ok(t[3] >= t[0] * 0.95 && t[3] <= t[0] * 1.05, 'las semanas previas son a carga plena');
+    assert.ok(t[4] < t[3] && t[5] < t[4] && t[5] <= t[0] * 0.65, `${deporte}: ${t}`);
+    assert.match(f.semanas[0].etiqueta, /trabajo específico/);
+    assert.match(f.semanas[4].etiqueta, /bajamos el volumen y mantenemos el ritmo/);
+    assert.match(f.semanas[5].etiqueta, /última semana/);
+  }
+  // el profe ve en qué se apoya y el socio no
+  const r = B.armar({ deporte: 'Running', nivel: 'Intermedio', fase: 'puesta_a_punto', dias: 4, semanas: 4 });
+  assert.ok(r.diseno.some(e => e.id === 'taper' && e.base.some(b => /Mujika/.test(b))));
+  assert.ok(!B.armar({ deporte: 'Running', nivel: 'Intermedio', fase: 'base', dias: 4, semanas: 4 }).diseno.some(e => e.id === 'taper'));
+  assert.ok(!CITAS.test(r.txt) && !/Mujika|Bosquet/.test(r.txt) && !/afinación|afinamos/i.test(r.txt));
 });
 
 test('el nivel y la fase cambian las sesiones: el principiante no hace series fuertes y la transición no hace calidad', () => {
@@ -246,6 +276,13 @@ test('un deporte que no está en la lista o una etapa fuera de rango se acotan s
   assert.equal(a.opciones.semanas, 1);
   assert.equal(a.opciones.condicion, '');
   assert.equal(B.armar({ condicion: 'lca', etapa: 50 }).opciones.etapa, 4);
+  assert.equal(B.armar({ semanas: 99 }).opciones.semanas, 24);
+  assert.equal(B.armar({ semanas: 24 }).semanas.length, 24);
+  assert.equal(B.armar({ pasos: 'abc' }).opciones.pasos, 0);
+  assert.equal(B.armar({ pasos: 90000 }).opciones.pasos, 0);
+  assert.equal(B.armar({ pasos: 7260 }).opciones.pasos, 7500);
+  assert.ok(M.parsearFicha(B.armar({ pasos: 8000 }).txt).bases.ojo.some(x => /meta de pasos diarios: 8000/.test(x)));
+  assert.ok(!M.parsearFicha(B.armar({}).txt).bases.ojo.some(x => /pasos/.test(x)));
   assert.ok(M.parsearFicha(a.txt));
   assert.ok(B.armar({}).semanas.length === 8);
 });

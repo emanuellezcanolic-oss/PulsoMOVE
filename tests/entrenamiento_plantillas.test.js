@@ -112,3 +112,22 @@ test('hay un tope de plantillas y buscar plantillas no espera turno', () => {
   const nuevo = pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a1, plan: { txt: PLAN + '\nPR | 5\' | distinto' } }).data.plan;
   assert.equal(marcar(d, BELEN, nuevo.id, 'Una más').error, 'datos_invalidos');
 });
+
+test('un plan de la biblioteca guarda con qué variables se armó (solo las conocidas) y lo devuelve; si no viene de la biblioteca, queda vacío', () => {
+  const { d, a1 } = escenario();
+  const bib = { deporte: 'Running', nivel: 'Intermedio', fase: 'base', objetivo: 'salud', intensidad: 'suave', desnivel: 'plano', dias: 4, semanas: 8, condicion: 'sfp', etapa: 2, seed: 3 };
+  const r = pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a1, plan: { txt: PLAN + '\nPR | 5\' | otra cosa', dep: 'Running', obj: 'x', nivel: 'Intermedio', bib: JSON.stringify(Object.assign({ inyectado: '<script>', hack: 1 }, bib)) } });
+  assert.equal(r.ok, true);
+  assert.deepEqual(JSON.parse(r.data.plan.bib), bib);
+  assert.equal(pedir(d, LEO, { accion: 'entr_planes', atleta_id: a1 }).data.planes.find(p => p.id === r.data.plan.id).bib.includes('inyectado'), false);
+  // editar el texto no pierde el origen
+  const e = pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a1, plan: { id: r.data.plan.id, txt: PLAN + '\nPR | 6\' | editado a mano' } });
+  assert.deepEqual(JSON.parse(e.data.plan.bib), bib);
+  for (const malo of ['', 'no es json', '[1,2]', '"x"', '{}', null, 5]) {
+    const x = pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a1, plan: { txt: PLAN + '\nNOTA | ' + String(malo), dep: 'Running', bib: malo } });
+    assert.equal(x.ok, true);
+    assert.equal(x.data.plan.bib, '', 'valor raro: ' + malo);
+  }
+  const normal = pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a1, plan: { txt: PLAN + '\nNOTA | sin biblioteca', dep: 'Running' } });
+  assert.equal(normal.data.plan.bib, '');
+});

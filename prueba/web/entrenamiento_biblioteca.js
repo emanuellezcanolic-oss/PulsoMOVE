@@ -1,0 +1,415 @@
+// PulsoMOVE · Biblioteca de planes outdoor: categorías, piezas y algoritmo (Emanuel, 08/12/2026).
+//
+// En vez de guardar planes enteros, se guardan PIEZAS etiquetadas (sesiones con varias versiones cada una) y un algoritmo que arma el plan según las
+// variables elegidas: deporte, fase, nivel, objetivo, intensidad, desnivel, días, semanas y, si hace falta, una condición (lesión) con su etapa.
+// No usa IA ni red: sale al instante y siempre da el mismo resultado para las mismas variables (cambiando `seed` salen otras versiones).
+// Solo deportes cíclicos al aire libre y en pileta (correr, trail, bici, natación, caminata). Gimnasio y fuerza NO van acá: ya tienen su app.
+//
+// La estructura de cada sesión es siempre la misma del generador: entrada en calor (EC) · parte principal (PR) · vuelta a la calma (AF).
+// Lo del profe no va adentro del plan del socio (sin zonas, porcentajes, nombres de planificación ni citas). La evidencia en la que se apoya cada
+// condición vive en entrenamiento_condiciones.js y se le muestra al profe, nunca al socio.
+(function (raiz) {
+  const CND = (typeof require === 'function' && typeof module !== 'undefined' && module.exports) ? require('./entrenamiento_condiciones.js') : raiz.PulsoCondiciones;
+  const CONDICIONES = CND.CONDICIONES;
+
+  // ---------- Categorías ----------
+  const DEPORTES = ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking'];
+  const FASES = [['base', 'Preparación general · base'], ['construccion', 'Preparación específica'], ['puesta_a_punto', 'Puesta a punto (tapering)'], ['transicion', 'Transición · descanso activo']];
+  const NIVELES = ['Principiante', 'Intermedio', 'Avanzado'];
+  const OBJETIVOS = [['salud', 'Salud y constancia'], ['base', 'Base aeróbica'], ['rendimiento', 'Mejorar el rendimiento'], ['competencia', 'Prepararse para una prueba']];
+  const INTENSIDADES = [['suave', 'Suave'], ['mixta', 'Mixta'], ['exigente', 'Con calidad']];
+  const DESNIVELES = [['plano', 'Plano'], ['ondulado', 'Ondulado'], ['montana', 'Montaña']];
+  const DESNIVEL_DEFECTO = { 'Running': 'plano', 'Trail Running': 'ondulado', 'Ciclismo de Ruta': 'plano', 'Ciclismo MTB': 'ondulado', 'Natación': 'plano', 'Caminata / Trekking': 'plano' };
+  const INTENSIDAD_DE_OBJETIVO = { salud: 'suave', base: 'mixta', rendimiento: 'mixta', competencia: 'exigente' };
+  const ORDEN = { suave: 0, media: 1, alta: 2 };
+  const nombreDe = (lista, id) => (lista.find(x => x[0] === id) || [])[1] || id;
+  const ETIQUETAS = {   // lo que una sesión puede tener, y que una condición puede pedir que se evite
+    impacto: 'golpe contra el suelo (trote)', bajada: 'bajadas', subida: 'subidas', 'cadencia-baja': 'marcha pesada con pedaleo lento', braza: 'patada de pecho',
+    intervalos: 'series o intervalos fuertes', sprint: 'pasadas rápidas', tecnico: 'terreno técnico o irregular', cadencia: 'trabajo de pasos o pedaleo rápido',
+  };
+
+  // ---------- Tiempos: minutos totales de cada sesión en la primera semana, con entrada en calor y vuelta a la calma [Principiante, Intermedio, Avanzado] ----------
+  const TIEMPOS = {
+    'Running': { suave: [30, 40, 50], calidad: [35, 50, 60], larga: [45, 70, 100], tecnica: [30, 40, 45], recup: [25, 30, 35] },
+    'Ciclismo de Ruta': { suave: [45, 60, 80], calidad: [50, 70, 90], larga: [75, 120, 180], tecnica: [40, 55, 70], recup: [35, 45, 60] },
+    'Ciclismo MTB': { suave: [40, 60, 75], calidad: [45, 65, 85], larga: [70, 110, 160], tecnica: [40, 55, 65], recup: [30, 40, 50] },
+    'Natación': { suave: [25, 35, 45], calidad: [30, 40, 50], larga: [35, 50, 65], tecnica: [25, 35, 40], recup: [20, 25, 30] },
+    'Caminata / Trekking': { suave: [35, 50, 65], calidad: [40, 55, 70], larga: [60, 90, 150], tecnica: [30, 40, 50], recup: [25, 30, 40] },
+  };
+  TIEMPOS['Trail Running'] = {};
+  Object.keys(TIEMPOS.Running).forEach(r => { TIEMPOS['Trail Running'][r] = TIEMPOS.Running[r].map(x => Math.round(x * 1.1)); });
+
+  // Entrada en calor y vuelta a la calma de cada deporte: [minutos, texto]
+  const BASE_DEP = {
+    'Running': { ec: [8, 'caminata y trote muy suave'], af: [5, 'caminando y estirar suave'], ecTxt: ["8' de caminata y trote muy suave", 'movilidad de tobillos, rodillas y cadera'], afTxt: ["5' caminando", 'estirar suave lo que se trabajó'],
+      alt: 'si llueve o no llegás con el tiempo, hacé la mitad del tiempo caminando a paso firme' },
+    'Ciclismo de Ruta': { ec: [10, 'pedaleo muy suave, subiendo de a poco'], af: [5, 'pedaleo muy suave y estirar'], ecTxt: ["10' de pedaleo muy suave", 'subí la cadencia de a poco'], afTxt: ["5' de pedaleo muy suave", 'estirar suave piernas y espalda'],
+      alt: 'si hoy no hay bici o llueve, caminata a paso firme del mismo tiempo' },
+    'Natación': { ec: [8, 'nado suave alternando estilos'], af: [5, 'nado muy suave y estirar'], ecTxt: ["8' de nado suave alternando estilos", 'movilidad de hombros'], afTxt: ["5' de nado muy suave", 'estirar hombros y espalda'],
+      alt: 'si hoy no hay pileta, caminata a paso firme del mismo tiempo' },
+    'Caminata / Trekking': { ec: [5, 'caminata lenta y movilidad'], af: [5, 'caminata lenta y estirar'], ecTxt: ["5' de caminata lenta", 'movilidad de tobillos y cadera'], afTxt: ["5' de caminata lenta", 'estirar suave lo que se trabajó'],
+      alt: 'si hoy no llegás con el tiempo, dividilo en dos caminatas cortas durante el día' },
+  };
+  BASE_DEP['Trail Running'] = BASE_DEP.Running; BASE_DEP['Ciclismo MTB'] = BASE_DEP['Ciclismo de Ruta'];
+
+  // ---------- Piezas: las sesiones, con sus versiones ----------
+  // Cada pieza: dep (deportes), rol (suave, calidad, larga, tecnica, recup), id, nombre, tags, nivelMin (0 P, 1 I, 2 A), fases, desn (desniveles donde sirve),
+  // intens (suave, media, alta) y gen(minutosDeLaParteprincipal, contexto) → [[minutos, texto], ...] con los minutos sumando exactamente la parte principal.
+  const V = [];
+  const TODAS_FASES = ['base', 'construccion', 'puesta_a_punto', 'transicion'];
+  const def = (deps, rol, id, nombre, o, gen) => V.push(Object.assign({ deps, rol, id, nombre, tags: [], nivelMin: 0, fases: TODAS_FASES, desn: ['plano', 'ondulado', 'montana'], intens: 'suave' }, o, { gen }));
+  const HABLA = 'que puedas hablar de corrido', FRASES = 'hablás en frases cortas', DURO = 'solo podés decir palabras sueltas';
+  const T = (m, t) => [[m, t]];
+  // «n veces: a' de A y b' de B», con lo que sobra al principio como entrada en ritmo; si la sesión es muy corta para repetir, queda continua
+  function reps(m, a, b, ta, tb, entrada) {
+    let n = Math.floor(m / (a + b));
+    if (n < 2) return [[m, entrada || 'suave y parejo, entrando de a poco en ritmo']];
+    let sobra = m - n * (a + b);
+    if (sobra > 0 && sobra < 3) {   // un sobrante de 1 o 2 minutos no es una parte: se junta con una repetición, o la sesión queda continua
+      if (n <= 2) return [[m, entrada || 'suave y parejo, entrando de a poco en ritmo']];
+      n--; sobra += a + b;
+    }
+    const L = [];
+    if (sobra > 0) L.push([sobra, entrada || 'suave, entrando de a poco en ritmo']);
+    L.push([n * (a + b), `${n} veces: ${a}' ${ta} y ${b}' ${tb}`]);
+    return L;
+  }
+  const tercios = m => { const a = Math.round(m / 3), b = Math.round(m / 3); return [a, b, m - a - b]; };
+  const RUN = ['Running', 'Trail Running'], TRAIL = ['Trail Running'], RUTA_MTB = ['Ciclismo de Ruta', 'Ciclismo MTB'], MTB = ['Ciclismo MTB'], NAT = ['Natación'], CAM = ['Caminata / Trekking'];
+
+  // Trote y caminata alternados: se sube de a un escalón [minutos de trote, minutos de caminata]
+  const ESCALERA = [[1, 3], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [8, 2], [10, 2]];
+
+  // Correr
+  def(RUN, 'suave', 'run-suave', 'Rodaje suave continuo', { tags: ['impacto'] }, m => T(m, `trote suave y parejo, ${HABLA}`));
+  def(RUN, 'suave', 'run-suave-cad', 'Rodaje suave con pasos cortos', { tags: ['impacto', 'cadencia'] }, m => m >= 20 ? [[m - 8, `trote suave y parejo, ${HABLA}`], [8, 'pasos más cortos y rápidos, livianos, sin acelerar el ritmo']] : T(m, `trote suave y parejo, ${HABLA}`));
+  def(RUN, 'suave', 'run-suave-blando', 'Rodaje suave por terreno blando', { tags: ['impacto'] }, m => T(m, 'trote suave por tierra o pasto, eligiendo lo más blando del recorrido'));
+  def(RUN, 'suave', 'run-caminata-trote', 'Caminata y trote alternados', { tags: ['impacto'], especial: true }, (m, c) => {
+    const [t, cm] = ESCALERA[c.esc || 0], L = [];
+    let n = Math.max(1, Math.floor(m / (t + cm))), sobra = m - n * (t + cm);
+    if (sobra > 0 && sobra < 3) {
+      if (n === 1) return [[m, `${t}' de trote muy suave y el resto caminando a paso firme`]];
+      n--; sobra += t + cm;
+    }
+    if (sobra > 0) L.push([sobra, 'caminata a paso firme para que el cuerpo entre en calor']);
+    L.push([n * (t + cm), `${n} veces: ${t}' de trote muy suave y ${cm}' de caminata a paso firme`]);
+    return L;
+  });
+  def(RUN, 'calidad', 'run-fartlek', 'Fartlek (juego de ritmos)', { nivelMin: 1, intens: 'media', tags: ['impacto', 'intervalos'], fases: ['base', 'construccion'] }, (m, c) => reps(m, c.k >= 2 ? 3 : 2, 2, `algo más rápido (${FRASES})`, 'trote suave'));
+  def(RUN, 'calidad', 'run-series', 'Series cortas', { nivelMin: 1, intens: 'alta', tags: ['impacto', 'intervalos'], fases: ['construccion', 'puesta_a_punto'] }, (m, c) => reps(m, c.k >= 2 ? 2 : 1, 2, `rápido (${DURO})`, 'trote muy suave o caminata'));
+  def(RUN, 'calidad', 'run-sostenido', 'Trote a ritmo sostenido', { nivelMin: 1, intens: 'media', tags: ['impacto'], fases: ['base', 'construccion', 'puesta_a_punto'] }, m => {
+    if (m < 20) return T(m, `trote a ritmo sostenido (${FRASES})`);
+    const medio = Math.min(25, m - 10), sobra = m - medio, ini = Math.ceil(sobra / 2), fin = sobra - ini, L = [[ini, 'trote suave para entrar en ritmo'], [medio, `a ritmo sostenido (${FRASES})`]];
+    if (fin > 0) L.push([fin, 'trote suave para terminar']);
+    return L;
+  });
+  def(RUN, 'calidad', 'run-progresivo', 'Trote progresivo', { nivelMin: 1, intens: 'media', tags: ['impacto'], fases: ['base', 'construccion'] }, m => { if (m < 9) return T(m, 'trote suave y parejo'); const [a, b, c] = tercios(m); return [[a, 'trote suave'], [b, `un poco más rápido (${FRASES})`], [c, 'ritmo sostenido, sin llegar a ahogarte']]; });
+  def(RUN, 'calidad', 'run-cuestas', 'Cuestas', { nivelMin: 1, intens: 'alta', tags: ['impacto', 'subida', 'bajada', 'intervalos'], desn: ['ondulado', 'montana'], fases: ['base', 'construccion'] }, m => reps(m, 1, 2, `subiendo fuerte (${DURO})`, 'bajando trotando muy suave'));
+  def(RUN, 'larga', 'run-fondo', 'Fondo continuo', { tags: ['impacto'] }, m => T(m, 'trote suave y parejo; si hace falta, caminás 1 minuto cada 20 y seguís'));
+  def(RUN, 'larga', 'run-fondo-pausas', 'Fondo con pausas caminando', { tags: ['impacto'] }, m => T(m, 'trote suave; cada 15 minutos caminás 1 minuto y seguís, para llegar entero al final'));
+  def(RUN, 'larga', 'run-fondo-prog', 'Fondo progresivo', { nivelMin: 1, intens: 'media', tags: ['impacto'] }, m => m >= 30 ? [[m - 10, 'trote suave y parejo'], [10, `últimos 10 minutos un poco más rápido (${FRASES})`]] : T(m, 'trote suave y parejo'));
+  def(TRAIL, 'larga', 'trail-fondo', 'Fondo con desnivel', { nivelMin: 1, intens: 'media', tags: ['impacto', 'subida', 'bajada'], desn: ['ondulado', 'montana'] }, m => T(m, 'trote suave por senda con subidas y bajadas: las subidas empinadas se caminan a paso firme y las bajadas se hacen con pasos cortos y controlados'));
+  def(RUN, 'tecnica', 'run-cadencia', 'Cadencia y postura', { tags: ['impacto', 'cadencia'] }, m => reps(m, 1, 2, 'pasos cortos y rápidos, livianos, con el cuerpo erguido', 'trote suave como te salga'));
+  def(RUN, 'tecnica', 'run-pasadas', 'Técnica y pasadas', { nivelMin: 1, intens: 'media', tags: ['impacto', 'intervalos', 'sprint'] }, m => m >= 15 ? [[m - 6, 'trote suave y parejo'], [6, '6 veces: 15 segundos de pasada rápida y relajada y 45 segundos caminando']] : T(m, 'trote suave y parejo'));
+  def(TRAIL, 'tecnica', 'trail-bajada', 'Técnica de bajada', { nivelMin: 1, intens: 'media', tags: ['impacto', 'bajada', 'tecnico'], desn: ['ondulado', 'montana'] }, m => T(m, 'trote suave por terreno irregular y, en las bajadas, pasos cortos y livianos con la mirada unos metros adelante'));
+  def(RUN, 'tecnica', 'run-postura', 'Postura y respiración', { tags: ['impacto', 'cadencia'] }, m => T(m, 'trote suave llevando la atención a la postura: hombros sueltos, torso erguido y respiración rítmica (3 pasos al inspirar y 2 al exhalar)'));
+  def(RUN, 'tecnica', 'run-cuestas-suaves', 'Trote con cuestas cortas suaves', { tags: ['impacto', 'subida'], desn: ['ondulado', 'montana'], fases: ['base', 'construccion'] }, m => T(m, 'trote suave por un recorrido con subidas cortas: en las subidas, pasos cortos y el mismo esfuerzo, sin acelerar'));
+  def(RUN, 'recup', 'run-recup', 'Trote de recuperación', { tags: ['impacto'] }, m => T(m, 'trote muy suave, más lento de lo que te sale; si querés caminar un tramo, caminás'));
+  def(RUN, 'recup', 'run-recup-cam', 'Caminata de recuperación', {}, m => T(m, 'caminata suave y relajada, sin apuro'));
+  def(RUN, 'recup', 'run-recup-mov', 'Caminata y movilidad', {}, m => T(m, 'caminata tranquila parando cada 10 minutos a mover tobillos, rodillas y cadera'));
+
+  // Bici (ruta y MTB)
+  def(RUTA_MTB, 'suave', 'bici-rodaje', 'Rodaje suave', {}, m => T(m, `pedaleo cómodo y parejo, ${HABLA}`));
+  def(RUTA_MTB, 'suave', 'bici-liviano', 'Rodaje con pedaleo liviano', { tags: ['cadencia'] }, m => T(m, 'pedaleo liviano con un piñón cómodo y las piernas girando rápidas, sin hacer fuerza'));
+  def(RUTA_MTB, 'suave', 'bici-camino', 'Rodaje por camino tranquilo', {}, m => T(m, 'pedaleo cómodo por un camino con poco tránsito, disfrutando el recorrido'));
+  def(MTB, 'suave', 'mtb-senda', 'Rodaje suave por senda', { tags: ['tecnico'] }, m => T(m, 'pedaleo cómodo por una senda sin dificultades técnicas'));
+  def(RUTA_MTB, 'calidad', 'bici-cambios', 'Rodaje con cambios de ritmo suaves', { intens: 'media' }, m => reps(m, 2, 4, `un poco más de ritmo (${FRASES})`, 'pedaleo cómodo'));
+  def(RUTA_MTB, 'calidad', 'bici-sostenido', 'Tramos a ritmo sostenido', { nivelMin: 1, intens: 'media' }, (m, c) => reps(m, c.k >= 2 ? 10 : 8, 4, `a ritmo sostenido (${FRASES})`, 'pedaleo suave'));
+  def(RUTA_MTB, 'calidad', 'bici-intervalos', 'Intervalos fuertes', { nivelMin: 1, intens: 'alta', tags: ['intervalos'], fases: ['construccion', 'puesta_a_punto'] }, m => reps(m, 3, 3, `fuerte (${DURO})`, 'pedaleo suave'));
+  def(RUTA_MTB, 'calidad', 'bici-subidas', 'Subidas sentado', { nivelMin: 1, intens: 'media', tags: ['subida', 'bajada'], desn: ['ondulado', 'montana'] }, m => reps(m, 4, 3, 'subiendo sentado a ritmo sostenido', 'bajando y recuperando'));
+  def(RUTA_MTB, 'calidad', 'bici-fuerza', 'Marcha pesada con pedaleo lento', { nivelMin: 1, intens: 'media', tags: ['cadencia-baja'], fases: ['construccion', 'puesta_a_punto'] }, m => reps(m, 4, 3, 'con una marcha más pesada, pedaleando despacio y parejo', 'pedaleo suave'));
+  def(RUTA_MTB, 'larga', 'bici-larga', 'Salida larga', {}, m => T(m, 'pedaleo cómodo y parejo, a un ritmo que puedas sostener de principio a fin'));
+  def(RUTA_MTB, 'larga', 'bici-larga-tramos', 'Salida larga con tramos', { nivelMin: 1, intens: 'media' }, m => {
+    if (m < 60) return T(m, 'pedaleo cómodo y parejo');
+    const a = Math.round(m * 0.35), x = 36;
+    return [[a, 'pedaleo cómodo'], [x, `3 veces: 8' a ritmo sostenido (${FRASES}) y 4' suaves`], [m - a - x, 'pedaleo cómodo hasta terminar']];
+  });
+  def(RUTA_MTB, 'larga', 'bici-larga-ondulada', 'Salida larga con subidas', { tags: ['subida', 'bajada'], desn: ['ondulado', 'montana'] }, m => T(m, 'pedaleo cómodo por un recorrido con subidas: las subidas, sentado y a ritmo cómodo'));
+  def(MTB, 'larga', 'mtb-larga', 'Salida larga de senda', { nivelMin: 1, intens: 'media', tags: ['tecnico', 'subida', 'bajada'], desn: ['ondulado', 'montana'] }, m => T(m, 'pedaleo cómodo por senda; las subidas empinadas a ritmo cómodo y las bajadas con control'));
+  def(RUTA_MTB, 'tecnica', 'bici-pedaleo', 'Pedaleo redondo y cadencia', { tags: ['cadencia'] }, m => reps(m, 1, 3, 'piernas muy rápidas y livianas, sin rebotar sobre el asiento', 'pedaleo cómodo'));
+  def(RUTA_MTB, 'tecnica', 'bici-marchas', 'Pedaleo fluido y cambios de marcha', {}, m => T(m, 'pedaleo cómodo cambiando de marcha antes de cada subida o tramo, para que las piernas mantengan siempre el mismo ritmo'));
+  def(RUTA_MTB, 'tecnica', 'bici-curvas', 'Pedaleo parejo y curvas', {}, m => T(m, 'pedaleo cómodo practicando trayectorias suaves en las curvas, mirada al frente y pedales nivelados'));
+  def(MTB, 'tecnica', 'mtb-tecnica', 'Técnica de bajada y curvas', { nivelMin: 1, intens: 'media', tags: ['tecnico', 'bajada'] }, m => T(m, 'pedaleo suave hasta una bajada sin dificultad para practicar: mirada al frente, pedales nivelados, peso atrás y frenado suave, 5 o 6 repeticiones con recuperación'));
+  def(RUTA_MTB, 'recup', 'bici-recup', 'Rodaje de recuperación', {}, m => T(m, 'pedaleo muy suave con un piñón liviano, sin mirar el ritmo'));
+  def(RUTA_MTB, 'recup', 'bici-paseo', 'Paseo en bici', {}, m => T(m, 'paseo tranquilo en bici, a un ritmo con el que podrías charlar todo el tiempo'));
+  def(RUTA_MTB, 'recup', 'bici-recup-llano', 'Rodaje de recuperación por camino llano', {}, m => T(m, 'pedaleo muy tranquilo por un camino llano, soltando piernas y espalda'));
+
+  // Natación
+  def(NAT, 'suave', 'nat-continuo', 'Nado continuo suave', {}, m => T(m, 'nado continuo y cómodo, respirando parejo; si necesitás parar, pausas de 20 segundos'));
+  def(NAT, 'suave', 'nat-respiracion', 'Nado suave con respiración alternada', {}, m => T(m, 'nado cómodo respirando cada 3 brazadas, alternando el lado'));
+  def(NAT, 'suave', 'nat-tramos-largos', 'Nado en tramos largos suaves', {}, m => T(m, 'nado cómodo en tramos largos, con 20 segundos de pausa entre cada uno'));
+  def(NAT, 'suave', 'nat-espalda', 'Crol y espalda alternados', {}, m => T(m, 'nado suave alternando crol y espalda cada 4 minutos, respirando parejo'));
+  def(NAT, 'calidad', 'nat-juego', 'Juego de ritmos en el agua', { intens: 'media' }, m => reps(m, 2, 2, `nado más rápido (${FRASES} al parar)`, 'nado suave'));
+  def(NAT, 'calidad', 'nat-progresivo', 'Nado progresivo', { intens: 'media' }, m => { if (m < 9) return T(m, 'nado cómodo y parejo'); const [a, b, c] = tercios(m); return [[a, 'nado cómodo'], [b, `un poco más rápido (${FRASES} al parar)`], [c, 'nado a ritmo sostenido, sin llegar a ahogarte']]; });
+  def(NAT, 'calidad', 'nat-ritmo', 'Series a ritmo sostenido', { intens: 'media' }, m => reps(m, 4, 1, `nado a ritmo sostenido (${FRASES} al parar)`, 'nado muy suave'));
+  def(NAT, 'calidad', 'nat-cortas', 'Series cortas', { nivelMin: 1, intens: 'alta', tags: ['intervalos'] }, m => reps(m, 1, 1, `nado fuerte (${DURO})`, 'nado muy suave'));
+  def(NAT, 'larga', 'nat-largo', 'Nado largo continuo', {}, m => T(m, 'nado continuo y cómodo, con ritmo parejo de principio a fin'));
+  def(NAT, 'larga', 'nat-largo-estilos', 'Nado largo alternando estilos', { tags: ['braza'] }, m => T(m, 'nado cómodo cambiando de estilo cada 10 minutos (crol, espalda y pecho), con ritmo parejo'));
+  def(NAT, 'larga', 'nat-largo-pausas', 'Nado largo con pausas cortas', {}, m => T(m, 'nado cómodo; cada 8 minutos una pausa de 20 segundos para respirar y seguir'));
+  def(NAT, 'tecnica', 'nat-tecnica', 'Técnica de brazada y patada', {}, m => T(m, 'alternar 4 minutos de patada con tabla, 4 de brazada (con pull buoy si hay) y 4 de nado completo suave, hasta completar el tiempo'));
+  def(NAT, 'tecnica', 'nat-bilateral', 'Técnica de respiración bilateral', {}, m => T(m, 'nado cómodo respirando cada 3 brazadas, alternando el lado, y atención a que la cabeza gire sin levantarse'));
+  def(NAT, 'tecnica', 'nat-estilos', 'Nado combinando estilos', { tags: ['braza'] }, m => T(m, 'nado cómodo alternando crol, espalda y pecho, atendiendo a la técnica de cada uno'));
+  def(NAT, 'recup', 'nat-recup', 'Nado de recuperación', {}, m => T(m, 'nado muy suave alternando crol y espalda'));
+  def(NAT, 'recup', 'nat-recup-espalda', 'Espalda suave', {}, m => T(m, 'nado suave de espalda, soltando hombros y respiración'));
+  def(NAT, 'recup', 'nat-recup-patada', 'Patada suave y brazada cómoda', {}, m => T(m, 'patada suave con tabla y brazada cómoda, sin apuro'));
+
+  // Caminata y trekking
+  def(CAM, 'suave', 'cam-firme', 'Caminata a paso firme', {}, m => T(m, 'caminata a paso firme: podés hablar, pero no cantar'));
+  def(CAM, 'suave', 'cam-movilidad', 'Caminata y movilidad', {}, m => T(m, 'caminata cómoda, parando cada 10 minutos a mover cadera, hombros y espalda'));
+  def(CAM, 'suave', 'cam-paisaje', 'Caminata por un lugar lindo', {}, m => T(m, 'caminata cómoda por un lugar que te guste, sin mirar el reloj'));
+  def(CAM, 'calidad', 'cam-tramos', 'Caminata con tramos más rápidos', { intens: 'media' }, m => reps(m, 3, 2, `a paso rápido (${FRASES})`, 'a paso normal'));
+  def(CAM, 'calidad', 'cam-subidas', 'Caminata en subidas', { intens: 'media', tags: ['subida', 'bajada'], desn: ['ondulado', 'montana'] }, m => reps(m, 3, 3, 'subiendo a paso firme', 'bajando tranquilo o en plano'));
+  def(CAM, 'calidad', 'cam-intervalos', 'Caminata con intervalos', { nivelMin: 1, intens: 'media', tags: ['intervalos'] }, m => reps(m, 5, 2, `a paso muy rápido (${DURO})`, 'a paso suave'));
+  def(CAM, 'larga', 'cam-larga', 'Salida larga caminando', {}, m => T(m, 'caminata cómoda y pareja, con una pausa corta si la necesitás'));
+  def(CAM, 'larga', 'cam-larga-pausas', 'Salida larga con pausas', {}, m => T(m, 'caminata cómoda; cada 20 minutos una pausa de 2 minutos para estirar y recuperar'));
+  def(CAM, 'larga', 'cam-larga-desnivel', 'Trekking con desnivel', { intens: 'media', tags: ['subida', 'bajada', 'tecnico'], desn: ['ondulado', 'montana'] }, m => T(m, 'caminata por sendero con subidas y bajadas: las subidas a ritmo cómodo y las bajadas con pasos cortos y controlados'));
+  def(CAM, 'tecnica', 'cam-marcha', 'Marcha activa: braceo y zancada', {}, m => T(m, 'caminata a paso firme con el torso erguido, los brazos flexionados y pasos del largo que te resulte cómodo'));
+  def(CAM, 'tecnica', 'cam-pisada', 'Caminata con foco en la pisada', {}, m => T(m, 'caminata a paso firme apoyando primero el talón y rodando el pie hasta la punta, con pasos parejos y sin saltitos'));
+  def(CAM, 'tecnica', 'cam-pasos', 'Caminata contando pasos', { tags: ['cadencia'] }, m => T(m, 'caminata a paso firme; durante 1 minuto contá tus pasos y tratá de sostener ese ritmo parejo todo el tiempo'));
+  def(CAM, 'recup', 'cam-recup', 'Caminata suave y estirar', {}, m => T(m, 'caminata suave y relajada, parando a estirar suave si el cuerpo lo pide'));
+  def(CAM, 'recup', 'cam-recup-resp', 'Caminata y respiración', {}, m => T(m, 'caminata suave llevando el aire profundo hacia la panza, con los hombros sueltos'));
+  def(CAM, 'recup', 'cam-recup-2', 'Caminata muy tranquila', {}, m => T(m, 'caminata muy tranquila, a un paso más lento que el habitual'));
+
+  // En qué se apoyan las decisiones de diseño. Es para el profe (la biblioteca lo muestra); nunca va dentro del plan del socio.
+  // Las citas están escritas de memoria: confirmalas antes de usarlas como referencia.
+  const EVIDENCIA = [
+    { id: 'taper', tema: 'Puesta a punto (tapering)', texto: 'Bajar el volumen un 40-60% durante 1 a 3 semanas, de forma progresiva, manteniendo la intensidad y la frecuencia, mejora el rendimiento alrededor de un 2-3%.',
+      base: ['Mujika I, Padilla S. Scientific bases for precompetition tapering strategies. Med Sci Sports Exerc 2003;35:1182-1187.', 'Bosquet L et al. Effects of tapering on performance: a meta-analysis. Med Sci Sports Exerc 2007;39:1358-1365.', 'Mujika I (ed.). Tapering and Peaking for Optimal Performance. Human Kinetics, 2009.'] },
+    { id: 'fases', tema: 'Fases del plan (preparación general, específica, puesta a punto y transición)', texto: 'Organización clásica de la periodización: de lo general a lo específico, la competencia y un período de descanso activo.',
+      base: ['Matveev LP. Fundamentos del entrenamiento deportivo (periodización clásica).', 'Bompa TO, Haff GG. Periodization: Theory and Methodology of Training. Human Kinetics (5.ª ed.).'] },
+    { id: 'progresion', tema: 'Progresión de la carga', texto: 'Subir de a poco (alrededor de un 6% por semana en este armador) y evitar saltos bruscos. La «regla del 10%» tiene poco sustento directo: lo que se asocia con más lesiones son los aumentos muy grandes (por ejemplo más del 30% en una semana). Una semana de descarga cada cuatro es una práctica habitual con evidencia directa limitada.',
+      base: ['Nielsen RO et al. Excessive progression in weekly running distance and risk of running-related injuries. J Orthop Sports Phys Ther 2014;44:739-747.', 'Buist I et al. No effect of a graded training program on the number of running-related injuries in novice runners. Am J Sports Med 2010;38:248-257.', 'Gabbett TJ. The training-injury prevention paradox. Br J Sports Med 2016;50:273-280.'] },
+    { id: 'intensidad', tema: 'Distribución de la intensidad', texto: 'La mayor parte del volumen a intensidad baja y una porción menor a intensidad alta, según el nivel y la fase. En principiantes no hay sesiones de intensidad alta.',
+      base: ['Seiler S. What is best practice for training intensity and duration distribution in endurance athletes? Int J Sports Physiol Perform 2010;5:276-291.', 'Stöggl T, Sperlich B. Polarized training has greater impact on key endurance variables than threshold, high intensity, or high volume training. Front Physiol 2014;5:33.'] },
+  ];
+
+  // ---------- Algoritmo ----------
+  const clamp = (a, b, x) => Math.max(a, Math.min(b, x));
+  const m5 = x => Math.round(x / 5) * 5;
+  const CARGA = n => n - Math.floor(n / 4);   // semanas de carga (sin contar descargas) que hubo hasta la semana n
+  const horas = m => (m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : '') : m + "'");
+
+  function normalizar(o) {
+    o = o || {};
+    const dep = DEPORTES.indexOf(o.deporte) >= 0 ? o.deporte : 'Running';
+    const objetivo = OBJETIVOS.some(x => x[0] === o.objetivo) ? o.objetivo : 'salud';
+    const condicion = CONDICIONES[o.condicion] ? o.condicion : '';
+    return {
+      deporte: dep,
+      nivel: NIVELES.indexOf(o.nivel) >= 0 ? o.nivel : 'Principiante',
+      fase: FASES.some(x => x[0] === o.fase) ? o.fase : 'base',
+      objetivo: objetivo,
+      intensidad: INTENSIDADES.some(x => x[0] === o.intensidad) ? o.intensidad : INTENSIDAD_DE_OBJETIVO[objetivo],
+      desnivel: DESNIVELES.some(x => x[0] === o.desnivel) ? o.desnivel : DESNIVEL_DEFECTO[dep],
+      dias: clamp(2, 7, Math.round(Number(o.dias) || 4)),
+      semanas: clamp(1, 24, Math.round(Number(o.semanas) || 8)),
+      pasos: (Number(o.pasos) >= 2000 && Number(o.pasos) <= 30000) ? Math.round(Number(o.pasos) / 500) * 500 : 0,
+      condicion: condicion,
+      etapa: condicion ? clamp(1, CONDICIONES[condicion].etapas.length, Math.round(Number(o.etapa) || 1)) : 0,
+      seed: Math.abs(Math.round(Number(o.seed) || 0)) % 1000,
+    };
+  }
+
+  // Puesta a punto (tapering): las últimas 1 a 3 semanas bajan el volumen (de forma progresiva, más rápido al principio) hasta un 40-60% menos,
+  // y se mantienen la frecuencia y la intensidad. Antes de eso, las semanas son de trabajo específico a carga plena.
+  // Fuente: Mujika y Padilla 2003; Bosquet y cols. 2007 (metaanálisis); Mujika (ed.) 2009.
+  const TAPER = { 1: [0.55], 2: [0.75, 0.55], 3: [0.8, 0.65, 0.5] };
+  const semanasDeTaper = n => (n <= 2 ? n : (n <= 6 ? 2 : 3));
+  // Cuánto se hace cada semana (1 = la primera). Tres semanas que suben ~6% y una de descarga; la afinación baja de a poco; la transición es liviana y pareja.
+  function factorSemana(fase, w, n) {
+    if (fase === 'transicion') return 0.6;
+    if (fase === 'puesta_a_punto') { const t = semanasDeTaper(n), i = w - 1 - (n - t); return i < 0 ? 1 : TAPER[t][i]; }
+    if ((w - 1) % 4 === 3) return (1 + 0.06 * CARGA(w - 2)) * 0.75;
+    return 1 + 0.06 * CARGA(w - 1);
+  }
+  const esDescarga = (fase, w) => (fase === 'base' || fase === 'construccion') && (w - 1) % 4 === 3;
+
+  function rolesDe(dias, intens) {
+    const q = intens === 'suave' ? 'suave' : 'calidad', q2 = intens === 'exigente' ? 'calidad' : 'suave';
+    return { 2: [q, 'larga'], 3: ['suave', q, 'larga'], 4: ['suave', q, 'tecnica', 'larga'], 5: ['suave', q, 'suave', 'tecnica', 'larga'],
+      6: ['suave', q, 'recup', q2, 'tecnica', 'larga'], 7: ['suave', q, 'recup', q2, 'tecnica', 'larga', 'recup'] }[dias];
+  }
+
+  // A qué deporte toca cada día de la semana, y cuáles son los de caminata-trote
+  function depsDeLaSemana(op, roles, pol, trotes) {
+    const esRun = op.deporte === 'Running' || op.deporte === 'Trail Running';
+    const salida = roles.map(() => ({ dep: op.deporte, trote: false }));
+    if (!esRun) return salida;
+    const cruzado = i => (pol === 'principiante' ? 'Caminata / Trekking' : (i % 2 === 0 ? 'Caminata / Trekking' : 'Ciclismo de Ruta'));
+    if (pol === 'no') return salida.map((s, i) => ({ dep: cruzado(i), trote: false }));
+    if (pol === 'caminata-trote' || pol === 'principiante') {
+      let n = 0;
+      const ok = (i, ronda) => !salida[i].trote && !(i > 0 && salida[i - 1].trote) && !(i < salida.length - 1 && salida[i + 1].trote)
+        && (ronda === 1 ? ['suave', 'tecnica', 'calidad'].indexOf(roles[i]) >= 0 : roles[i] !== 'recup');
+      for (const ronda of [1, 2]) for (let i = 0; i < roles.length && n < trotes; i++) if (ok(i, ronda)) { salida[i].trote = true; n++; }
+      return salida.map((s, i) => s.trote ? s : { dep: cruzado(i), trote: false });
+    }
+    return salida;
+  }
+
+  // Número que depende de la versión, la semana y el día y que cambia mucho con cualquiera de los tres: así cada versión elige otras sesiones
+  function mezcla(seed, w, i) {
+    let h = Math.imul(seed + 1, 2654435761) ^ Math.imul(w + 1, 40503) ^ Math.imul(i + 1, 69069);
+    h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917);
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+
+  const PIEZAS = id => V.find(v => v.id === id);
+
+  function armar(opciones) {
+    const op = normalizar(opciones);
+    const k = NIVELES.indexOf(op.nivel);
+    const cond = op.condicion ? CONDICIONES[op.condicion] : null, et = cond ? cond.etapas[op.etapa - 1] : null;
+    const esRun = op.deporte === 'Running' || op.deporte === 'Trail Running';
+    // lo que se puede pedir como máximo
+    let tope = { suave: 'suave', mixta: 'media', exigente: 'alta' }[op.intensidad];
+    const bajar = c => { if (ORDEN[c] < ORDEN[tope]) tope = c; };
+    if (k === 0) bajar('media');
+    if (op.fase === 'base') bajar('media');
+    if (op.fase === 'transicion') bajar('suave');
+    if (et) bajar(et.maxIntens);
+    const evitar = et ? et.evitar : [];
+    const pol = et ? (esRun ? et.running : 'libre') : (esRun && k === 0 ? 'principiante' : 'libre');
+    const trotes = pol === 'caminata-trote' ? (et.trotes || 2) : (pol === 'principiante' ? Math.min(3, Math.ceil(op.dias / 2)) : 0);
+    const base = BASE_DEP[(pol === 'no') ? 'Caminata / Trekking' : op.deporte];
+    const L = [], semanas = [], sesiones = [], usos = {};
+    const roles0 = rolesDe(op.dias, tope === 'suave' ? 'suave' : op.intensidad);
+
+    // Las bases se escriben una vez, para este deporte
+    L.push('# BASES');
+    L.push('EC | ' + base.ecTxt.join(' | '));
+    L.push('AF | ' + base.afTxt.join(' | '));
+    const ojo = ['si algo molesta de una forma distinta a la de siempre, se corta ahí y se consulta', 'el ritmo es el de poder hablar de corrido: si no podés, bajalo'];
+    if (et) et.pautas.forEach(p => ojo.push(p));
+    if (op.pasos) ojo.push('meta de pasos diarios: ' + op.pasos + '; son los días entre sesiones y se suman al entrenamiento');
+    ojo.push('si aparece dolor en el pecho, mareo o falta de aire fuera de lo normal, se corta y se consulta con un médico');
+    L.push('OJO | ' + ojo.join(' | '));
+
+    let escPrev = -1;
+    for (let w = 1; w <= op.semanas; w++) {
+      const f = factorSemana(op.fase, w, op.semanas), descarga = esDescarga(op.fase, w);
+      let esc = Math.min(ESCALERA.length - 1, Math.floor(CARGA(w - 1) * 0.75));
+      if (descarga && escPrev >= 0) esc = Math.max(0, escPrev - 1);
+      escPrev = esc;
+      const roles = roles0.map(r => (r === 'calidad' && tope === 'suave') ? 'suave' : r);
+      const deps = depsDeLaSemana(op, roles, pol, trotes);
+      let total = 0, resto = 0;   // el redondeo a 5 minutos se reparte entre los días de la semana para que el total suba parejo
+      const dias = roles.map((rol, i) => {
+        const d = deps[i], dep = d.dep, b = BASE_DEP[dep];
+        // la pieza: la de caminata-trote si toca, o la menos usada y que no se repita con la semana anterior en el mismo día
+        let v;
+        if (d.trote) v = PIEZAS('run-caminata-trote');
+        else {
+          const cand = V.filter(x => x.deps.indexOf(dep) >= 0 && !x.especial && x.nivelMin <= k && x.fases.indexOf(op.fase) >= 0 && x.desn.indexOf(op.desnivel) >= 0
+            && ORDEN[x.intens] <= ORDEN[tope] && !x.tags.some(t => evitar.indexOf(t) >= 0));
+          const de = r => cand.filter(x => x.rol === r);
+          let c = de(rol); if (!c.length) c = de('suave'); if (!c.length) c = de('recup'); if (!c.length) c = cand;
+          if (!c.length) c = V.filter(x => x.id === 'cam-firme');
+          const previa = sesiones.length ? (sesiones.filter(s => s.semana === w - 1 && s.indice === i)[0] || {}).id : null;
+          const arranque = mezcla(op.seed, w, i) % c.length;
+          v = c.map((x, j) => ({ x, p: (usos[x.id] || 0) * 10 + (x.id === previa ? 100 : 0) + ((j - arranque + c.length) % c.length) })).sort((a, b2) => a.p - b2.p)[0].x;
+        }
+        usos[v.id] = (usos[v.id] || 0) + 1;
+        const tabla = TIEMPOS[d.trote ? op.deporte : dep] || TIEMPOS['Caminata / Trekking'];
+        const ideal = tabla[rol][k] * f * (et ? et.factor : 1) + resto;
+        let min = m5(ideal); resto = ideal - min;
+        if (et && et.maxMin) min = Math.min(min, et.maxMin);
+        const ecMin = d.trote ? BASE_DEP.Running.ec[0] : b.ec[0], afMin = d.trote ? BASE_DEP.Running.af[0] : b.af[0];
+        min = Math.max(Math.max(20, Math.floor((ecMin + afMin + 10) / 5) * 5), min);   // como mínimo, entrada en calor, vuelta a la calma y 10 minutos de trabajo
+        const bd = d.trote ? BASE_DEP.Running : b;
+        const partes = v.gen(min - ecMin - afMin, { k, w, esc, fase: op.fase });
+        total += min;
+        const nota = (et && et.cadencia && v.tags.indexOf('impacto') >= 0) ? 'usá el metrónomo o la app: tu cantidad de pasos por minuto subida de 5 a 10%, con pasos cortos y livianos' : '';
+        return { rol, v, min, ecMin, afMin, bd, partes, nota, dep: d.trote ? op.deporte : dep };
+      });
+      const etiqueta = op.fase === 'transicion' ? 'volvemos con calma, sin apuro'
+        : op.fase === 'puesta_a_punto' ? (w <= op.semanas - semanasDeTaper(op.semanas) ? 'trabajo específico, con todo el ritmo' : w === op.semanas ? 'última semana: poco volumen y buenas piernas para la prueba' : 'bajamos el volumen y mantenemos el ritmo')
+          : descarga ? 'aflojamos para asimilar' : w === 1 ? (et ? 'arrancamos con cuidado' : 'arrancamos: acomodamos el cuerpo') : (w - 1) % 4 === 2 ? 'la semana más fuerte del mes' : 'sumamos de a poco';
+      L.push('');
+      L.push('# SEMANA ' + w + ' | ' + horas(total) + ' | ' + etiqueta);
+      dias.forEach((s, i) => {
+        const letra = String.fromCharCode(65 + i);
+        L.push('DIA | ' + letra + ' | ' + s.min + "' | " + s.v.nombre);
+        L.push('EC | ' + s.ecMin + "' | " + s.bd.ec[1]);
+        s.partes.forEach(p => L.push('PR | ' + p[0] + "' | " + p[1]));
+        if (s.nota) L.push('NOTA | ' + s.nota);
+        L.push('ALT | ' + s.bd.alt);
+        L.push('AF | ' + s.afMin + "' | " + s.bd.af[1]);
+        sesiones.push({ semana: w, indice: i, letra, rol: s.rol, id: s.v.id, nombre: s.v.nombre, dep: s.dep, min: s.min, tags: s.v.tags.slice(), intens: s.v.intens });
+      });
+      semanas.push({ n: w, total: total, sesiones: dias.length, descarga: descarga });
+    }
+    return { txt: L.join('\n'), titulo: titulo(op), opciones: op, semanas: semanas, sesiones: sesiones, etiquetas: etiquetasDe(op), profe: profeDe(op), diseno: disenoDe(op) };
+  }
+
+  function titulo(op) {
+    op = normalizar(op);
+    const c = op.condicion ? ' · ' + CONDICIONES[op.condicion].nombre + ' (etapa ' + op.etapa + ')' : '';
+    return [op.deporte, op.nivel, nombreDe(FASES, op.fase), op.semanas + ' semanas', op.dias + ' días por semana'].join(' · ') + c;
+  }
+  function etiquetasDe(op) {
+    const e = [op.deporte, op.nivel, nombreDe(FASES, op.fase), nombreDe(OBJETIVOS, op.objetivo), 'Intensidad ' + nombreDe(INTENSIDADES, op.intensidad).toLowerCase(), 'Desnivel: ' + nombreDe(DESNIVELES, op.desnivel).toLowerCase(), op.dias + ' días', op.semanas + ' semanas'];
+    if (op.condicion) e.push(CONDICIONES[op.condicion].nombre);
+    return e;
+  }
+  // Qué evidencia de diseño aplica a este plan (para el profe)
+  function disenoDe(op) {
+    return EVIDENCIA.filter(e => e.id !== 'taper' || op.fase === 'puesta_a_punto').map(e => ({ id: e.id, tema: e.tema, texto: e.texto, base: e.base.slice() }));
+  }
+  // Lo que se le muestra al profe (nunca al socio): en qué se apoya, cuándo derivar y cuándo pasar a la etapa siguiente
+  function profeDe(op) {
+    if (!op.condicion) return null;
+    const c = CONDICIONES[op.condicion], e = c.etapas[op.etapa - 1];
+    return { condicion: op.condicion, nombre: c.nombre, zona: c.zona, resumen: c.resumen, etapa: op.etapa, etapaNombre: e.nombre, pasa: e.pasa, base: c.base.slice(), banderas: c.banderas.slice() };
+  }
+
+  // Cuánto se cambió un plan respecto del original (0-100): líneas que ya no están sobre el total. Sirve para recordarle al profe que lo personalice.
+  function porcentajeEditado(original, editado) {
+    const a = String(original || '').split('\n').map(x => x.trim()).filter(Boolean), b = String(editado || '').split('\n').map(x => x.trim()).filter(Boolean);
+    if (!a.length) return b.length ? 100 : 0;
+    let prev = new Array(b.length + 1).fill(0);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [0];
+      for (let j = 1; j <= b.length; j++) cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+      prev = cur;
+    }
+    const comunes = prev[b.length];
+    return Math.round(100 * (1 - comunes / Math.max(a.length, b.length)));
+  }
+
+  // ---------- Para la pantalla de la biblioteca ----------
+  function facetas() {
+    return { deportes: DEPORTES.slice(), fases: FASES.map(x => x.slice()), niveles: NIVELES.slice(), objetivos: OBJETIVOS.map(x => x.slice()), intensidades: INTENSIDADES.map(x => x.slice()),
+      desniveles: DESNIVELES.map(x => x.slice()), dias: [3, 4, 5], semanas: [4, 8, 12], condiciones: CND.lista(), etiquetasDeSesion: Object.assign({}, ETIQUETAS) };
+  }
+  // Planes modelo que cumplen los filtros (todos los campos son opcionales). Se arman recién cuando se abren: acá solo se listan sus variables.
+  function listar(f, limite) {
+    f = f || {};
+    const out = [], tope = limite || 60, uno = x => (x === undefined || x === '' ? null : x);
+    const pide = (v, lista) => (uno(v) ? [v] : lista);
+    for (const deporte of pide(f.deporte, DEPORTES)) for (const nivel of pide(f.nivel, NIVELES)) for (const fase of pide(f.fase, FASES.map(x => x[0])))
+      for (const objetivo of pide(f.objetivo, OBJETIVOS.map(x => x[0]))) for (const desnivel of pide(f.desnivel, deporte === 'Natación' ? ['plano'] : DESNIVELES.map(x => x[0])))
+        for (const dias of pide(f.dias, [3, 4, 5])) for (const semanas of pide(f.semanas, [4, 8, 12])) {
+          if (out.length >= tope) return out;
+          const o = { deporte, nivel, fase, objetivo, desnivel, dias: Number(dias), semanas: Number(semanas), condicion: f.condicion || '', etapa: f.etapa || 0, intensidad: f.intensidad };
+          const n = normalizar(o);
+          out.push({ opciones: n, titulo: titulo(n) + ' · ' + nombreDe(OBJETIVOS, n.objetivo).toLowerCase() + ' · ' + nombreDe(DESNIVELES, n.desnivel).toLowerCase(), etiquetas: etiquetasDe(n) });
+        }
+    return out;
+  }
+  function piezas() { return V.map(v => ({ id: v.id, nombre: v.nombre, deps: v.deps.slice(), rol: v.rol, tags: v.tags.slice(), nivelMin: v.nivelMin, intens: v.intens, fases: v.fases.slice(), desn: v.desn.slice(), especial: !!v.especial })); }
+
+  const exportar = { armar, normalizar, titulo, EVIDENCIA, etiquetasDe, porcentajeEditado, facetas, listar, piezas, DEPORTES, FASES, NIVELES, OBJETIVOS, INTENSIDADES, DESNIVELES, ETIQUETAS, CONDICIONES };
+  if (typeof module !== 'undefined' && module.exports) module.exports = exportar;
+  else raiz.PulsoBiblioteca = exportar;
+})(typeof window !== 'undefined' ? window : globalThis);
