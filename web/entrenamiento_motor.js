@@ -10,7 +10,7 @@ let _modelo="";
 let _cab={logo:"",profe:""};   // membrete de impresión: logo del club y quién imprime
 function usarCabecera(logo,profe){_cab={logo:String(logo||""),profe:String(profe||"")}}
 function getGroqModel(){return _modelo||GROQ_MODEL_FALLBACK}
-function usarModelo(m){_modelo=String(m||"")}
+function usarModelo(m){if(String(m||"")!==_modelo)_charsPorTok=3.4;_modelo=String(m||"")}
 function respuestaIA(r){
   const cuerpo=String((r&&r.cuerpo)||""), estado=Number(r&&r.estado)||0;
   const res={ok:estado>=200&&estado<300,status:estado,
@@ -309,9 +309,9 @@ const FORMATO_FICHA=`
 FORMATO DE SALIDA — respetalo línea por línea. No escribas nada fuera de él: ni introducción, ni comentarios, ni cierre.
 
 # BASES
-EC | paso | paso | paso
-AF | paso | paso
-OJO | cuidado | cuidado
+EC | 8' de trote o caminata suave | movilidad de tobillos, rodillas y cadera | 3 progresivos de 20 segundos
+AF | 5' caminando | estirar suave lo que se trabajó
+OJO | si algo molesta, se corta ahí | sin dolor no hay sesión
 
 # SEMANA 1 | duración total | qué le pasa al socio esa semana, en palabras comunes
 DIA | A | duración | nombre de la sesión
@@ -322,7 +322,7 @@ ALT | la versión alternativa
 AF | minutos | el de siempre
 
 ALT es la versión reducida de ESA sesión: menos series, menos tiempo, u otra superficie donde hacer el mismo trabajo. No son consejos generales ni advertencias de seguridad: nada de llevar agua, avisar a dónde vas, hidratarte, abrigarte ni usar protector. Si no tenés una alternativa de entrenamiento concreta, no pongas la línea.
-REGLAS: BASES va una sola vez al principio (entrada en calor, afloje y cuidados comunes). Los días son A, B, C, nunca lunes ni martes. EC + PR + AF suman exacto la duración del día. PR es UNA línea; si hay varios bloques separalos con ·. NOTA y ALT son opcionales: ALT solo en la sesión más dura y en la más larga. Si la entrada en calor cambia ese día, describila en vez de "la de siempre". Sin asteriscos, negritas, viñetas ni tablas.
+REGLAS: BASES va una sola vez al principio, escrita para ESTE socio y su deporte (el ejemplo de arriba es solo el formato) (entrada en calor, afloje y cuidados comunes). Los días son A, B, C, nunca lunes ni martes. EC + PR + AF suman exacto la duración del día. PR es UNA línea; si hay varios bloques separalos con ·. NOTA y ALT son opcionales: ALT solo en la sesión más dura y en la más larga. Si la entrada en calor cambia ese día, describila en vez de "la de siempre". Sin asteriscos, negritas, viñetas ni tablas.
 
 EJEMPLO:
 DIA | B | 45' | Cuestas
@@ -334,6 +334,8 @@ AF | 5' | el de siempre`;
 
 /* Convierte el texto del modelo en una estructura. Devuelve null si no vino
    en formato ficha, para poder caer al render de siempre. */
+// Si el modelo copia el formato sin completarlo («paso», «cuidado»), eso no es contenido y no se dibuja
+const esItemReal=x=>!!x&&!/^(paso|pasos|cuidado|cuidados)$/i.test(String(x).trim());
 function parsearFicha(txt){
   const out={bases:{ec:[],af:[],ojo:[]},semanas:[]};
   let sem=null, dia=null;
@@ -345,9 +347,9 @@ function parsearFicha(txt){
     const c=l.split("|").map(x=>x.trim());
     const tag=(c[0]||"").toUpperCase().replace("Í","I");
     if(tag==="DIA"&&sem){ dia={letra:c[1]||"",total:c[2]||"",nombre:c[3]||"",ec:null,pr:[],nota:"",alt:"",af:null}; sem.dias.push(dia); return; }
-    if(tag==="EC"){ dia?dia.ec={min:c[1]||"",txt:c.slice(2).join(" · ")}:out.bases.ec=c.slice(1).filter(Boolean); return; }
-    if(tag==="AF"){ dia?dia.af={min:c[1]||"",txt:c.slice(2).join(" · ")}:out.bases.af=c.slice(1).filter(Boolean); return; }
-    if(tag==="OJO"&&!dia){ out.bases.ojo=c.slice(1).filter(Boolean); return; }
+    if(tag==="EC"){ dia?dia.ec={min:c[1]||"",txt:c.slice(2).join(" · ")}:out.bases.ec=c.slice(1).filter(esItemReal); return; }
+    if(tag==="AF"){ dia?dia.af={min:c[1]||"",txt:c.slice(2).join(" · ")}:out.bases.af=c.slice(1).filter(esItemReal); return; }
+    if(tag==="OJO"&&!dia){ out.bases.ojo=c.slice(1).filter(esItemReal); return; }
     if(tag==="PR"&&dia){ dia.pr.push({min:c[1]||"",txt:c.slice(2).join(" · ")}); return; }
     if(tag==="NOTA"&&dia){ dia.nota=c.slice(1).join(" "); return; }
     if(tag==="ALT"&&dia){ dia.alt=c.slice(1).join(" "); return; }
@@ -473,6 +475,11 @@ const GROQ_MAX_429=4;
 const ESPERA_MAX_MS=150000;  // 2 min 30 de espera acumulada como mucho
 let _limiteReal=8000;        // lo que Groq informe que permite la cuenta
 
+// «Request too large … Limit 8000, Requested 8708»: un solo pedido que no entra en el minuto, por más que se espere
+function leerExceso(msg){
+  const m=/Limit\s+(\d+),\s*(?:Used\s+\d+,\s*)?Requested\s+(\d+)/i.exec(msg||"");
+  return m?{limite:+m[1],pedido:+m[2]}:null;
+}
 function leerLimites(msg){
   const m=/Limit\s+(\d+),\s*Used\s+(\d+),\s*Requested\s+(\d+)/i.exec(msg||"");
   if(!m) return null;
@@ -494,8 +501,21 @@ async function esperarConCuenta(seg,motivo){
 }
 async function pedirAGroq(key,msgs,maxTok){
   const arranque=Date.now();
-  for(let r=0;;r++){
-    const res=respuestaIA(await _H.llamarIA("chat",{model:getGroqModel(),max_tokens:maxTok||GROQ_MAX_TOKENS,temperature:0.3,messages:msgs}));
+  let r=0, rechazos=0;
+  for(;;){
+    const salida=maxTok||GROQ_MAX_TOKENS;
+    const res=respuestaIA(await _H.llamarIA("chat",{model:getGroqModel(),max_tokens:salida,temperature:0.3,messages:msgs}));
+    // No entra en el minuto: se aprende cuánto pesa de verdad y se reintenta con una salida más corta, en vez de rendirse
+    if(res.status===413&&rechazos<2){
+      let d={};try{d=await res.clone().json()}catch{}
+      const ex=leerExceso(d&&d.error&&d.error.message);
+      if(ex){
+        aprenderTokenizador(msgs,ex.pedido-salida);
+        const nueva=salida-(ex.pedido-ex.limite)-150;
+        if(nueva>=700){maxTok=nueva;rechazos++;continue;}
+      }
+      return res;
+    }
     if(res.status!==429) return res;
     let d={};try{d=await res.clone().json()}catch{}
     const msg=d&&d.error&&d.error.message;
@@ -507,6 +527,7 @@ async function pedirAGroq(key,msgs,maxTok){
     await esperarConCuenta(seg,
       info?`Groq: usaste ${info.usado} de ${info.limite} tokens este minuto. Sigo en`
           :"Groq llegó a su límite por minuto. Sigo en");
+    r++;
   }
 }
 
@@ -546,7 +567,17 @@ const GROQ_TPM=8000;            // plan gratuito on_demand
 const MARGEN_TPM=7200;          // aire para no rozar el límite
 const TOPE_SALIDA=4000;
 
-const estTok=t=>Math.ceil(String(t||"").length/3.4);
+/* Cuántas letras entran en un token depende del modelo: con otro modelo el mismo texto pesa hasta 20% más y el pedido pasa del límite
+   (en una generación real: Limit 8000, Requested 8708). El primer valor es el de siempre; si Groq rechaza un pedido, dice cuánto pidió de
+   verdad y de ahí se aprende el real para todos los cálculos siguientes. Solo baja (más prudente), nunca sube. */
+let _charsPorTok=3.4;
+const estTok=t=>Math.ceil(String(t||"").length/_charsPorTok);
+function reiniciarCalibracion(){_charsPorTok=3.4}
+function aprenderTokenizador(msgs,entradaReal){
+  if(!(entradaReal>200))return;
+  const letras=msgs.reduce((n,m)=>n+String(m.content||"").length+4,0);
+  _charsPorTok=Math.max(1.8,Math.min(_charsPorTok,letras/entradaReal));
+}
 
 function planificarTramos(semN,dias,tokEntrada){
   // Una sesión en formato ficha ocupa ~60 tokens. Con 90 hay 50% de margen y,
@@ -905,7 +936,7 @@ async function groqErrorMsg(res){
   if(res.status===401)return "La clave de la IA del club no es válida o fue revocada (401). Avisale a Emanuel para que cargue una nueva.";
   if(res.status===403)return "La key no tiene permisos para este modelo (403). "+m;
   if(res.status===404)return "El modelo "+getGroqModel()+" ya no está disponible (404). Se busca otro solo: probá de nuevo. "+m;
-  if(res.status===413||res.status===422)return "El pedido es demasiado largo para el modelo. Acortá las notas del atleta. "+m;
+  if(res.status===413||res.status===422)return "El pedido es demasiado largo para el límite por minuto de la IA, aun después de achicarlo. Probá con menos semanas o acortá las notas del atleta. "+m;
   if(res.status===429){
     const lim=leerLimites(m);
     return "Tu cuenta de Groq llegó al límite de tokens por minuto"+
@@ -1082,6 +1113,7 @@ function auditarPlan(txt,ctx){
   av.push(...auditarRecursos(txt,ctx));
   av.push(...auditarJergaDeProfe(txt));
   av.push(...auditarRelleno(txt));
+  if(/^\s*(EC|AF|OJO)\s*\|\s*(paso|cuidado)\s*(\||$)/im.test(txt)) av.push("Las bases (entrada en calor, afloje y cuidados) salieron sin completar: pedí el plan de nuevo o escribilas a mano en «Corregir texto».");
   if(/^principiante/i.test(ctx.nivel||"")){
     const j=txt.match(/\bFTP\b|\bTSS\b|\bVO2\s?m[áa]x\b|%\s*FC\s?m[áa]x|\bZ[1-5]\b|\bvatios\b|\bumbral\b/gi)||[];
     const u=[...new Set(j.map(x=>x.toUpperCase()))];
@@ -1127,7 +1159,7 @@ function cabeceraImpresion(a,dep,obj){
 function generar(modo,P,H){return generarPlan(modo,P,H)}
 const exportar={generar,usarModelo,usarCabecera,elegirModelo,GROQ_MODEL_EXCLUDE,GROQ_MODEL_FALLBACK,parsearFicha,renderFicha,mdToHtml,corregirAnglicismos,auditarPlan,panelRevision,cabeceraImpresion,
   contarSemanas,isFieldSport,FIELD_SPORTS,edad,wtotal,calcACWR,esc,bloqueNivel,groqErrorMsgDe:groqErrorMsg,leerLimites,
-  _afinacion:{planificarTramos,salidaParaTramo,salidaQueEntra,estTok,MARGEN_TPM,TOPE_SALIDA,GROQ_TPM}};
+  _afinacion:{reiniciarCalibracion,calibracion:()=>_charsPorTok,planificarTramos,salidaParaTramo,salidaQueEntra,estTok,MARGEN_TPM,TOPE_SALIDA,GROQ_TPM}};
 if (typeof module !== 'undefined' && module.exports) module.exports = exportar;
 else raiz.PulsoMotor = exportar;
 })(typeof window !== 'undefined' ? window : globalThis);
