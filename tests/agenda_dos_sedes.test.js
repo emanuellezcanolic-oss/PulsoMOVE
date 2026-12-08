@@ -31,7 +31,8 @@ test('los puntos usados en Lago Puelo no le sacan cupo al profe en El Bolsón', 
   assert.deepEqual(bolson.horas.map(h => h.hora), ['20:00', '21:00']);
   const puelo = dia(d, 'puelo');
   assert.equal(puelo.usados, 3);
-  assert.equal(puelo.horas.length, 0);      // en Puelo sí llegó al tope
+  assert.equal(puelo.lleno, true);      // en Puelo sí llegó al tope (avisa, no bloquea)
+  assert.equal(bolson.lleno, false);
   assert.equal(pedir(d, RECE.dni, { accion: 'agenda_guardar', fecha: MIERCOLES, sede: 'bolson', tipo: 'ingreso', hora: '20:00', profe_dni: EMA.dni, socio_nombre: 'Tres Inventado', telefono: '2944 123456' }).ok, true);
 });
 
