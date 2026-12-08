@@ -108,7 +108,7 @@
 
     // Pedidos que solo leen: si ya hay uno igual en camino, se espera ese en vez de mandar otro (03/12/2026). Con el servidor lento los
     // refrescos de fondo se amontonaban; la respuesta es la misma, así que para quien usa la app no cambia nada.
-    const SOLO_LEEN = ['chat_novedad', 'fichajes_ver', 'mi_dia', 'mis_tareas', 'panel_control', 'agenda_avisos', 'agenda_dia', 'sede', 'rendimiento', 'consultas_ver', 'pase_ver', 'ocupacion_ver', 'calendario_ver', 'profe_tareas', 'chat_listar', 'espera_ver', 'liquidacion_ver'];
+    const SOLO_LEEN = ['chat_novedad', 'fichajes_ver', 'mi_dia', 'mis_tareas', 'panel_control', 'dia_recepcion', 'agenda_avisos', 'agenda_dia', 'sede', 'rendimiento', 'consultas_ver', 'pase_ver', 'ocupacion_ver', 'calendario_ver', 'profe_tareas', 'chat_listar', 'espera_ver', 'liquidacion_ver'];
     const enCamino = {};
     function llamar(accion, datos) {
       if (SOLO_LEEN.indexOf(accion) < 0) return llamarYa(accion, datos);
