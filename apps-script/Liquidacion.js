@@ -474,6 +474,28 @@ function coberturaGuardar(req, deps) {
   return { id: fila.id };
 }
 
+// Carga desde la PC (clave de carga) de coberturas ya acordadas, por ejemplo unas vacaciones (Emanuel, 08/12/2026).
+// No pisa nada: si ese día esa persona ya tiene anotada la cobertura de ese titular, se saltea.
+function cargarCoberturas(req, deps) {
+  exigirClave(req, deps);
+  if (!Array.isArray(req.filas) || !req.filas.length || req.filas.length > 60) falla('datos_invalidos');
+  const usuarios = deps.repo.leer('usuarios');
+  const recepcion = dni => usuarios.find(u => u.dni === normalizarDni(dni) && esVerdad(u.activo) && tieneRol(u, 'recepcion'));
+  const filas = deps.repo.leer('coberturas');
+  const ts = new Date(deps.ahora()).toISOString();
+  let nuevas = 0, repetidas = 0;
+  req.filas.forEach(f => {
+    const fecha = liqFecha(f && f.fecha), cubre = f && recepcion(f.cubre_dni), titular = f && recepcion(f.titular_dni), horas = liqNumero(f && f.horas, 0.5, 16);
+    if (!fecha || !cubre || !titular || cubre.dni === titular.dni || horas == null) falla('datos_invalidos');
+    if (filas.some(c => c.fecha === fecha && c.cubre_dni === cubre.dni && c.titular_dni === titular.dni)) { repetidas++; return; }
+    filas.push({ id: 'C-' + deps.aleatorio(6), fecha: fecha, titular_dni: titular.dni, cubre_dni: cubre.dni, horas: String(horas),
+      descuenta: f.descuenta === false ? 'false' : 'true', motivo: 'Otro', nota: texto(f.nota).slice(0, 200), creado_por: 'PC', actualizado: ts });
+    nuevas++;
+  });
+  if (nuevas) deps.repo.escribir('coberturas', filas);
+  return { nuevas: nuevas, repetidas: repetidas };
+}
+
 function coberturaBorrar(req, deps) {
   const { usuario, usuarios } = exigirCoordinacionCob(req, deps);
   const filas = deps.repo.leer('coberturas');

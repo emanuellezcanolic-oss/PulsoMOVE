@@ -1659,6 +1659,7 @@ const ACCIONES = {
   contacto_extra_socios: contactoExtraSocios,
   cargar_tareas: cargarTareas,
   reasignar_tareas: reasignarTareas,
+  cargar_coberturas: (r, d) => cargarCoberturas(r, d),
   bajar_registro: bajarRegistro,
   usuarios_resumen: usuariosResumen,
   sede: vistaSede,
