@@ -20,7 +20,7 @@
   const INTENSIDADES = [['suave', 'Suave'], ['mixta', 'Mixta'], ['exigente', 'Con calidad']];
   const DESNIVELES = [['plano', 'Plano'], ['ondulado', 'Ondulado'], ['montana', 'Montaña']];
   const DESNIVEL_DEFECTO = { 'Running': 'plano', 'Trail Running': 'ondulado', 'Ciclismo de Ruta': 'plano', 'Ciclismo MTB': 'ondulado', 'Natación': 'plano', 'Caminata / Trekking': 'plano' };
-  const INTENSIDAD_DE_OBJETIVO = { salud: 'suave', base: 'mixta', rendimiento: 'mixta', competencia: 'exigente' };
+  const INTENSIDAD_DE_OBJETIVO = { salud: 'mixta', base: 'mixta', rendimiento: 'mixta', competencia: 'exigente' };
   const PASOS = 'Día de pasos';   // un día que no se mide en kilómetros ni en series sino en cantidad de pasos del día (la persona los cuenta con su celular o reloj)
   const AGENDA_OPCIONES = DEPORTES.concat([PASOS]);
   const corre = d => d === 'Running' || d === 'Trail Running';
@@ -46,11 +46,11 @@
   // Entrada en calor y vuelta a la calma de cada deporte: [minutos, texto]
   const BASE_DEP = {
     'Running': { ec: [8, 'caminata y trote muy suave'], af: [5, 'caminando y estirar suave'], ecTxt: ["8' de caminata y trote muy suave", 'movilidad de tobillos, rodillas y cadera'], afTxt: ["5' caminando", 'estirar suave lo que se trabajó'],
-      alt: 'si llueve o no llegás con el tiempo, hacé la mitad del tiempo caminando a paso firme' },
+      alt: 'si hoy el cuerpo no da, hacé la mitad del tiempo, caminando o trotando muy suave' },
     'Ciclismo de Ruta': { ec: [10, 'pedaleo muy suave, subiendo de a poco'], af: [5, 'pedaleo muy suave y estirar'], ecTxt: ["10' de pedaleo muy suave", 'subí la cadencia de a poco'], afTxt: ["5' de pedaleo muy suave", 'estirar suave piernas y espalda'],
-      alt: 'si hoy no hay bici o llueve, caminata a paso firme del mismo tiempo' },
+      alt: 'si hoy el cuerpo no da, hacé la mitad del tiempo pedaleando muy suave' },
     'Natación': { ec: [8, 'nado suave alternando estilos'], af: [5, 'nado muy suave y estirar'], ecTxt: ["8' de nado suave alternando estilos", 'movilidad de hombros'], afTxt: ["5' de nado muy suave", 'estirar hombros y espalda'],
-      alt: 'si hoy no hay pileta, caminata a paso firme del mismo tiempo' },
+      alt: 'si hoy el cuerpo no da, hacé la mitad del tiempo nadando muy suave' },
     'Caminata / Trekking': { ec: [5, 'caminata lenta y movilidad'], af: [5, 'caminata lenta y estirar'], ecTxt: ["5' de caminata lenta", 'movilidad de tobillos y cadera'], afTxt: ["5' de caminata lenta", 'estirar suave lo que se trabajó'],
       alt: 'si hoy no llegás con el tiempo, dividilo en dos caminatas cortas durante el día' },
   };
@@ -91,6 +91,19 @@
     L.push([n * (tiempo + pausa), `${n} veces: ${texto}, con ${pausa}' de pausa caminando`]);
     return L;
   }
+  // Repeticiones de duración fija (el texto cuenta cómo se reparten adentro): «n veces: …». Lo que sobra al principio se pedalea suave.
+  function ciclos(m, ciclo, tope, texto, entrada) {
+    let n = Math.min(tope, Math.floor(m / ciclo));
+    if (n < 2) return [[m, entrada || 'pedaleo suave y parejo, entrando de a poco en ritmo']];
+    let sobra = m - n * ciclo;
+    if (sobra > 0 && sobra < 3 && n > 2) { n--; sobra += ciclo; }
+    const L = [];
+    if (sobra > 0) L.push([sobra, entrada || 'pedaleo suave, entrando de a poco en ritmo']);
+    L.push([n * ciclo, `${n} veces: ${texto}`]);
+    return L;
+  }
+  // Un bloque de duración fija al final de la parte principal (con calentamiento suave antes); si la sesión es muy corta, queda continua
+  const bloque = (m, fijo, texto, entrada, corto) => (m >= fijo + 8 ? [[m - fijo, entrada || 'pedaleo suave, subiendo de a poco el ritmo'], [fijo, texto]] : T(m, corto || 'pedaleo cómodo y parejo'));
   const tercios = m => { const a = Math.round(m / 3), b = Math.round(m / 3); return [a, b, m - a - b]; };
   const RUN = ['Running', 'Trail Running'], TRAIL = ['Trail Running'], RUTA_MTB = ['Ciclismo de Ruta', 'Ciclismo MTB'], MTB = ['Ciclismo MTB'], NAT = ['Natación'], CAM = ['Caminata / Trekking'];
 
@@ -167,6 +180,29 @@
   def(RUTA_MTB, 'suave', 'bici-liviano', 'Rodaje con pedaleo liviano', { tags: ['cadencia'] }, m => T(m, 'pedaleo liviano con un piñón cómodo y las piernas girando rápidas, sin hacer fuerza'));
   def(RUTA_MTB, 'suave', 'bici-camino', 'Rodaje por camino tranquilo', {}, m => T(m, 'pedaleo cómodo por un camino con poco tránsito, disfrutando el recorrido'));
   def(MTB, 'suave', 'mtb-senda', 'Rodaje suave por senda', { tags: ['tecnico'] }, m => T(m, 'pedaleo cómodo por una senda sin dificultades técnicas'));
+  // Cambios de ritmo en la bici: son las estructuras habituales del ciclismo (picos, pirámides, escaleras, series cortas, sprints, cadencia),
+  // contadas con la prueba del habla en lugar de vatios o zonas, así sirven sin potenciómetro.
+  def(RUTA_MTB, 'suave', 'bici-marchas-suave', 'Rodaje con cambios de marcha', { tags: ['cadencia-baja'] }, m => T(m, 'pedaleo cómodo cambiando de marcha cada 5 minutos: una más pesada, una más liviana, siempre con el mismo esfuerzo'));
+  def(RUTA_MTB, 'calidad', 'bici-picos', 'Rodaje con picos cortos', { intens: 'media' }, m => ciclos(m, 5, 8, `30 segundos de pico más rápido (${FRASES}) y 4 minutos y medio de pedaleo suave`));
+  def(RUTA_MTB, 'calidad', 'bici-fartlek', 'Fartlek en bici', { intens: 'media', fases: ['base', 'construccion', 'puesta_a_punto'] }, m => reps(m, 2, 3, `más rápido, a gusto (${FRASES})`, 'pedaleo suave'));
+  def(RUTA_MTB, 'calidad', 'bici-piramide', 'Pirámide de esfuerzos', { nivelMin: 1, intens: 'media', fases: ['base', 'construccion', 'puesta_a_punto'] },
+    m => bloque(m, 17, `1, 2, 3, 2 y 1 minutos a ritmo sostenido (${FRASES}), con 2 minutos de pedaleo suave entre cada uno`, null, `pedaleo cómodo con algunos tramos a ritmo sostenido (${FRASES})`));
+  def(RUTA_MTB, 'calidad', 'bici-escalera-ritmo', 'Escalera de ritmo', { nivelMin: 1, intens: 'media', fases: ['base', 'construccion', 'puesta_a_punto'] },
+    m => bloque(m, 23, `5, 4, 3, 2 y 1 minutos, cada uno un poco más fuerte que el anterior (de frases cortas a palabras sueltas), con 2 minutos de pedaleo suave entre cada uno`, null, `pedaleo cómodo con tramos cada vez más fuertes`));
+  def(RUTA_MTB, 'calidad', 'bici-largos', 'Tramos largos a ritmo sostenido', { nivelMin: 1, intens: 'media' }, (m, c) => reps(m, c.k >= 2 ? 15 : 12, 4, `a ritmo sostenido (${FRASES})`, 'pedaleo suave'));
+  def(RUTA_MTB, 'calidad', 'bici-treinta', 'Series de 30 segundos', { nivelMin: 1, intens: 'alta', tags: ['intervalos'], fases: ['construccion', 'puesta_a_punto'] }, m => {
+    if (m < 12) return T(m, 'pedaleo cómodo y parejo');
+    const bloques = Math.max(1, Math.min(3, Math.floor((m + 4) / 12))), usado = bloques * 8 + (bloques - 1) * 4, L = [];
+    if (m - usado > 0) L.push([m - usado, 'pedaleo suave, subiendo de a poco el ritmo']);
+    L.push([usado, `${bloques} ${bloques === 1 ? 'bloque' : 'bloques'} de 8 repeticiones: 30 segundos fuerte (${DURO}) y 30 segundos suave` + (bloques > 1 ? ', con 4 minutos de pedaleo suave entre bloques' : '')]);
+    return L;
+  });
+  def(RUTA_MTB, 'calidad', 'bici-sprints', 'Sprints cortos', { nivelMin: 1, intens: 'alta', tags: ['intervalos', 'sprint'], fases: ['construccion', 'puesta_a_punto'] }, m => ciclos(m, 3, 8, '10 segundos de sprint, lo más fuerte que puedas, y casi 3 minutos de pedaleo muy suave para recuperarte del todo'));
+  def(RUTA_MTB, 'calidad', 'bici-alternado', 'Alternando ritmo sostenido y más fuerte', { nivelMin: 2, intens: 'alta', tags: ['intervalos'], fases: ['construccion', 'puesta_a_punto'] },
+    m => ciclos(m, 4, 6, `3 minutos a ritmo sostenido (${FRASES}) y 1 minuto bastante más fuerte (${DURO}), sin parar`));
+  def(RUTA_MTB, 'tecnica', 'bici-cadencia-escalera', 'Escalera de cadencia', { tags: ['cadencia'] }, m => bloque(m, 12, '4 veces: 3 minutos subiendo la cadencia cada minuto (cómoda, rápida, muy rápida) con el mismo esfuerzo y sin rebotar en el asiento', null, 'pedaleo cómodo, subiendo la cadencia de a poco cada 5 minutos'));
+  def(RUTA_MTB, 'larga', 'bici-larga-picos', 'Salida larga con picos', { intens: 'media' }, m => ciclos(m, 15, 8, `14 minutos de pedaleo cómodo y 1 minuto más rápido (${FRASES})`, 'pedaleo cómodo y parejo'));
+  def(MTB, 'calidad', 'mtb-tramos-rapidos', 'Senda con tramos rápidos', { nivelMin: 1, intens: 'media', tags: ['tecnico'], fases: ['base', 'construccion', 'puesta_a_punto'] }, m => ciclos(m, 6, 6, `1 minuto rápido por un tramo de senda sin dificultad (${FRASES}) y 5 minutos de pedaleo cómodo`));
   def(RUTA_MTB, 'calidad', 'bici-cambios', 'Rodaje con cambios de ritmo suaves', { intens: 'media' }, m => reps(m, 2, 4, `un poco más de ritmo (${FRASES})`, 'pedaleo cómodo'));
   def(RUTA_MTB, 'calidad', 'bici-sostenido', 'Tramos a ritmo sostenido', { nivelMin: 1, intens: 'media' }, (m, c) => reps(m, c.k >= 2 ? 10 : 8, 4, `a ritmo sostenido (${FRASES})`, 'pedaleo suave'));
   def(RUTA_MTB, 'calidad', 'bici-intervalos', 'Intervalos fuertes', { nivelMin: 1, intens: 'alta', tags: ['intervalos'], fases: ['construccion', 'puesta_a_punto'] }, m => reps(m, 3, 3, `fuerte (${DURO})`, 'pedaleo suave'));
@@ -239,6 +275,8 @@
       base: ['Matveev LP. Fundamentos del entrenamiento deportivo (periodización clásica).', 'Bompa TO, Haff GG. Periodization: Theory and Methodology of Training. Human Kinetics (5.ª ed.).'] },
     { id: 'progresion', tema: 'Progresión de la carga', texto: 'Subir de a poco (alrededor de un 6% por semana en este armador) y evitar saltos bruscos. La «regla del 10%» tiene poco sustento directo: lo que se asocia con más lesiones son los aumentos muy grandes (por ejemplo más del 30% en una semana). Una semana de descarga cada cuatro es una práctica habitual con evidencia directa limitada.',
       base: ['Nielsen RO et al. Excessive progression in weekly running distance and risk of running-related injuries. J Orthop Sports Phys Ther 2014;44:739-747.', 'Buist I et al. No effect of a graded training program on the number of running-related injuries in novice runners. Am J Sports Med 2010;38:248-257.', 'Gabbett TJ. The training-injury prevention paradox. Br J Sports Med 2016;50:273-280.'] },
+    { id: 'habla', tema: 'Cómo se cuenta el esfuerzo en el plan (prueba del habla)', texto: 'Se describe con lo que puede decir la persona mientras se mueve, porque no hace falta pulsómetro ni potenciómetro: si habla de corrido, está por debajo del primer umbral ventilatorio (esfuerzo suave); si solo dice frases cortas, está cerca de ese umbral (ritmo sostenido); si dice palabras sueltas, cerca o por encima del segundo umbral (esfuerzo duro). Es una guía aproximada y varía entre personas.',
+      base: ['Persinger R, Foster C, Gibson M, Fater DCW, Porcari JP. Consistency of the talk test for exercise prescription. Med Sci Sports Exerc 2004;36:1632-1636.', 'Reed JL, Pipe AL. The talk test: a useful tool for prescribing and monitoring exercise intensity. Curr Opin Cardiol 2014.'] },
     { id: 'intensidad', tema: 'Distribución de la intensidad', texto: 'La mayor parte del volumen a intensidad baja y una porción menor a intensidad alta, según el nivel y la fase. En principiantes no hay sesiones de intensidad alta.',
       base: ['Seiler S. What is best practice for training intensity and duration distribution in endurance athletes? Int J Sports Physiol Perform 2010;5:276-291.', 'Stöggl T, Sperlich B. Polarized training has greater impact on key endurance variables than threshold, high intensity, or high volume training. Front Physiol 2014;5:33.'] },
   ];
