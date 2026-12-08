@@ -2786,7 +2786,25 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       <div class="grupo"><button class="boton ancho" data-accion="registrar">Registrar mensaje, consulta o venta</button></div>`;
   }
 
+  // «El día de cada una»: solo quien ya ve las horas de actividad (admin, o coordinación que no atiende recepción)
+  const veDia = () => tiene('admin') || (tiene('coordinador') && !tiene('recepcion'));
+  const chipsRend = () => (veDia() ? `<div class="filtros"><button class="chip" data-accion="rend-modo" data-m="" aria-pressed="${!E.rendDia}">📈 El mes</button><button class="chip" data-accion="rend-modo" data-m="dia" aria-pressed="${!!E.rendDia}">📋 El día de cada una</button></div>` : '');
+  async function cargarDia() {
+    const f = E.rendDia;
+    try {
+      const r = await cliente.llamar('dia_recepcion', Object.assign({ fecha: f === 'hoy' ? '' : f }, tiene('admin') && E.diaSede ? { sede: E.diaSede } : {}));
+      if (!E.rendDia) return;
+      E.rendDia = r.fecha; E.dia_rec = r;
+      if (E.vista === 'rend') render();
+    } catch (e) { falla(e); }
+  }
+
   function vistaRendimiento() {
+    if (E.rendDia && veDia()) {
+      const filtro = tiene('admin') ? `<div class="filtros"><button class="chip" data-accion="dia-sede" data-s="" aria-pressed="${!E.diaSede}">Todas las sedes</button>${Object.keys(SEDES).map(k => `<button class="chip" data-accion="dia-sede" data-s="${k}" aria-pressed="${E.diaSede === k}">${SEDES[k]}</button>`).join('')}</div>` : '';
+      const f = E.rendDia === 'hoy' ? ((E.dia_rec || {}).hoy || new Date().toLocaleDateString('sv-SE')) : E.rendDia;
+      return chipsRend() + filtro + PulsoDia.vista(E.dia_rec, f, esc, SEDES);
+    }
     const selector = tiene('admin') ? Object.keys(SEDES).map(k => `<button class="chip" data-accion="rend-sede" data-s="${k}" aria-pressed="${E.sedeElegida === k}">${SEDES[k]}</button>`).join('') : '';
     if (!E.rend) return `<div class="filtros">${selector}</div><div class="cargando">Calculando…</div>`;
     const R = E.rend;
@@ -2806,7 +2824,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
         ${P.grupos.map(g => `<td class="num">${nota(g.puntaje)}</td>`).join('')}
         <td class="num">${v.nuevos || 0}</td><td class="num">${plata(v.mostrador_monto)}</td><td class="num">${v.tareas_total ? Math.round((v.tareas_pct || 0) * 100) + '%' : '—'}</td></tr>`;
     }).join('');
-    return `<div class="filtros">${selector}</div><div class="filtros">${selectorMes(R)}</div>
+    return `${chipsRend()}<div class="filtros">${selector}</div><div class="filtros">${selectorMes(R)}</div>
       <h1 class="titulo">Rendimiento <span>·</span> ${nombreMes(R.mes)}</h1>
       <p class="bajada">Tocá una persona para ver el detalle${tiene('admin') ? ' y ajustar sus objetivos' : ''}.</p>
       ${R.personas.length ? `<div class="envoltura-tabla"><table class="tabla"><thead><tr><th>#</th><th>Persona</th><th>Puntaje</th><th>Cumpl.</th><th>Reten.</th><th>Ventas</th><th>Exper.</th><th>Nuevos</th><th>Mostrador</th><th>Tareas</th></tr></thead><tbody>${filas}</tbody></table></div>`
@@ -5394,6 +5412,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     else if (a === 'rend-sede') { E.sedeElegida = el.dataset.s; E.rend = null; E.rendDni = null; render(); cargarVista(); }
     else if (a === 'rend-persona') { E.rendDni = el.dataset.dni; render(); window.scrollTo(0, 0); }
     else if (a === 'rend-volver') { E.rendDni = null; render(); }
+    else if (a === 'rend-modo') { E.rendDia = el.dataset.m ? 'hoy' : ''; E.dia_rec = null; E.rendDni = null; render(); if (E.rendDia) cargarDia(); }
+    else if (a === 'dia-fecha') { E.rendDia = el.dataset.f; E.dia_rec = null; render(); cargarDia(); }
+    else if (a === 'dia-sede') { E.diaSede = el.dataset.s; E.dia_rec = null; render(); cargarDia(); }
     else if (a === 'liq-mes') { E.liqMes = el.dataset.m; E.liq = null; E.liqBorrador = null; render(); cargarVista(); }
     else if (a === 'liq-persona') { E.liqDni = el.dataset.dni; E.liqBorrador = null; render(); window.scrollTo(0, 0); }
     else if (a === 'cons-sede') { E.sedeElegida = el.dataset.s; E.cons = null; render(); cargarVista(); }
@@ -5541,4 +5562,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   };
 
   render();
+  // el selector de fecha de «El día de cada una»
+  document.addEventListener('change', ev => {
+    if (ev.target && ev.target.classList && ev.target.classList.contains('dia-fecha') && ev.target.value) { E.rendDia = ev.target.value; E.dia_rec = null; render(); cargarDia(); }
+  });
 })();

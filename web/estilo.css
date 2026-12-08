@@ -1286,3 +1286,9 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .pre-admin { margin: 10px 0; }
 @media (max-width: 640px) { .pre-item { grid-template-columns: 1fr; } .pre-precios { justify-content: flex-start; } .pre-precio { align-items: flex-start; } }
 .ag-aviso{margin:0 0 8px;padding:10px 12px;border:2px solid #f59e0b;border-radius:10px;background:#fef3c7;color:#78350f;font-weight:600;font-size:.95rem}
+
+.dia-tabla th:not(:first-child),.dia-tabla td.num{text-align:center}
+.dia-tabla .dia-grupo th{text-align:left;text-transform:uppercase;font-size:.75rem;letter-spacing:.06em;opacity:.75;padding-top:14px}
+.dia-persona>summary{cursor:pointer;padding:4px 0;list-style:revert}
+.dia-dijo{margin:10px 0}
+.dia-fecha{font:inherit;padding:6px 10px;border-radius:10px;border:1px solid #d0d5dd}
