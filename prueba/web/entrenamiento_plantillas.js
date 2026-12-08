@@ -39,6 +39,15 @@
     if (pie) s = s.replace(/\(ver abajo\)/gi, pie);
     s = s.replace(/\(?\s*ver\s+[^)\n]*abajo\s*\)?/gi, '').replace(/^vuelta del test$/gim, '');
     s = s.replace(/\b(?:como|de)\s+afloje\b/gi, 'de vuelta a la calma').replace(/\bafloje\b/gi, 'vuelta a la calma');
+    // «3 x 3 1/2 cuestas» es «3 series de 3 cuestas y media»; «3 x 1/2 escalera» es «3 series de media escalera»
+    s = s.replace(/(\d+)\s+1\/2\s+(cuestas?|escaleras?)\b/gi, '$1 $2 y media').replace(/\b1\/2\s+(cuestas?|escaleras?)\b/gi, 'media $1').replace(/(\d+)\s+(escaleras?)\s+y\s+medias\b/gi, '$1 $2 y media');
+    s = s.replace(/\b(\d+)\s*(?:series\s*)?x\s*(\d+(?:\s*a\s*\d+)?\s+(?:cuestas?|escaleras?)|(?:\d+\s+)?medias?\s+(?:cuestas?|escaleras?)|\()/gi, '$1 series de $2').replace(/\bmedia\s+escaleras\b/gi, 'media escalera');
+    // la pausa chica entre repeticiones (mP) y la grande entre series (MP)
+    s = s.replace(/\b[mM]P:?\s*(\d+['’´]?)\s*[;\/]\s*[mM]P:?\s*(\d+['’´]?)/g, 'pausa corta de $1 entre repeticiones y pausa larga de $2 entre series')
+      .replace(/(\d+['’´"]+)\s*mP\b/g, '$1 de pausa corta').replace(/(\d+['’´"]+)\s*MP\b/g, '$1 de pausa larga');
+    // los ejercicios de fuerza en escalera, en palabras
+    s = s.replace(/\bsalto\s+m[aá]x\.?\s+bipodal\b/gi, 'saltando lo más alto posible con los dos pies').replace(/\bsalto\s+reactivo\s+2\s+pies\b/gi, 'con saltos rápidos con los dos pies, apenas tocando cada escalón')
+      .replace(/\bs?salto\s+1\s+pie\b/gi, 'saltando con un pie').replace(/\brapido\b/gi, m => (m[0] === 'R' ? 'Rápido' : 'rápido')).replace(/\bm[aá]x\.?\s*vel\.?\b/gi, 'a máxima velocidad').replace(/\bc\/\s*pie\b/gi, 'con cada pie');
     // faltas de ortografía de la planilla
     s = s.replace(/\bprimiero\b/gi, 'primero').replace(/\bssalto\b/gi, 'salto').replace(/\bdinamicos\b/gi, 'dinámicos').replace(/\btecnica\b/gi, 'técnica')
       .replace(/\belongacion\b/gi, 'elongación').replace(/\bsegundo turno\b/gi, 'segundo turno').replace(/\bmax\b/gi, 'máx.');
@@ -49,6 +58,7 @@
     s = s.replace(/\s*\+\s*(\n|$)/g, '$1').replace(/(\d)(min)\b/gi, '$1 $2');
     // unidades
     s = s.replace(/(\d)\s*mts?\b/gi, '$1 m').replace(/(\d)\s*km\b/gi, '$1 km').replace(/\bkilometros?\b/gi, m => (m.toLowerCase().endsWith('s') ? 'kilómetros' : 'kilómetro')).replace(/\bmts\b/gi, 'm').replace(/(\d)´/g, "$1'");
+    s = s.replace(/(\d)m\b/g, '$1 m');   // «500m» → «500 m»
     // «3 kilómetro» → «3 kilómetros» (la planilla a veces lo deja en singular)
     s = s.replace(/(\d+(?:[.,]\d+)?)\s+kilómetro\b/g, (m, n) => (Number(String(n).replace(',', '.')) === 1 ? m : n + ' kilómetros'));
     // un renglón por idea, todo en una línea; sin «|» (separa columnas) ni vacíos
@@ -95,6 +105,28 @@
 
   const NECESITA_TERRENO = /escalera|cuesta/i;
 
+  // Medidas aproximadas del terreno. La planilla dice «cuestas (300 m~)» para una cuesta completa; la escalera no trae medida y es una estimación:
+  // ajustala con la del terreno real si hace falta.
+  const MEDIDAS = { cuesta: 300, mediaCuesta: 150, escalera: 25, mediaEscalera: 12 };
+
+  // Una explicación corta de cómo se hace cada tipo de sesión del club, para que el socio entienda qué le piden y por qué.
+  // Va como nota de la sesión. Se arma según lo que dice la sesión.
+  function explicar(texto) {
+    const t = sinTildes(texto);
+    const E = [];
+    if (/fuerza en escalera/.test(t)) E.push('Fuerza en escaleras: ejercicios sobre una escalera (subir en estocada, saltos con los dos pies o con uno, y subida a máxima velocidad). Cada bloque es media escalera (unos ' + MEDIDAS.mediaEscalera + ' escalones) y descansás 2 minutos entre bloques. Si tenés una molestia de rodilla, tobillo o tendón, salteá los saltos.');
+    if (/cuesta|escalera/.test(t)) E.push('Cuesta o escalera, la que tengas cerca. Una cuesta completa son unos ' + MEDIDAS.cuesta + ' metros de subida (media cuesta, unos ' + MEDIDAS.mediaCuesta + ') y una escalera completa, unos ' + MEDIDAS.escalera + ' escalones (media escalera, unos ' + MEDIDAS.mediaEscalera + '). «Y media» es una subida completa más una de la mitad del largo. Se sube fuerte y se baja suave, caminando o trotando muy suave.');
+    if (/alternando sentido/.test(t)) E.push('Alternar el sentido es cambiar de dirección en cada vuelta del circuito: una vuelta para un lado y la siguiente al revés.');
+    else if (/fraccionado/.test(t) && !/cuesta|escalera/.test(t)) E.push('Fraccionado: corrés tramos con pausas para recuperar. El último tiene que salir parecido al primero: si sale mucho peor, bajá un poco el ritmo.');
+    if (/progresivo/.test(t)) E.push('En progresivo, cada tramo va un poco más rápido que el anterior.');
+    if (/continuo variable/.test(t)) E.push('Continuo variable: cambiás el ritmo sin parar, con tramos más rápidos y tramos suaves.');
+    if (/continuo uniforme/.test(t)) E.push('Continuo uniforme: el mismo ritmo todo el tiempo, uno con el que puedas hablar.');
+    if (/test de 2 km/.test(t)) E.push('Test de 2 km: corrés parejo desde el primer metro, anotás el tiempo y sirve para ver cómo venís mejorando.');
+    if (/pausa corta|pausa larga/.test(t)) E.push('La pausa corta es la que hacés entre repeticiones y la pausa larga, la que hacés entre series.');
+    if (/algo duro|moderado|\bduro\b/.test(t)) E.push('Cómo se siente: moderado, podés hablar en frases; algo duro, en frases cortas; duro, con palabras sueltas.');
+    return E.join(' ').replace(/\|/g, '/');
+  }
+
   // Arma el plan en formato ficha. datos = web/planificacion_2022.js; dosis = A, B o C; semanas = 1..22
   function armarClub(datos, opciones) {
     const dosis = ['A', 'B', 'C'].indexOf(opciones.dosis) >= 0 ? opciones.dosis : 'A';
@@ -131,7 +163,9 @@
         L.push('DIA | ' + String.fromCharCode(65 + letra++) + ' | ' + (km ? km + ' km' : '') + ' | ' + nombreDe(s.crudo, s.pr));
         if (s.ec) L.push('EC | | ' + s.ec);
         L.push('PR | | ' + s.pr);
-        if (NECESITA_TERRENO.test(s.crudo)) L.push('ALT | sin escaleras ni cuestas cerca: las mismas series en llano, a ritmo fuerte y con la misma pausa');
+        const exp = explicar(s.pr + ' ' + s.ec + ' ' + s.crudo);
+        if (exp) L.push('NOTA | ' + exp);
+        if (NECESITA_TERRENO.test(s.crudo)) L.push('ALT | sin cuestas ni escaleras cerca: usá la que tengas, y si no hay ninguna, las mismas repeticiones en llano: unos 90 segundos a ritmo fuerte por cada cuesta (unos 20 por cada escalera) y con la misma pausa');
         if (s.af) L.push('AF | | ' + s.af);
       });
       semanas.push({ n: w, tipo: micro.t, total: total, sesiones: dias.length });
@@ -267,7 +301,7 @@
     return { txt: L.join('\n'), semanas: semanas, nivel: nivel };
   }
 
-  const exportar = { armarClub, armarMix, kmSemanaTipica, limpiar, ETIQUETA, DIAS };
+  const exportar = { armarClub, armarMix, explicar, MEDIDAS, kmSemanaTipica, limpiar, ETIQUETA, DIAS };
   if (typeof module !== 'undefined' && module.exports) module.exports = exportar;
   else raiz.PulsoPlantillas = exportar;
 })(typeof window !== 'undefined' ? window : globalThis);

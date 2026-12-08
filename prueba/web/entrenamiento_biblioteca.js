@@ -127,7 +127,7 @@
   // trabaja como la dosis A y el avanzado como la C: más repeticiones y pausa más corta). Las distancias de la planilla se expresan en tiempo.
   const CLUB = { origen: 'club' };
   def(RUN, 'calidad', 'run-escaleras', 'Fraccionado en escaleras y cuestas', Object.assign({ nivelMin: 1, intens: 'media', tags: ['impacto', 'subida', 'bajada', 'intervalos'], desn: ['ondulado', 'montana'], fases: ['base', 'construccion'] }, CLUB),
-    (m, c) => repsDist(m, 3, 2, c.k >= 2 ? 6 : 4, 'subir cuestas y escaleras a esfuerzo moderado'));
+    (m, c) => repsDist(m, 3, 2, c.k >= 2 ? 6 : 4, 'subir una cuesta de unos 300 metros o una escalera de unos 25 escalones (la que tengas cerca) a esfuerzo moderado, y bajar suave'));
   def(RUN, 'calidad', 'run-alternando', 'Fraccionado alternando sentido', Object.assign({ nivelMin: 1, intens: 'media', tags: ['impacto', 'intervalos'], fases: ['base', 'construccion'] }, CLUB),
     (m, c) => repsDist(m, 4, c.k >= 2 ? 1 : 2, c.k >= 2 ? 8 : 4, `un circuito de unos 800 metros algo duro (${FRASES}), cambiando el sentido en cada vuelta`));
   def(RUN, 'calidad', 'run-prog-500', 'Fraccionado en progresivo', Object.assign({ nivelMin: 1, intens: 'media', tags: ['impacto', 'intervalos'], fases: ['base', 'construccion'] }, CLUB),

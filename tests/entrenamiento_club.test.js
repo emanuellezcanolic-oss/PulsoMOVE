@@ -109,3 +109,61 @@ test('armar un plan del club no usa IA ni red: es una función pura que tarda mi
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'web', 'entrenamiento_plantillas.js'), 'utf8');
   assert.doesNotMatch(src, /\bfetch\(|XMLHttpRequest|llamarIA|localStorage|document\./);
 });
+
+// ---- «1/2 cuestas» y las abreviaturas de la planilla, en palabras (08/12/2026) ----
+test('«3 x 3 1/2 cuestas» se lee «3 series de 3 cuestas y media», y «3 x 1/2 escalera», «3 series de media escalera»', () => {
+  const l = P.limpiar;
+  assert.equal(l("Fraccionado\n\n3 x 3 1/2 cuestas + 3 x 4 1/2 escaleras\nIntensidad: moderado\nPausa: 2'"), "Fraccionado · 3 series de 3 cuestas y media + 3 series de 4 escaleras y media · Intensidad: moderado · Pausa: 2'");
+  assert.equal(l("2 series x 5 1/2 cuestas"), '2 series de 5 cuestas y media');
+  assert.equal(l('3 x 4 escaleras y medias'), '3 series de 4 escaleras y media');
+  assert.equal(l('3 x 5 escaleras y media'), '3 series de 5 escaleras y media');
+  assert.equal(l('3 x 1/2 escalera en estocada'), '3 series de media escalera en estocada');
+  assert.equal(l('3 x 1/2 escaleras max vel'), '3 series de media escalera a máxima velocidad');
+  assert.equal(l('2 x 4 medias escaleras'), '2 series de 4 medias escaleras');
+  assert.equal(l('3 x 3 a 4 escaleras completas'), '3 series de 3 a 4 escaleras completas');
+  assert.equal(l('3 x 10\' circuito 0'), "3 x 10' circuito 0", 'lo que no es de cuestas ni escaleras no se toca');
+});
+
+test('las pausas chica y grande (mP y MP) y los saltos de la escalera se escriben completos', () => {
+  const l = P.limpiar;
+  assert.equal(l("mP: 1' / MP: 2'"), "Pausa corta de 1' entre repeticiones y pausa larga de 2' entre series");
+  assert.equal(l("MP: 1'; MP: 2'"), "Pausa corta de 1' entre repeticiones y pausa larga de 2' entre series");
+  assert.equal(l('Circuito + 30" mP ⏎ + 500m progresivo + 2\' MP'), 'Circuito + 30" de pausa corta · + 500 m progresivo + 2\' de pausa larga');
+  assert.equal(l('3 x 1/2 escalera salto max bipodal'), '3 series de media escalera saltando lo más alto posible con los dos pies');
+  assert.equal(l('3 x 1/2 escalera ssalto 1 pie · Alternando 1 bloque c/ pie'), '3 series de media escalera saltando con un pie · Alternando 1 bloque con cada pie');
+  assert.equal(l('3 x 1/2 escalera salto reactivo 2 pies'), '3 series de media escalera con saltos rápidos con los dos pies, apenas tocando cada escalón');
+  assert.equal(l('Subir rapido, bajar suave'), 'Subir rápido, bajar suave');
+});
+
+test('en las 66 combinaciones no queda ningún «1/2», «mP» ni «MP», y cada sesión de cuestas o escaleras se explica con medidas aproximadas', () => {
+  let conTerreno = 0, conFuerza = 0;
+  for (const dosis of DOSIS) for (let n = 1; n <= 22; n++) {
+    const r = P.armarClub(D, { dosis, semanas: n });
+    assert.ok(!/1\/2|\b[mM]P\b|\by medias\b/.test(r.txt), `${dosis} ${n}: quedó una abreviatura`);
+    const f = M.parsearFicha(r.txt);
+    f.semanas.forEach(s => s.dias.forEach(d => {
+      const t = d.pr.map(p => p.txt).join(' ');
+      if (/cuesta|escalera/i.test(t)) {
+        conTerreno++;
+        assert.ok(/300 metros/.test(d.nota) && /25 escalones/.test(d.nota) && /la que tengas cerca/.test(d.nota) && /y media/i.test(d.nota), `${dosis} ${n} ${d.nombre}: falta la explicación del terreno`);
+        assert.ok(/sin cuestas ni escaleras cerca: usá la que tengas/.test(d.alt) && /90 segundos/.test(d.alt), 'la alternativa explica qué hacer sin terreno');
+      }
+      if (/fuerza en escaleras/i.test(t)) { conFuerza++; assert.ok(/salteá los saltos/.test(d.nota), 'las sesiones con saltos avisan qué hacer con una molestia'); }
+      assert.ok(!d.nota || d.nota.length <= 900, 'la explicación no es un texto interminable');
+    }));
+  }
+  assert.ok(conTerreno >= 30 && conFuerza >= 6, `${conTerreno} con terreno, ${conFuerza} con fuerza en escaleras`);
+});
+
+test('la medida de una cuesta sale de la planilla («cuestas (300m~)») y las explicaciones nombran cada tipo de sesión', () => {
+  assert.ok(JSON.stringify(D).includes('300m~'));
+  assert.equal(P.MEDIDAS.cuesta, 300); assert.equal(P.MEDIDAS.mediaCuesta, 150);
+  assert.match(P.explicar('Fraccionado alternando sentido · 4 x un circuito de 800 m'), /cambiar de dirección en cada vuelta/);
+  assert.match(P.explicar('Fraccionado · 6 x 500 m en progresivo'), /Fraccionado: corrés tramos/);
+  assert.match(P.explicar('Continuo variable · cambios de ritmo'), /Continuo variable/);
+  assert.match(P.explicar('Continuo uniforme · 5 km suave'), /mismo ritmo todo el tiempo/);
+  assert.match(P.explicar('Test de 2 km · 2 km al mejor ritmo'), /anotás el tiempo/);
+  assert.match(P.explicar('Pausa corta de 1 entre repeticiones'), /pausa corta es la que hacés entre repeticiones/i);
+  assert.equal(P.explicar('Movilidad articular'), '');
+  assert.ok(!/\|/.test(P.explicar('Fraccionado | en cuestas')));
+});
