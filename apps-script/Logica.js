@@ -489,7 +489,7 @@ function ordenarViejas(d) {
 
   const recepcion = d.usuarios.filter(u => esVerdad(u.activo) && String(u.roles).split(',').indexOf('recepcion') >= 0);
   const ausente = u => d.ausencias.some(a => a.profe_dni === u.dni && a.desde <= d.fecha && d.fecha <= a.hasta);
-  const vieja = t => t.estado === 'pendiente' && !enEspera(t, esperas) && desde(t) <= limite && !NO_SE_PASAN.test(String(t.tipo));
+  const vieja = t => t.estado === 'pendiente' && !enEspera(t, esperas) && desde(t) <= limite && !t.cubre && !NO_SE_PASAN.test(String(t.tipo));
   const carga = {}, recibidas = {};
   d.tareas.filter(vieja).forEach(t => { carga[t.asignado_dni] = (carga[t.asignado_dni] || 0) + 1; });
   d.tareas.forEach(t => { if (t.pasada === d.fecha) recibidas[t.asignado_dni] = (recibidas[t.asignado_dni] || 0) + 1; });

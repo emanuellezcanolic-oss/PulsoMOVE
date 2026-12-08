@@ -581,6 +581,8 @@
       </div></article>`;
   }
 
+  // una tarea que se tiene por estar cubriendo a alguien
+  const marcaCobertura = t => (t.cubre ? `<span class="de-cobertura">🔁 ${E.dia && E.dia.cobertura ? 'De ' + esc(E.dia.cobertura.titular) : 'Del reemplazo'}</span>` : '');
   function tarjeta(t, i) {
     if (esContactoExtra(t)) {
       return `<article class="tarjeta hecha" style="--i:${i}"><div class="cabeza"><span class="socio">${esc(t.socio_nombre)}</span><span class="estado hecha">✓ Contacto extra</span>
@@ -589,12 +591,12 @@
     if (seVerificaEnMove(t.tipo)) return tarjetaVerificada(t, i);
     if (String(t.tipo).indexOf('Cierre del turno') === 0 && t.estado !== 'hecha') {
       return `<article class="tarjeta" style="--i:${i}"><button class="cabeza" data-accion="probar-cierre-real">
-        <span class="socio">Checklist de cierre</span><span class="situacion">${esc(t.situacion)}</span><span class="accion">Tocá para completarlo antes de irte</span></button></article>`;
+        <span class="socio">Checklist de cierre</span>${marcaCobertura(t)}<span class="situacion">${esc(t.situacion)}</span><span class="accion">Tocá para completarlo antes de irte</span></button></article>`;
     }
     const abierta = E.abierta === t.id;
     return `<article class="tarjeta${t.estado === 'hecha' ? ' hecha' : ''}" style="--i:${i}">
       <button class="cabeza" data-accion="abrir" data-id="${esc(t.id)}" aria-expanded="${abierta}">
-        <span class="socio">${nomSocio(t)}</span>${etiquetaEstado(t)}
+        <span class="socio">${nomSocio(t)}</span>${etiquetaEstado(t)}${marcaCobertura(t)}
         ${t.profe ? `<span class="profe">Profe: ${esc(t.profe)}</span>` : ''}
         ${String(t.tipo).indexOf('Entrena en otra sede') === 0 ? `<span class="cartel-sede">🏠 ${esc(t.situacion)}</span>` : String(t.tipo).indexOf('Encargo · Quién vendió') === 0 ? `<span class="situacion">${itemsDe(t).length} ${itemsDe(t).length === 1 ? 'socio' : 'socios'} para confirmar. Tocá y marcá una opción en cada uno.</span>` : `<span class="situacion">${esc(t.situacion)}</span>`}
         <span class="accion">${conLinks(t.accion)}</span>
@@ -876,10 +878,23 @@ function bloqueIdeas(D, cuantas) {
       <div class="botones"><button type="button" class="boton ${x.cargado ? 'claro' : 'verde'}" data-accion="turno-ingreso" data-id="${esc(x.id)}" data-p="cargado" ${x.cargado ? 'disabled' : ''}>${x.cargado ? '✔ Ya lo cargaste en MOVE' : 'Ya lo recibí y lo cargué en MOVE'}</button></div>
       ${x.hay_cafe ? `<p class="aclara"><b>☕ ¿Le invitaste un café?</b>${x.cafe ? ' Anotado: ' + esc(CAFE_TXT[x.cafe]) + '.' : ''}</p><div class="botones">${Object.keys(CAFE_TXT).map(k => `<button type="button" class="boton ${x.cafe === k ? 'verde' : 'claro'}" data-accion="turno-ingreso" data-id="${esc(x.id)}" data-p="cafe" data-r="${k}">${esc(CAFE_BOTON[k])}</button>`).join('')}</div>` : ''}</div></article>`;
   }
-  // Cobertura de un día (04/12/2026): quien trabaja en el lugar de otra persona ve este cartel
+  // Reemplazo (Emanuel, 04 y 08/12/2026): quien trabaja en el lugar de otra persona ve el cartel, y una vez por día también como ventana
+  function textoCobertura(c) {
+    return `Las tareas marcadas <b>«🔁 De ${esc(c.titular)}»</b> son del horario de ${esc(c.titular)} en ${esc(SEDES[c.sede] || c.sede)}: te tocan a vos porque estás cubriendo sus vacaciones los ${esc(c.dias)}, hasta el ${esc(ddmm(c.hasta))}. Cuentan como tuyas. Lo que no llegues a hacer pasa a quien cubra al día siguiente.`;
+  }
   function bandaCobertura() {
     const c = E.dia && E.dia.cobertura;
-    return c ? `<section class="grupo cobertura"><h2>🔁 Hoy cubrís a ${esc(c.titular)}</h2><p class="intro-grupo">Hoy te toca trabajar en el lugar de ${esc(c.titular)}. Te recomendamos hacer las tareas que te pasamos de su lista: cuentan como tuyas. Es solo por esta vez, porque estás cubriendo vacaciones.</p></section>` : '';
+    return c ? `<section class="grupo cobertura"><h2>🔁 Hoy cubrís a ${esc(c.titular)}${c.tareas ? ` · ${plural(c.tareas, 'tarea', 'tareas')} de su horario` : ''}</h2><p class="cob-texto">${textoCobertura(c)}</p></section>` : '';
+  }
+  function avisarCobertura() {
+    const c = E.dia && E.dia.cobertura;
+    if (!c || document.querySelector('dialog')) return;
+    const clave = 'pulso_cobertura_' + c.hoy;
+    try { if (localStorage.getItem(clave)) return; } catch (e) { return; }
+    dialogo(`<h3>🔁 Hoy cubrís a ${esc(c.titular)}</h3><p>${textoCobertura(c)}</p>
+      <div class="botones"><button class="boton verde" id="cob-ok">Entendido</button></div>`, d => {
+      d.querySelector('#cob-ok').addEventListener('click', () => { try { localStorage.setItem(clave, '1'); } catch (e) { /* nada */ } d.close(); });
+    });
   }
   function bandaTurnos() {
     const R = E.turnosAv && E.turnosAv.recepcion;
@@ -3939,6 +3954,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         actualizarRoles(E.dia.roles);
         actualizarOcultas(E.dia.ocultas);
         if (E.dia.cartel && !E.dia.cartel.visto) cartelInicio(E.dia.cartel.clave);
+        avisarCobertura();
         if (!E.ultimaMarca) E.ultimaMarca = Date.now();
         saludarUnaVez();
         revisarAvisos();
@@ -3950,7 +3966,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         // si tiene menos tareas que su meta, el servidor le suma socios para recuperar (se pide una vez por entrada y por día)
         if (tiene('recepcion') && E.completado !== E.hoy) {
           E.completado = E.hoy;
-          cliente.llamar('completar_dia').then(x => { if (x && x.nuevas && !E.abierta) { aviso(x.nuevas === 1 ? 'Te sumamos 1 socio para invitar a volver.' : `Te sumamos ${x.nuevas} socios para invitar a volver.`); cargarVista(); } }).catch(() => {});
+          cliente.llamar('completar_dia').then(x => { if (x && x.movidas && !x.nuevas && !E.abierta) cargarVista(); if (x && x.nuevas && !E.abierta) { aviso(x.nuevas === 1 ? 'Te sumamos 1 socio para invitar a volver.' : `Te sumamos ${x.nuevas} socios para invitar a volver.`); cargarVista(); } }).catch(() => {});
         }
       } else if (E.vista === 'sede' && E.personaDni) {
         E.persona = await cliente.llamar('tareas_de', { dni: E.personaDni });
