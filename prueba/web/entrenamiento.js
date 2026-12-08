@@ -347,6 +347,7 @@ p{margin:4px 0}
         <p class="ent-meta">${esc(datos.join(' · '))}${a.email ? ' · ' + esc(a.email) : ''}</p>
         ${S.avisoImport && S.avisoImport.id === a.id && S.avisoImport.lista.length ? `<div class="ent-aviso" role="status"><b>Ficha traída de MOVE.</b> Revisá esto:<ul style="margin:6px 0 0;padding-left:18px">${S.avisoImport.lista.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
         ${a.obj ? `<p><b>Objetivo:</b> ${esc(a.obj)}</p>` : ''}
+        ${a.move_id && !a.lesiones ? '<div class="ent-aviso"><b>Sin lesiones cargadas.</b> MOVE no las trae: preguntale al socio y cargalas en «Editar ficha» (escribí «Ninguna» si no tiene). Mientras esté vacío, el plan se arma suponiendo que no hay lesiones.</div>' : ''}
         ${!a.nivel ? '<div class="ent-alerta"><b>Falta el nivel.</b> Maneja todo el plan: elegilo en «Editar ficha» antes de generar.</div>' : ''}
         ${a.lesiones ? `<div class="ent-alerta"><b>Lesiones y cirugías:</b> ${esc(a.lesiones)}</div>` : ''}
         <div class="botones"><button class="boton verde" data-accion="ent-ir-generar" data-id="${esc(a.id)}">✨ Generar plan</button><button class="boton claro" data-accion="ent-editar">Editar ficha</button>${borra ? '<button class="boton claro" data-accion="ent-borrar-atl">Borrar</button>' : ''}</div>
@@ -362,6 +363,7 @@ p{margin:4px 0}
       const faltan = [];
       if (!a.fnac) faltan.push('fecha de nacimiento');
       if (!a.peso) faltan.push('peso');
+      if (a.move_id && !a.lesiones) faltan.push('lesiones (MOVE no las trae; vacío se asume que no hay)');
       if (!a.nivel) faltan.push('nivel (sin nivel, el plan se arma como Intermedio)');
       if (!(a.metricas || []).some(m => M.wtotal(m) > 0)) faltan.push('registro de carga');
       return `<span class="ent-pill ${nivelClase(a.nivel || 'Intermedio')}">El plan se adapta al nivel: ${esc(a.nivel || 'Intermedio')}</span>${faltan.length ? `<div class="ent-aviso">Falta cargar: ${esc(faltan.join(', '))}. Sin eso el plan se arma con supuestos.</div>` : ''}`;
