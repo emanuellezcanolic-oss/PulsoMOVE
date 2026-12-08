@@ -57,7 +57,7 @@ function entrAtletaVista(f) {
 }
 
 function entrPlanVista(f) {
-  return { id: f.id, atleta_id: f.atleta_id, fecha: f.fecha, dep: f.dep, obj: f.obj, nivel: f.nivel, txt: f.txt, por: f.por_nombre, ts: f.ts };
+  return { id: f.id, atleta_id: f.atleta_id, fecha: f.fecha, dep: f.dep, obj: f.obj, nivel: f.nivel, txt: f.txt, por: f.por_nombre, ts: f.ts, plantilla: f.plantilla || '', plantilla_por: f.plantilla_por || '' };
 }
 
 // Los tests son {type, result, date, notes}. Se limpia lo que no corresponde y se acota el tamaño.
@@ -426,4 +426,66 @@ function entrAtletaImportar(req, deps) {
     actualizado: ahora, actualizado_dni: usuario.dni, actualizado_nombre: usuario.nombre, n_planes: '0', ultimo_plan: '', borrado: '', move_id: id }, campos);
   deps.repo.agregar('entr_atletas', fila);
   return { atleta: entrAtletaVista(fila), ya_existia: false, avisos: avisos };
+}
+
+// ---------- Plantillas: planes que el equipo guarda para reutilizar ----------
+// Un plan hecho (con IA o armado a mano) se puede marcar como plantilla. Los demás profes lo usan con otro socio y se copia a su ficha sin pasar por la IA:
+// no gasta el cupo de Groq, que alcanza para un plan por minuto entre todo el equipo.
+
+const ENTR_MAX_PLANTILLAS = 300;
+
+function entrContarSemanas(txt) {
+  return (String(txt || '').match(/^\s*#{0,3}\s*SEMANA\s+\d+/gim) || []).length;
+}
+
+function entrPlantillaVista(f) {
+  return { id: f.id, nombre: f.plantilla, dep: f.dep, obj: f.obj, nivel: f.nivel, semanas: entrContarSemanas(f.txt), por: f.plantilla_por || f.por_nombre, fecha: f.fecha };
+}
+
+// Sin el texto: la lista es liviana. El texto se copia en el servidor al usar la plantilla.
+function entrPlantillas(req, deps) {
+  entrSesion(req, deps);
+  const lista = deps.repo.leer('entr_planes').filter(p => p.plantilla && p.borrado !== '1').map(entrPlantillaVista);
+  lista.sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+  return { plantillas: lista };
+}
+
+// Marca un plan como plantilla (con nombre) o lo saca. Cualquiera del equipo marca; saca quien lo hizo, quien lo marcó o coordinación.
+function entrPlanPlantilla(req, deps) {
+  const { usuario } = entrSesion(req, deps);
+  const todos = deps.repo.leer('entr_planes');
+  const i = todos.findIndex(x => x.id === texto(req.id) && x.borrado !== '1');
+  if (i < 0) falla('no_existe');
+  const fila = Object.assign({}, todos[i]);
+  if (req.quitar) {
+    if (!fila.plantilla) return { plan: entrPlanVista(fila) };
+    if (!entrEsCoord(usuario) && fila.por_dni !== usuario.dni && fila.plantilla_por !== usuario.nombre) falla('prohibido');
+    fila.plantilla = '';
+    fila.plantilla_por = '';
+  } else {
+    const nombre = entrTxt(req.nombre, 80);
+    if (nombre.length < 3) falla('datos_invalidos');
+    if (!fila.plantilla && todos.filter(p => p.plantilla && p.borrado !== '1').length >= ENTR_MAX_PLANTILLAS) falla('datos_invalidos');
+    fila.plantilla = nombre;
+    fila.plantilla_por = usuario.nombre;
+  }
+  deps.repo.actualizar('entr_planes', i, fila);
+  return { plan: entrPlanVista(fila) };
+}
+
+// Copia la plantilla a la ficha de un atleta, como un plan nuevo suyo. Un doble toque no lo duplica.
+function entrPlantillaUsar(req, deps) {
+  const { usuario } = entrSesion(req, deps);
+  const todos = deps.repo.leer('entr_planes');
+  const t = todos.find(x => x.id === texto(req.plantilla_id) && x.plantilla && x.borrado !== '1');
+  if (!t) falla('no_existe');
+  const atletaId = texto(req.atleta_id);
+  if (!deps.repo.leer('entr_atletas').some(f => f.id === atletaId && f.borrado !== '1')) falla('no_existe');
+  const repetido = todos.find(x => x.atleta_id === atletaId && x.borrado !== '1' && x.origen === t.id && Date.parse(x.ts) > deps.ahora() - 5 * 60000);
+  if (repetido) return { plan: entrPlanVista(repetido), plantilla: t.plantilla };
+  const fila = { id: 'pl-' + deps.aleatorio(5), atleta_id: atletaId, fecha: deps.hoy(), dep: t.dep, obj: t.obj, nivel: t.nivel, txt: t.txt, por_dni: usuario.dni, por_nombre: usuario.nombre,
+    ts: new Date(deps.ahora()).toISOString(), borrado: '', plantilla: '', plantilla_por: '', origen: t.id };
+  deps.repo.agregar('entr_planes', fila);
+  entrActualizarResumen(atletaId, deps);
+  return { plan: entrPlanVista(fila), plantilla: t.plantilla };
 }

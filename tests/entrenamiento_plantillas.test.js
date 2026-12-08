@@ -1,0 +1,114 @@
+// Plantillas (08/12/2026): un plan guardado se comparte con el equipo y se reutiliza con otro socio sin gastar IA.
+const test = require('node:test');
+const assert = require('node:assert');
+const L = require('./cargar').cargar();
+const { repoFalso, depsFalsas, usuario } = require('./repo_falso');
+
+const EMA = usuario({ dni: '20777888', nombre: 'Emanuel', roles: 'admin', sede: 'bolson' });
+const LUCIA = usuario({ dni: '20555666', nombre: 'Lucía', roles: 'coordinador', sede: 'bolson' });
+const ANA = usuario({ dni: '30111111', nombre: 'Ana', roles: 'recepcion', sede: 'bolson' });
+const BELEN = usuario({ dni: '20111222', nombre: 'Belén', roles: 'profe', sede: 'bolson' });
+const LEO = usuario({ dni: '20333444', nombre: 'Leo', roles: 'profe', sede: 'puelo' });
+
+const entorno = () => depsFalsas({ repo: repoFalso({ usuarios: [EMA, LUCIA, ANA, BELEN, LEO] }), hoy: '2026-12-08', ahora: Date.parse('2026-12-08T15:00:00Z') });
+const pedir = (d, u, req) => L.manejar({ ...req, token: L.manejar({ accion: 'login', dni: u.dni, pin: '4831' }, d).data.token }, d);
+const PLAN = "# SEMANA 1 | 1 h | arrancamos\nDIA | A | 30' | Caminata\nPR | 25' | caminata rápida\n# SEMANA 2 | 1 h | sumamos\nDIA | A | 35' | Caminata\nPR | 30' | caminata rápida";
+
+function escenario() {
+  const d = entorno();
+  const a1 = pedir(d, BELEN, { accion: 'entr_atleta_guardar', atleta: { nombre: 'Primera Socia', dep: 'Caminata / Trekking', nivel: 'Principiante' } }).data.atleta.id;
+  const a2 = pedir(d, LEO, { accion: 'entr_atleta_guardar', atleta: { nombre: 'Segundo Socio', dep: 'Caminata / Trekking', nivel: 'Principiante' } }).data.atleta.id;
+  const plan = pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a1, plan: { txt: PLAN, dep: 'Caminata / Trekking', obj: 'Bajar de peso', nivel: 'Principiante' } }).data.plan;
+  return { d, a1, a2, plan };
+}
+const marcar = (d, u, id, nombre = 'Caminata para arrancar') => pedir(d, u, { accion: 'entr_plan_plantilla', id, nombre });
+
+test('un plan guardado se marca como plantilla y todo el equipo la ve, sin el texto', () => {
+  const { d, plan } = escenario();
+  assert.equal(pedir(d, LEO, { accion: 'entr_plantillas' }).data.plantillas.length, 0);
+  const r = marcar(d, BELEN, plan.id);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.plan.plantilla, 'Caminata para arrancar');
+  const lista = pedir(d, LEO, { accion: 'entr_plantillas' }).data.plantillas;
+  assert.equal(lista.length, 1);
+  assert.deepEqual({ n: lista[0].nombre, dep: lista[0].dep, obj: lista[0].obj, nivel: lista[0].nivel, sem: lista[0].semanas, por: lista[0].por }, { n: 'Caminata para arrancar', dep: 'Caminata / Trekking', obj: 'Bajar de peso', nivel: 'Principiante', sem: 2, por: 'Belén' });
+  assert.equal(JSON.stringify(lista).includes('caminata rápida'), false);   // la lista es liviana: el texto no viaja
+});
+
+test('recepción no ve ni toca las plantillas; el nombre tiene que ser un nombre', () => {
+  const { d, plan } = escenario();
+  for (const req of [{ accion: 'entr_plantillas' }, { accion: 'entr_plan_plantilla', id: plan.id, nombre: 'Algo' }, { accion: 'entr_plantilla_usar', plantilla_id: plan.id, atleta_id: 'x' }]) {
+    assert.equal(pedir(d, ANA, req).error, 'prohibido', req.accion);
+  }
+  assert.equal(marcar(d, BELEN, plan.id, '').error, 'datos_invalidos');
+  assert.equal(marcar(d, BELEN, plan.id, 'ab').error, 'datos_invalidos');
+  assert.equal(marcar(d, BELEN, 'pl-nope').error, 'no_existe');
+  assert.equal(pedir(d, LEO, { accion: 'entr_plantillas' }).data.plantillas.length, 0);
+});
+
+test('usar una plantilla copia el plan a la ficha de otro socio, sin IA y sin tocar el original', () => {
+  const { d, a1, a2, plan } = escenario();
+  marcar(d, BELEN, plan.id);
+  const t = pedir(d, LEO, { accion: 'entr_plantillas' }).data.plantillas[0];
+  const r = pedir(d, LEO, { accion: 'entr_plantilla_usar', plantilla_id: t.id, atleta_id: a2 });
+  assert.equal(r.ok, true);
+  assert.equal(r.data.plantilla, 'Caminata para arrancar');
+  assert.equal(r.data.plan.txt, PLAN);
+  assert.equal(r.data.plan.por, 'Leo');
+  assert.equal(r.data.plan.atleta_id, a2);
+  assert.equal(r.data.plan.plantilla, '');   // la copia no es una plantilla
+  const delSegundo = pedir(d, LEO, { accion: 'entr_planes', atleta_id: a2 }).data.planes;
+  assert.equal(delSegundo.length, 1);
+  assert.equal(pedir(d, LEO, { accion: 'entr_atletas' }).data.atletas.find(a => a.id === a2).n_planes, 1);
+  assert.equal(pedir(d, LEO, { accion: 'entr_planes', atleta_id: a1 }).data.planes.length, 1);   // el de la primera socia sigue igual
+  assert.equal(d.repo.hojas.entr_planes.find(x => x.id === plan.id).plantilla, 'Caminata para arrancar');
+  assert.equal(pedir(d, LEO, { accion: 'entr_plantillas' }).data.plantillas.length, 1);          // y sigue siendo una sola plantilla
+  assert.equal(d.llamadas, undefined);                                                           // nada de la IA
+});
+
+test('un doble toque en «Usar» no duplica el plan, y no se usa una plantilla en un socio que no existe', () => {
+  const { d, a2, plan } = escenario();
+  marcar(d, BELEN, plan.id);
+  const usar = () => pedir(d, LEO, { accion: 'entr_plantilla_usar', plantilla_id: plan.id, atleta_id: a2 });
+  const p1 = usar().data.plan.id, p2 = usar().data.plan.id;
+  assert.equal(p1, p2);
+  assert.equal(d.repo.hojas.entr_planes.filter(x => x.atleta_id === a2).length, 1);
+  assert.equal(pedir(d, LEO, { accion: 'entr_plantilla_usar', plantilla_id: plan.id, atleta_id: 'at-nope' }).error, 'no_existe');
+  assert.equal(pedir(d, LEO, { accion: 'entr_plantilla_usar', plantilla_id: 'pl-nope', atleta_id: a2 }).error, 'no_existe');
+  // un plan que NO es plantilla no se puede usar como tal
+  const suelto = pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a2, plan: { txt: PLAN + '\nPR | 5\' | otra cosa' } }).data.plan;
+  assert.equal(pedir(d, LEO, { accion: 'entr_plantilla_usar', plantilla_id: suelto.id, atleta_id: a2 }).error, 'no_existe');
+});
+
+test('sacar una plantilla: quien la hizo, quien la marcó o coordinación; otro profe no', () => {
+  const { d, plan } = escenario();
+  marcar(d, LEO, plan.id, 'Marcada por Leo');   // Leo la marca; el plan lo hizo Belén
+  assert.equal(pedir(d, LEO, { accion: 'entr_plan_plantilla', id: plan.id, quitar: true }).ok, true);   // quien la marcó
+  marcar(d, LEO, plan.id, 'Otra vez');
+  assert.equal(pedir(d, BELEN, { accion: 'entr_plan_plantilla', id: plan.id, quitar: true }).ok, true);  // quien hizo el plan
+  marcar(d, BELEN, plan.id, 'De Belén');
+  const tercero = usuario({ dni: '20999111', nombre: 'Tercero', roles: 'profe', sede: 'bolson' });
+  d.repo.hojas.usuarios.push(tercero);
+  assert.equal(pedir(d, tercero, { accion: 'entr_plan_plantilla', id: plan.id, quitar: true }).error, 'prohibido');
+  assert.equal(pedir(d, LUCIA, { accion: 'entr_plan_plantilla', id: plan.id, quitar: true }).ok, true);  // coordinación
+  assert.equal(pedir(d, LEO, { accion: 'entr_plantillas' }).data.plantillas.length, 0);
+});
+
+test('borrar el plan original lo saca de las plantillas, pero las copias ya hechas quedan', () => {
+  const { d, a2, plan } = escenario();
+  marcar(d, BELEN, plan.id);
+  const copia = pedir(d, LEO, { accion: 'entr_plantilla_usar', plantilla_id: plan.id, atleta_id: a2 }).data.plan.id;
+  assert.equal(pedir(d, BELEN, { accion: 'entr_plan_borrar', id: plan.id }).ok, true);
+  assert.equal(pedir(d, LEO, { accion: 'entr_plantillas' }).data.plantillas.length, 0);
+  assert.equal(pedir(d, LEO, { accion: 'entr_planes', atleta_id: a2 }).data.planes.map(p => p.id).join(), copia);
+});
+
+test('hay un tope de plantillas y buscar plantillas no espera turno', () => {
+  const lectura = L.accionesDeLectura();
+  assert.ok(lectura.includes('entr_plantillas'));
+  for (const a of ['entr_plan_plantilla', 'entr_plantilla_usar']) assert.ok(!lectura.includes(a), a);
+  const { d, a1 } = escenario();
+  d.repo.hojas.entr_planes = Array.from({ length: 300 }, (_, i) => ({ id: 'pl-' + i, atleta_id: a1, fecha: '2026-12-01', dep: 'x', obj: 'y', nivel: 'Principiante', txt: PLAN, por_dni: BELEN.dni, por_nombre: 'Belén', ts: '2026-12-01T10:00:00.000Z', borrado: '', plantilla: 'P' + i, plantilla_por: 'Belén' }));
+  const nuevo = pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a1, plan: { txt: PLAN + '\nPR | 5\' | distinto' } }).data.plan;
+  assert.equal(marcar(d, BELEN, nuevo.id, 'Una más').error, 'datos_invalidos');
+});

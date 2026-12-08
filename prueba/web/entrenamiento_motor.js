@@ -417,8 +417,12 @@ Antes de escribir cada ejercicio preguntate: ¿esta persona puede hacerlo hoy, e
 /* Plan combinado: el atleta hace dos deportes y necesita UN plan, no dos
    pegados. Lo que más rompe un mix es apilar días duros de deportes
    distintos sin darse cuenta de que el cuerpo es uno solo. */
-function bloqueMix(dep1,dep2){
-  if(!dep2||dep2===dep1)return "";
+function bloqueMix(dep1,dep2,otras){
+  // las actividades que se suman a la principal: el segundo deporte de siempre y/o las que tilda el profe (caminata, bici, trote suave...)
+  const sumadas=[dep2].concat(Array.isArray(otras)?otras:[]).map(x=>String(x||"").trim()).filter((x,i,l)=>x&&dep1.toLowerCase().indexOf(x.toLowerCase())!==0&&l.indexOf(x)===i);   // sin repetir la principal ("Caminata" ya está en "Caminata / Trekking")
+  if(!sumadas.length)return "";
+  if(sumadas.length>1)return bloqueMixVarias(dep1,sumadas);
+  dep2=sumadas[0];
   return `
 🔀 PLAN COMBINADO: ${dep1} (principal) + ${dep2} (secundario)
 Este atleta hace los dos. Armá UN plan solo que los integre, no dos planes pegados uno atrás del otro.
@@ -431,6 +435,31 @@ Este atleta hace los dos. Armá UN plan solo que los integre, no dos planes pega
 - Lo específico de cada deporte sale de ese deporte: los cambios de dirección, las frenadas y el gesto técnico se entrenan jugando. El otro deporte aporta lo que el primero no da por sí solo.
 - Si una semana se complica, se recorta volumen suave. La sesión clave de cada deporte es lo último que se toca.
 - Decí en una línea, al principio del plan, cómo se reparten los dos deportes en la semana y por qué.`;
+}
+
+/* Tres o más actividades (ej. caminata + bici + trote suave): se reparten los días de la semana; la carga total la manda el cuerpo, no cada actividad por separado. */
+function bloqueMixVarias(dep1,lista){
+  const todas=[dep1].concat(lista), n=todas.length;
+  return `
+🔀 PLAN COMBINADO: ${todas.join(" + ")}
+Esta persona hace las ${n} actividades. Armá UN plan solo que las integre, no ${n} planes pegados.
+
+- Cada día dice qué actividad toca y el nombre de la sesión la lleva (por ejemplo "Caminata a paso firme", "Bici suave", "Trote suave con pausas caminando"). Repartí los días para que ninguna quede relegada.
+- Todas las actividades SON carga de entrenamiento: entran juntas en el volumen semanal. Los totales de cada semana suman las ${n}.
+- Lo más exigente va en pocos días y el resto realmente suave. Después de un día exigente, uno suave.
+- El trote, si está entre las actividades, se introduce de a poco: tramos cortos de trote muy suave alternados con caminata, nunca dos días seguidos, y recién cuando la persona ya sostiene la constancia de las otras actividades.
+- Si una semana se complica, se recorta primero lo suave; la sesión larga de la semana es lo último que se toca.
+- Decí en una línea, al principio del plan, cómo se reparten las actividades en la semana y por qué.`;
+}
+
+/* Meta de pasos diarios: es movimiento fuera de las sesiones, no una sesión más. */
+function bloquePasos(pasos){
+  const n=Math.round(Number(pasos));
+  if(!(n>=2000&&n<=30000))return "";
+  return `
+👣 META DE PASOS DIARIOS: ${n} al empezar, subiendo de a poco (alrededor de 500 cada dos semanas) y sin pasar de un 50% más que la meta de partida.
+- Los pasos se suman al entrenamiento y no lo reemplazan: son el movimiento de los días entre sesiones.
+- Escribí la meta en la etiqueta de cada semana (por ejemplo "· pasos diarios: ${n}") y en el primer ítem de OJO de las bases.`;
 }
 
 /* Especificidad pedida para MTB con bici de ruta disponible. */
@@ -717,6 +746,8 @@ async function generarPlan(modo,P,H){
 
   const dep_clean=(P.dep||dep).replace(/[🏃⛰️🚴🚵🏊🏅🚣⛷️🚲🥾]/gu,"").trim();
   const dep2=(P.dep2||"").trim();
+  const otras=Array.isArray(P.otras)?P.otras.slice(0,6):[];
+  const pasos=Math.round(Number(P.pasos))||0;
   const ctx={lugares:(P.ctx&&P.ctx.lugares)||[],material:(P.ctx&&P.ctx.material)||[]};
   const entrenaSolo=ctx.material.indexOf("Compañeros para entrenar")<0;
   const isField=isFieldSport(dep_clean);
@@ -765,7 +796,7 @@ PERIODIZACIÓN por temporada:
 
 ${FORMATO_FICHA}
 ${bloqueNivel(nivelAtl)}
-${bloqueMix(dep_clean,dep2)}
+${bloqueMix(dep_clean,dep2,otras)}${bloquePasos(pasos)}
 ${bloqueContexto(ctx)}
 ${ADHERENCIA_LIB}
 ${REGLA_DINAMISMO}
@@ -792,7 +823,7 @@ ${isTrail?"TRAIL: incluir D+ estimado, tipo terreno, técnica subida (cadencia c
 
 ${FORMATO_FICHA}
 ${bloqueNivel(nivelAtl)}
-${bloqueMix(dep_clean,dep2)}
+${bloqueMix(dep_clean,dep2,otras)}${bloquePasos(pasos)}
 ${bloqueContexto(ctx)}
 ${isCicl?MTB_BLOCK:""}
 ${ADHERENCIA_LIB}

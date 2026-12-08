@@ -207,3 +207,53 @@ test('el formato que se le manda a la IA ya no tiene marcadores para copiar, y s
   assert.match(r2.html, /movilidad de cadera/);
   assert.doesNotMatch(r2.revision, /salieron sin completar/);
 });
+
+// ---- Varias actividades, meta de pasos y composición corporal (08/12/2026) ----
+const promptDe = async o => { const h = hooks(); await M.generar('nuevo', params(Object.assign({ sem: '4', dias: '3' }, o)), h); return h.llamadas[0].cuerpo.messages[0].content; };
+
+test('un solo deporte sumado sigue saliendo como siempre: el plan combinado de dos deportes no cambió', async () => {
+  const p = await promptDe({ dep2: 'Ciclismo MTB' });
+  assert.ok(p.includes('🔀 PLAN COMBINADO: Running (principal) + Ciclismo MTB (secundario)'));
+  assert.ok(p.includes('Este atleta hace los dos. Armá UN plan solo que los integre'));
+  assert.ok(p.includes('Los partidos y entrenamientos de Ciclismo MTB SON carga de entrenamiento'));
+  assert.ok(!p.includes('Esta persona hace las'));
+});
+
+test('caminata + bici + trote suave: un solo plan con las tres, cada sesión dice cuál es y el trote entra de a poco', async () => {
+  const p = await promptDe({ dep: 'Caminata / Trekking', otras: ['Bici', 'Trote suave'] });
+  assert.ok(p.includes('🔀 PLAN COMBINADO: Caminata / Trekking + Bici + Trote suave'));
+  assert.ok(p.includes('Esta persona hace las 3 actividades'));
+  assert.ok(/el nombre de la sesión la lleva/.test(p));
+  assert.ok(/nunca dos días seguidos/.test(p));
+  assert.ok(!p.includes('Este atleta hace los dos'));
+});
+
+test('el segundo deporte y las actividades tildadas se suman, sin repetidas ni la que ya es la principal', async () => {
+  const p = await promptDe({ dep: 'Running', dep2: 'Natación', otras: ['Natación', 'Bici', 'Bici'] });
+  assert.ok(p.includes('PLAN COMBINADO: Running + Natación + Bici\n'));
+  const q = await promptDe({ dep: 'Caminata / Trekking', otras: ['Caminata'] });
+  assert.ok(!q.includes('PLAN COMBINADO'), '«Caminata» ya está en la principal');
+  const r = await promptDe({ dep: 'Running', otras: ['Running'] });
+  assert.ok(!r.includes('PLAN COMBINADO'));
+});
+
+test('la meta de pasos entra al plan solo si es razonable', async () => {
+  const p = await promptDe({ pasos: '8000' });
+  assert.ok(p.includes('META DE PASOS DIARIOS: 8000'));
+  assert.ok(/primer ítem de OJO/.test(p));
+  for (const malo of ['', '0', '5', '99999', 'abc', undefined]) assert.ok(!(await promptDe({ pasos: malo })).includes('PASOS DIARIOS'), String(malo));
+});
+
+test('sin las opciones nuevas el prompt no menciona combinaciones ni pasos', async () => {
+  const p = await promptDe({});
+  assert.ok(!/PLAN COMBINADO|PASOS DIARIOS|Esta persona hace/.test(p));
+  const q = await promptDe({ otras: [], pasos: '' });
+  assert.equal(q, p);
+});
+
+test('los pasos y las actividades también viajan en los tramos siguientes de un plan largo (el contexto de la primera llamada no se pierde)', async () => {
+  const h = hooks();
+  await M.generar('nuevo', params({ sem: '12', dias: '6', dep: 'Caminata / Trekking', otras: ['Bici', 'Trote suave'], pasos: '7000' }), h);
+  assert.ok(h.llamadas.length >= 2);
+  for (const l of h.llamadas) { const sys = l.cuerpo.messages[0].content; assert.ok(/PLAN COMBINADO: Caminata \/ Trekking \+ Bici \+ Trote suave/.test(sys) && /7000/.test(sys)); }
+});
