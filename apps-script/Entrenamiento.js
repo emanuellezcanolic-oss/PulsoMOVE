@@ -362,16 +362,23 @@ function entrNumeroMove(v, min, max) {
   return n >= min && n <= max ? String(Math.round(n * 100) / 100) : '';   // dos decimales: 1,65 m no puede quedar en 1,7
 }
 
-// El nivel de MOVE se acepta solo si es uno de los cinco de la app. Cualquier otro valor (por ejemplo A, B, C) no se traduce solo.
+// MOVE califica a los socios con 1, 2 y 3. La equivalencia la definió Emanuel (08/12/2026) y el profe siempre puede cambiarla en la ficha.
+// Competitivo y Élite no tienen número en MOVE: los pone el profe a mano.
+const ENTR_NIVEL_MOVE_NUMERO = { 1: 'Principiante', 2: 'Intermedio', 3: 'Avanzado' };
+
+// El nivel de MOVE se acepta si es uno de los cinco de la app o uno de los números 1, 2 y 3. Cualquier otro valor (A, B, C, 4...) no se traduce solo.
 function entrNivelMove(v) {
   const t = entrSinTildes(v).trim();
   const hallado = ENTR_NIVELES.find(n => entrSinTildes(n) === t);
-  return hallado || '';
+  if (hallado) return { nivel: hallado, traducido: false };
+  const num = /^(nivel\s*)?([123])$/.exec(t);
+  return num ? { nivel: ENTR_NIVEL_MOVE_NUMERO[num[2]], traducido: true } : { nivel: '', traducido: false };
 }
 
 function entrDesdeMove(m) {
   const avisos = [];
-  const nivel = entrNivelMove(m.nivel);
+  const { nivel, traducido } = entrNivelMove(m.nivel);
+  if (traducido) avisos.push('El nivel viene de MOVE como «' + texto(m.nivel) + '» y se tradujo a ' + nivel + '. Si no coincide (por ejemplo si es competitivo o de élite), cambialo en «Editar ficha».');
   if (texto(m.nivel) && !nivel) avisos.push('En MOVE el nivel figura como «' + texto(m.nivel) + '»: no es uno de los cinco de la app. Elegí el nivel de la ficha antes de generar un plan.');
   if (!texto(m.nivel)) avisos.push('MOVE no tiene el nivel de este socio. Elegilo en la ficha antes de generar un plan.');
   const fnac = entrFechaMove(m.fnac);
