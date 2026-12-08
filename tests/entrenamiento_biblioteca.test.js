@@ -620,3 +620,17 @@ test('el profe ve la evidencia del esfuerzo percibido y las pulsaciones (Borg, T
   assert.ok(!/Borg|Tanaka|Garber|betabloqueantes|ACSM/.test(r.txt));
   assert.ok(!B.armar({ deporte: 'Running', dias: 4, semanas: 4 }).diseno.some(x => x.id === 'esfuerzo'));
 });
+
+test('la escala de esfuerzo ya armada coincide con la de los planes y no cambia el estado de la biblioteca', () => {
+  const antes = textoDe({ medida: 'fc', fcMax: 170 });
+  const e = B.escalaEsfuerzo('fc', 170);
+  assert.deepEqual(e.map(x => x.nombre), ['suave', 'sostenido', 'fuerte', 'muy fuerte']);
+  assert.equal(e[1].texto, 'hablás entrecortado, en frases cortas · esfuerzo 5 a 6 de 10 · de 119 a 136 pulsaciones');
+  assert.ok(M.parsearFicha(antes).bases.ojo.some(x => x.includes(`sostenido (${e[1].texto})`)));
+  assert.equal(B.escalaEsfuerzo('habla')[0].texto, 'podés hablar de corrido');
+  assert.equal(B.escalaEsfuerzo('rpe')[3].texto, 'no podés hablar · esfuerzo 9 a 10 de 10');
+  assert.match(B.escalaEsfuerzo('fc')[2].texto, /entre el 80 y el 90% de tu pulso máximo/);
+  assert.equal(B.escalaEsfuerzo('raro')[0].texto, 'podés hablar de corrido');
+  assert.equal(textoDe({}), textoDe({}), 'sin rastro de la escala en el estado');
+  assert.ok(!/pulsaciones/.test(textoDe({})));
+});

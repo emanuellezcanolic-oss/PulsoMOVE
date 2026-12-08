@@ -454,6 +454,20 @@ Antes de escribir cada ejercicio preguntate: ¿esta persona puede hacerlo hoy, e
   return t;
 }
 
+/* Cómo se cuenta el esfuerzo: las referencias ya vienen calculadas (el habla, el esfuerzo de 0 a 10 y, si se pidió, las pulsaciones de ESTA persona).
+   La IA no calcula nada: las copia. */
+function bloqueEsfuerzo(esf){
+  if(!esf||!Array.isArray(esf.niveles)||!esf.niveles.length)return "";
+  const lineas=esf.niveles.slice(0,4).map(n=>`- ${String(n[0]).slice(0,20)}: (${String(n[1]).slice(0,220)})`).join("\n");
+  return `
+📏 CÓMO SE CUENTA EL ESFUERZO
+Cada esfuerzo del plan se escribe con su nivel y las referencias de esa línea, tal cual:
+${lineas}
+- En cada parte principal y en cada serie va el nivel con su paréntesis completo, por ejemplo "5 x 3' sostenido (${String((esf.niveles[1]||[])[1]||"").slice(0,220)})".
+- Las cifras ya están calculadas para esta persona: se copian.
+- Las referencias de esfuerzo del plan son estas cuatro y ninguna otra.`;
+}
+
 /* Plan combinado: el atleta hace dos deportes y necesita UN plan, no dos
    pegados. Lo que más rompe un mix es apilar días duros de deportes
    distintos sin darse cuenta de que el cuerpo es uno solo. */
@@ -740,7 +754,7 @@ async function generarPlan(modo,P,H){
   const obj=P.obj||"";
   const dias=P.dias;
   const sem=P.sem;
-  const mon=P.mon;
+  const mon=P.esfuerzo&&P.esfuerzo.monitoreo?P.esfuerzo.monitoreo:P.mon;   // si se eligió cómo contar el esfuerzo, eso es el monitoreo
   const notas=P.notas||"";
   const fechaEvento=P.fechaEvento||"";
 
@@ -836,7 +850,7 @@ PERIODIZACIÓN por temporada:
 
 ${FORMATO_FICHA}
 ${bloqueNivel(nivelAtl)}
-${bloqueMix(dep_clean,dep2,otras)}${bloquePasos(pasos)}
+${bloqueMix(dep_clean,dep2,otras)}${bloquePasos(pasos)}${bloqueEsfuerzo(P.esfuerzo)}
 ${bloqueContexto(ctx)}
 ${ADHERENCIA_LIB}
 ${REGLA_DINAMISMO}
@@ -863,7 +877,7 @@ ${isTrail?"TRAIL: incluir D+ estimado, tipo terreno, técnica subida (cadencia c
 
 ${FORMATO_FICHA}
 ${bloqueNivel(nivelAtl)}
-${bloqueMix(dep_clean,dep2,otras)}${bloquePasos(pasos)}
+${bloqueMix(dep_clean,dep2,otras)}${bloquePasos(pasos)}${bloqueEsfuerzo(P.esfuerzo)}
 ${bloqueContexto(ctx)}
 ${isCicl?MTB_BLOCK:""}
 ${ADHERENCIA_LIB}
@@ -979,7 +993,7 @@ Rediseñá el plan desde el perfil actual del atleta hacia el nuevo objetivo. Ma
   const terminar=(crudo,parcial)=>{
     const fix=corregirAnglicismos(crudo);
     const t=fix.texto;
-    const avisos=auditarPlan(t,{semanas:semN,dias:+dias,nivel:nivelAtl,lugares:ctx.lugares,material:ctx.material});
+    const avisos=auditarPlan(t,{semanas:semN,dias:+dias,nivel:nivelAtl,lugares:ctx.lugares,material:ctx.material,medida:P.esfuerzo&&P.esfuerzo.medida});
     const ficha=parsearFicha(t);
     return {txt:t,html:ficha?renderFicha(ficha):mdToHtml(t),revision:panelRevision(avisos,fix.cambios),a,dep,obj,aid,parcial:!!parcial,semanas:contarSemanas(t)};
   };
@@ -1185,6 +1199,11 @@ function auditarPlan(txt,ctx){
   av.push(...auditarJergaDeProfe(txt));
   av.push(...auditarRelleno(txt));
   if(/^\s*(EC|AF|OJO)\s*\|\s*(paso|cuidado)\s*(\||$)/im.test(txt)) av.push("Las bases (entrada en calor, vuelta a la calma y cuidados) salieron sin completar: pedí el plan de nuevo o escribilas a mano en «Corregir texto».");
+  if(ctx.medida==="rpe"||ctx.medida==="fc"){
+    const n=(txt.match(/esfuerzo \d+ a \d+ de 10/g)||[]).length;
+    if(n<Math.max(1,ctx.semanas||1))av.push("Se pidió contar el esfuerzo de 0 a 10 y el plan lo hace pocas veces: revisá que cada sesión lleve sus referencias.");
+    if(ctx.medida==="fc"&&!/pulsaciones|pulso máximo/i.test(txt))av.push("Se pidieron pulsaciones y el plan no las nombra.");
+  }
   if(/^principiante/i.test(ctx.nivel||"")){
     const j=txt.match(/\bFTP\b|\bTSS\b|\bVO2\s?m[áa]x\b|%\s*FC\s?m[áa]x|\bZ[1-5]\b|\bvatios\b|\bumbral\b/gi)||[];
     const u=[...new Set(j.map(x=>x.toUpperCase()))];

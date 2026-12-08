@@ -316,3 +316,54 @@ test('el ejemplo del prompt no le enseña a la IA a proponer alternativas por ll
   assert.ok(!/si llovi[oó]|si llueve/i.test(p));
   assert.ok(/ALT \| si el cuerpo no da/.test(p));
 });
+
+// ---- Cómo se cuenta el esfuerzo, también para la IA (08/12/2026) ----
+const BIB = require('../web/entrenamiento_biblioteca.js');
+const esf = (medida, fcMax) => ({ medida, niveles: BIB.escalaEsfuerzo(medida, fcMax).map(x => [x.nombre, x.texto]), monitoreo: medida === 'fc' ? 'esfuerzo percibido de 0 a 10, prueba del habla y pulsaciones' : 'esfuerzo percibido de 0 a 10 y prueba del habla' });
+
+test('la IA recibe las cuatro referencias de esfuerzo ya calculadas, con las pulsaciones de la persona, y el monitoreo cambia', async () => {
+  const p = await promptDe({ esfuerzo: esf('fc', 180) });
+  assert.ok(p.includes('📏 CÓMO SE CUENTA EL ESFUERZO'));
+  assert.ok(p.includes('- suave: (podés hablar de corrido · esfuerzo 2 a 3 de 10 · de 108 a 126 pulsaciones)'));
+  assert.ok(p.includes('- sostenido: (hablás entrecortado, en frases cortas · esfuerzo 5 a 6 de 10 · de 126 a 144 pulsaciones)'));
+  assert.ok(p.includes('- fuerte: (solo podés decir palabras sueltas · esfuerzo 7 a 8 de 10 · de 144 a 162 pulsaciones)'));
+  assert.ok(p.includes('- muy fuerte: (no podés hablar · esfuerzo 9 a 10 de 10 · de 162 a 180 pulsaciones)'));
+  assert.ok(/se copian/.test(p) && /5 x 3' sostenido \(hablás entrecortado/.test(p));
+  const h = hooks(); await M.generar('nuevo', params({ sem: '4', dias: '3', mon: 'Potencia y TSS (ciclismo)', esfuerzo: esf('rpe') }), h);
+  const user = h.llamadas[0].cuerpo.messages.map(m => m.content).join('\n');
+  assert.ok(/Monitoreo: esfuerzo percibido de 0 a 10 y prueba del habla/.test(user) && !/Potencia y TSS/.test(user), 'el esfuerzo elegido reemplaza al monitoreo viejo');
+  assert.ok(!/pulsaciones/.test(await promptDe({ esfuerzo: esf('rpe') })));
+});
+
+test('sin pedir otra forma de contar el esfuerzo el pedido a la IA es el de siempre', async () => {
+  const base = await promptDe({});
+  assert.equal(await promptDe({ esfuerzo: null }), base);
+  assert.equal(await promptDe({ esfuerzo: esf('habla') }).then(x => x.includes('CÓMO SE CUENTA EL ESFUERZO')), true, 'el habla sola con niveles también se explica si se manda');
+  assert.ok(!base.includes('CÓMO SE CUENTA EL ESFUERZO'));
+  assert.equal(await promptDe({ esfuerzo: { niveles: [] } }), base);
+  assert.equal(await promptDe({ esfuerzo: 'x' }), base);
+});
+
+test('en un plan largo las referencias viajan en todos los tramos y la entrada más la salida sigue debajo del límite', async () => {
+  const h = hooks();
+  await M.generar('nuevo', params({ sem: '12', dias: '6', dep: 'Ciclismo de Ruta', esfuerzo: esf('fc', 175) }), h);
+  assert.ok(h.llamadas.length >= 2);
+  for (const l of h.llamadas) {
+    const sys = l.cuerpo.messages[0].content;
+    assert.ok(sys.includes('(podés hablar de corrido · esfuerzo 2 a 3 de 10 · de 105 a 123 pulsaciones)'), 'las pulsaciones viajan en cada tramo');
+    const entrada = M._afinacion.estTok(l.cuerpo.messages.map(m => m.content).join(''));
+    assert.ok(entrada + l.cuerpo.max_tokens <= M._afinacion.MARGEN_TPM, `${entrada} + ${l.cuerpo.max_tokens}`);
+  }
+});
+
+test('el plan que escribe la IA se revisa: si se pidió contar el esfuerzo y casi no lo hace, o faltan las pulsaciones, se avisa', async () => {
+  const sin = await M.generar('nuevo', params({ sem: '4', dias: '3', esfuerzo: esf('fc', 180) }), hooks());
+  assert.match(sin.revision, /contar el esfuerzo de 0 a 10 y el plan lo hace pocas veces/);
+  assert.match(sin.revision, /pulsaciones y el plan no las nombra/);
+  const con = Array.from({ length: 4 }, (_, i) => `# SEMANA ${i + 1} | 1 h | x\nDIA | A | 30' | Rodaje\nEC | 5' | suave\nPR | 20' | rodaje (hablás entrecortado, en frases cortas · esfuerzo 5 a 6 de 10 · de 126 a 144 pulsaciones)\nAF | 5' | suave`).join('\n');
+  const bien = await M.generar('nuevo', params({ sem: '4', dias: '3', esfuerzo: esf('fc', 180) }), hooks(() => ok(con)));
+  assert.doesNotMatch(bien.revision, /esfuerzo|pulsaciones y el plan/);
+  const nada = await M.generar('nuevo', params({ sem: '4', dias: '3' }), hooks());
+  assert.doesNotMatch(nada.revision, /contar el esfuerzo/, 'sin pedirlo no se revisa');
+  assert.deepEqual(M.auditarPlan(con, { semanas: 4, dias: 3, nivel: 'Intermedio', medida: 'rpe' }).filter(x => /esfuerzo/.test(x)), []);
+});

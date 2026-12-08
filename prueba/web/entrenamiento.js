@@ -504,7 +504,7 @@ p{margin:4px 0}
           <label class="campo">Condición o lesión<select data-ent="condicion">${opcion('', 'Ninguna', f.condicion)}${cond.map(x => opcion(x.id, x.nombre, f.condicion)).join('')}</select></label>
           ${ec ? `<label class="campo">Etapa<select data-ent="etapa">${ec.etapas.map(e => opcion(e.n, e.n + ' · ' + e.nombre, f.etapa)).join('')}</select></label>` : ''}
           <label class="campo">Versión<select data-ent="version">${[0, 1, 2, 3, 4, 5].map(n => opcion(n, 'Versión ' + (n + 1), f.version)).join('')}</select></label>
-          <label class="campo">Cómo se cuenta el esfuerzo<select data-ent="medida">${opcion('', 'Solo con el habla (de corrido, entrecortado, palabras sueltas)', f.medida)}${opcion('rpe', 'Habla + esfuerzo de 0 a 10', f.medida)}${opcion('fc', 'Habla + esfuerzo + pulsaciones', f.medida)}</select></label>
+          <label class="campo">Cómo se cuenta el esfuerzo (también para la IA)<select data-ent="medida">${opcion('', 'Solo con el habla (de corrido, entrecortado, palabras sueltas)', f.medida)}${opcion('rpe', 'Habla + esfuerzo de 0 a 10', f.medida)}${opcion('fc', 'Habla + esfuerzo + pulsaciones', f.medida)}</select></label>
           ${f.medida === 'fc' ? `<label class="campo">Pulso máximo (opcional)<input type="number" min="100" max="230" data-ent="fcMax" value="${esc(f.fcMax)}" placeholder="${a && a.fnac ? 'Si no lo sabés: ' + Math.round(208 - 0.7 * M.edad(a.fnac)) + ' (por la edad)' : 'Si no lo sabés, se explica cómo estimarlo'}"></label>` : ''}
           <label class="campo">Pasos en las caminatas<select data-ent="pasosCam">${opcion('', 'No indicar', f.pasosCam)}${opcion('si', 'Indicar los pasos de cada caminata', f.pasosCam)}</select></label>
         </div>
@@ -722,9 +722,17 @@ p{margin:4px 0}
       } catch (e) { /* si no se puede pedir la lista, se usa el modelo de siempre y el error real sale al generar */ }
     }
 
+    // Cómo se cuenta el esfuerzo para la IA: las cuatro referencias ya calculadas (con las pulsaciones de esta persona)
+    function esfuerzoParaIA(f) {
+      const B = raiz.PulsoBiblioteca;
+      if (!f.medida || !B) return null;
+      const o = opcionesBib(f);
+      return { medida: f.medida, niveles: B.escalaEsfuerzo(f.medida, o.fcMax).map(x => [x.nombre, x.texto]), monitoreo: f.medida === 'fc' ? 'esfuerzo percibido de 0 a 10, prueba del habla y pulsaciones' : 'esfuerzo percibido de 0 a 10 y prueba del habla' };
+    }
+
     function parametros(modo, planActual) {
       const f = S.form, a = atl(f.atletaId);
-      return { atletaId: f.atletaId, atleta: a || null, dep: f.dep, dep2: f.dep2, otras: f.otras.slice(), pasos: f.pasos, obj: f.obj, dias: f.dias, sem: f.sem, mon: f.mon, notas: f.notas, fechaEvento: f.fechaEvento,
+      return { atletaId: f.atletaId, atleta: a || null, dep: f.dep, dep2: f.dep2, otras: f.otras.slice(), pasos: f.pasos, esfuerzo: esfuerzoParaIA(f), obj: f.obj, dias: f.dias, sem: f.sem, mon: f.mon, notas: f.notas, fechaEvento: f.fechaEvento,
         posicion: f.posicion, temporada: f.temporada, fondoDia: f.fondoDia, ctx: { lugares: canon(LUGARES, f.lugares), material: canon(MATERIAL, f.material) },
         planActual: planActual || '', lesion: { detalle: f.lesionDetalle, nivel: f.lesionNivel }, kb: { plans: [], refs: [] } };
     }
@@ -776,6 +784,7 @@ p{margin:4px 0}
         if (!ult) { fallo('Este atleta todavía no tiene un plan guardado para seguir. Generá primero un plan nuevo.'); return; }
         planActual = ult.txt;
       }
+      if (f.medida) { try { await cargarBib(); } catch (e) { fallo(e.message); return; } }   // las referencias de esfuerzo salen de la biblioteca
       S.gen = { estado: 'generando', progreso: 'Preparando…' };
       c.recargar();
       M.usarCabecera(LOGO, nombre());

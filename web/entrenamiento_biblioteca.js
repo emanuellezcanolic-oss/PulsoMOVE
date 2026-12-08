@@ -486,6 +486,14 @@
     return { txt: L.join('\n'), titulo: titulo(op), opciones: op, semanas: semanas, sesiones: sesiones, etiquetas: etiquetasDe(op), profe: profeDe(op), diseno: disenoDe(op) };
   }
 
+  // Las cuatro referencias de esfuerzo ya armadas (con las pulsaciones de esta persona), para usarlas fuera de la biblioteca, por ejemplo en el pedido a la IA
+  function escalaEsfuerzo(medida, fcMax) {
+    const m0 = ESF.medida, f0 = ESF.fcMax;
+    ESF.medida = ['habla', 'rpe', 'fc'].indexOf(medida) >= 0 ? medida : 'habla';
+    ESF.fcMax = Number(fcMax) >= 100 && Number(fcMax) <= 230 ? Math.round(Number(fcMax)) : 0;
+    try { return ['suave', 'sostenido', 'fuerte', 'maximo'].map(n => ({ nombre: ESFUERZOS[n].nombre, texto: esfuerzo(n) })); } finally { ESF.medida = m0; ESF.fcMax = f0; }
+  }
+
   function titulo(op) {
     op = normalizar(op);
     const c = op.condicion ? ' · ' + CONDICIONES[op.condicion].nombre + ' (etapa ' + op.etapa + ')' : '';
@@ -545,7 +553,7 @@
   }
   function piezas() { return V.map(v => ({ id: v.id, nombre: v.nombre, deps: v.deps.slice(), rol: v.rol, tags: v.tags.slice(), nivelMin: v.nivelMin, intens: v.intens, fases: v.fases.slice(), desn: v.desn.slice(), especial: !!v.especial, origen: v.origen || '' })); }
 
-  const exportar = { armar, normalizar, titulo, EVIDENCIA, ESFUERZOS, AGENDA_OPCIONES, PASOS, etiquetasDe, porcentajeEditado, facetas, listar, piezas, DEPORTES, FASES, NIVELES, OBJETIVOS, INTENSIDADES, DESNIVELES, ETIQUETAS, CONDICIONES };
+  const exportar = { armar, normalizar, titulo, EVIDENCIA, ESFUERZOS, escalaEsfuerzo, AGENDA_OPCIONES, PASOS, etiquetasDe, porcentajeEditado, facetas, listar, piezas, DEPORTES, FASES, NIVELES, OBJETIVOS, INTENSIDADES, DESNIVELES, ETIQUETAS, CONDICIONES };
   if (typeof module !== 'undefined' && module.exports) module.exports = exportar;
   else raiz.PulsoBiblioteca = exportar;
 })(typeof window !== 'undefined' ? window : globalThis);
