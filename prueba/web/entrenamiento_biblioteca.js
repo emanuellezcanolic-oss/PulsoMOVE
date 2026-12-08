@@ -74,6 +74,18 @@
     L.push([n * (a + b), `${n} veces: ${a}' ${ta} y ${b}' ${tb}`]);
     return L;
   }
+  // Series por distancia, como en la planilla del club: «n veces: 1000 metros duros, con 1' de pausa caminando». tiempo = lo que tarda cada repetición;
+  // tope = cuántas repeticiones como máximo (lo que sobra se corre suave antes de empezar)
+  function repsDist(m, tiempo, pausa, tope, texto, entrada) {
+    let n = Math.floor(m / (tiempo + pausa));
+    if (n < 2) return [[m, entrada || 'suave y parejo, entrando de a poco en ritmo']];
+    n = Math.min(n, tope);
+    if (m - n * (tiempo + pausa) > 0 && m - n * (tiempo + pausa) < 3 && n > 2) n--;
+    const sobra = m - n * (tiempo + pausa), L = [];
+    if (sobra > 0) L.push([sobra, entrada || 'trote suave, entrando de a poco en ritmo']);
+    L.push([n * (tiempo + pausa), `${n} veces: ${texto}, con ${pausa}' de pausa caminando`]);
+    return L;
+  }
   const tercios = m => { const a = Math.round(m / 3), b = Math.round(m / 3); return [a, b, m - a - b]; };
   const RUN = ['Running', 'Trail Running'], TRAIL = ['Trail Running'], RUTA_MTB = ['Ciclismo de Ruta', 'Ciclismo MTB'], MTB = ['Ciclismo MTB'], NAT = ['Natación'], CAM = ['Caminata / Trekking'];
 
@@ -105,6 +117,33 @@
   });
   def(RUN, 'calidad', 'run-progresivo', 'Trote progresivo', { nivelMin: 1, intens: 'media', tags: ['impacto'], fases: ['base', 'construccion'] }, m => { if (m < 9) return T(m, 'trote suave y parejo'); const [a, b, c] = tercios(m); return [[a, 'trote suave'], [b, `un poco más rápido (${FRASES})`], [c, 'ritmo sostenido, sin llegar a ahogarte']]; });
   def(RUN, 'calidad', 'run-cuestas', 'Cuestas', { nivelMin: 1, intens: 'alta', tags: ['impacto', 'subida', 'bajada', 'intervalos'], desn: ['ondulado', 'montana'], fases: ['base', 'construccion'] }, m => reps(m, 1, 2, `subiendo fuerte (${DURO})`, 'bajando trotando muy suave'));
+  // Tipos de sesión tomados de la planificación de running del club (la planilla de 22 microciclos con las dosis A, B y C), pasados a piezas:
+  // se quitó lo que es propio del club (circuitos con nombre, el circuito de fuerza) y la dosis pasa a depender del nivel (el nivel intermedio
+  // trabaja como la dosis A y el avanzado como la C: más repeticiones y pausa más corta). Las distancias de la planilla se expresan en tiempo.
+  const CLUB = { origen: 'club' };
+  def(RUN, 'calidad', 'run-escaleras', 'Fraccionado en escaleras y cuestas', Object.assign({ nivelMin: 1, intens: 'media', tags: ['impacto', 'subida', 'bajada', 'intervalos'], desn: ['ondulado', 'montana'], fases: ['base', 'construccion'] }, CLUB),
+    (m, c) => repsDist(m, 3, 2, c.k >= 2 ? 6 : 4, 'subir cuestas y escaleras a esfuerzo moderado'));
+  def(RUN, 'calidad', 'run-alternando', 'Fraccionado alternando sentido', Object.assign({ nivelMin: 1, intens: 'media', tags: ['impacto', 'intervalos'], fases: ['base', 'construccion'] }, CLUB),
+    (m, c) => repsDist(m, 4, c.k >= 2 ? 1 : 2, c.k >= 2 ? 8 : 4, `un circuito de unos 800 metros algo duro (${FRASES}), cambiando el sentido en cada vuelta`));
+  def(RUN, 'calidad', 'run-prog-500', 'Fraccionado en progresivo', Object.assign({ nivelMin: 1, intens: 'media', tags: ['impacto', 'intervalos'], fases: ['base', 'construccion'] }, CLUB),
+    (m, c) => repsDist(m, 2, c.k >= 2 ? 1 : 2, c.k >= 2 ? 10 : 8, '500 metros en progresivo: empezás suave y terminás fuerte'));
+  def(RUN, 'calidad', 'run-1000', 'Fraccionado en 1000 metros', Object.assign({ nivelMin: 1, intens: 'alta', tags: ['impacto', 'intervalos'], fases: ['construccion', 'puesta_a_punto'] }, CLUB),
+    (m, c) => repsDist(m, 5, c.k >= 2 ? 1 : 2, c.k >= 2 ? 6 : 4, `1000 metros duros (${DURO})`));
+  def(RUN, 'calidad', 'run-piramide', 'Fraccionado con distancias variadas', Object.assign({ nivelMin: 1, intens: 'alta', tags: ['impacto', 'intervalos'], fases: ['construccion', 'puesta_a_punto'] }, CLUB),
+    (m, c) => m >= 35 ? [[m - 31, 'trote suave para entrar en ritmo'], [31, 'tramos de 400, 500, 600 y 800 metros, de a dos, a ritmo duro, con ' + (c.k >= 2 ? '1 minuto' : '2 minutos') + ' de pausa caminando entre cada uno']]
+      : repsDist(m, 3, c.k >= 2 ? 1 : 2, 4, 'tramo de unos 600 metros a ritmo duro'));
+  def(RUN, 'calidad', 'run-variable', 'Continuo variable (cambios de ritmo)', Object.assign({ nivelMin: 1, intens: 'media', tags: ['impacto', 'intervalos'], fases: ['base', 'construccion', 'puesta_a_punto'] }, CLUB),
+    m => reps(m, 4, 2, `más rápido (${FRASES})`, 'trote suave'));
+  def(RUN, 'calidad', 'run-circuito', 'Fraccionado en circuito', Object.assign({ nivelMin: 1, intens: 'media', tags: ['impacto', 'intervalos'], fases: ['construccion', 'puesta_a_punto'] }, CLUB),
+    (m, c) => reps(m, c.k >= 2 ? 18 : 15, 3, `dando vueltas a un circuito a ritmo sostenido (${FRASES})`, 'trote suave'));
+  def(RUN, 'calidad', 'run-test2k', 'Test de 2 kilómetros', Object.assign({ nivelMin: 1, intens: 'alta', tags: ['impacto', 'intervalos', 'sprint'], fases: ['construccion'] }, CLUB),
+    m => {
+      if (m < 20) return T(m, 'trote suave y parejo');
+      const antes = Math.min(m - 12, 18), despues = m - 12 - antes;
+      const L = [[despues > 0 && despues < 3 ? antes + despues : antes, 'trote suave y 3 pasadas cortas de 20 segundos para soltar'], [12, '2 kilómetros al mejor ritmo posible, parejo desde el primer metro (anotá el tiempo) y el resto caminando']];
+      if (despues >= 3) L.push([despues, 'trote muy suave para terminar']);
+      return L;
+    });
   def(RUN, 'larga', 'run-fondo', 'Fondo continuo', { tags: ['impacto'] }, m => T(m, 'trote suave y parejo; si hace falta, caminás 1 minuto cada 20 y seguís'));
   def(RUN, 'larga', 'run-fondo-pausas', 'Fondo con pausas caminando', { tags: ['impacto'] }, m => T(m, 'trote suave; cada 15 minutos caminás 1 minuto y seguís, para llegar entero al final'));
   def(RUN, 'larga', 'run-fondo-prog', 'Fondo progresivo', { nivelMin: 1, intens: 'media', tags: ['impacto'] }, m => m >= 30 ? [[m - 10, 'trote suave y parejo'], [10, `últimos 10 minutos un poco más rápido (${FRASES})`]] : T(m, 'trote suave y parejo'));
@@ -407,7 +446,7 @@
         }
     return out;
   }
-  function piezas() { return V.map(v => ({ id: v.id, nombre: v.nombre, deps: v.deps.slice(), rol: v.rol, tags: v.tags.slice(), nivelMin: v.nivelMin, intens: v.intens, fases: v.fases.slice(), desn: v.desn.slice(), especial: !!v.especial })); }
+  function piezas() { return V.map(v => ({ id: v.id, nombre: v.nombre, deps: v.deps.slice(), rol: v.rol, tags: v.tags.slice(), nivelMin: v.nivelMin, intens: v.intens, fases: v.fases.slice(), desn: v.desn.slice(), especial: !!v.especial, origen: v.origen || '' })); }
 
   const exportar = { armar, normalizar, titulo, EVIDENCIA, etiquetasDe, porcentajeEditado, facetas, listar, piezas, DEPORTES, FASES, NIVELES, OBJETIVOS, INTENSIDADES, DESNIVELES, ETIQUETAS, CONDICIONES };
   if (typeof module !== 'undefined' && module.exports) module.exports = exportar;
