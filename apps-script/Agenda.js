@@ -12,7 +12,11 @@ const FRANJAS_PROFE = ['p1', 'p2', 'evitar'];    // primera opción, segunda, me
 const FRANJAS_COORD = ['no', 'evitar'];          // bloqueado, mejor no
 // Quien evalúa sin tener usuario en la app (Emanuel, 08/12/2026): Santiago, martes y jueves en Bariloche, turnos «y media».
 // El dni «1» es solo su identificador en la agenda. No tiene calendario de Google conectado ni tope de puntos.
-const AGENDA_EXTERNOS = [{ dni: '1', nombre: 'Santiago', sede: 'bariloche', dias: [1, 3], horas: ['08:30', '09:30', '10:30', '11:30'] }];      // dias: 0 = lunes
+// Juana (nutri, 09/12/2026): sin usuario ni calendario de Google; la ven recepción de las tres sedes. Horas distintas por día (horasPorDia).
+const AGENDA_EXTERNOS = [{ dni: '1', nombre: 'Santiago', sede: 'bariloche', dias: [1, 3], horas: ['08:30', '09:30', '10:30', '11:30'] },
+  { dni: '2', nombre: 'Juana', sedes: ['bariloche', 'bolson', 'puelo'], dias: [0, 4], horasPorDia: { 0: ['08:30', '09:30'], 4: ['10:30', '11:30'] } }];      // dias: 0 = lunes
+const externoEnSede = (x, sede) => x.sede === sede || (x.sedes || []).indexOf(sede) >= 0;
+const externoHoras = (x, dia) => x.horasPorDia ? (x.horasPorDia[dia] || []) : x.horas;
 
 const horaEntera = h => /^([01]\d|2[0-3]):(00|30)$/.test(h);      // en punto o «y media» (Sol evalúa 07:30 y 12:30, 09/12/2026)
 const hh = n => (n < 10 ? '0' : '') + n + ':00';
@@ -76,11 +80,11 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
     horas.sort((a, b) => (a.evitar - b.evitar) || (a.pref === 'p1' ? 0 : a.pref === 'p2' ? 1 : 2) - (b.pref === 'p1' ? 0 : b.pref === 'p2' ? 1 : 2) || a.hora.localeCompare(b.hora));
     return { dni: p.dni, nombre: p.nombre, tope: tope, usados: usados, lleno: usados + AGENDA_TIPOS[tipo].puntos > tope, turnos: agendaTurnosDe(propios, sede), horas: horas };
   }).filter(Boolean);
-  AGENDA_EXTERNOS.filter(x => x.sede === sede && x.dias.indexOf(dia) >= 0).forEach(x => {
+  AGENDA_EXTERNOS.filter(x => externoEnSede(x, sede) && x.dias.indexOf(dia) >= 0).forEach(x => {
     if (bloqueos.some(b => b.profe_dni === x.dni && b.desde <= fecha && fecha <= b.hasta)) return;
     // lo importado de Google no trae dni: se reconoce por el nombre
     const propios = turnos.filter(t => t.profe_dni === x.dni || (!t.profe_dni && mismoProfe(t.profe, x.nombre)));
-    const horas = x.horas.filter(h => h > yaPaso && !propios.some(t => t.hora === h)).map(h => ({ hora: h, pref: 'turno', evitar: false }));
+    const horas = externoHoras(x, dia).filter(h => h > yaPaso && !propios.some(t => t.hora === h)).map(h => ({ hora: h, pref: 'turno', evitar: false }));
     const usados = propios.reduce((a, t) => a + (AGENDA_TIPOS[t.tipo] || { puntos: 1 }).puntos, 0);
     profes.push({ dni: x.dni, nombre: x.nombre, tope: 0, usados: usados, lleno: false, turnos: agendaTurnosDe(propios, sede), horas: horas });
   });
@@ -135,7 +139,7 @@ function agendaGuardar(req, deps) {
   const hora = texto(req.hora), dni = normalizarDni(req.profe_dni);
   const socioId = texto(req.socio_id).slice(0, 20), nombre = texto(req.socio_nombre).slice(0, 80);
   const externo = AGENDA_EXTERNOS.find(x => x.dni === dni);
-  if (!(externo ? externo.horas.indexOf(hora) >= 0 : horaEntera(hora)) || !dni || nombre.length < 3) falla('datos_invalidos');
+  if (!(externo ? externoHoras(externo, agendaDiaSemana(p.fecha)).indexOf(hora) >= 0 : horaEntera(hora)) || !dni || nombre.length < 3) falla('datos_invalidos');
   // ingreso: el celular es obligatorio (todavía no es socio, es la única forma de avisarle). Reevaluación: se elige de los socios de la sede.
   let telefono = '';
   if (p.tipo === 'ingreso') { telefono = leNormalizarCelular(req.telefono); if (!telefono) falla('celular_invalido'); }
@@ -239,7 +243,7 @@ function agendaBloqueoSede(usuario, sede) {
 function agendaProfesDeSede(deps, usuarios, sede) {
   const horarios = deps.repo.leer('profe_horarios').map(filaHorario).filter(h => h.sede === sede);
   return profesDelEquipo(usuarios).filter(p => p.sede === sede || horarios.some(h => mismoProfe(h.profe, p.nombre)))
-    .concat(AGENDA_EXTERNOS.filter(x => x.sede === sede));
+    .concat(AGENDA_EXTERNOS.filter(x => externoEnSede(x, sede)));
 }
 
 function agendaBloqueosVer(req, deps) {

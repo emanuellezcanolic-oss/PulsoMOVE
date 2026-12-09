@@ -96,3 +96,13 @@ test('horas «y media» marcadas como preferencia se ofrecen y se reservan (Sol,
   assert.equal(reservar(d, { hora: '08:30' }).ok, true);
   assert.equal(pedir(d, PROFE.dni, { accion: 'agenda_franjas_guardar', profe_dni: PROFE.dni, sede: 'puelo', origen: 'profe', franjas: [{ dia: 0, hora: '08:15', tipo: 'p1' }] }).error, 'datos_invalidos');
 });
+
+test('Juana (nutri) la ven las tres sedes, con horas distintas lunes y viernes', () => {
+  const d = entorno();
+  const juana = (fecha, sede) => ((pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: fecha, sede: sede, tipo: 'reevaluacion' }).data || {}).profes || []).find(p => p.nombre === 'Juana');
+  assert.deepEqual(juana(LUNES, 'puelo').horas.map(h => h.hora), ['08:30', '09:30']);
+  assert.deepEqual(juana(LUNES, 'bolson').horas.map(h => h.hora), ['08:30', '09:30']);
+  assert.equal(juana(LUNES, 'puelo').lleno, false);
+  assert.equal(reservar(d, { hora: '09:30', profe_dni: '2' }).ok, true);
+  assert.equal(reservar(d, { hora: '10:30', profe_dni: '2', socio_id: '2', socio_nombre: 'Beto Gil' }).error, 'datos_invalidos');      // el lunes no tiene 10:30
+});
