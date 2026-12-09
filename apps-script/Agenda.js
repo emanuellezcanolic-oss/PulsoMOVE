@@ -12,9 +12,9 @@ const FRANJAS_PROFE = ['p1', 'p2', 'evitar'];    // primera opción, segunda, me
 const FRANJAS_COORD = ['no', 'evitar'];          // bloqueado, mejor no
 // Quien evalúa sin tener usuario en la app (Emanuel, 08/12/2026): Santiago, martes y jueves en Bariloche, turnos «y media».
 // El dni «1» es solo su identificador en la agenda. No tiene calendario de Google conectado ni tope de puntos.
-// Juana (nutri, 09/12/2026): sin usuario ni calendario de Google; la ven recepción de las tres sedes. Horas distintas por día (horasPorDia).
+// Juana (nutri, Bariloche, 09/12/2026): sin usuario en la app, pero con su calendario «Juana» en la cuenta de Bariloche (AgendaGoogle.js). Horas distintas por día (horasPorDia).
 const AGENDA_EXTERNOS = [{ dni: '1', nombre: 'Santiago', sede: 'bariloche', dias: [1, 3], horas: ['08:30', '09:30', '10:30', '11:30'] },
-  { dni: '2', nombre: 'Juana', sedes: ['bariloche', 'bolson', 'puelo'], dias: [0, 4], horasPorDia: { 0: ['08:30', '09:30'], 4: ['10:30', '11:30'] } }];      // dias: 0 = lunes
+  { dni: '2', nombre: 'Juana', sede: 'bariloche', dias: [0, 4], horasPorDia: { 0: ['08:30', '09:30'], 4: ['10:30', '11:30'] } }];      // dias: 0 = lunes
 const externoEnSede = (x, sede) => x.sede === sede || (x.sedes || []).indexOf(sede) >= 0;
 const externoHoras = (x, dia) => x.horasPorDia ? (x.horasPorDia[dia] || []) : x.horas;
 
@@ -152,7 +152,7 @@ function agendaGuardar(req, deps) {
   const ts = new Date(deps.ahora()).toISOString();
   const fila = { id: 'ag-' + deps.aleatorio(8), tipo: p.tipo, sede: p.sede, fecha: p.fecha, hora: hora, profe: profe.nombre, profe_dni: dni,
     socio_id: socioId, socio_nombre: nombre, estado: 'agendado', nota: texto(req.nota).slice(0, 200), creado_por: usuario.dni, creado: ts, actualizado: ts,
-    google_estado: externo ? '' : agendaGoogleMarca(p.sede), telefono: telefono };      // AgendaGoogle.js: la tarea programada lo escribe en el calendario del profe
+    google_estado: externo && !agendaCalendarioDe({ sede: p.sede, profe: externo.nombre }) ? '' : agendaGoogleMarca(p.sede), telefono: telefono };      // AgendaGoogle.js: la tarea programada lo escribe en el calendario del profe
   filas.push(fila);
   deps.repo.escribir('agenda', filas);
   return { id: fila.id };

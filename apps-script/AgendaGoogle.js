@@ -20,6 +20,7 @@ const AGENDA_CALENDARIOS = {
     { profe: ['Camila Romeo', 'Cami', 'Camila'], calendario: 'Cami' },
     { profe: ['Hugo Bogado', 'Hugo'], calendario: 'Hugo' },
     { profe: ['Estefanía Eberstein', 'Estefi', 'Estefania'], calendario: 'Estefi' },
+    { profe: ['Juana'], calendario: 'Juana', descripcion: 'Nutricionista' },      // 09/12/2026: nutri, sin usuario en la app
   ],
   // El Bolsón (02/12/2026). «Turnero Ema» existe dos veces (la de Puelo lleva LAGOPUELO): la de Bolsón es la que no tiene descripción ('-').
   // Daniel El Khazen: su calendario sería «Pacientes Nutri»; todavía no recibe turnos porque no tiene horario en la sede (ver docs).
