@@ -214,7 +214,89 @@
     return out;
   }
 
-  const exportar = { armar, listar, normalizar, titulo, DEPORTES, NIVELES, FOCOS, DIAS, SEMANAS };
+  // ---------- Armar a mi manera: el profe elige los recorridos (forma, distancias, ángulos) y de ahí sale el plan ----------
+  const TIPOS = [['acel', 'Acelerar'], ['freno', 'Frenar'], ['trote', 'Trote'], ['atras', 'De espaldas'], ['pelota', 'Con pelota']];
+  const GIROS = [0, 30, 45, 60, 90, 125, 135, 180];
+  const MAX_TRAMOS = 12;
+  const tr = (tipo, m, pct, giro, curva) => ({ tipo, m, pct, giro: giro || 0, curva: !!curva });
+  const FORMAS = [
+    ['frenada', 'Acelerar y frenar', 1, () => [tr('acel', 15, 70), tr('freno', 8, 30)]],
+    ['corte', 'Corte', 2, () => [tr('acel', 10, 70, 90), tr('acel', 8, 70)]],
+    ['zigzag', 'Zigzag', 2, () => [tr('acel', 8, 70, 45), tr('acel', 8, 70, -45), tr('acel', 8, 70)]],
+    ['vuelta', 'Ida y vuelta', 2, () => [tr('acel', 10, 70, 180), tr('acel', 10, 70)]],
+    ['curva', 'Curva', 2, () => [tr('acel', 15, 65, 90, true), tr('acel', 15, 65, -90, true)]],
+    ['cuadrado', 'Cuadrado', 2, () => [tr('acel', 10, 65, 90), tr('acel', 10, 65, 90), tr('acel', 10, 65, 90), tr('acel', 10, 65)]],
+  ];
+  function nuevoRec(forma) {
+    const f = FORMAS.find(x => x[0] === forma) || FORMAS[0];
+    return { forma: f[0], titulo: f[1], series: 1, reps: 4, lados: f[2], pausa: '45 s', nota: '', tramos: f[3]() };
+  }
+  // Un tramo más: el anterior pasa a doblar para el otro lado que el último giro, así un corte se vuelve zigzag
+  function sumarTramo(rec) {
+    const t = rec.tramos;
+    if (!t.length || t.length >= MAX_TRAMOS) return rec;
+    const ult = t[t.length - 1];
+    const previo = t.slice(0, -1).reverse().find(x => x.giro && !x.curva);
+    if (!ult.giro) ult.giro = previo ? -previo.giro : 45;
+    t.push(tr(ult.tipo === 'freno' ? 'acel' : ult.tipo, ult.m, ult.pct, ult.curva ? -ult.giro : 0, ult.curva));
+    return rec;
+  }
+  const espejar = rec => { rec.tramos.forEach(t => { if (Math.abs(t.giro) !== 180) t.giro = -t.giro || 0; }); return rec; };
+
+  const entre = (v, a, b, si) => { const n = Math.round(Number(v)); return Number.isFinite(n) && String(v).trim() !== '' ? Math.max(a, Math.min(b, n)) : si; };
+  const corto = (t, n) => String(t == null ? '' : t).replace(/[\r\n;]+/g, ' ').trim().slice(0, n);
+  // Del recorrido del profe a la línea REC. extra: puntos de velocidad que se suman esa semana; menos: repeticiones que se sacan
+  function dibujo(rec, extra, menos) {
+    const tramos = rec.tramos.slice(0, MAX_TRAMOS).map(t => {
+      const tipo = TIPOS.some(x => x[0] === t.tipo) ? t.tipo : 'acel';
+      const base = entre(t.pct, 0, 100, 70);
+      const pct = tipo === 'acel' || tipo === 'pelota' ? Math.max(base, Math.min(95, base + (extra || 0))) : base;
+      const m = entre(t.m, 1, 200, 10), giro = entre(t.giro, -180, 180, 0);
+      return t.curva && giro ? C(tipo, m, pct, giro) : T(tipo, m, pct, giro);
+    });
+    const series = entre(rec.series, 1, 10, 1), reps = Math.max(1, entre(rec.reps, 1, 30, 4) - (menos && entre(rec.reps, 1, 30, 4) > 2 ? 1 : 0));
+    return R(corto(rec.titulo, 60) || 'Recorrido', series, reps, Number(rec.lados) === 2 ? 2 : 1, corto(rec.pausa, 40) || '45 s', corto(rec.nota, 200), tramos);
+  }
+
+  const EXTRAS = [['', 'Nada más'], ['intermitente', 'Intermitente 15 y 15'], ['trote', 'Trote continuo']];
+  const textoExtra = (tipo, min) => (tipo === 'trote' ? min + ' min de trote continuo, a un ritmo en el que puedas hablar' : min + ' min alternando 15 s corriendo fuerte y 15 s caminando');
+
+  function armarPropio(p) {
+    p = p || {};
+    const deporte = DEPORTES.indexOf(p.deporte) >= 0 ? p.deporte : 'Fútbol';
+    const dias = entre(p.dias, 1, 3, 1), semanas = entre(p.semanas, 1, 8, 4), sube = p.sube !== 'no';
+    const sesiones = [];
+    for (let i = 0; i < dias; i++) {
+      const s = (p.sesiones || [])[i] || {};
+      const extra = EXTRAS.some(x => x[0] === s.extra) ? s.extra : '';
+      if (!(s.recs || []).length && !extra) throw new Error('Al día ' + 'ABC'[i] + ' le falta un recorrido (o un bloque de carrera).');
+      sesiones.push({ recs: (s.recs || []).slice(0, 8), extra, min: entre(s.extraMin, 5, 60, 15), nombre: corto(s.nombre, 60) });
+    }
+    const L = bases(OJO);
+    for (let w = 1; w <= semanas; w++) {
+      const ciclo = (w - 1) % 4, bloque = Math.floor((w - 1) / 4);
+      const mas = sube ? [0, 5, 10, 0][ciclo] + bloque * 5 : 0, menos = sube && ciclo === 3;
+      const armados = sesiones.map((s, i) => {
+        const recs = s.recs.map(r => dibujo(r, mas, menos));
+        const campo = recs.reduce((a, r) => a + r.min, 0), extraMin = s.extra ? s.min : 0, total = 10 + campo + extraMin + 5;
+        const metros = recs.reduce((a, r) => a + r.metros, 0), giros = recs.reduce((a, r) => a + r.giros, 0);
+        const out = [linea('DIA', 'ABC'[i], total + "'", s.nombre || (recs.length ? 'Cancha' : 'Carrera')), linea('EC', "10'", '5 min de trote suave y 5 min subiendo el ritmo, con 3 carreras progresivas')];
+        if (recs.length) out.push(linea('PR', campo + "'", 'Cancha (dibujos abajo): ' + metros + ' m' + (giros ? ' · ' + giros + ' cambios de dirección' : '')));
+        if (extraMin) out.push(linea('PR', extraMin + "'", textoExtra(s.extra, extraMin)));
+        recs.forEach(r => out.push(lineaRec(r)));
+        out.push(linea('AF', "5'", 'Trote muy suave o caminando'));
+        return { lineas: out, total };
+      });
+      const rotulo = w === 1 ? 'arrancamos y aprendemos los recorridos' : !sube ? 'repetimos y afinamos la técnica' : ciclo === 3 ? 'aflojamos para asimilar' : ciclo === 0 ? 'bloque nuevo, un poco más rápido' : 'sumamos velocidad';
+      L.push('', linea('# SEMANA ' + w, horas(armados.reduce((a, d) => a + d.total, 0)), rotulo));
+      armados.forEach(d => L.push(...d.lineas));
+    }
+    const nombre = [corto(p.nombre, 80) || deporte + ' · armado a medida', semanas + (semanas === 1 ? ' semana' : ' semanas'), dias + (dias === 1 ? ' día' : ' días') + ' por semana'].join(' · ');
+    const diseno = [{ tema: 'Armado por el profe', texto: 'Los recorridos, las distancias, los ángulos y las repeticiones son los que se eligieron.' + (sube ? ' La velocidad de «acelerar» y «con pelota» sube 5 puntos en las semanas 2 y 3 y afloja en la 4.' : ' Todas las semanas son iguales.'), base: [] }];
+    return { txt: L.join('\n'), titulo: nombre, opciones: { deporte, dias, semanas }, profe: null, diseno };
+  }
+
+  const exportar = { armar, listar, normalizar, titulo, DEPORTES, NIVELES, FOCOS, DIAS, SEMANAS, TIPOS, GIROS, FORMAS, EXTRAS, MAX_TRAMOS, nuevoRec, sumarTramo, espejar, dibujo, armarPropio };
   if (typeof module !== 'undefined' && module.exports) module.exports = exportar;
   else raiz.PulsoCampo = exportar;
 })(typeof window !== 'undefined' ? window : globalThis);

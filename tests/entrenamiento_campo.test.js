@@ -33,3 +33,26 @@ test('hay modelos para los dos deportes, todos los niveles y el retorno, y fútb
   assert.notEqual(K.armar({ ...a, deporte: 'Fútbol' }).txt, K.armar({ ...a, deporte: 'Rugby' }).txt);
   assert.notEqual(K.armar({ ...a, nivel: 'Avanzado' }).txt, K.armar(a).txt);
 });
+
+test('armar a mi manera: las formas, los tramos que se agregan y el plan salen dibujables y son solo correr', () => {
+  const recs = K.FORMAS.map(([id]) => K.nuevoRec(id));
+  K.sumarTramo(recs[1]);
+  assert.equal(recs[1].tramos.length, 3);
+  assert.equal(recs[1].tramos[1].giro, -90, 'un corte con un tramo más queda en zigzag');
+  const out = K.armarPropio({ deporte: 'Rugby', dias: '2', semanas: '8', sube: 'si', sesiones: [{ recs, extra: 'intermitente', extraMin: '12' }, { recs: [], extra: 'trote', extraMin: '20' }] });
+  const f = M.parsearFicha(out.txt);
+  assert.equal(f.semanas.length, 8);
+  assert.ok(out.txt.length < 45000);
+  f.semanas.forEach(s => { assert.equal(s.dias.length, 2); s.dias.forEach(d => (d.rec || []).forEach(r => assert.equal(M.parsearTramos(r.tramos).length, r.tramos.split(';').length, r.tramos))); });
+  assert.doesNotMatch(out.txt, /plancha|puente|\bsalto|sentadilla|isom|banda|\bcore\b|apto|médico|cardio|pecho|mareo/i);
+});
+
+test('armar a mi manera: la velocidad sube sola, no pasa de 95, y un día vacío avisa', () => {
+  const rec = K.nuevoRec('corte');
+  assert.match(K.dibujo(rec, 10).tramos, /acel 10 80 90/);
+  rec.tramos[0].pct = '98';
+  assert.match(K.dibujo(rec, 10).tramos, /acel 10 98 90/);
+  rec.titulo = 'a|b;c'; rec.tramos[0].m = '';
+  assert.match(K.dibujo(rec, 0).tramos, /^acel 10 /);
+  assert.throws(() => K.armarPropio({ dias: 2, sesiones: [{ recs: [rec] }, { recs: [] }] }), /día B/);
+});

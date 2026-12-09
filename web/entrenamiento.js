@@ -117,6 +117,11 @@
 .ent-met-form input{width:100%;padding:7px 8px;border:1.5px solid var(--linea);border-radius:8px;background:var(--hoja)}
 .ent-svg{width:100%;height:90px;display:block;margin:6px 0}
 .ent-x{background:none;border:0;color:var(--gris);font-size:15px;padding:2px 6px}
+.ent-tramo{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end;border:1px solid var(--linea);border-radius:var(--radio);padding:8px;margin:8px 0;background:var(--suave)}
+.ent-tramo .campo{display:grid;gap:3px;font-size:12px;font-weight:600}
+.ent-tramo input,.ent-tramo select{width:100%;padding:8px 9px;border:1.5px solid var(--linea);border-radius:8px;background:var(--hoja);font:inherit;font-weight:400;min-width:0}
+.ent-arm-dibujo{max-width:420px}
+.ent-arm-dibujo .frecs{grid-template-columns:1fr}
 `;
 
   const CSS_IMPRESION = `
@@ -150,7 +155,9 @@ p{margin:4px 0}
     };
 
     // La pantalla de biblioteca: qué se mira, con qué filtros y qué plan modelo está abierto
-    function bibVacio() { return { fuente: 'algoritmo', f: { deporte: '', nivel: '', fase: '', objetivo: '', desnivel: '', dias: '', semanas: '', condicion: '', etapa: '1' }, sel: null, seed: 0, campo: { deporte: '', nivel: '', foco: '', dias: '3', semanas: '4' }, campoSel: null }; }
+    function bibVacio() { return { fuente: 'algoritmo', f: { deporte: '', nivel: '', fase: '', objetivo: '', desnivel: '', dias: '', semanas: '', condicion: '', etapa: '1' }, sel: null, seed: 0, campo: { deporte: '', nivel: '', foco: '', dias: '3', semanas: '4' }, campoSel: null, propio: false, arm: armVacio() }; }
+    // «Armar a mi manera»: el plan que el profe va armando (borr = el recorrido que está dibujando; edit = cuál del día está corrigiendo)
+    function armVacio() { return { nombre: '', deporte: 'Fútbol', dias: '2', semanas: '4', sube: 'si', dia: 0, borr: null, edit: null, ver: false, sesiones: [0, 1, 2].map(() => ({ nombre: '', recs: [], extra: '', extraMin: '15' })) }; }
 
     function formVacio() {
       return { atletaId: '', dep: 'Running', dep2: '', otras: [], pasos: '', agenda: [], pasosCam: '', medida: '', fcMax: '', fase: '', desnivel: '', intensidad: '', nivelBib: '', condicion: '', etapa: '1', version: '0', obj: '', dias: '4', sem: '12', mon: MEDICION[0], fondoDia: 'Sábado', fechaEvento: '', notas: '', posicion: '', temporada: 'pretemporada',
@@ -693,12 +700,114 @@ p{margin:4px 0}
           ${hay ? '' : '<div class="ent-aviso">Elegí un socio arriba: el plan se guarda en su ficha y ahí se personaliza.</div>'}
           ${panelProfe(out)}<div class="ent-plan"><div id="ent-plan">${ficha ? M.renderFicha(ficha) : ''}</div></div></div>`;
       }
-      return `<div class="ent-grid">
+      const modo = (v, t) => `<button class="chip" aria-pressed="${b.propio === v}" data-accion="ent-arm-modo" data-p="${v ? 1 : ''}">${t}</button>`;
+      const modos = `<div class="ent-fila" style="margin:0 0 10px">${modo(false, 'Modelos listos')}${modo(true, 'Armar a mi manera')}</div>`;
+      if (b.propio) return modos + contenidoArmador(K);
+      return modos + `<div class="ent-grid">
           ${sel('deporte', 'Deporte', K.DEPORTES.map(x => [x, x]), 'Todos')}${sel('foco', 'Qué trabaja', K.FOCOS, 'Todo')}${sel('nivel', 'Nivel', K.NIVELES.map(x => [x, x]), 'Todos')}
           ${sel('dias', 'Días por semana', K.DIAS.map(x => [x, x]))}${sel('semanas', 'Semanas', K.SEMANAS.map(x => [x, x]))}</div>
         ${abierto}
         <h2 style="font-size:14px">Modelos de cancha <span class="ent-pill">${lista.length}</span></h2>
         ${lista.map((x, i) => `<div class="ent-plan-item"><span><b>${esc(x.titulo)}</b></span><button class="boton claro" data-accion="ent-campo-ver" data-i="${i}">Ver</button></div>`).join('') || '<p class="ent-aclara">No hay planes con esa combinación.</p>'}`;
+    }
+
+    // El armador: se elige una forma, se cambian distancias y ángulos viendo el dibujo, y se agrega al día
+    function dibujoArm(K) {
+      const r = S.bib.arm.borr;
+      if (!r) return '';
+      const d = K.dibujo(r, 0, false);
+      return M.htmlRecorridos([d]) + `<p class="ent-aclara">${d.metros} m en total${d.giros ? ' · ' + d.giros + ' cambios de dirección' : ''} · unos ${d.min} min</p>`;
+    }
+    function contenidoArmador(K) {
+      const a = S.bib.arm, dias = Number(a.dias), s = a.sesiones[a.dia];
+      const elegir = (k, titulo, ops, v, extra) => `<label class="campo">${titulo}<select data-ent-arm="${k}"${extra || ''}>${ops.map(([x, t]) => opcion(x, t, v)).join('')}</select></label>`;
+      const escribir = (k, titulo, v, extra) => `<label class="campo">${titulo}<input data-ent-arm="${k}" value="${esc(v)}" ${extra || ''}></label>`;
+      const numero = (k, titulo, v, min, max) => escribir(k, titulo, v, `type="number" inputmode="numeric" min="${min}" max="${max}"`);
+      const giros = [[0, 'Sigue derecho']].concat(...K.GIROS.filter(g => g).map(g => (g === 180 ? [[180, 'Media vuelta (180°)']] : [[g, g + '° a la derecha'], [-g, g + '° a la izquierda']])));
+      const r = a.borr;
+      const editor = !r ? '' : `
+        <div class="ent-ficha ent-arm-dibujo" id="ent-arm-dibujo">${dibujoArm(K)}</div>
+        <p class="ent-aclara">Cada tramo es una línea del dibujo. «Al final» es lo que hace al terminar ese tramo (el giro del último tramo no se dibuja).</p>
+        ${r.tramos.map((t, i) => `<div class="ent-tramo">
+          ${elegir('t.' + i + '.tipo', 'Tramo ' + (i + 1), K.TIPOS, t.tipo)}
+          ${numero('t.' + i + '.m', 'Metros', t.m, 1, 200)}
+          ${numero('t.' + i + '.pct', 'Velocidad %', t.pct, 0, 100)}
+          ${elegir('t.' + i + '.giro', t.curva ? 'Cuánto dobla' : 'Al final', giros, t.giro)}
+          ${elegir('t.' + i + '.curva', 'Forma', [['', 'Recto'], ['1', 'En curva']], t.curva ? '1' : '')}
+          ${r.tramos.length > 1 ? `<button class="chip" data-accion="ent-arm-sin-tramo" data-i="${i}">Sacar tramo ${i + 1}</button>` : ''}</div>`).join('')}
+        <div class="ent-fila"><button class="chip" data-accion="ent-arm-mas"${r.tramos.length >= K.MAX_TRAMOS ? ' disabled' : ''}>+ Otro tramo</button><button class="chip" data-accion="ent-arm-espejo">Cambiar de lado</button></div>
+        <div class="ent-grid" style="margin-top:10px">
+          ${escribir('r.titulo', 'Nombre del recorrido', r.titulo, 'maxlength="60"')}
+          ${numero('r.series', 'Series', r.series, 1, 10)}
+          ${numero('r.reps', 'Repeticiones', r.reps, 1, 30)}
+          ${elegir('r.lados', 'Repetir en espejo', [[1, 'No'], [2, 'Sí, para los dos lados']], r.lados)}
+          ${escribir('r.pausa', 'Pausa', r.pausa, 'maxlength="40"')}
+          ${escribir('r.nota', 'Indicación para el socio (opcional)', r.nota, 'maxlength="200"')}</div>
+        <div class="ent-fila" style="margin-top:10px"><button class="boton verde" data-accion="ent-arm-agregar">${a.edit === null ? 'Agregar al día ' + 'ABC'[a.dia] : 'Guardar el cambio'}</button><button class="chip" data-accion="ent-arm-descartar">Descartar</button></div>`;
+      let plan = '';
+      if (a.ver) {
+        try {
+          const out = K.armarPropio(a), ficha = M.parsearFicha(out.txt), hay = !!S.form.atletaId;
+          plan = `<div class="ent-caja" id="ent-bib-abierto"><h2 style="margin-top:0">${esc(out.titulo)}</h2>
+            <div class="ent-fila"><button class="boton verde" data-accion="ent-arm-usar"${hay ? '' : ' disabled'}>Usar con este socio</button><button class="chip" data-accion="ent-arm-cerrar">Cerrar</button></div>
+            ${hay ? '' : '<div class="ent-aviso">Elegí un socio arriba: el plan se guarda en su ficha.</div>'}
+            <div class="ent-plan"><div id="ent-plan">${ficha ? M.renderFicha(ficha) : ''}</div></div></div>`;
+        } catch (e) { plan = `<div class="ent-aviso" id="ent-bib-abierto">${esc(e.message)}</div>`; }
+      }
+      return `<div class="ent-grid">
+          ${escribir('nombre', 'Nombre del plan (opcional)', a.nombre, 'maxlength="80" placeholder="Ej: Cambios de dirección, delanteros"')}
+          ${elegir('deporte', 'Deporte', K.DEPORTES.map(x => [x, x]), a.deporte)}
+          ${elegir('dias', 'Días por semana', [1, 2, 3].map(x => [x, x]), a.dias)}
+          ${elegir('semanas', 'Semanas', [1, 2, 4, 6, 8].map(x => [x, x]), a.semanas)}
+          ${elegir('sube', 'Semana a semana', [['si', 'Subir la velocidad de a poco'], ['no', 'Todas iguales']], a.sube)}</div>
+        <h2>1 · Elegí el día</h2>
+        <div class="ent-fila">${Array.from({ length: dias }, (_, i) => `<button class="chip" aria-pressed="${a.dia === i}" data-accion="ent-arm-dia" data-i="${i}">Día ${'ABC'[i]} (${a.sesiones[i].recs.length})</button>`).join('')}</div>
+        ${s.recs.map((x, i) => `<div class="ent-plan-item"><span><b>${esc(x.titulo)}</b><br><span class="ent-meta">${esc(K.dibujo(x, 0, false).dosis)} · ${K.dibujo(x, 0, false).metros} m</span></span>
+          <span class="ent-fila"><button class="chip" data-accion="ent-arm-editar" data-i="${i}">Cambiar</button><button class="chip" data-accion="ent-arm-quitar" data-i="${i}">Quitar</button></span></div>`).join('') || '<p class="ent-aclara">Este día todavía no tiene recorridos.</p>'}
+        <div class="ent-grid" style="margin-top:8px">
+          ${escribir('s.nombre', 'Nombre del día (opcional)', s.nombre, 'maxlength="60"')}
+          ${elegir('s.extra', 'Además de los recorridos', K.EXTRAS, s.extra)}
+          ${s.extra ? numero('s.extraMin', 'Minutos de ese bloque', s.extraMin, 5, 60) : ''}</div>
+        <h2>2 · Dibujá un recorrido</h2>
+        <div class="ent-fila">${K.FORMAS.map(([id, t]) => `<button class="chip" aria-pressed="${!!r && r.forma === id}" data-accion="ent-arm-forma" data-p="${id}">${t}</button>`).join('')}</div>
+        ${editor}
+        <h2>3 · Armá el plan</h2>
+        <div class="ent-fila"><button class="boton verde" data-accion="ent-arm-ver">Ver el plan</button><button class="chip" data-accion="ent-arm-limpiar">Empezar de nuevo</button></div>
+        ${plan}`;
+    }
+    function accionArmador(a, el) {
+      const K = raiz.PulsoCampo, arm = S.bib.arm, s = arm.sesiones[arm.dia], i = Number(el.dataset.i);
+      const copia = x => JSON.parse(JSON.stringify(x));
+      if (a === 'ent-arm-modo') { S.bib.propio = !!el.dataset.p; S.bib.campoSel = null; }
+      else if (a === 'ent-arm-dia') { arm.dia = i; arm.edit = null; }
+      else if (a === 'ent-arm-forma') arm.borr = K.nuevoRec(el.dataset.p);
+      else if (a === 'ent-arm-mas') K.sumarTramo(arm.borr);
+      else if (a === 'ent-arm-sin-tramo') arm.borr.tramos.splice(i, 1);
+      else if (a === 'ent-arm-espejo') K.espejar(arm.borr);
+      else if (a === 'ent-arm-descartar') { arm.borr = null; arm.edit = null; }
+      else if (a === 'ent-arm-agregar') {
+        if (arm.edit === null && s.recs.length >= 8) { c.aviso('Hasta 8 recorridos por día.'); return; }
+        if (arm.edit === null) s.recs.push(arm.borr); else s.recs[arm.edit] = arm.borr;
+        arm.borr = null; arm.edit = null;
+      }
+      else if (a === 'ent-arm-editar') { arm.borr = copia(s.recs[i]); arm.edit = i; }
+      else if (a === 'ent-arm-quitar') { s.recs.splice(i, 1); arm.borr = null; arm.edit = null; }
+      else if (a === 'ent-arm-ver') arm.ver = true;
+      else if (a === 'ent-arm-cerrar') arm.ver = false;
+      else if (a === 'ent-arm-limpiar') S.bib.arm = armVacio();
+      c.recargar();
+      if (a === 'ent-arm-ver') setTimeout(() => { const n = raiz.document.getElementById('ent-bib-abierto'); if (n && n.scrollIntoView) n.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+    }
+    // Lo que se escribe en el armador se guarda y solo se vuelve a hacer el dibujo (así no se pierde el foco)
+    function cambioArmador(t, confirmado) {
+      const arm = S.bib.arm, p = t.dataset.entArm.split('.'), v = t.value;
+      if (p[0] === 't') { const x = arm.borr && arm.borr.tramos[Number(p[1])]; if (!x) return; x[p[2]] = p[2] === 'curva' ? !!v : p[2] === 'giro' ? Number(v) : v; }
+      else if (p[0] === 'r') { if (!arm.borr) return; arm.borr[p[1]] = v; }
+      else if (p[0] === 's') arm.sesiones[arm.dia][p[1]] = v;
+      else { arm[p[0]] = v; if (p[0] === 'dias') { arm.dia = Math.min(arm.dia, Number(v) - 1); arm.edit = null; } }
+      if (confirmado && t.tagName === 'SELECT' && (p[0] === 'dias' || p[1] === 'extra' || p[2] === 'curva')) { c.recargar(); return; }
+      const n = raiz.document.getElementById('ent-arm-dibujo');
+      if (n && (p[0] === 't' || p[0] === 'r')) n.innerHTML = dibujoArm(raiz.PulsoCampo);
     }
 
     function vistaBiblio() {
@@ -970,6 +1079,14 @@ p{margin:4px 0}
           setTimeout(() => { const n = raiz.document.getElementById('ent-bib-abierto'); if (n && n.scrollIntoView) n.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
         }
         else if (a === 'ent-campo-cerrar') { S.bib.campoSel = null; c.recargar(); }
+        else if (a === 'ent-arm-usar') {
+          if (!S.form.atletaId) { c.aviso('Elegí un socio arriba: el plan se guarda en su ficha.'); return; }
+          const out = raiz.PulsoCampo.armarPropio(S.bib.arm);
+          el.disabled = true;
+          mostrarHecho(out.txt, out.opciones.deporte, out.titulo, '<div class="no-print ent-aviso"><b>Plan armado a mano, sin gastar IA.</b> Si lo querés reusar con otros socios, guardalo como plantilla.</div>' + panelProfe(out));
+          await guardarGenerado(); irAlPlan(); c.recargar(); raiz.scrollTo(0, 0);
+        }
+        else if (a.indexOf('ent-arm-') === 0) accionArmador(a, el);
         else if (a === 'ent-campo-usar') {
           if (!S.form.atletaId || !S.bib.campoSel) { c.aviso('Elegí un socio arriba: el plan se guarda en su ficha.'); return; }
           const out = raiz.PulsoCampo.armar(S.bib.campoSel);
@@ -1140,6 +1257,7 @@ p{margin:4px 0}
       app.addEventListener('input', ev => {
         const t = ev.target, k = t.dataset && t.dataset.ent;
         if (t.dataset && t.dataset.ed) { setEd(S.edicion, t.dataset.ed, t.value); return; }
+        if (t.dataset && t.dataset.entArm) { cambioArmador(t, false); return; }
         if (!k) return;
         if (k === 'moveQ') { S.move.q = t.value; clearTimeout(relojMove); relojMove = setTimeout(() => buscarMove(S.move.q), 250); return; }
         if (k === 'buscar') { S.buscar = t.value; const l = raiz.document.getElementById('ent-lista'); if (l) l.innerHTML = tarjetas(); return; }
@@ -1147,6 +1265,7 @@ p{margin:4px 0}
       });
       app.addEventListener('change', ev => {
         const t = ev.target;
+        if (t.dataset && t.dataset.entArm) { cambioArmador(t, true); return; }
         if (t.dataset && t.dataset.entC) { S.bib.campo[t.dataset.entC] = t.value; S.bib.campoSel = null; c.recargar(); return; }
         if (t.dataset && t.dataset.entH) { S.hechos[t.dataset.entH] = t.value; return; }
         if (t.dataset && t.dataset.entAg !== undefined) { S.form.agenda[Number(t.dataset.entAg)] = t.value; return; }
