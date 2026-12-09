@@ -292,7 +292,7 @@
       armados.forEach(d => L.push(...d.lineas));
     }
     const nombre = [corto(p.nombre, 80) || deporte + ' · armado a medida', semanas + (semanas === 1 ? ' semana' : ' semanas'), dias + (dias === 1 ? ' día' : ' días') + ' por semana'].join(' · ');
-    const diseno = [{ tema: 'Armado por el profe', texto: 'Los recorridos, las distancias, los ángulos y las repeticiones son los que se eligieron.' + (sube ? ' La velocidad de «acelerar» y «con pelota» sube 5 puntos en las semanas 2 y 3 y afloja en la 4.' : ' Todas las semanas son iguales.'), base: [] }];
+    const diseno = [{ tema: 'Armado por el profe', texto: 'Los recorridos, las distancias, los ángulos y las repeticiones son los que se eligieron.' + (sube ? ' La velocidad de «acelerar» y «con pelota» sube 5 puntos en la semana 2 y 10 en la 3; en la 4 vuelve a la inicial, con una repetición menos.' : ' Todas las semanas son iguales.'), base: [] }];
     return { txt: L.join('\n'), titulo: nombre, opciones: { deporte, dias, semanas }, profe: null, diseno };
   }
 
