@@ -33,11 +33,11 @@ test('todas las combinaciones (nivel × días × semanas × actividades) son fic
   assert.equal(n, 2 * 6 * 3 * 7);
 });
 
-test('el aviso médico llega a la ficha: la línea OJO es una sola y trae las cuatro advertencias', () => {
+test('la línea OJO es una sola, trae las advertencias y nada médico', () => {
   const { f } = armar({ nivel: 'Principiante', semanas: 4, dias: 3 });
-  assert.ok(f.bases.ojo.some(x => /dolor en el pecho/.test(x) && /médico/.test(x)));
+  assert.ok(!f.bases.ojo.some(x => /pecho|médico/.test(x)));
   assert.ok(f.bases.ojo.some(x => /meta de pasos/.test(x)));
-  assert.ok(f.bases.ojo.length >= 4);
+  assert.ok(f.bases.ojo.length >= 3);
 });
 
 test('la carga sube de a poco: nunca más de ~12% entre semanas seguidas que no son descarga, y la descarga baja', () => {

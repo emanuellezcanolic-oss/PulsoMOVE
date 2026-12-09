@@ -247,7 +247,7 @@
     L.push('# BASES');
     L.push("EC | 5' de caminata suave | movilidad de tobillos, rodillas y cadera");
     L.push("AF | 5' de caminata muy suave | estirar suave lo que se trabajó");
-    L.push('OJO | si aparece dolor en el pecho, mareo o falta de aire fuera de lo normal, se corta y se consulta con un médico | el ritmo es el de poder hablar de corrido: si no podés, aflojá | los días sin sesión, movete lo normal y fijate de llegar a la meta de pasos | en las semanas más livianas el cuerpo se acomoda y se asienta lo ganado');   // una sola línea OJO: si hubiera dos, la segunda pisa a la primera y se pierde el aviso médico
+    L.push('OJO | el ritmo es el de poder hablar de corrido: si no podés, aflojá | los días sin sesión, movete lo normal y fijate de llegar a la meta de pasos | en las semanas más livianas el cuerpo se acomoda y se asienta lo ganado');   // una sola línea OJO: si hubiera dos, la segunda pisa a la primera
     const semanas = [];
     let escalon = cfg.trote - 1, escalonFijo = -1;
     for (let w = 1; w <= n; w++) {

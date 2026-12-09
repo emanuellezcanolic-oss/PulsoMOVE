@@ -150,7 +150,7 @@ p{margin:4px 0}
     };
 
     // La pantalla de biblioteca: qué se mira, con qué filtros y qué plan modelo está abierto
-    function bibVacio() { return { fuente: 'algoritmo', f: { deporte: '', nivel: '', fase: '', objetivo: '', desnivel: '', dias: '', semanas: '', condicion: '', etapa: '1' }, sel: null, seed: 0 }; }
+    function bibVacio() { return { fuente: 'algoritmo', f: { deporte: '', nivel: '', fase: '', objetivo: '', desnivel: '', dias: '', semanas: '', condicion: '', etapa: '1' }, sel: null, seed: 0, campo: { deporte: '', nivel: '', foco: '', dias: '3', semanas: '4' }, campoSel: null }; }
 
     function formVacio() {
       return { atletaId: '', dep: 'Running', dep2: '', otras: [], pasos: '', agenda: [], pasosCam: '', medida: '', fcMax: '', fase: '', desnivel: '', intensidad: '', nivelBib: '', condicion: '', etapa: '1', version: '0', obj: '', dias: '4', sem: '12', mon: MEDICION[0], fondoDia: 'Sábado', fechaEvento: '', notas: '', posicion: '', temporada: 'pretemporada',
@@ -262,6 +262,8 @@ p{margin:4px 0}
     const cargarBib = () => (raiz.PulsoBiblioteca ? Promise.resolve() : cargarScript('entrenamiento_condiciones.js').then(() => cargarScript('entrenamiento_biblioteca.js')));
     const cargarPlantillasJs = () => (raiz.PulsoPlantillas ? Promise.resolve() : cargarScript('entrenamiento_plantillas.js'));
     const cargarClub = () => ((raiz.PULSO_PLAN_2022 && raiz.PulsoPlantillas) ? Promise.resolve() : Promise.all([cargarScript('planificacion_2022.js'), cargarPlantillasJs()]));
+
+    const cargarCampo = () => (raiz.PulsoCampo ? Promise.resolve() : cargarScript('entrenamiento_campo.js'));
 
     const nivelDe = n => (n === 'Principiante' ? 'Principiante' : n === 'Intermedio' ? 'Intermedio' : n ? 'Avanzado' : '');
     function objetivoBib(o) {
@@ -677,15 +679,37 @@ p{margin:4px 0}
           <button class="boton claro" data-accion="ent-bib-ver" data-i="${i}">Ver</button></div>`).join('') || '<p class="ent-aclara">No hay planes con esa combinación.</p>'}`;
     }
 
+    // Modelos de cancha (fútbol y rugby): solo correr, con los recorridos dibujados
+    function contenidoCampo() {
+      const K = raiz.PulsoCampo, b = S.bib, f = b.campo;
+      if (!K) return '<p class="ent-aclara">Cargando…</p>';
+      const sel = (k, titulo, ops, todos) => `<label class="campo">${titulo}<select data-ent-c="${k}">${todos ? opcion('', todos, f[k]) : ''}${ops.map(([v, t]) => opcion(v, t, f[k])).join('')}</select></label>`;
+      const lista = K.listar(f);
+      let abierto = '';
+      if (b.campoSel) {
+        const out = K.armar(b.campoSel), hay = !!S.form.atletaId, ficha = M.parsearFicha(out.txt);
+        abierto = `<div class="ent-caja" id="ent-bib-abierto"><h2 style="margin-top:0">${esc(out.titulo)}</h2>
+          <div class="ent-fila"><button class="boton verde" data-accion="ent-campo-usar"${hay ? '' : ' disabled'}>Usar con este socio</button><button class="chip" data-accion="ent-campo-cerrar">Cerrar</button></div>
+          ${hay ? '' : '<div class="ent-aviso">Elegí un socio arriba: el plan se guarda en su ficha y ahí se personaliza.</div>'}
+          ${panelProfe(out)}<div class="ent-plan"><div id="ent-plan">${ficha ? M.renderFicha(ficha) : ''}</div></div></div>`;
+      }
+      return `<div class="ent-grid">
+          ${sel('deporte', 'Deporte', K.DEPORTES.map(x => [x, x]), 'Todos')}${sel('foco', 'Qué trabaja', K.FOCOS, 'Todo')}${sel('nivel', 'Nivel', K.NIVELES.map(x => [x, x]), 'Todos')}
+          ${sel('dias', 'Días por semana', K.DIAS.map(x => [x, x]))}${sel('semanas', 'Semanas', K.SEMANAS.map(x => [x, x]))}</div>
+        ${abierto}
+        <h2 style="font-size:14px">Modelos de cancha <span class="ent-pill">${lista.length}</span></h2>
+        ${lista.map((x, i) => `<div class="ent-plan-item"><span><b>${esc(x.titulo)}</b></span><button class="boton claro" data-accion="ent-campo-ver" data-i="${i}">Ver</button></div>`).join('') || '<p class="ent-aclara">No hay planes con esa combinación.</p>'}`;
+    }
+
     function vistaBiblio() {
       const B = raiz.PulsoBiblioteca, b = S.bib, h = S.hechos;
       const pestana = (id, t) => `<button class="chip" aria-pressed="${b.fuente === id}" data-accion="ent-bib-fuente" data-p="${id}">${t}</button>`;
-      const cuerpo = b.fuente === 'equipo' ? contenidoFuente('equipo') : b.fuente === 'dinamico' ? contenidoFuente('club') : (B ? contenidoAlgoritmo(B) : '<p class="ent-aclara">Cargando la biblioteca…</p>');
+      const cuerpo = b.fuente === 'campo' ? contenidoCampo() : b.fuente === 'equipo' ? contenidoFuente('equipo') : b.fuente === 'dinamico' ? contenidoFuente('club') : (B ? contenidoAlgoritmo(B) : '<p class="ent-aclara">Cargando la biblioteca…</p>');
       return `<div class="ent-barra"><button class="boton claro" data-accion="ent-lista">← Atletas</button></div>
         <h1 class="titulo">Biblioteca de planes</h1>
-        <p class="ent-aclara">Planes modelo para correr, trail, bici, natación y caminata, ordenados por fase, nivel, objetivo y desnivel. Son un punto de partida: se usan con un socio y se personalizan (se recomienda cambiar al menos un 30%). Los de condiciones o lesiones apoyan el trabajo de kinesiología y no lo reemplazan.</p>
+        <p class="ent-aclara">Planes modelo para correr, trail, bici, natación, caminata y cancha (fútbol y rugby), ordenados por fase, nivel, objetivo y desnivel. Son un punto de partida: se usan con un socio y se personalizan (se recomienda cambiar al menos un 30%). Los de condiciones o lesiones apoyan el trabajo de kinesiología y no lo reemplazan.</p>
         <div class="ent-caja"><label class="campo ancho">Para qué socio<select data-ent="atletaId"><option value="">— Elegí un socio para guardar el plan en su ficha —</option>${S.atletas.map(x => opcion(x.id, x.nombre + ' · ' + (x.dep || ''), S.form.atletaId)).join('')}</select></label></div>
-        <div class="ent-fila" style="margin:8px 0">${pestana('algoritmo', 'Planes modelo')}${pestana('dinamico', 'Running dinámico (A, B, C)')}${pestana('equipo', 'Del equipo' + (h.plantillas ? ' (' + h.plantillas.length + ')' : ''))}</div>${cuerpo}`;
+        <div class="ent-fila" style="margin:8px 0">${pestana('algoritmo', 'Planes modelo')}${pestana('campo', 'Fútbol y rugby (cancha)')}${pestana('dinamico', 'Running dinámico (A, B, C)')}${pestana('equipo', 'Del equipo' + (h.plantillas ? ' (' + h.plantillas.length + ')' : ''))}</div>${cuerpo}`;
     }
 
     function vistaGenerador() {
@@ -924,6 +948,7 @@ p{margin:4px 0}
         else if (a === 'ent-bib-fuente') {
           S.bib.fuente = el.dataset.p; c.recargar();
           if (S.bib.fuente === 'equipo') await recargarPlantillas();
+          if (S.bib.fuente === 'campo') cargarCampo().then(() => c.recargar()).catch(e => c.falla(e));
           if (S.bib.fuente === 'dinamico') cargarClub().then(() => c.recargar()).catch(e => c.falla(e));
         }
         else if (a === 'ent-bib-ver') {
@@ -938,6 +963,18 @@ p{margin:4px 0}
           const out = raiz.PulsoBiblioteca.armar(Object.assign({}, S.bib.sel, { seed: S.bib.seed }));
           el.disabled = true;
           mostrarHecho(out.txt, out.opciones.deporte, out.titulo, avisoBib(out), JSON.stringify(out.opciones));
+          await guardarGenerado(); irAlPlan(); c.recargar(); raiz.scrollTo(0, 0);
+        }
+        else if (a === 'ent-campo-ver') {
+          S.bib.campoSel = (raiz.PulsoCampo.listar(S.bib.campo)[Number(el.dataset.i)] || {}).opciones || null; c.recargar();
+          setTimeout(() => { const n = raiz.document.getElementById('ent-bib-abierto'); if (n && n.scrollIntoView) n.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+        }
+        else if (a === 'ent-campo-cerrar') { S.bib.campoSel = null; c.recargar(); }
+        else if (a === 'ent-campo-usar') {
+          if (!S.form.atletaId || !S.bib.campoSel) { c.aviso('Elegí un socio arriba: el plan se guarda en su ficha.'); return; }
+          const out = raiz.PulsoCampo.armar(S.bib.campoSel);
+          el.disabled = true;
+          mostrarHecho(out.txt, out.opciones.deporte, out.titulo, '<div class="no-print ent-aviso"><b>Modelo de cancha, sin gastar IA.</b> Revisalo y ajustalo para este socio.</div>' + panelProfe(out));
           await guardarGenerado(); irAlPlan(); c.recargar(); raiz.scrollTo(0, 0);
         }
         else if (a === 'ent-club-armar') {
@@ -1110,6 +1147,7 @@ p{margin:4px 0}
       });
       app.addEventListener('change', ev => {
         const t = ev.target;
+        if (t.dataset && t.dataset.entC) { S.bib.campo[t.dataset.entC] = t.value; S.bib.campoSel = null; c.recargar(); return; }
         if (t.dataset && t.dataset.entH) { S.hechos[t.dataset.entH] = t.value; return; }
         if (t.dataset && t.dataset.entAg !== undefined) { S.form.agenda[Number(t.dataset.entAg)] = t.value; return; }
         if (t.dataset && t.dataset.entB) {

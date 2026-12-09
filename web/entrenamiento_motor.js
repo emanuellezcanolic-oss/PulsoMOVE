@@ -450,7 +450,9 @@ function svgRecorrido(tramos){
     const medio=Math.floor(q.length/2);
     const mid=curva?q[medio]:[(q[0][0]+q[1][0])/2,(q[0][1]+q[1][1])/2];
     const a0=curva?q[medio-1]:q[0], a1=curva?q[medio+1]:q[1];
-    const nv=Math.atan2(a1[1]-a0[1],a1[0]-a0[0])-Math.PI/2, tx=mid[0]+25*Math.cos(nv), ty=mid[1]+25*Math.sin(nv);
+    // después de doblar a la derecha el arco del giro queda a la izquierda: la distancia va del otro lado para no pisarlo
+    const previo=i?rec[i-1].t.giro:0, lado=previo>0&&previo<150?1:-1;
+    const nv=Math.atan2(a1[1]-a0[1],a1[0]-a0[0])+lado*Math.PI/2, tx=mid[0]+25*Math.cos(nv), ty=mid[1]+25*Math.sin(nv);
     textos.push(texto(tx,ty,String(t.m).replace(".",",")+" m",17,"#1e1e1b",700)+(t.pct?texto(tx,ty+15,t.pct+"%",13,"#666"):""));
     if(t.giro&&i<rec.length-1){
       const v=q[q.length-1], g=Math.abs(t.giro), antes=r.h, despues=r.h+(g<180?t.giro:173), R=17;
