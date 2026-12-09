@@ -1846,6 +1846,7 @@ const ACCIONES = {
   agenda_bloqueo_guardar: (r, d) => agendaBloqueoGuardar(r, d),
   agenda_franjas_ver: (r, d) => agendaFranjasVer(r, d),
   agenda_franjas_guardar: (r, d) => agendaFranjasGuardar(r, d),
+  agenda_franjas_cargar: (r, d) => agendaFranjasCargar(r, d),
   pedido_guardar: (r, d) => pedidoGuardar(r, d),
   pedido_borrar: (r, d) => pedidoBorrar(r, d),
   pedido_hecho: (r, d) => pedidoHecho(r, d),

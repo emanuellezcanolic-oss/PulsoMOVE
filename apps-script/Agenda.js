@@ -14,7 +14,7 @@ const FRANJAS_COORD = ['no', 'evitar'];          // bloqueado, mejor no
 // El dni «1» es solo su identificador en la agenda. No tiene calendario de Google conectado ni tope de puntos.
 const AGENDA_EXTERNOS = [{ dni: '1', nombre: 'Santiago', sede: 'bariloche', dias: [1, 3], horas: ['08:30', '09:30', '10:30', '11:30'] }];      // dias: 0 = lunes
 
-const horaEntera = h => /^([01]\d|2[0-3]):00$/.test(h);
+const horaEntera = h => /^([01]\d|2[0-3]):(00|30)$/.test(h);      // en punto o «y media» (Sol evalúa 07:30 y 12:30, 09/12/2026)
 const hh = n => (n < 10 ? '0' : '') + n + ':00';
 
 function agendaReserva(u) { return tieneRol(u, 'recepcion') || tieneRol(u, 'coordinador') || tieneRol(u, 'admin'); }
@@ -208,6 +208,21 @@ function agendaFranjasGuardar(req, deps) {
   const ts = new Date(deps.ahora()).toISOString();
   const quedan = deps.repo.leer('agenda_franjas').filter(f => !(f.profe_dni === dni && f.sede === sede && f.origen === origen));
   deps.repo.escribir('agenda_franjas', quedan.concat(nuevas.map(x => ({ profe_dni: dni, sede: sede, dia: String(x.dia), hora: x.hora, tipo: x.tipo, origen: origen, por_dni: usuario.dni, en: ts }))));
+  return { guardadas: nuevas.length };
+}
+
+// Carga de preferencias desde la PC (con clave): cuando coordinación pasa los horarios de un profe, sin pasar por su sesión
+function agendaFranjasCargar(req, deps) {
+  exigirClave(req, deps);
+  const dni = normalizarDni(req.profe_dni), sede = texto(req.sede);
+  if (AGENDA_SEDES.indexOf(sede) < 0 || !Array.isArray(req.franjas) || req.franjas.length > 100) falla('datos_invalidos');
+  const usuarios = deps.repo.leer('usuarios').filter(u => esVerdad(u.activo));
+  if (!profesDelEquipo(usuarios).some(p => p.dni === dni)) falla('datos_invalidos');
+  const nuevas = req.franjas.map(x => ({ dia: Number(x && x.dia), hora: texto(x && x.hora), tipo: texto(x && x.tipo) }));
+  if (!nuevas.every(x => x.dia >= 0 && x.dia <= 4 && horaEntera(x.hora) && FRANJAS_PROFE.indexOf(x.tipo) >= 0)) falla('datos_invalidos');
+  const ts = new Date(deps.ahora()).toISOString();
+  const quedan = deps.repo.leer('agenda_franjas').filter(f => !(f.profe_dni === dni && f.sede === sede && f.origen === 'profe'));
+  deps.repo.escribir('agenda_franjas', quedan.concat(nuevas.map(x => ({ profe_dni: dni, sede: sede, dia: String(x.dia), hora: x.hora, tipo: x.tipo, origen: 'profe', por_dni: 'pc', en: ts }))));
   return { guardadas: nuevas.length };
 }
 

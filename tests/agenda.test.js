@@ -37,7 +37,7 @@ test('2 ingresos y 1 reevaluación llenan el cupo (avisa, no bloquea); no se pis
   assert.equal(reservar(d, { hora: '12:00', socio_id: '3', socio_nombre: 'Caro Luz' }).ok, true);
   assert.equal(reservar(d, { hora: '13:00', socio_id: '4', socio_nombre: 'Dani Ruiz' }).ok, true);
   assert.deepEqual(javier(d).turnos.map(t => t.hora), ['08:00', '10:00', '12:00', '13:00']);
-  assert.equal(reservar(d, { hora: '09:30' }).error, 'datos_invalidos');
+  assert.equal(reservar(d, { hora: '09:30' }).error, 'sin_lugar');      // «y media» es válida pero este profe no la ofrece
 });
 
 test('el profe marca sus horas (también fuera del turno) y coordinación bloquea', () => {
@@ -86,4 +86,13 @@ test('Santiago (sin usuario) se ofrece en Bariloche martes y jueves, a las y med
   assert.equal(g('09:00').error, 'datos_invalidos');
   assert.equal(g('09:30').ok, true);
   assert.equal(d.repo.hojas.agenda.find(t => t.hora === '09:30').google_estado, '');
+});
+
+test('horas «y media» marcadas como preferencia se ofrecen y se reservan (Sol, 07:30 y 12:30)', () => {
+  const d = entorno();
+  const g = pedir(d, PROFE.dni, { accion: 'agenda_franjas_guardar', profe_dni: PROFE.dni, sede: 'puelo', origen: 'profe', franjas: [{ dia: 0, hora: '08:30', tipo: 'p1' }, { dia: 0, hora: '12:30', tipo: 'p1' }] });
+  assert.equal(g.ok, true);
+  assert.deepEqual(javier(d).horas.map(h => h.hora), ['08:30', '12:30']);
+  assert.equal(reservar(d, { hora: '08:30' }).ok, true);
+  assert.equal(pedir(d, PROFE.dni, { accion: 'agenda_franjas_guardar', profe_dni: PROFE.dni, sede: 'puelo', origen: 'profe', franjas: [{ dia: 0, hora: '08:15', tipo: 'p1' }] }).error, 'datos_invalidos');
 });

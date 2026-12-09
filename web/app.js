@@ -3773,14 +3773,14 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const TXT = { '': '', p1: '★ 1ª', p2: '2ª', evitar: '⚠️', no: '⛔' };
     const marcas = {};
     r.franjas.filter(f => f.origen === origen).forEach(f => { marcas[f.dia + '|' + f.hora] = f.tipo; });
-    const horas = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map(n => (n < 10 ? '0' : '') + n + ':00');
+    const horas = [].concat(...[7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map(n => [(n < 10 ? '0' : '') + n + ':00', (n < 10 ? '0' : '') + n + ':30']));
     const celda = (dia, h) => { const v = marcas[dia + '|' + h] || ''; return `<button type="button" class="fr-celda fr-${v || 'libre'}" data-k="${dia}|${h}" aria-label="${['lunes', 'martes', 'miércoles', 'jueves', 'viernes'][dia]} ${h}">${TXT[v]}</button>`; };
     const d = dialogo(`<h3>Horas para evaluar · ${esc(SEDES[r.sede] || r.sede)}</h3>
       ${r.coord && (r.sedes || []).length > 1 ? `<label class="campo">Sede<select data-sede>${r.sedes.map(s => `<option value="${esc(s)}" ${s === r.sede ? 'selected' : ''}>${esc(SEDES[s] || s)}</option>`).join('')}</select></label>` : ''}
       ${r.coord ? `<label class="campo">Profe<select data-profe>${r.profes.map(p => `<option value="${esc(p.dni)}" ${p.dni === r.profe_dni ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select></label>
       <label class="campo">Qué estás marcando<select data-origen><option value="profe" ${origen === 'profe' ? 'selected' : ''}>Preferencias del profe</option><option value="coord" ${origen === 'coord' ? 'selected' : ''}>Bloqueos de coordinación</option></select></label>` : ''}
       <p class="aclara">${origen === 'coord' ? 'Tocá cada hora: ⛔ no se puede agendar · ⚠️ mejor no.' : 'Tocá cada hora: ★ primera opción · 2ª segunda · ⚠️ mejor no. Si un día no marcás nada, se ofrece todo tu turno.'}</p>
-      <div class="fr-grilla"><span></span>${['lun', 'mar', 'mié', 'jue', 'vie'].map(x => `<b>${x}</b>`).join('')}${horas.map(h => `<b>${h.slice(0, 2)} h</b>${[0, 1, 2, 3, 4].map(dia => celda(dia, h)).join('')}`).join('')}</div>
+      <div class="fr-grilla"><span></span>${['lun', 'mar', 'mié', 'jue', 'vie'].map(x => `<b>${x}</b>`).join('')}${horas.map(h => `<b>${h.slice(-2) === '30' ? h.slice(0, 5) : h.slice(0, 2) + ' h'}</b>${[0, 1, 2, 3, 4].map(dia => celda(dia, h)).join('')}`).join('')}</div>
       <div class="botones"><button type="button" class="boton verde" data-guardar>Guardar</button><button type="button" class="boton claro" data-cerrar>Cancelar</button></div>`);
     d.querySelector('[data-cerrar]').onclick = () => d.close();
     d.querySelectorAll('.fr-celda').forEach(b => { b.onclick = () => {
