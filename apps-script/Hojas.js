@@ -18,7 +18,7 @@ const COLUMNAS = {
   // Pase de turno: lo que deja quien termina para quien sigue (leidos: dni separados por coma)
   pases: ['id', 'fecha', 'sede', 'dni', 'nombre', 'turno', 'pendientes', 'esperando', 'novedades', 'ts', 'leidos'],
   coberturas: ['id', 'fecha', 'titular_dni', 'cubre_dni', 'horas', 'descuenta', 'motivo', 'nota', 'creado_por', 'actualizado'],
-  beneficios: ['id', 'ts', 'tipo', 'sede', 'socio_nombre', 'nuevo_socio', 'detalle', 'registra_dni', 'estado', 'decide_dni', 'comentario', 'decidido_en', 'avisado_dni', 'avisado_en'],
+  beneficios: ['id', 'ts', 'tipo', 'sede', 'socio_nombre', 'nuevo_socio', 'detalle', 'registra_dni', 'estado', 'decide_dni', 'comentario', 'decidido_en', 'avisado_dni', 'avisado_en', 'combo', 'consumo'],
   objetivos: ['dni', 'clave', 'valor'],
   // Liquidación (Liquidacion.js): dni + mes → datos en JSON. dni '*' es la configuración del mes; mes 'horas' son las horas por día de la persona
   liquidacion: ['dni', 'mes', 'datos', 'actualizado'],

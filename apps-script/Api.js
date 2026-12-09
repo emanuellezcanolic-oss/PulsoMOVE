@@ -734,6 +734,75 @@ function beneficioAvisado(req, deps) {
   return { ya: false };
 }
 
+// ---------- Premio a la constancia: qué combo eligió cada socio y qué consumió (Emanuel, 09/12/2026) ----------
+// Lo ven y lo anotan recepción de la sede y coordinación. El combo se elige una vez; después se tilda cada cosa que el socio retiró.
+const COMBOS_CONSTANCIA = {
+  relax: { nombre: 'RELAX', texto: 'Café + botas de presoterapia', precio: 'Gratis', items: ['cafe', 'botas'] },
+  power: { nombre: 'POWER', texto: 'Bebida + alfajor o bombones', precio: '$7.600', items: ['bebida', 'alfajor', 'bombones'] },
+  energy: { nombre: 'ENERGY', texto: 'Bebida + 1 barrita', precio: '$5.500', items: ['bebida', 'barrita'] },
+};
+const ITEMS_CONSTANCIA = { cafe: 'Café', botas: 'Botas de presoterapia', bebida: 'Bebida', alfajor: 'Alfajor', bombones: 'Bombones', barrita: 'Barrita', suplemento: 'Suplemento (15% off)' };
+
+function consumoDe(b) {
+  try { const x = JSON.parse(b.consumo || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; }
+}
+
+function exigirRecepcionDeLaSede(usuario, b) {
+  if (!(tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador') || (tieneRol(usuario, 'recepcion') && b.sede === usuario.sede))) falla('prohibido');
+}
+
+function beneficiosCombosVer(req, deps) {
+  const { usuario } = sesion(req, deps);
+  const ve = tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador');
+  if (!ve && !tieneRol(usuario, 'recepcion')) falla('prohibido');
+  const sedes = ve ? SEDES : [usuario.sede];
+  const sede = ve && SEDES.indexOf(texto(req.sede)) >= 0 ? texto(req.sede) : (SEDES.indexOf(usuario.sede) >= 0 ? usuario.sede : SEDES[0]);
+  const items = deps.repo.leer('beneficios').filter(b => b.tipo === 'constancia' && b.sede === sede && (b.estado === 'aprobada' || b.estado === 'aplicada'))
+    .map(b => ({ id: b.id, socio_nombre: b.socio_nombre, detalle: b.detalle, autorizado: fechaArgentina(b.decidido_en), avisado: !!b.avisado_en, combo: b.combo || '', consumo: consumoDe(b) }))
+    .sort((x, y) => String(x.socio_nombre).localeCompare(String(y.socio_nombre)));
+  return { sede: sede, sedes: sedes, items: items, combos: COMBOS_CONSTANCIA, cosas: ITEMS_CONSTANCIA };
+}
+
+function beneficioBuscarConstancia(req, deps) {
+  const { usuario } = sesion(req, deps);
+  const filas = deps.repo.leer('beneficios');
+  const i = filas.findIndex(x => x.id === texto(req.id));
+  if (i < 0) falla('no_existe');
+  const b = filas[i];
+  if (b.tipo !== 'constancia' || (b.estado !== 'aprobada' && b.estado !== 'aplicada')) falla('datos_invalidos');
+  exigirRecepcionDeLaSede(usuario, b);
+  return { usuario: usuario, filas: filas, i: i, b: b };
+}
+
+function beneficioCombo(req, deps) {
+  const { usuario, i, b } = beneficioBuscarConstancia(req, deps);
+  const combo = texto(req.combo);
+  if (combo && !COMBOS_CONSTANCIA[combo]) falla('datos_invalidos');
+  if (combo !== (b.combo || '') && consumoDe(b).some(c => c.item !== 'suplemento')) falla('datos_invalidos');   // con algo ya retirado no se cambia de combo
+  b.combo = combo;
+  deps.repo.actualizar('beneficios', i, b);
+  return beneficiosCombosVer({ token: req.token, sede: b.sede }, deps);
+}
+
+// hecho=true anota que lo retiró (quién y cuándo); hecho=false lo quita por si se tildó de más
+function beneficioConsumo(req, deps) {
+  const { usuario, i, b } = beneficioBuscarConstancia(req, deps);
+  const item = texto(req.item);
+  const combo = COMBOS_CONSTANCIA[b.combo];
+  if (!ITEMS_CONSTANCIA[item] || !(item === 'suplemento' || (combo && combo.items.indexOf(item) >= 0))) falla('datos_invalidos');
+  const sin = consumoDe(b).filter(c => c.item !== item);
+  const hecho = esVerdad(req.hecho);
+  if (hecho) {
+    // alfajor y bombones son «uno u otro»
+    if (item === 'alfajor' && sin.some(c => c.item === 'bombones')) falla('datos_invalidos');
+    if (item === 'bombones' && sin.some(c => c.item === 'alfajor')) falla('datos_invalidos');
+    sin.push({ item: item, ts: new Date(deps.ahora()).toISOString(), dni: usuario.dni, nombre: usuario.nombre });
+  }
+  b.consumo = JSON.stringify(sin);
+  deps.repo.actualizar('beneficios', i, b);
+  return beneficiosCombosVer({ token: req.token, sede: b.sede }, deps);
+}
+
 function beneficiosParaAutorizar(usuario, deps) {
   if (!tieneRol(usuario, 'admin')) return [];
   const desde = new Date(deps.ahora() - DIAS_VER_BENEFICIOS * 86400000).toISOString();
@@ -1726,6 +1795,9 @@ const ACCIONES = {
   beneficio_decidir: beneficioDecidir,
   beneficio_avisado: beneficioAvisado,
   beneficios_borrar: beneficiosBorrar,
+  beneficios_combos: beneficiosCombosVer,
+  beneficio_combo: beneficioCombo,
+  beneficio_consumo: beneficioConsumo,
   cargar_beneficios: cargarBeneficios,
   cargar_ventas: cargarVentas,
   cargar_ventas_largas: cargarVentasLargas,
