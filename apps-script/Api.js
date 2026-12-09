@@ -606,7 +606,7 @@ function ultimoStock(usuario, sede, deps) {
 function anotarEleccion(t, marca, deps) {
   if (String(t.tipo).indexOf('Felicitar') !== 0 || marca.resultado.indexOf('ELIGIÓ') !== 0) return;
   const filas = deps.repo.leer('beneficios');
-  const b = filas.filter(x => x.tipo === 'constancia' && String(x.id).indexOf(t.socio_id + '-') === 0 && x.estado === 'pendiente').pop();
+  const b = filas.filter(x => x.tipo === 'constancia' && String(x.id).indexOf(t.socio_id + '-') === 0 && (x.estado === 'pendiente' || x.estado === 'aprobada')).pop();
   if (!b) return;
   b.detalle = texto(b.detalle) + ' · ' + (marca.resultado === 'ELIGIÓ RECOVERY' ? 'Eligió pack recovery' : 'Eligió producto') + (marca.detalle ? ': ' + marca.detalle : '');
   deps.repo.escribir('beneficios', filas);
@@ -665,6 +665,27 @@ function cargarBeneficios(req, deps) {
     });
   });
   return { nuevos: n };
+}
+
+// Autorización en tanda cuando la ordena quien autoriza y la ejecuta la PC (Emanuel, 08/12/2026). Solo lo que sigue pendiente.
+function beneficiosAutorizar(req, deps) {
+  exigirClave(req, deps);
+  const ids = Array.isArray(req.ids) ? req.ids.map(texto).filter(Boolean) : [];
+  const admin = deps.repo.leer('usuarios').find(u => u.dni === normalizarDni(req.por_dni) && esVerdad(u.activo) && tieneRol(u, 'admin'));
+  if (!ids.length || !admin) falla('datos_invalidos');
+  const filas = deps.repo.leer('beneficios');
+  const ts = new Date(deps.ahora()).toISOString();
+  let n = 0;
+  filas.forEach(b => {
+    if (ids.indexOf(b.id) < 0 || b.estado !== 'pendiente') return;
+    b.estado = 'aprobada';
+    b.decide_dni = admin.dni;
+    b.decidido_en = ts;
+    b.comentario = texto(req.comentario);
+    n++;
+  });
+  if (n) deps.repo.escribir('beneficios', filas);
+  return { autorizadas: n };
 }
 
 // Saca reconocimientos que quedaron sin efecto, por ejemplo los de antes de que arrancara la promo (Emanuel, 09/11/2026).
@@ -1659,6 +1680,7 @@ const ACCIONES = {
   contacto_extra_socios: contactoExtraSocios,
   cargar_tareas: cargarTareas,
   reasignar_tareas: reasignarTareas,
+  beneficios_autorizar: (r, d) => beneficiosAutorizar(r, d),
   cargar_coberturas: (r, d) => cargarCoberturas(r, d),
   bajar_registro: bajarRegistro,
   usuarios_resumen: usuariosResumen,
