@@ -636,6 +636,7 @@
       <button class="boton claro ancho" data-accion="pds-anotar">📌 Pedido de un socio para su profe</button>
       <button class="boton claro ancho" data-accion="garantia">Registrar pedido de garantía</button>
       <button class="boton claro ancho" data-accion="trajo-socio">🎁 Un socio trajo a un socio nuevo</button>
+      <button class="boton claro ancho" data-accion="ir-combos">🎁 Premio constancia (combos)</button>
       ${avisosPendientes() ? '<button class="boton claro ancho" data-accion="activar-avisos">🔔 Activar avisos en esta PC</button>' : ''}
       ${DEMO ? '<button class="boton claro ancho" data-accion="probar-cierre">Probar la pregunta de cierre</button>' : ''}
       <div class="recordatorio">Todo contacto termina con un turno reservado o una fecha.</div>`;
@@ -5299,6 +5300,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
     }
     else if (a === 'contacto-extra') dialogoContactoExtra();
+    else if (a === 'ir-combos') irA('combos');
     else if (a === 'aviso-resp') {
       const av = avisoActual(el.dataset.src, el.dataset.s), r = el.dataset.r;
       if (!av) return;
