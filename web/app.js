@@ -3458,7 +3458,13 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
 
   // Beneficio autorizado: va primero (después de la apertura) hasta que alguien de la sede le avise al socio
   const primerNombre = n => { const x = String(n).trim().split(/\s+/)[0].toLowerCase(); return x.charAt(0).toUpperCase() + x.slice(1); };
-  const mensajeBeneficio = b => `¡Hola ${primerNombre(b.socio_nombre)}! 👋 Te escribimos de The Move Club ${SEDES[b.sede] || ''}.
+  const mensajeBeneficio = b => b.tipo === 'constancia' ? `¡Hola ${primerNombre(b.socio_nombre)}! 👋 Te escribimos de The Move Club ${SEDES[b.sede] || ''}.
+¡Felicitaciones por tu constancia! 💪 Te ganaste un premio y podés elegir uno de estos combos:
+☕ RELAX: café + botas = gratis
+⚡ POWER: bebida + alfajor o bombones = $7.600
+🔋 ENERGY: bebida + 1 barrita = $5.500
+Además, en suplementos tenés 15% off.
+Pasá por recepción y contanos cuál elegís. ¡Nos vemos en el gym!` : `¡Hola ${primerNombre(b.socio_nombre)}! 👋 Te escribimos de The Move Club ${SEDES[b.sede] || ''}.
 ¡Gracias por traer a ${primerNombre(b.nuevo_socio)} a entrenar con nosotros! 💪 Por eso tenés un beneficio: en tu próxima renovación, contratando el plan de 3 meses, pagás 2.
 Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos en el gym!`;
 
@@ -3469,7 +3475,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       <p class="intro-grupo">Copiá el mensaje, envialo desde el celular laboral y tocá «Ya le avisé». Con que lo haga una persona de recepción alcanza.</p>
       ${lista.map(b => `<article class="tarjeta"><div class="cabeza" style="display:grid;gap:6px;padding:14px 18px">
         <span class="socio">${esc(b.socio_nombre)}</span>
-        <span class="situacion">Trajo a ${esc(b.nuevo_socio)} · autorizado el ${ddmm(b.autorizado)}</span>
+        <span class="situacion">${b.tipo === 'constancia' ? 'Premio a la constancia' : 'Trajo a ' + esc(b.nuevo_socio)} · autorizado el ${ddmm(b.autorizado)}</span>
         <p class="mensaje-listo">${esc(mensajeBeneficio(b))}</p></div>
         <div class="fila-accion"><button class="boton claro" data-accion="ben-copiar" data-id="${esc(b.id)}">📋 Copiar mensaje</button><button class="boton verde" data-accion="ben-avisado" data-id="${esc(b.id)}">Ya le avisé</button></div></article>`).join('')}</section>`;
   }

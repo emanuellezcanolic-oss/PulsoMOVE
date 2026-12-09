@@ -705,7 +705,7 @@ function beneficiosBorrar(req, deps) {
 const DIAS_AVISAR_BENEFICIO = 45;
 
 function beneficioPorAvisar(b, ahora) {
-  return b.tipo === 'referido' && (b.estado === 'aprobada' || b.estado === 'aplicada') && !b.avisado_en
+  return (b.tipo === 'referido' || b.tipo === 'constancia') && (b.estado === 'aprobada' || b.estado === 'aplicada') && !b.avisado_en
     && String(b.decidido_en) >= new Date(ahora - DIAS_AVISAR_BENEFICIO * 86400000).toISOString();
 }
 
@@ -713,7 +713,7 @@ function beneficiosParaAvisar(usuario, deps) {
   if (!tieneRol(usuario, 'recepcion')) return [];
   return deps.repo.leer('beneficios').filter(b => b.sede === usuario.sede && beneficioPorAvisar(b, deps.ahora()))
     .sort((x, y) => String(x.decidido_en).localeCompare(String(y.decidido_en)))
-    .map(b => ({ id: b.id, socio_nombre: b.socio_nombre, nuevo_socio: b.nuevo_socio, sede: b.sede, autorizado: fechaArgentina(b.decidido_en) }));
+    .map(b => ({ id: b.id, socio_nombre: b.socio_nombre, nuevo_socio: b.nuevo_socio, sede: b.sede, tipo: b.tipo, autorizado: fechaArgentina(b.decidido_en) }));
 }
 
 function beneficioAvisado(req, deps) {
@@ -723,14 +723,14 @@ function beneficioAvisado(req, deps) {
   if (!b) falla('no_existe');
   if (!tieneRol(usuario, 'admin') && !(tieneRol(usuario, 'recepcion') && b.sede === usuario.sede)) falla('prohibido');
   if (b.avisado_en) return { ya: true };
-  if (b.tipo !== 'referido' || (b.estado !== 'aprobada' && b.estado !== 'aplicada')) falla('datos_invalidos');
+  if ((b.tipo !== 'referido' && b.tipo !== 'constancia') || (b.estado !== 'aprobada' && b.estado !== 'aplicada')) falla('datos_invalidos');
   const ts = new Date(deps.ahora()).toISOString();
   b.avisado_dni = usuario.dni;
   b.avisado_en = ts;
   deps.repo.escribir('beneficios', filas);
   // cuenta como mensaje enviado de quien avisó
   deps.repo.agregar('actividad', { id: 'AC-' + deps.aleatorio(8), ts: ts, dni: usuario.dni, sede: usuario.sede, tipo: 'mensaje', nombre: b.socio_nombre,
-    categoria: 'Información general', canal: 'MP', origen: '', interes: '', detalle: 'Aviso del beneficio por traer a ' + b.nuevo_socio });
+    categoria: 'Información general', canal: 'MP', origen: '', interes: '', detalle: b.tipo === 'constancia' ? 'Aviso del premio a la constancia' : 'Aviso del beneficio por traer a ' + b.nuevo_socio });
   return { ya: false };
 }
 
@@ -1090,6 +1090,8 @@ function rachaDe(dni, tareas, hoy) {
 // La tarea queda marcada con `cubre` (dni del titular). Nombres: se comparan por el comienzo, sin acentos.
 const COBERTURAS_RECEPCION = [
   { titular: 'ruben', sede: 'bariloche', desde: '2026-12-05', hasta: '2026-12-05', dias: { 6: 'keila' } },
+  // Rubén de vacaciones del 02 al 11/12: todo para Keila (el 12 vuelve)
+  { titular: 'ruben', sede: 'bariloche', desde: '2026-12-09', hasta: '2026-12-11', dias: { 1: 'keila', 2: 'keila', 3: 'keila', 4: 'keila', 5: 'keila' } },
   // Lucía de vacaciones: martes y jueves Azul; lunes, miércoles y viernes Estanislao
   { titular: 'lucia', sede: 'bolson', desde: '2026-12-08', hasta: '2026-12-16', dias: { 1: 'estanislao', 2: 'azul', 3: 'estanislao', 4: 'azul', 5: 'estanislao' } },
 ];
