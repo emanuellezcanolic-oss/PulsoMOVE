@@ -29,6 +29,15 @@ test('el panel muestra a todos, con los planes de todas las sedes', () => {
   assert.equal(de(r, RECE.dni).estado, 'nada');
 });
 
+test('el «de N» del panel cuenta solo lo asignado: lo hecho por cuenta propia va aparte como extra', () => {
+  const d = entorno();
+  const base = d.repo.hojas.profe_tareas[0];
+  d.repo.hojas.profe_tareas.push(Object.assign({}, base, { id: 'md-9-' + HOY, socio_id: '9', tipo: 'Renovar plan', nota: 'se anotó solo' }));
+  d.repo.hojas.profe_tareas.push(Object.assign({}, base, { id: 'x7', socio_id: '7', tipo: 'Plan extra' }));
+  const j = de(panel(d), PROFE.dni);
+  assert.deepEqual([j.planes.hechos, j.planes.pendientes, j.planes.extras], [1, 2, 2]);   // 1 de 3 asignados, +2 extras
+});
+
 test('solo lo ve quien puede ver la actividad', () => {
   assert.equal(pedir(entorno(), PROFE.dni, { accion: 'panel_control' }).error, 'prohibido');
   assert.equal(pedir(entorno(), RECE.dni, { accion: 'panel_registro', dni: PROFE.dni, registra: true }).error, 'prohibido');

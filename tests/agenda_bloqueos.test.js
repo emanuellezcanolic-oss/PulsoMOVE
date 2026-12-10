@@ -18,7 +18,7 @@ function entorno() {
   return d;
 }
 const pedir = (d, dni, req) => L.manejar(Object.assign({ token: L.manejar({ accion: 'login', dni, pin: '4831' }, d).data.token }, req), d);
-const profes = (d, fecha) => pedir(d, RECE.dni, { accion: 'agenda_dia', fecha, sede: 'bariloche', tipo: 'reevaluacion' }).data.profes.map(p => p.nombre).sort();
+const profes = (d, fecha) => pedir(d, RECE.dni, { accion: 'agenda_dia', fecha, sede: 'bariloche', tipo: 'reevaluacion' }).data.profes.map(p => p.nombre).filter(n => n !== 'Juana').sort();
 const bloquear = (d, extra, dni) => pedir(d, dni || RECE.dni, Object.assign({ accion: 'agenda_bloqueo_guardar', sede: 'bariloche', profe_dni: HUGO.dni, desde: '2026-12-14', hasta: '2026-12-18' }, extra));
 
 test('recepción carga vacaciones y ese profe deja de ofrecerse solo esos días', () => {

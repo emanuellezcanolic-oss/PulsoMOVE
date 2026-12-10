@@ -12,9 +12,13 @@ const FRANJAS_PROFE = ['p1', 'p2', 'evitar'];    // primera opción, segunda, me
 const FRANJAS_COORD = ['no', 'evitar'];          // bloqueado, mejor no
 // Quien evalúa sin tener usuario en la app (Emanuel, 08/12/2026): Santiago, martes y jueves en Bariloche, turnos «y media».
 // El dni «1» es solo su identificador en la agenda. No tiene calendario de Google conectado ni tope de puntos.
-const AGENDA_EXTERNOS = [{ dni: '1', nombre: 'Santiago', sede: 'bariloche', dias: [1, 3], horas: ['08:30', '09:30', '10:30', '11:30'] }];      // dias: 0 = lunes
+// Juana (nutri, Bariloche, 09/12/2026): sin usuario en la app, pero con su calendario «Juana» en la cuenta de Bariloche (AgendaGoogle.js). Horas distintas por día (horasPorDia).
+const AGENDA_EXTERNOS = [{ dni: '1', nombre: 'Santiago', sede: 'bariloche', dias: [1, 3], horas: ['08:30', '09:30', '10:30', '11:30'] },
+  { dni: '2', nombre: 'Juana', sede: 'bariloche', dias: [0, 4], horasPorDia: { 0: ['08:30', '09:30'], 4: ['10:30', '11:30'] } }];      // dias: 0 = lunes
+const externoEnSede = (x, sede) => x.sede === sede || (x.sedes || []).indexOf(sede) >= 0;
+const externoHoras = (x, dia) => x.horasPorDia ? (x.horasPorDia[dia] || []) : x.horas;
 
-const horaEntera = h => /^([01]\d|2[0-3]):00$/.test(h);
+const horaEntera = h => /^([01]\d|2[0-3]):(00|30)$/.test(h);      // en punto o «y media» (Sol evalúa 07:30 y 12:30, 09/12/2026)
 const hh = n => (n < 10 ? '0' : '') + n + ':00';
 
 function agendaReserva(u) { return tieneRol(u, 'recepcion') || tieneRol(u, 'coordinador') || tieneRol(u, 'admin'); }
@@ -76,11 +80,11 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
     horas.sort((a, b) => (a.evitar - b.evitar) || (a.pref === 'p1' ? 0 : a.pref === 'p2' ? 1 : 2) - (b.pref === 'p1' ? 0 : b.pref === 'p2' ? 1 : 2) || a.hora.localeCompare(b.hora));
     return { dni: p.dni, nombre: p.nombre, tope: tope, usados: usados, lleno: usados + AGENDA_TIPOS[tipo].puntos > tope, turnos: agendaTurnosDe(propios, sede), horas: horas };
   }).filter(Boolean);
-  AGENDA_EXTERNOS.filter(x => x.sede === sede && x.dias.indexOf(dia) >= 0).forEach(x => {
+  AGENDA_EXTERNOS.filter(x => externoEnSede(x, sede) && x.dias.indexOf(dia) >= 0).forEach(x => {
     if (bloqueos.some(b => b.profe_dni === x.dni && b.desde <= fecha && fecha <= b.hasta)) return;
     // lo importado de Google no trae dni: se reconoce por el nombre
     const propios = turnos.filter(t => t.profe_dni === x.dni || (!t.profe_dni && mismoProfe(t.profe, x.nombre)));
-    const horas = x.horas.filter(h => h > yaPaso && !propios.some(t => t.hora === h)).map(h => ({ hora: h, pref: 'turno', evitar: false }));
+    const horas = externoHoras(x, dia).filter(h => h > yaPaso && !propios.some(t => t.hora === h)).map(h => ({ hora: h, pref: 'turno', evitar: false }));
     const usados = propios.reduce((a, t) => a + (AGENDA_TIPOS[t.tipo] || { puntos: 1 }).puntos, 0);
     profes.push({ dni: x.dni, nombre: x.nombre, tope: 0, usados: usados, lleno: false, turnos: agendaTurnosDe(propios, sede), horas: horas });
   });
@@ -135,7 +139,7 @@ function agendaGuardar(req, deps) {
   const hora = texto(req.hora), dni = normalizarDni(req.profe_dni);
   const socioId = texto(req.socio_id).slice(0, 20), nombre = texto(req.socio_nombre).slice(0, 80);
   const externo = AGENDA_EXTERNOS.find(x => x.dni === dni);
-  if (!(externo ? externo.horas.indexOf(hora) >= 0 : horaEntera(hora)) || !dni || nombre.length < 3) falla('datos_invalidos');
+  if (!(externo ? externoHoras(externo, agendaDiaSemana(p.fecha)).indexOf(hora) >= 0 : horaEntera(hora)) || !dni || nombre.length < 3) falla('datos_invalidos');
   // ingreso: el celular es obligatorio (todavía no es socio, es la única forma de avisarle). Reevaluación: se elige de los socios de la sede.
   let telefono = '';
   if (p.tipo === 'ingreso') { telefono = leNormalizarCelular(req.telefono); if (!telefono) falla('celular_invalido'); }
@@ -148,7 +152,7 @@ function agendaGuardar(req, deps) {
   const ts = new Date(deps.ahora()).toISOString();
   const fila = { id: 'ag-' + deps.aleatorio(8), tipo: p.tipo, sede: p.sede, fecha: p.fecha, hora: hora, profe: profe.nombre, profe_dni: dni,
     socio_id: socioId, socio_nombre: nombre, estado: 'agendado', nota: texto(req.nota).slice(0, 200), creado_por: usuario.dni, creado: ts, actualizado: ts,
-    google_estado: externo ? '' : agendaGoogleMarca(p.sede), telefono: telefono };      // AgendaGoogle.js: la tarea programada lo escribe en el calendario del profe
+    google_estado: externo && !agendaCalendarioDe({ sede: p.sede, profe: externo.nombre }) ? '' : agendaGoogleMarca(p.sede), telefono: telefono };      // AgendaGoogle.js: la tarea programada lo escribe en el calendario del profe
   filas.push(fila);
   deps.repo.escribir('agenda', filas);
   return { id: fila.id };
@@ -211,6 +215,21 @@ function agendaFranjasGuardar(req, deps) {
   return { guardadas: nuevas.length };
 }
 
+// Carga de preferencias desde la PC (con clave): cuando coordinación pasa los horarios de un profe, sin pasar por su sesión
+function agendaFranjasCargar(req, deps) {
+  exigirClave(req, deps);
+  const dni = normalizarDni(req.profe_dni), sede = texto(req.sede);
+  if (AGENDA_SEDES.indexOf(sede) < 0 || !Array.isArray(req.franjas) || req.franjas.length > 100) falla('datos_invalidos');
+  const usuarios = deps.repo.leer('usuarios').filter(u => esVerdad(u.activo));
+  if (!profesDelEquipo(usuarios).some(p => p.dni === dni)) falla('datos_invalidos');
+  const nuevas = req.franjas.map(x => ({ dia: Number(x && x.dia), hora: texto(x && x.hora), tipo: texto(x && x.tipo) }));
+  if (!nuevas.every(x => x.dia >= 0 && x.dia <= 4 && horaEntera(x.hora) && FRANJAS_PROFE.indexOf(x.tipo) >= 0)) falla('datos_invalidos');
+  const ts = new Date(deps.ahora()).toISOString();
+  const quedan = deps.repo.leer('agenda_franjas').filter(f => !(f.profe_dni === dni && f.sede === sede && f.origen === 'profe'));
+  deps.repo.escribir('agenda_franjas', quedan.concat(nuevas.map(x => ({ profe_dni: dni, sede: sede, dia: String(x.dia), hora: x.hora, tipo: x.tipo, origen: 'profe', por_dni: 'pc', en: ts }))));
+  return { guardadas: nuevas.length };
+}
+
 // ---------- Profe fuera (Emanuel, 05/12/2026) ----------
 // Recepción (y coordinación) marca los días en que un profe no recibe evaluaciones (vacaciones, licencia, viaje): ese profe deja de ofrecerse para agendar.
 // Es solo de la agenda: no toca liquidación ni el reparto de tareas (eso sigue en las ausencias de coordinación).
@@ -224,7 +243,7 @@ function agendaBloqueoSede(usuario, sede) {
 function agendaProfesDeSede(deps, usuarios, sede) {
   const horarios = deps.repo.leer('profe_horarios').map(filaHorario).filter(h => h.sede === sede);
   return profesDelEquipo(usuarios).filter(p => p.sede === sede || horarios.some(h => mismoProfe(h.profe, p.nombre)))
-    .concat(AGENDA_EXTERNOS.filter(x => x.sede === sede));
+    .concat(AGENDA_EXTERNOS.filter(x => externoEnSede(x, sede)));
 }
 
 function agendaBloqueosVer(req, deps) {

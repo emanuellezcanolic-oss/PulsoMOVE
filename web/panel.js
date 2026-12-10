@@ -36,6 +36,7 @@
     if (p.planes) {
       const total = p.planes.hechos + p.planes.pendientes;
       cuerpo += fila('Planes de hoy', `${p.planes.hechos} de ${total}`) + barra(p.planes.hechos, total)
+        + (p.planes.extras ? fila('Extras (no asignados)', `+${p.planes.extras}`) : '')
         + fila('Atrasados', p.planes.atrasados, p.planes.atrasados ? 'pc-mal' : '') + fila('Hechos en el mes', p.planes.mes);
     }
     if (p.move) cuerpo += fila(`Armados en MOVE (al ${dmy(p.move.al)})`, `${p.move.ultimo} ese día · ${p.move.semana} en 7 días`);

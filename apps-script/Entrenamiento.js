@@ -438,6 +438,48 @@ function entrSociosMove(req, deps) {
   };
 }
 
+// Un plan armado en la PC (con recorridos dibujados) entra directo a la ficha del socio. Usa la clave de carga, como las demás subidas de la PC.
+// Si el socio no tenía ficha se crea con lo que trae MOVE; si ese mismo texto ya estaba cargado no se repite.
+function cargarPlanEntrenamiento(req, deps) {
+  exigirClave(req, deps);
+  const socio = texto(req.socio_id), p = req.plan || {};
+  const txt = String(p.txt == null ? '' : p.txt).trim(), por = entrTxt(req.por_nombre, 80);
+  if (!socio || !por || txt.length < 20) falla('datos_invalidos');
+  if (txt.length > ENTR_MAX_PLAN) falla('entr_plan_largo');
+  const ahora = new Date(deps.ahora()).toISOString();
+  const atletas = deps.repo.leer('entr_atletas');
+  let atleta = atletas.find(f => f.move_id === socio && f.borrado !== '1');
+  if (!atleta) {
+    const m = deps.repo.leer('socios_move').find(x => x.socio_id === socio);
+    if (!m) falla('no_existe');
+    if (atletas.length >= ENTR_MAX_ATLETAS) falla('datos_invalidos');
+    atleta = entrAtletaNuevo(socio, entrDesdeMove(m).campos, { dni: '', nombre: por }, ahora, deps);
+    deps.repo.agregar('entr_atletas', atleta);
+  }
+  // `reemplaza`: saca la versión anterior que subió la PC. Si alguien del equipo la corrigió en la app (ya tiene su DNI), no se toca.
+  const planes = deps.repo.leer('entr_planes');
+  const viejo = planes.findIndex(x => x.id === texto(req.reemplaza) && x.atleta_id === atleta.id && x.borrado !== '1');
+  if (viejo >= 0 && planes[viejo].por_dni) falla('prohibido');
+  const ya = planes.find(x => x.atleta_id === atleta.id && x.borrado !== '1' && x.txt === txt);
+  const sacarViejo = id => {
+    if (viejo < 0 || planes[viejo].id === id) return false;
+    deps.repo.actualizar('entr_planes', viejo, Object.assign({}, planes[viejo], { borrado: '1' }));
+    entrActualizarResumen(atleta.id, deps);
+    return true;
+  };
+  if (ya) return { atleta_id: atleta.id, plan_id: ya.id, ya_estaba: true, reemplazado: sacarViejo(ya.id) };
+  const fila = { id: 'pl-' + deps.aleatorio(5), atleta_id: atleta.id, fecha: entrTxt(p.fecha, 10) || deps.hoy(), dep: entrTxt(p.dep, 120), obj: entrTxt(p.obj, 300),
+    nivel: entrTxt(p.nivel, 20), txt: txt, por_dni: '', por_nombre: por, ts: ahora, borrado: '', origen: '' };
+  deps.repo.agregar('entr_planes', fila);
+  entrActualizarResumen(atleta.id, deps);
+  return { atleta_id: atleta.id, plan_id: fila.id, ya_estaba: false, reemplazado: sacarViejo(fila.id) };
+}
+
+function entrAtletaNuevo(moveId, campos, usuario, ahora, deps) {
+  return Object.assign({ id: 'at-' + deps.aleatorio(5), vam_t: '', vam_k: '', ftp: '', notas: '', tests: '[]', metricas: '[]', creado: ahora, creado_dni: usuario.dni, creado_nombre: usuario.nombre,
+    actualizado: ahora, actualizado_dni: usuario.dni, actualizado_nombre: usuario.nombre, n_planes: '0', ultimo_plan: '', borrado: '', move_id: moveId }, campos);
+}
+
 // Crea la ficha del socio con lo que trae MOVE. Si ya tenía ficha, devuelve esa: nunca se duplica ni se pisa lo que cargó el equipo.
 function entrAtletaImportar(req, deps) {
   const { usuario } = entrSesion(req, deps);
@@ -450,8 +492,7 @@ function entrAtletaImportar(req, deps) {
   if (todas.length >= ENTR_MAX_ATLETAS) falla('datos_invalidos');
   const { campos, avisos } = entrDesdeMove(m);
   const ahora = new Date(deps.ahora()).toISOString();
-  const fila = Object.assign({ id: 'at-' + deps.aleatorio(5), vam_t: '', vam_k: '', ftp: '', notas: '', tests: '[]', metricas: '[]', creado: ahora, creado_dni: usuario.dni, creado_nombre: usuario.nombre,
-    actualizado: ahora, actualizado_dni: usuario.dni, actualizado_nombre: usuario.nombre, n_planes: '0', ultimo_plan: '', borrado: '', move_id: id }, campos);
+  const fila = entrAtletaNuevo(id, campos, usuario, ahora, deps);
   deps.repo.agregar('entr_atletas', fila);
   return { atleta: entrAtletaVista(fila), ya_existia: false, avisos: avisos };
 }

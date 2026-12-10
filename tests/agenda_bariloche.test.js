@@ -24,9 +24,9 @@ const reservar = (d, extra) => pedir(d, RECE.dni, Object.assign({ accion: 'agend
 
 test('Bariloche ofrece solo sus profes, con las horas de su turno', () => {
   const d = entorno();
-  const nombres = ver(d, 'bariloche').profes.map(p => p.nombre).sort();
+  const nombres = ver(d, 'bariloche').profes.map(p => p.nombre).filter(n => n !== 'Juana').sort();
   assert.deepEqual(nombres, ['Camila Paz', 'Sol Carballo']);
-  assert.deepEqual(ver(d, 'puelo').profes.map(p => p.nombre), ['Javier Luna']);
+  assert.deepEqual(ver(d, 'puelo').profes.map(p => p.nombre).filter(n => n !== 'Juana'), ['Javier Luna']);
   const cami = ver(d, 'bariloche').profes.find(p => p.dni === CAMI.dni);
   assert.deepEqual(cami.horas.map(h => h.hora), ['07:00', '08:00', '09:00', '10:00', '11:00']);
 });

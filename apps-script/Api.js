@@ -606,7 +606,7 @@ function ultimoStock(usuario, sede, deps) {
 function anotarEleccion(t, marca, deps) {
   if (String(t.tipo).indexOf('Felicitar') !== 0 || marca.resultado.indexOf('ELIGIÓ') !== 0) return;
   const filas = deps.repo.leer('beneficios');
-  const b = filas.filter(x => x.tipo === 'constancia' && String(x.id).indexOf(t.socio_id + '-') === 0 && x.estado === 'pendiente').pop();
+  const b = filas.filter(x => x.tipo === 'constancia' && String(x.id).indexOf(t.socio_id + '-') === 0 && (x.estado === 'pendiente' || x.estado === 'aprobada')).pop();
   if (!b) return;
   b.detalle = texto(b.detalle) + ' · ' + (marca.resultado === 'ELIGIÓ RECOVERY' ? 'Eligió pack recovery' : 'Eligió producto') + (marca.detalle ? ': ' + marca.detalle : '');
   deps.repo.escribir('beneficios', filas);
@@ -667,6 +667,27 @@ function cargarBeneficios(req, deps) {
   return { nuevos: n };
 }
 
+// Autorización en tanda cuando la ordena quien autoriza y la ejecuta la PC (Emanuel, 08/12/2026). Solo lo que sigue pendiente.
+function beneficiosAutorizar(req, deps) {
+  exigirClave(req, deps);
+  const ids = Array.isArray(req.ids) ? req.ids.map(texto).filter(Boolean) : [];
+  const admin = deps.repo.leer('usuarios').find(u => u.dni === normalizarDni(req.por_dni) && esVerdad(u.activo) && tieneRol(u, 'admin'));
+  if (!ids.length || !admin) falla('datos_invalidos');
+  const filas = deps.repo.leer('beneficios');
+  const ts = new Date(deps.ahora()).toISOString();
+  let n = 0;
+  filas.forEach(b => {
+    if (ids.indexOf(b.id) < 0 || b.estado !== 'pendiente') return;
+    b.estado = 'aprobada';
+    b.decide_dni = admin.dni;
+    b.decidido_en = ts;
+    b.comentario = texto(req.comentario);
+    n++;
+  });
+  if (n) deps.repo.escribir('beneficios', filas);
+  return { autorizadas: n };
+}
+
 // Saca reconocimientos que quedaron sin efecto, por ejemplo los de antes de que arrancara la promo (Emanuel, 09/11/2026).
 // Solo los que nadie decidió: uno ya autorizado o rechazado no se toca.
 function beneficiosBorrar(req, deps) {
@@ -684,7 +705,7 @@ function beneficiosBorrar(req, deps) {
 const DIAS_AVISAR_BENEFICIO = 45;
 
 function beneficioPorAvisar(b, ahora) {
-  return b.tipo === 'referido' && (b.estado === 'aprobada' || b.estado === 'aplicada') && !b.avisado_en
+  return (b.tipo === 'referido' || b.tipo === 'constancia') && (b.estado === 'aprobada' || b.estado === 'aplicada') && !b.avisado_en
     && String(b.decidido_en) >= new Date(ahora - DIAS_AVISAR_BENEFICIO * 86400000).toISOString();
 }
 
@@ -692,7 +713,7 @@ function beneficiosParaAvisar(usuario, deps) {
   if (!tieneRol(usuario, 'recepcion')) return [];
   return deps.repo.leer('beneficios').filter(b => b.sede === usuario.sede && beneficioPorAvisar(b, deps.ahora()))
     .sort((x, y) => String(x.decidido_en).localeCompare(String(y.decidido_en)))
-    .map(b => ({ id: b.id, socio_nombre: b.socio_nombre, nuevo_socio: b.nuevo_socio, sede: b.sede, autorizado: fechaArgentina(b.decidido_en) }));
+    .map(b => ({ id: b.id, socio_nombre: b.socio_nombre, nuevo_socio: b.nuevo_socio, sede: b.sede, tipo: b.tipo, autorizado: fechaArgentina(b.decidido_en) }));
 }
 
 function beneficioAvisado(req, deps) {
@@ -702,15 +723,84 @@ function beneficioAvisado(req, deps) {
   if (!b) falla('no_existe');
   if (!tieneRol(usuario, 'admin') && !(tieneRol(usuario, 'recepcion') && b.sede === usuario.sede)) falla('prohibido');
   if (b.avisado_en) return { ya: true };
-  if (b.tipo !== 'referido' || (b.estado !== 'aprobada' && b.estado !== 'aplicada')) falla('datos_invalidos');
+  if ((b.tipo !== 'referido' && b.tipo !== 'constancia') || (b.estado !== 'aprobada' && b.estado !== 'aplicada')) falla('datos_invalidos');
   const ts = new Date(deps.ahora()).toISOString();
   b.avisado_dni = usuario.dni;
   b.avisado_en = ts;
   deps.repo.escribir('beneficios', filas);
   // cuenta como mensaje enviado de quien avisó
   deps.repo.agregar('actividad', { id: 'AC-' + deps.aleatorio(8), ts: ts, dni: usuario.dni, sede: usuario.sede, tipo: 'mensaje', nombre: b.socio_nombre,
-    categoria: 'Información general', canal: 'MP', origen: '', interes: '', detalle: 'Aviso del beneficio por traer a ' + b.nuevo_socio });
+    categoria: 'Información general', canal: 'MP', origen: '', interes: '', detalle: b.tipo === 'constancia' ? 'Aviso del premio a la constancia' : 'Aviso del beneficio por traer a ' + b.nuevo_socio });
   return { ya: false };
+}
+
+// ---------- Premio a la constancia: qué combo eligió cada socio y qué consumió (Emanuel, 09/12/2026) ----------
+// Lo ven y lo anotan recepción de la sede y coordinación. El combo se elige una vez; después se tilda cada cosa que el socio retiró.
+const COMBOS_CONSTANCIA = {
+  relax: { nombre: 'RELAX', texto: 'Café + botas de presoterapia', precio: 'Gratis', items: ['cafe', 'botas'] },
+  power: { nombre: 'POWER', texto: 'Bebida + alfajor o bombones', precio: '$7.600', items: ['bebida', 'alfajor', 'bombones'] },
+  energy: { nombre: 'ENERGY', texto: 'Bebida + 1 barrita', precio: '$5.500', items: ['bebida', 'barrita'] },
+};
+const ITEMS_CONSTANCIA = { cafe: 'Café', botas: 'Botas de presoterapia', bebida: 'Bebida', alfajor: 'Alfajor', bombones: 'Bombones', barrita: 'Barrita', suplemento: 'Suplemento (15% off)' };
+
+function consumoDe(b) {
+  try { const x = JSON.parse(b.consumo || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; }
+}
+
+function exigirRecepcionDeLaSede(usuario, b) {
+  if (!(tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador') || (tieneRol(usuario, 'recepcion') && b.sede === usuario.sede))) falla('prohibido');
+}
+
+function beneficiosCombosVer(req, deps) {
+  const { usuario } = sesion(req, deps);
+  const ve = tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador');
+  if (!ve && !tieneRol(usuario, 'recepcion')) falla('prohibido');
+  const sedes = ve ? SEDES : [usuario.sede];
+  const sede = ve && SEDES.indexOf(texto(req.sede)) >= 0 ? texto(req.sede) : (SEDES.indexOf(usuario.sede) >= 0 ? usuario.sede : SEDES[0]);
+  const items = deps.repo.leer('beneficios').filter(b => b.tipo === 'constancia' && b.sede === sede && (b.estado === 'aprobada' || b.estado === 'aplicada'))
+    .map(b => ({ id: b.id, socio_nombre: b.socio_nombre, detalle: b.detalle, autorizado: fechaArgentina(b.decidido_en), avisado: !!b.avisado_en, combo: b.combo || '', consumo: consumoDe(b) }))
+    .sort((x, y) => String(x.socio_nombre).localeCompare(String(y.socio_nombre)));
+  return { sede: sede, sedes: sedes, items: items, combos: COMBOS_CONSTANCIA, cosas: ITEMS_CONSTANCIA };
+}
+
+function beneficioBuscarConstancia(req, deps) {
+  const { usuario } = sesion(req, deps);
+  const filas = deps.repo.leer('beneficios');
+  const i = filas.findIndex(x => x.id === texto(req.id));
+  if (i < 0) falla('no_existe');
+  const b = filas[i];
+  if (b.tipo !== 'constancia' || (b.estado !== 'aprobada' && b.estado !== 'aplicada')) falla('datos_invalidos');
+  exigirRecepcionDeLaSede(usuario, b);
+  return { usuario: usuario, filas: filas, i: i, b: b };
+}
+
+function beneficioCombo(req, deps) {
+  const { usuario, i, b } = beneficioBuscarConstancia(req, deps);
+  const combo = texto(req.combo);
+  if (combo && !COMBOS_CONSTANCIA[combo]) falla('datos_invalidos');
+  if (combo !== (b.combo || '') && consumoDe(b).some(c => c.item !== 'suplemento')) falla('datos_invalidos');   // con algo ya retirado no se cambia de combo
+  b.combo = combo;
+  deps.repo.actualizar('beneficios', i, b);
+  return beneficiosCombosVer({ token: req.token, sede: b.sede }, deps);
+}
+
+// hecho=true anota que lo retiró (quién y cuándo); hecho=false lo quita por si se tildó de más
+function beneficioConsumo(req, deps) {
+  const { usuario, i, b } = beneficioBuscarConstancia(req, deps);
+  const item = texto(req.item);
+  const combo = COMBOS_CONSTANCIA[b.combo];
+  if (!ITEMS_CONSTANCIA[item] || !(item === 'suplemento' || (combo && combo.items.indexOf(item) >= 0))) falla('datos_invalidos');
+  const sin = consumoDe(b).filter(c => c.item !== item);
+  const hecho = esVerdad(req.hecho);
+  if (hecho) {
+    // alfajor y bombones son «uno u otro»
+    if (item === 'alfajor' && sin.some(c => c.item === 'bombones')) falla('datos_invalidos');
+    if (item === 'bombones' && sin.some(c => c.item === 'alfajor')) falla('datos_invalidos');
+    sin.push({ item: item, ts: new Date(deps.ahora()).toISOString(), dni: usuario.dni, nombre: usuario.nombre });
+  }
+  b.consumo = JSON.stringify(sin);
+  deps.repo.actualizar('beneficios', i, b);
+  return beneficiosCombosVer({ token: req.token, sede: b.sede }, deps);
 }
 
 function beneficiosParaAutorizar(usuario, deps) {
@@ -1069,6 +1159,8 @@ function rachaDe(dni, tareas, hoy) {
 // La tarea queda marcada con `cubre` (dni del titular). Nombres: se comparan por el comienzo, sin acentos.
 const COBERTURAS_RECEPCION = [
   { titular: 'ruben', sede: 'bariloche', desde: '2026-12-05', hasta: '2026-12-05', dias: { 6: 'keila' } },
+  // Rubén de vacaciones del 02 al 11/12: todo para Keila (el 12 vuelve)
+  { titular: 'ruben', sede: 'bariloche', desde: '2026-12-09', hasta: '2026-12-11', dias: { 1: 'keila', 2: 'keila', 3: 'keila', 4: 'keila', 5: 'keila' } },
   // Lucía de vacaciones: martes y jueves Azul; lunes, miércoles y viernes Estanislao
   { titular: 'lucia', sede: 'bolson', desde: '2026-12-08', hasta: '2026-12-16', dias: { 1: 'estanislao', 2: 'azul', 3: 'estanislao', 4: 'azul', 5: 'estanislao' } },
 ];
@@ -1659,6 +1751,7 @@ const ACCIONES = {
   contacto_extra_socios: contactoExtraSocios,
   cargar_tareas: cargarTareas,
   reasignar_tareas: reasignarTareas,
+  beneficios_autorizar: (r, d) => beneficiosAutorizar(r, d),
   cargar_coberturas: (r, d) => cargarCoberturas(r, d),
   bajar_registro: bajarRegistro,
   usuarios_resumen: usuariosResumen,
@@ -1702,6 +1795,9 @@ const ACCIONES = {
   beneficio_decidir: beneficioDecidir,
   beneficio_avisado: beneficioAvisado,
   beneficios_borrar: beneficiosBorrar,
+  beneficios_combos: beneficiosCombosVer,
+  beneficio_combo: beneficioCombo,
+  beneficio_consumo: beneficioConsumo,
   cargar_beneficios: cargarBeneficios,
   cargar_ventas: cargarVentas,
   cargar_ventas_largas: cargarVentasLargas,
@@ -1822,6 +1918,7 @@ const ACCIONES = {
   agenda_bloqueo_guardar: (r, d) => agendaBloqueoGuardar(r, d),
   agenda_franjas_ver: (r, d) => agendaFranjasVer(r, d),
   agenda_franjas_guardar: (r, d) => agendaFranjasGuardar(r, d),
+  agenda_franjas_cargar: (r, d) => agendaFranjasCargar(r, d),
   pedido_guardar: (r, d) => pedidoGuardar(r, d),
   pedido_borrar: (r, d) => pedidoBorrar(r, d),
   pedido_hecho: (r, d) => pedidoHecho(r, d),
@@ -1855,6 +1952,7 @@ const ACCIONES = {
   entr_plan_borrar: (r, d) => entrPlanBorrar(r, d),
   entr_ia: (r, d) => entrIa(r, d),
   cargar_socios_move: (r, d) => cargarSociosMove(r, d),
+  cargar_plan_entrenamiento: (r, d) => cargarPlanEntrenamiento(r, d),
   entr_socios_move: (r, d) => entrSociosMove(r, d),
   entr_atleta_importar: (r, d) => entrAtletaImportar(r, d),
   entr_plantillas: (r, d) => entrPlantillas(r, d),
