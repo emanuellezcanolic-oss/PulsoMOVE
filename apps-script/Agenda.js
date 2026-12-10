@@ -298,9 +298,10 @@ function agendaBloqueoGuardar(req, deps) {
 }
 
 // Los turnos del mes para el calendario: sin documentos
-function agendaDelMes(deps, mes, usuario) {
+function agendaDelMes(deps, mes, usuario, usuarios) {      // `agendo`: quién lo cargó (Emanuel, 10/12/2026); lo importado de Google no tiene
   return deps.repo.leer('agenda').filter(t => t.estado !== 'cancelado' && String(t.fecha).slice(0, 7) === mes)
-    .map(t => ({ id: t.id, fecha: t.fecha, hora: t.hora, sede: t.sede, tipo: t.tipo, profe: t.profe, socio: t.socio_nombre, estado: t.estado, nota: t.nota, mio: t.profe_dni === usuario.dni }))
+    .map(t => ({ id: t.id, fecha: t.fecha, hora: t.hora, sede: t.sede, tipo: t.tipo, profe: t.profe, socio: t.socio_nombre, estado: t.estado, nota: t.nota, mio: t.profe_dni === usuario.dni,
+      agendo: ((usuarios || []).find(u => u.dni === t.creado_por) || {}).nombre || '' }))
     .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
 }
 
