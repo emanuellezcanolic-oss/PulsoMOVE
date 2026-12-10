@@ -2786,7 +2786,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
         <div class="puntaje"><span class="puntaje-n">${nota(P.total)}</span><span class="puntaje-de">${P.total == null ? '' : 'de 100'}</span>
           <span class="sello ${cls}">${ico} ${txt}</span></div>
         <div class="grupos">${P.grupos.map(g => `<div class="grupo-mini"><strong>${nota(g.puntaje)}</strong><span>${esc(g.nombre)}</span></div>`).join('')}</div>
-      </section>${incentivo}${bloqueEscalon(p)}${bloqueNuevosPersona(p, E.rend && E.rend.mes)}<div class="tablero-columnas">${graficoDias(p.serie)}${propia ? '' : bloqueUso(p) + bloqueTiempos(p)}${grupos}${bloqueVentasPersona(p)}${ventas}${actividad}</div>
+      </section>${incentivo}${bloqueEscalon(p)}${bloqueNuevosPersona(p, E.rend && E.rend.mes)}<div class="tablero-columnas">${graficoDias(p.serie)}${propia ? '' : bloqueUso(p) + bloqueTiempos(p)}${grupos}${bloqueAcreditadas(p)}${bloqueVentasPersona(p)}${ventas}${actividad}</div>
       ${editable ? `<div class="botones"><button class="boton verde" data-accion="objetivos-guardar" data-dni="${esc(p.dni)}">Guardar objetivos</button></div>` : ''}`;
   }
 
@@ -3444,6 +3444,17 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       <p class="aclara">Sale de las cajas de MOVE y se actualiza cada mañana. Cada venta cuenta para quien abrió esa caja. Para que se reconozca, hay que escribir en la caja qué se vendió.</p></section></section>`;
   }
   // Lo que vendió cada persona, día por día. En su propia vista no hay plata: el backend no la manda.
+  // Lo que se le acreditó en el mes, con nombre y apellido: socios nuevos y planes de 3 meses o más. Lo que espera confirmación va marcado (Emanuel, 10/12/2026).
+  function bloqueAcreditadas(p) {
+    const A = p.ventas_acreditadas;
+    if (!A) return '';
+    const lista = (titulo, filas) => `<h3>${titulo} <span class="cuenta">${filas.filter(f => f.cuenta).length}</span></h3>${filas.length
+      ? `<ul class="lista-acreditadas">${filas.map(f => `<li><b>${esc(f.socio)}</b> <span class="aclara">${ddmm(f.fecha)}${f.plan ? ' · ' + esc(f.plan) : ''}</span> <small class="${f.espera ? 'amarillo' : 'aclara'}">${esc(f.estado)}</small></li>`).join('')}</ul>`
+      : '<p class="aclara">Todavía no hay.</p>'}`;
+    return `<section class="bloque"><div class="bloque-cab"><h2>✅ Lo que se te acreditó este mes</h2></div>
+      ${lista('Socios nuevos', A.nuevos)}${lista('Planes de 3 meses o más', A.largos)}
+      <p class="aclara">Si ves un error (un socio que falta o que no es tuyo), avisale a coordinación. «Esperando confirmación» quiere decir que otra persona tiene que responder; hasta entonces puede cambiar a quién se le acredita.</p></section>`;
+  }
   function bloqueVentasPersona(p) {
     const filas = (p.ventas_dias || []).slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
     if (!filas.length) return '';
