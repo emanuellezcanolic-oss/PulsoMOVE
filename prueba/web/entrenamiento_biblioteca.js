@@ -469,7 +469,7 @@
       if (deportes.some(d => d === 'Ciclismo de Ruta' || d === 'Ciclismo MTB' || d === 'Natación')) ojo.push('en bici las pulsaciones suelen dar entre 5 y 10 por debajo que corriendo, y en natación todavía menos: guiate sobre todo por cómo te sentís');
     }
     if (op.pasos) ojo.push('meta de pasos diarios: ' + op.pasos + '; son los días entre sesiones y se suman al entrenamiento');
-    ojo.push('si aparece dolor en el pecho, mareo o falta de aire fuera de lo normal, se corta y se consulta con un médico');
+    
     L.push('OJO | ' + ojo.join(' | '));
 
     // La meta de pasos por día sube de a poco (500 cada dos semanas, hasta un 50% más) y es la misma en la semana de descarga
