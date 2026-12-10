@@ -15,6 +15,11 @@ const FRANJAS_COORD = ['no', 'evitar'];          // bloqueado, mejor no
 // Juana (nutri, Bariloche, 09/12/2026): sin usuario en la app, pero con su calendario «Juana» en la cuenta de Bariloche (AgendaGoogle.js). Horas distintas por día (horasPorDia).
 const AGENDA_EXTERNOS = [{ dni: '1', nombre: 'Santiago', sede: 'bariloche', dias: [1, 3], horas: ['08:30', '09:30', '10:30', '11:30'] },
   { dni: '2', nombre: 'Juana', sede: 'bariloche', dias: [0, 4], horasPorDia: { 0: ['08:30', '09:30'], 4: ['10:30', '11:30'] } }];      // dias: 0 = lunes
+// Qué horas se ofrecen por tipo de turno (Emanuel, 10/12/2026). Lago Puelo abre 7 a 14 y 17 a 22: las reevaluaciones van en las horas de Emanuel (lun, mié y vie 8 a 12);
+// las evaluaciones de ingreso, de 7 a 8, de 12 a 13 (la ideal) o de 13 a 14. Sin entrada para una sede o tipo: vale el horario de cada profe.
+const AGENDA_VENTANAS = { puelo: {
+  ingreso: [{ profe: 'Javier Larramendy', horas: ['07:00', '12:00'], pref: ['12:00'] }, { profe: 'Agustina Ostarriecht', horas: ['13:00'] }],
+  reevaluacion: [{ profe: 'Emanuel Lezcano' }] } };
 const externoEnSede = (x, sede) => x.sede === sede || (x.sedes || []).indexOf(sede) >= 0;
 const externoHoras = (x, dia) => x.horasPorDia ? (x.horasPorDia[dia] || []) : x.horas;
 
@@ -55,7 +60,10 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
   const franjas = deps.repo.leer('agenda_franjas').filter(f => f.sede === sede && Number(f.dia) === dia);
   const bloqueos = deps.repo.leer('agenda_bloqueos');
   const turnos = deps.repo.leer('agenda').filter(t => t.fecha === fecha && t.estado !== 'cancelado' && t.id !== ignorarId);
-  const profes = profesDelEquipo(usuarios).map(p => {
+  const equipo = profesDelEquipo(usuarios);
+  // la regla de horas por tipo rige solo si el equipo tiene a alguno de los profes nombrados
+  const ventanas = ((AGENDA_VENTANAS[sede] || {})[tipo] || []).filter(x => equipo.some(p => mismoProfe(x.profe, p.nombre)));
+  const profes = equipo.map(p => {
     const suyo = n => mismoProfe(n, p.nombre);
     const trabaja = cal.trabajan.filter(t => t.sede === sede && suyo(t.nombre));
     const ausente = cal.ausentes.some(a => suyo(a.nombre));
@@ -69,13 +77,15 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
     // los puntos son por sede (el tope sale de su horario en ESA sede); la hora ocupada vale en cualquier sede: no esta en dos lugares a la vez
     const usados = propios.filter(t => t.sede === sede).reduce((a, t) => a + (AGENDA_TIPOS[t.tipo] || { puntos: 1 }).puntos, 0);
     // si el profe marcó horas para ese día, solo esas; si no marcó nada, las de su turno
-    const base = elegidas.length ? elegidas.map(f => f.hora) : [].concat.apply([], trabaja.map(t => horasDe(t.desde, t.hasta)));
+    const vent = ventanas.filter(x => mismoProfe(x.profe, p.nombre))[0];
+    if (ventanas.length && !vent) return null;      // en esta sede ese tipo de turno lo toman otros profes
+    const base = vent && vent.horas ? (trabaja.length ? vent.horas : []) : elegidas.length ? elegidas.map(f => f.hora) : [].concat.apply([], trabaja.map(t => horasDe(t.desde, t.hasta)));
     const bloqueada = h => mias.some(f => f.hora === h && f.tipo === 'no');
     // el cupo es una recomendación (Emanuel, 08/12/2026): se puede reservar igual y recepción ve el aviso
     const horas = base.filter((h, i) => base.indexOf(h) === i && h > yaPaso && !bloqueada(h) && !propios.some(t => t.hora === h))
       .sort().map(h => {
         const e = elegidas.find(f => f.hora === h);
-        return { hora: h, pref: e ? e.tipo : 'turno', evitar: mias.some(f => f.hora === h && f.tipo === 'evitar') };
+        return { hora: h, pref: e ? e.tipo : (vent && (vent.pref || []).indexOf(h) >= 0 ? 'p1' : 'turno'), evitar: mias.some(f => f.hora === h && f.tipo === 'evitar') };
       });
     horas.sort((a, b) => (a.evitar - b.evitar) || (a.pref === 'p1' ? 0 : a.pref === 'p2' ? 1 : 2) - (b.pref === 'p1' ? 0 : b.pref === 'p2' ? 1 : 2) || a.hora.localeCompare(b.hora));
     return { dni: p.dni, nombre: p.nombre, tope: tope, usados: usados, lleno: usados + AGENDA_TIPOS[tipo].puntos > tope, turnos: agendaTurnosDe(propios, sede), horas: horas };

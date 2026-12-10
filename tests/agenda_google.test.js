@@ -73,10 +73,10 @@ test('al reservar solo queda pendiente (no se llama a Google); la vuelta lo escr
 
 test('la evaluación de ingreso se llama «Evaluación inicial», con la nota y sin datos de más', () => {
   const d = entorno(), cal = calendario();
-  reservar(d, { tipo: 'ingreso', hora: '10:00', telefono: '2944 123456', nota: 'Viene con dolor de rodilla' });
+  reservar(d, { tipo: 'ingreso', hora: '12:00', telefono: '2944 123456', nota: 'Viene con dolor de rodilla' });
   L.agendaGoogleSincronizar(d, cal);
   assert.equal(cal.eventos[0].titulo, 'Ana Paz - Evaluación inicial (Lago Puelo)');
-  assert.equal(cal.eventos[0].hasta, '2026-11-30T11:00:00-03:00');      // la inicial, 1 hora
+  assert.equal(cal.eventos[0].hasta, '2026-11-30T13:00:00-03:00');      // la inicial, 1 hora
   assert.match(cal.eventos[0].descripcion, /dolor de rodilla/);
   assert.match(cal.eventos[0].descripcion, /Tel: 5492944123456/);
   assert.doesNotMatch(JSON.stringify(cal.eventos), /20111222|20555666|socio_id/);
