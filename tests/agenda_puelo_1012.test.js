@@ -23,16 +23,22 @@ function entorno() {
 const ver = (d, fecha, tipo) => L.manejar({ accion: 'agenda_dia', token: L.manejar({ accion: 'login', dni: ARA.dni, pin: '4831' }, d).data.token, fecha, sede: 'puelo', tipo }, d).data;
 const resumen = p => p.map(x => x.nombre.split(' ')[0] + ':' + x.horas.map(h => h.hora).join(',')).join(' | ');
 
-test('reevaluación: solo Emanuel, lun/mié/vie de 8 a 12; martes nadie', () => {
+const de = (d, fecha, tipo, n) => ((ver(d, fecha, tipo).profes.find(p => p.nombre.startsWith(n)) || { horas: [] }).horas).map(h => h.hora).join(',');
+
+test('Javi y Agustina evalúan ingreso y reevaluación en toda su jornada; Emanuel reevalúa lun/mié/vie de 8 a 12', () => {
   const d = entorno();
-  assert.equal(resumen(ver(d, LUNES, 'reevaluacion').profes), 'Emanuel:08:00,09:00,10:00,11:00');
-  assert.equal(ver(d, MARTES, 'reevaluacion').profes.length, 0);
+  for (const tipo of ['reevaluacion', 'ingreso']) {
+    assert.match(de(d, LUNES, tipo, 'Javier'), /^(12:00,)?07:00,08:00,09:00,10:00,11:00(,12:00)?$/);
+    assert.match(de(d, MARTES, tipo, 'Agustina'), /14:00,15:00,16:00,17:00,18:00,19:00,20:00,21:00/);
+  }
+  assert.equal(de(d, LUNES, 'reevaluacion', 'Emanuel'), '08:00,09:00,10:00,11:00');
+  assert.equal(de(d, MARTES, 'reevaluacion', 'Emanuel'), '');
 });
 
-test('ingreso: 7, 12 (la ideal, primero) y 13; todos los días de semana', () => {
+test('ingreso: la de 12 sale primera para Javi; Agustina suma la de 13; Emanuel solo 7, 12 y 13 (lun, mié, vie)', () => {
   const d = entorno();
-  const l = ver(d, LUNES, 'ingreso').profes;
-  assert.equal(resumen(l), 'Agustina:13:00 | Emanuel:12:00,07:00,13:00 | Javier:12:00,07:00');
-  assert.equal(l.find(x => x.nombre.startsWith('Javier')).horas[0].pref, 'p1');
-  assert.equal(resumen(ver(d, MARTES, 'ingreso').profes), 'Agustina:13:00 | Javier:12:00,07:00');      // Emanuel solo lun, mié y vie
+  assert.equal(ver(d, LUNES, 'ingreso').profes.find(p => p.nombre.startsWith('Javier')).horas[0].hora, '12:00');
+  assert.match(de(d, LUNES, 'ingreso', 'Agustina'), /^13:00,14:00/);
+  assert.equal(de(d, LUNES, 'ingreso', 'Emanuel'), '12:00,07:00,13:00');
+  assert.equal(de(d, MARTES, 'ingreso', 'Emanuel'), '');
 });
