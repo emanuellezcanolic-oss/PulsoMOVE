@@ -58,7 +58,8 @@ function panelControl(req, deps) {
     if (esProfe(u)) {
       const propias = planes.filter(t => t.profe_dni === u.dni);
       const r = agendaDeProfe(propias, hoy).resumen;
-      p.planes = { hechos: r.hechas_hoy, pendientes: r.pendientes_hoy, atrasados: r.atrasadas, mes: r.hechas_mes };
+      // «X de N» cuenta solo lo asignado: lo que el profe hizo por su cuenta va aparte como extra
+      p.planes = { hechos: r.hechas_hoy - r.extras_hoy, pendientes: r.pendientes_hoy, extras: r.extras_hoy, atrasados: r.atrasadas, mes: r.hechas_mes };
       const nombre = (propias[0] || {}).profe || u.nombre;
       const co = coord[nombre] || Object.keys(coord).filter(k => mismoProfe(k, u.nombre)).map(k => coord[k])[0] || null;
       if (co) {

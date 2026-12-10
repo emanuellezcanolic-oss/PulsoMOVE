@@ -143,6 +143,8 @@ function agendaDeProfe(filas, hoy) {
     resumen: {
       pendientes_hoy: hoyLista.filter(t => t.estado === 'pendiente').length,
       hechas_hoy: hoyLista.filter(t => t.estado === 'hecha').length,
+      // hechos hoy que nadie asignó (Plan extra o plan detectado en MOVE sin tarea): suman al trabajo pero no al «de N» del panel (Emanuel, 09/12/2026)
+      extras_hoy: hoyLista.filter(t => t.estado === 'hecha' && (t.tipo === 'Plan extra' || String(t.id).indexOf('md-') === 0)).length,
       atrasadas: hoyLista.filter(t => t.estado === 'pendiente' && t.fecha < hoy).length,
       nuevos: hoyLista.filter(t => t.estado === 'pendiente' && t.tipo === 'Plan nuevo').length,
       proximas: proximas.length,
