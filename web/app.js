@@ -3682,7 +3682,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       const p = delDia.find(x => x.dni === String(hueco.value).split('|')[0]);
       if (!p || !(p.lleno || (p.turnos || []).length >= 3)) return '';
       const horas = p.turnos.map(t => t.hora + (t.sede ? ' en ' + (SEDES[t.sede] || t.sede) : '')).join(', ');
-      return `${p.nombre.split(' ')[0]} ya tiene ${p.turnos.length} ${p.turnos.length === 1 ? 'evaluación' : 'evaluaciones'} ese día (${horas})${p.lleno ? ' y llegó a su cupo recomendado' : ''}. Podés reservar igual; si se puede, ofrecé otro profe u otro día.`;
+      return `${p.nombre.split(' ')[0]} ya tiene ${p.turnos.length} ${p.turnos.length === 1 ? 'evaluación' : 'evaluaciones'} ese día (${horas})${p.lleno ? ' y llegó a su cupo recomendado' : ''}. Podés reservar igual; si se puede, ofrecé otro profe u otro día, o hablá con el profe para ver si puede tomar la evaluación.`;
     };
     const avisarCupo = () => {
       const caja = d.querySelector('[data-aviso-cupo]'), t = recomendacion();

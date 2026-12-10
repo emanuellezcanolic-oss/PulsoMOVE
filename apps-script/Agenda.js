@@ -18,7 +18,8 @@ const AGENDA_EXTERNOS = [{ dni: '1', nombre: 'Santiago', sede: 'bariloche', dias
 // Qué horas se ofrecen por tipo de turno (Emanuel, 10/12/2026). Lago Puelo abre 7 a 14 y 17 a 22: las reevaluaciones van en las horas de Emanuel (lun, mié y vie 8 a 12);
 // las evaluaciones de ingreso, de 7 a 8, de 12 a 13 (la ideal) o de 13 a 14. Sin entrada para una sede o tipo: vale el horario de cada profe.
 const AGENDA_VENTANAS = { puelo: {
-  ingreso: [{ profe: 'Javier Larramendy', horas: ['07:00', '12:00'], pref: ['12:00'] }, { profe: 'Agustina Ostarriecht', horas: ['13:00'] }],
+  ingreso: [{ profe: 'Javier Larramendy', horas: ['07:00', '12:00'], pref: ['12:00'] }, { profe: 'Agustina Ostarriecht', horas: ['13:00'] },
+    { profe: 'Emanuel Lezcano', horas: ['07:00'] }],
   reevaluacion: [{ profe: 'Emanuel Lezcano' }] } };
 const externoEnSede = (x, sede) => x.sede === sede || (x.sedes || []).indexOf(sede) >= 0;
 const externoHoras = (x, dia) => x.horasPorDia ? (x.horasPorDia[dia] || []) : x.horas;
