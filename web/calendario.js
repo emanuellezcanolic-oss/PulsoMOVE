@@ -126,7 +126,7 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
     const top = (e.ini - h0 * 60) * PX / 60, alto = Math.max((e.fin - e.ini) * PX / 60 - 2, 20);
     const ancho = 100 / e.cols;
     const estado = t.estado === 'hecho' ? ' cal-ev-hecho' : t.estado === 'no_vino' ? ' cal-ev-nov' : '';
-    return `<button class="cal-ev${estado}" data-accion="cal-evento" data-id="${esc(t.id)}" style="top:${top}px;height:${alto}px;left:calc(${e.col * ancho}% + 1px);width:calc(${ancho}% - 3px);background:${color}" title="${esc(t.hora + ' ' + t.socio + ' · ' + (TIPOS[t.tipo] || t.tipo) + ' · ' + t.profe)}"><b>${esc(t.hora)}</b> ${esc(t.socio)}<span>${TIPOS[t.tipo] || esc(t.tipo)}${conProfe ? ' · ' + esc(String(t.profe).split(' ')[0]) : ''}${ESTADOS[t.estado] ? ' ' + ESTADOS[t.estado] : ''}</span></button>`;
+    return `<button class="cal-ev${estado}" data-accion="cal-evento" data-id="${esc(t.id)}" style="top:${top}px;height:${alto}px;left:calc(${e.col * ancho}% + 1px);width:calc(${ancho}% - 3px);background:${color}" title="${esc(t.hora + ' ' + t.socio + ' · ' + (TIPOS[t.tipo] || t.tipo) + ' · ' + t.profe + (t.agendo ? ' · agendó ' + t.agendo : ''))}"><b>${esc(t.hora)}</b> ${esc(t.socio)}<span>${TIPOS[t.tipo] || esc(t.tipo)}${conProfe ? ' · ' + esc(String(t.profe).split(' ')[0]) : ''}${ESTADOS[t.estado] ? ' ' + ESTADOS[t.estado] : ''}</span>${t.agendo ? `<span>Agendó ${esc(t.agendo.split(' ')[0])}</span>` : ''}</button>`;
   }
 
   function columna(C, f, turnos, trabajo, h0, h1, sede, colorDe, esc, conProfe) {
