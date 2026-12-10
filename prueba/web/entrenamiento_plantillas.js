@@ -46,8 +46,8 @@
     s = s.replace(/\b[mM]P:?\s*(\d+['’´]?)\s*[;\/]\s*[mM]P:?\s*(\d+['’´]?)/g, 'pausa corta de $1 entre repeticiones y pausa larga de $2 entre series')
       .replace(/(\d+['’´"]+)\s*mP\b/g, '$1 de pausa corta').replace(/(\d+['’´"]+)\s*MP\b/g, '$1 de pausa larga');
     // los ejercicios de fuerza en escalera, en palabras
-    s = s.replace(/\bsalto\s+m[aá]x\.?\s+bipodal\b/gi, 'saltando lo más alto posible con los dos pies').replace(/\bsalto\s+reactivo\s+2\s+pies\b/gi, 'con saltos rápidos con los dos pies, apenas tocando cada escalón')
-      .replace(/\bs?salto\s+1\s+pie\b/gi, 'saltando con un pie').replace(/\brapido\b/gi, m => (m[0] === 'R' ? 'Rápido' : 'rápido')).replace(/\bm[aá]x\.?\s*vel\.?\b/gi, 'a máxima velocidad').replace(/\bc\/\s*pie\b/gi, 'con cada pie');
+    s = s.replace(/\bsalto\s+m[aá]x\.?\s+bipodal\b/gi, 'subiendo lo más rápido posible').replace(/\bsalto\s+reactivo\s+2\s+pies\b/gi, 'subiendo rápido, apenas tocando cada escalón')
+      .replace(/\bs?salto\s+1\s+pie\b/gi, 'subiendo de a un escalón, alternando el pie de arranque').replace(/\ben\s+estocadas?\b/gi, 'a paso largo, de a dos escalones').replace(/\bfuerza\s+en\s+escaleras?\b/gi, 'Trabajo en escaleras').replace(/\brapido\b/gi, m => (m[0] === 'R' ? 'Rápido' : 'rápido')).replace(/\bm[aá]x\.?\s*vel\.?\b/gi, 'a máxima velocidad').replace(/\bc\/\s*pie\b/gi, 'con cada pie');
     // faltas de ortografía de la planilla
     s = s.replace(/\bprimiero\b/gi, 'primero').replace(/\bssalto\b/gi, 'salto').replace(/\bdinamicos\b/gi, 'dinámicos').replace(/\btecnica\b/gi, 'técnica')
       .replace(/\belongacion\b/gi, 'elongación').replace(/\bsegundo turno\b/gi, 'segundo turno').replace(/\bmax\b/gi, 'máx.');
@@ -68,9 +68,19 @@
 
   const esDescanso = t => !t || /^descanso\b/i.test(String(t).trim());
 
+  // Lo de gimnasio no va en este plan (los socios hacen su fuerza en el gimnasio, con otro plan): zona media, circuitos de fuerza y pliométricos se sacan.
+  function sinGim(t) {
+    if (t == null) return t;
+    let s = String(t).replace(/\b(?:zona\s*media|circuito\s+(?:de\s+)?fuerza|fuerza\s+en\s+desnivel|fuerza\s+submaxima|fuerza(?=\s*\(\s*\d)|multisaltos?|saltabilidad|estabilidad|saltos?\s+(?:en|de)\s+soga|saltos?\s+(?:unilaterales?|laterales?|reactivos?)(?:\s+(?:al|en)\s+\w+)?|pliometr[ií]as?|pliom[eé]tricos?)\b(?:\s*\([^)\n]*\)|\s+\d+\s*(?:min(?:utos)?|['’´]))?(?:\s*\+)?/gi, '');
+    s = s.replace(/(?:⏎|\n)\s*fuerza\s*(?:⏎|\n)\s*o\s*(?=⏎|\n|$)/gi, '').replace(/(?:⏎|\n)\s*fuerza\s*(?=⏎|\n|$)/gi, '');   // «Fuerza O Continuo»: queda el continuo
+    s = s.replace(/primer turno:?\s*(?:·\s*)?(?=⏎|\n|$)/gi, '');
+    if (!/primer turno/i.test(s)) s = s.replace(/segundo turno:?\s*/gi, '');
+    return s.replace(/(?:⏎|\n)\s*(?=⏎|\n|$)/g, '').trim();
+  }
+
   // Una sesión del día: algunas semanas el fondo largo o la fuerza están escritos en la fila de entrada en calor
   function sesionDe(v, pieDelDia) {
-    const ec = v && v[0], pp = v && v[1], vc = v && v[2];
+    const ec = v && sinGim(v[0]), pp = v && sinGim(v[1]), vc = v && sinGim(v[2]);
     if (esDescanso(pp) && esDescanso(ec)) return null;
     if (!esDescanso(pp)) {
       return { ec: limpiar(esDescanso(ec) ? '' : ec), pr: limpiar(pp, pieDelDia), af: limpiar(esDescanso(vc) ? '' : vc), crudo: pp };
@@ -78,7 +88,7 @@
     // solo hay texto en la fila de entrada en calor: ese texto ES la sesión (fondo largo, fuerza...)
     if (/^(movilidad articular|elongaci[oó]n)\b/i.test(String(ec).trim()) && String(ec).trim().length < 30) return null;
     const solo = limpiar(ec, pieDelDia);
-    return { ec: '', pr: /^fuerza$/i.test(solo) ? 'Fuerza: el circuito que te muestra el profe en el club' : solo, af: limpiar(esDescanso(vc) ? '' : vc), crudo: ec };
+    return { ec: '', pr: /^fuerza$/i.test(solo) ? 'Trote suave y parejo, que puedas hablar de corrido' : solo, af: limpiar(esDescanso(vc) ? '' : vc), crudo: ec };
   }
 
   // El nombre de la sesión sale del trabajo principal, como lo escribió el profe
@@ -88,9 +98,9 @@
     const lin = texto.replace(/⏎/g, '\n').split('\n').map(x => limpiar(x)).filter(Boolean);
     let primera = lin[0] || pr || 'Sesión';
     if (/^zona media/i.test(primera) && lin[1]) primera = lin[1];                                  // la zona media es un agregado corto: el trabajo es lo que sigue
-    else if (/^(circuito (de )?fuerza|fuerza)\b/i.test(primera) && lin[1] && !/^\d/.test(lin[1])) return 'Fuerza y ' + lin[1].replace(/\s*[·(].*$/, '').toLowerCase();
+    else if (/^(circuito (de )?fuerza|fuerza)\b/i.test(primera) && lin[1] && !/^\d/.test(lin[1])) return 'Escaleras y ' + lin[1].replace(/\s*[·(].*$/, '').toLowerCase();
     let n = primera.replace(/\s*\(\d+[’'´]?\s*(min)?\)\s*$/i, '').replace(/[:.]+$/, '').replace(/\s*[\/·].*$/, '');
-    if (/^fuerza$/i.test(n)) return 'Fuerza';
+    if (/^fuerza$/i.test(n)) return 'Trote suave';
     if (/^\d/.test(n) || n.length < 3) n = /\d\s*x\s*\d|pausa|series/i.test(pr) ? 'Fraccionado' : /fondo|kil/i.test(pr) ? 'Fondo' : 'Sesión';
     return mayus(n.slice(0, 44));
   }
@@ -114,7 +124,7 @@
   function explicar(texto) {
     const t = sinTildes(texto);
     const E = [];
-    if (/fuerza en escalera/.test(t)) E.push('Fuerza en escaleras: ejercicios sobre una escalera (subir en estocada, saltos con los dos pies o con uno, y subida a máxima velocidad). Cada bloque es media escalera (unos ' + MEDIDAS.mediaEscalera + ' escalones) y descansás 2 minutos entre bloques. Si tenés una molestia de rodilla, tobillo o tendón, salteá los saltos.');
+    if (/fuerza en escalera|trabajo en escalera/.test(t)) E.push('Trabajo en escaleras: subidas por una escalera (a paso largo, de a dos escalones, y una subida a máxima velocidad). Cada bloque es media escalera (unos ' + MEDIDAS.mediaEscalera + ' escalones) y descansás 2 minutos entre bloques. Si tenés una molestia de rodilla, tobillo o tendón, subí de a un escalón y sin apurarte.');
     if (/cuesta|escalera/.test(t)) E.push('Cuesta o escalera, la que tengas cerca. Una cuesta completa son unos ' + MEDIDAS.cuesta + ' metros de subida (media cuesta, unos ' + MEDIDAS.mediaCuesta + ') y una escalera completa, unos ' + MEDIDAS.escalera + ' escalones (media escalera, unos ' + MEDIDAS.mediaEscalera + '). «Y media» es una subida completa más una de la mitad del largo. Se sube fuerte y se baja suave, caminando o trotando muy suave.');
     if (/alternando sentido/.test(t)) E.push('Alternar el sentido es cambiar de dirección en cada vuelta del circuito: una vuelta para un lado y la siguiente al revés.');
     else if (/fraccionado/.test(t) && !/cuesta|escalera/.test(t)) E.push('Fraccionado: corrés tramos con pausas para recuperar. El último tiene que salir parecido al primero: si sale mucho peor, bajá un poco el ritmo.');
@@ -247,7 +257,7 @@
     L.push('# BASES');
     L.push("EC | 5' de caminata suave | movilidad de tobillos, rodillas y cadera");
     L.push("AF | 5' de caminata muy suave | estirar suave lo que se trabajó");
-    L.push('OJO | si aparece dolor en el pecho, mareo o falta de aire fuera de lo normal, se corta y se consulta con un médico | el ritmo es el de poder hablar de corrido: si no podés, aflojá | los días sin sesión, movete lo normal y fijate de llegar a la meta de pasos | en las semanas más livianas el cuerpo se acomoda y se asienta lo ganado');   // una sola línea OJO: si hubiera dos, la segunda pisa a la primera y se pierde el aviso médico
+    L.push('OJO | el ritmo es el de poder hablar de corrido: si no podés, aflojá | los días sin sesión, movete lo normal y fijate de llegar a la meta de pasos | en las semanas más livianas el cuerpo se acomoda y se asienta lo ganado');   // una sola línea OJO: si hubiera dos, la segunda pisa a la primera
     const semanas = [];
     let escalon = cfg.trote - 1, escalonFijo = -1;
     for (let w = 1; w <= n; w++) {
