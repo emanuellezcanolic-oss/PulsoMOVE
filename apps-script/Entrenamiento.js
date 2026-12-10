@@ -178,6 +178,11 @@ function entrOrigenBib(v) {
   if (o.pasosCam === true) limpio.pasosCam = true;
   if (['rpe', 'fc'].indexOf(o.medida) >= 0) limpio.medida = o.medida;   // 'habla' es lo de siempre y no hace falta guardarlo
   if (o.fcMax != null && isFinite(Number(o.fcMax)) && Number(o.fcMax) >= 100 && Number(o.fcMax) <= 230) limpio.fcMax = Math.round(Number(o.fcMax));
+  // las sesiones elegidas para cada día (códigos de la biblioteca; hasta 4 por día y 7 días)
+  if (Array.isArray(o.preferidas) && o.preferidas.length <= 7) {
+    const pf = o.preferidas.map(l => (Array.isArray(l) ? l : []).slice(0, 4).map(x => entrTxt(x, 40)).filter(Boolean));
+    if (pf.some(l => l.length)) limpio.preferidas = pf;
+  }
   // lo que se hace cada día: solo los deportes conocidos ('' = lo decide el algoritmo)
   if (Array.isArray(o.agenda) && o.agenda.length <= 7) {
     const ok = ['', 'Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking', 'Día de pasos'];

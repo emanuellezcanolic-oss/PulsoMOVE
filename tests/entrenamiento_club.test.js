@@ -46,8 +46,8 @@ test('A, B y C son el mismo plan en tres dosis: mismas semanas, más kilómetros
   assert.deepEqual([a, b, c].map(r => r.semanas[0].total), [38, 44, 50]);
   assert.notEqual(a.txt, c.txt);
   // el fondo largo de la semana 3 crece con la dosis (10, 15 y 18 km en la grilla)
-  assert.match(a.txt, /DIA \| E \| 10 km \| Doble turno/);
-  assert.match(c.txt, /DIA \| E \| 18 km \| Doble turno/);
+  assert.match(a.txt, /DIA \| E \| 10 km \|/);
+  assert.match(c.txt, /DIA \| E \| 18 km \|/);
 });
 
 test('la lógica dinámica se conserva: las semanas no siguen siempre el mismo orden, y la semana de descarga baja el volumen', () => {
@@ -117,7 +117,7 @@ test('«3 x 3 1/2 cuestas» se lee «3 series de 3 cuestas y media», y «3 x 1/
   assert.equal(l("2 series x 5 1/2 cuestas"), '2 series de 5 cuestas y media');
   assert.equal(l('3 x 4 escaleras y medias'), '3 series de 4 escaleras y media');
   assert.equal(l('3 x 5 escaleras y media'), '3 series de 5 escaleras y media');
-  assert.equal(l('3 x 1/2 escalera en estocada'), '3 series de media escalera en estocada');
+  assert.equal(l('3 x 1/2 escalera en estocada'), '3 series de media escalera a paso largo, de a dos escalones');
   assert.equal(l('3 x 1/2 escaleras max vel'), '3 series de media escalera a máxima velocidad');
   assert.equal(l('2 x 4 medias escaleras'), '2 series de 4 medias escaleras');
   assert.equal(l('3 x 3 a 4 escaleras completas'), '3 series de 3 a 4 escaleras completas');
@@ -129,9 +129,9 @@ test('las pausas chica y grande (mP y MP) y los saltos de la escalera se escribe
   assert.equal(l("mP: 1' / MP: 2'"), "Pausa corta de 1' entre repeticiones y pausa larga de 2' entre series");
   assert.equal(l("MP: 1'; MP: 2'"), "Pausa corta de 1' entre repeticiones y pausa larga de 2' entre series");
   assert.equal(l('Circuito + 30" mP ⏎ + 500m progresivo + 2\' MP'), 'Circuito + 30" de pausa corta · + 500 m progresivo + 2\' de pausa larga');
-  assert.equal(l('3 x 1/2 escalera salto max bipodal'), '3 series de media escalera saltando lo más alto posible con los dos pies');
-  assert.equal(l('3 x 1/2 escalera ssalto 1 pie · Alternando 1 bloque c/ pie'), '3 series de media escalera saltando con un pie · Alternando 1 bloque con cada pie');
-  assert.equal(l('3 x 1/2 escalera salto reactivo 2 pies'), '3 series de media escalera con saltos rápidos con los dos pies, apenas tocando cada escalón');
+  assert.equal(l('3 x 1/2 escalera salto max bipodal'), '3 series de media escalera subiendo lo más rápido posible');
+  assert.equal(l('3 x 1/2 escalera ssalto 1 pie · Alternando 1 bloque c/ pie'), '3 series de media escalera subiendo de a un escalón, alternando el pie de arranque · Alternando 1 bloque con cada pie');
+  assert.equal(l('3 x 1/2 escalera salto reactivo 2 pies'), '3 series de media escalera subiendo rápido, apenas tocando cada escalón');
   assert.equal(l('Subir rapido, bajar suave'), 'Subir rápido, bajar suave');
 });
 
@@ -148,7 +148,7 @@ test('en las 66 combinaciones no queda ningún «1/2», «mP» ni «MP», y cada
         assert.ok(/300 metros/.test(d.nota) && /25 escalones/.test(d.nota) && /la que tengas cerca/.test(d.nota) && /y media/i.test(d.nota), `${dosis} ${n} ${d.nombre}: falta la explicación del terreno`);
         assert.ok(/sin cuestas ni escaleras cerca: usá la que tengas/.test(d.alt) && /90 segundos/.test(d.alt), 'la alternativa explica qué hacer sin terreno');
       }
-      if (/fuerza en escaleras/i.test(t)) { conFuerza++; assert.ok(/salteá los saltos/.test(d.nota), 'las sesiones con saltos avisan qué hacer con una molestia'); }
+      if (/trabajo en escaleras/i.test(t)) { conFuerza++; assert.ok(/subí de a un escalón y sin apurarte/.test(d.nota), 'avisan qué hacer con una molestia'); }
       assert.ok(!d.nota || d.nota.length <= 900, 'la explicación no es un texto interminable');
     }));
   }
@@ -166,4 +166,17 @@ test('la medida de una cuesta sale de la planilla («cuestas (300m~)») y las ex
   assert.match(P.explicar('Pausa corta de 1 entre repeticiones'), /pausa corta es la que hacés entre repeticiones/i);
   assert.equal(P.explicar('Movilidad articular'), '');
   assert.ok(!/\|/.test(P.explicar('Fraccionado | en cuestas')));
+});
+
+test('el plan del club no trae nada de gimnasio: ni zona media, ni circuitos de fuerza, ni pliométricos, ni estocadas ni saltos en las escaleras', () => {
+  const malo = /zona media|circuito de fuerza|pliom|estocad|salto|saltando|sentadill|\bfuerza\b/i;
+  for (const dosis of DOSIS) for (let n = 1; n <= 22; n++) {
+    const r = P.armarClub(D, { dosis, semanas: n });
+    const lineas = r.txt.split('\n').filter(l => !/^OJO\s*\|/.test(l));
+    assert.ok(!lineas.some(l => malo.test(l)), `${dosis} ${n}: ${lineas.find(l => malo.test(l))}`);
+    assert.deepEqual(M.auditarPlan(r.txt, { semanas: n, dias: 5, nivel: 'Intermedio', lugares: CTX.lugares, material: CTX.material }), [], `${dosis} ${n}`);
+    const f = M.parsearFicha(r.txt);
+    f.semanas.forEach(s => s.dias.forEach(d => assert.ok(d.pr.length && d.pr[0].txt.trim() && d.nombre.trim(), `${dosis} ${n} semana ${s.n} día ${d.letra}: sin trabajo o sin nombre`)));
+  }
+  assert.equal(P.limpiar('Trabajo previo'), 'Trabajo previo');
 });

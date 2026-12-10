@@ -17,12 +17,12 @@ const PROHIBIDO = /microciclo|mesociclo|ACWR|\bTSS\b|umbral|VO2|\bdrill|\bwarm|\
 const CITAS = /JOSPT|BJSM|Br J Sports|Scand J|Sports Med|et al\.|Lancet|Silbernagel|Willy|Cook JL|Grindem|Kongsgaard/;
 
 test('las categorías están completas y cada condición trae etapas, pautas, evidencia para el profe y banderas rojas', () => {
-  assert.deepEqual(B.DEPORTES, ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking']);
+  assert.deepEqual(B.DEPORTES, ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking', 'Fútbol / Rugby']);
   assert.deepEqual(B.FASES.map(x => x[0]), ['base', 'construccion', 'puesta_a_punto', 'transicion']);
-  assert.deepEqual(Object.keys(C.CONDICIONES).sort(), ['banda', 'fascitis', 'lca', 'lumbalgia', 'mtss', 'sfp', 'tend_aquiles', 'tend_gluteo', 'tend_rotuliana']);
+  assert.deepEqual(Object.keys(C.CONDICIONES).sort(), ['banda', 'fascitis', 'isquios', 'lca', 'lumbalgia', 'menisco', 'mtss', 'retorno', 'sfp', 'tend_aquiles', 'tend_gluteo', 'tend_rotuliana', 'tobillo']);
   for (const [id, c] of Object.entries(C.CONDICIONES)) {
     assert.ok(c.base.length >= 2 && c.banderas.length >= 3 && c.resumen, id);
-    assert.equal(c.etapas.length, id === 'lca' ? 4 : 3, id);
+    assert.equal(c.etapas.length, { lca: 4, menisco: 4, isquios: 4, tobillo: 4, retorno: 5 }[id] || 3, id);
     c.etapas.forEach((e, i) => {
       assert.ok(e.nombre && e.pasa && e.pautas.length >= 2 && e.factor > 0 && e.factor <= 1, `${id} etapa ${i + 1}`);
       assert.ok(['no', 'caminata-trote', 'suave', 'libre'].includes(e.running), id);
@@ -59,7 +59,7 @@ test('todas las combinaciones de deporte, nivel, fase, días, semanas y desnivel
     });
     n++;
   }
-  assert.equal(n, 6 * 3 * 4 * 6 * 2 * 3);
+  assert.equal(n, 7 * 3 * 4 * 6 * 2 * 3);
 });
 
 test('ninguna parte principal dura menos de 3 minutos: los sobrantes chicos se juntan con otra parte', () => {
@@ -229,7 +229,7 @@ test('en todas las condiciones y etapas se respeta lo que hay que evitar, el top
       n++;
     }
   }
-  assert.equal(n, 28 * 6 * 3 * 2 * 2);
+  assert.equal(n, 45 * 7 * 3 * 2 * 2);
 });
 
 test('la metrónomo/cadencia sale en las sesiones de trote de las etapas que la piden, y solo ahí', () => {
@@ -306,8 +306,8 @@ test('el porcentaje editado mide cuánto cambió el profe: sin cambios 0, todo d
 
 test('la lista de la biblioteca filtra por categoría, trae título y etiquetas, y cada tarjeta se puede armar', () => {
   const f = B.facetas();
-  assert.equal(f.deportes.length, 6);
-  assert.equal(f.condiciones.length, 9);
+  assert.equal(f.deportes.length, 7);
+  assert.equal(f.condiciones.length, 13);
   const l = B.listar({ deporte: 'Natación', nivel: 'Intermedio', fase: 'construccion' }, 100);
   assert.ok(l.length > 0 && l.every(x => x.opciones.deporte === 'Natación' && x.opciones.nivel === 'Intermedio' && x.opciones.fase === 'construccion'));
   assert.equal(new Set(l.map(x => x.titulo)).size, l.length, 'títulos repetidos');
@@ -633,4 +633,161 @@ test('la escala de esfuerzo ya armada coincide con la de los planes y no cambia 
   assert.equal(B.escalaEsfuerzo('raro')[0].texto, 'podés hablar de corrido');
   assert.equal(textoDe({}), textoDe({}), 'sin rastro de la escala en el estado');
   assert.ok(!/pulsaciones/.test(textoDe({})));
+});
+
+// ---------- Retorno a la cancha, lesiones nuevas y elegir según la necesidad (10/12/2026) ----------
+const FUT = 'Fútbol / Rugby';
+const idsDe = (o) => B.armar(o).sesiones.map(s => s.id);
+
+test('fútbol y rugby: la carrera de cancha sale como ficha completa, aclara que no incluye contacto ni remates, y sin gimnasio, pelota ni jerga', () => {
+  for (const nivel of B.NIVELES) for (const fase of FASES) for (const dias of [3, 5]) {
+    const { r, f } = armar({ deporte: FUT, nivel, fase, dias, semanas: 8, objetivo: 'rendimiento' });
+    assert.ok(f.bases.ojo.some(x => /contacto, los remates y el juego con el equipo/.test(x)), 'avisa lo que no incluye');
+    assert.ok(!PROHIBIDO.test(r.txt) && !CITAS.test(r.txt), `${nivel} ${fase}`);
+    assert.ok(r.sesiones.every(s => s.dep === FUT || s.dep === 'Caminata / Trekking' || s.dep === 'Ciclismo de Ruta'));
+  }
+  assert.ok(!B.AGENDA_OPCIONES.includes(FUT), 'el día a día se arma con actividades de resistencia');
+});
+
+test('el retorno a la cancha sube por escalones: primero trote, después aceleraciones, después cambios de dirección y recién al final las pasadas a máxima velocidad', () => {
+  const hay = (etapa, tag) => ['Intermedio', 'Avanzado'].some(nivel => [0, 1, 2, 3, 4, 5].some(seed =>
+    B.armar(B.opcionesDe('retorno', etapa, FUT, { nivel, dias: 5, semanas: 8, seed })).sesiones.some(s => s.tags.includes(tag))));
+  assert.ok(!hay(1, 'aceleracion') && !hay(1, 'cambios') && !hay(1, 'sprint'));
+  assert.ok(hay(2, 'aceleracion') && !hay(2, 'cambios') && !hay(2, 'sprint'));
+  assert.ok(hay(3, 'cambios') && !hay(3, 'sprint'));
+  assert.ok(hay(4, 'sprint') && hay(4, 'cambios'));
+  assert.ok(hay(5, 'sprint'));
+  assert.equal(C.CONDICIONES.retorno.etapas.length, 5);
+  C.CONDICIONES.retorno.etapas.forEach(e => assert.doesNotMatch(e.pasa, /\d+\s*semanas/, 'los criterios del retorno no son por fecha'));
+});
+
+test('ninguna otra condición habilita giros y frenadas: solo el retorno a la cancha los reintroduce', () => {
+  for (const [id, c] of Object.entries(C.CONDICIONES)) if (id !== 'retorno') c.etapas.forEach((e, i) => assert.ok(e.evitar.includes('cambios'), `${id} etapa ${i + 1}`));
+  for (const [condicion, etapa] of CASOS) if (condicion !== 'retorno') for (const seed of [0, 1, 2, 3]) {
+    const o = B.armar({ deporte: FUT, nivel: 'Avanzado', fase: 'construccion', dias: 6, semanas: 8, condicion, etapa, seed, objetivo: 'competencia', intensidad: 'exigente' });
+    assert.ok(o.sesiones.every(s => !s.tags.includes('cambios')), `${condicion} etapa ${etapa}: no hay giros`);
+  }
+});
+
+test('menisco, isquiotibiales y tobillo: no se corre hasta la etapa que lo habilita, y el trote llega con el alta y por escalones', () => {
+  for (const id of ['menisco', 'isquios', 'tobillo']) {
+    const e = C.CONDICIONES[id].etapas;
+    assert.deepEqual(e.map(x => x.running), ['no', 'no', 'caminata-trote', 'suave'], id);
+    for (const etapa of [1, 2]) for (const dep of ['Running', FUT]) assert.ok(B.armar({ deporte: dep, nivel: 'Intermedio', dias: 5, semanas: 8, condicion: id, etapa }).sesiones.every(s => !s.tags.includes('impacto')), `${id} etapa ${etapa}`);
+  }
+  assert.match(C.CONDICIONES.menisco.etapas[2].pautas.join(' '), /autoriza quien te operó o te trata/);
+  assert.match(C.CONDICIONES.menisco.banderas.join(' '), /Bloqueo/);
+  assert.match(C.CONDICIONES.tobillo.banderas.join(' '), /fractura/);
+  assert.match(C.CONDICIONES.isquios.etapas[3].pautas.join(' '), /Retorno a la cancha/);
+});
+
+test('las sesiones elegidas para cada día se respetan, toman el tipo de la sesión y nunca saltean lo que la etapa prohíbe', () => {
+  const o = { deporte: FUT, nivel: 'Intermedio', fase: 'base', dias: 4, semanas: 4, preferidas: [['fut-zigzag'], ['fut-fartlek'], ['fut-tecnica-carrera'], ['fut-larga-pausas']] };
+  const r = B.armar(o), ids = w => r.sesiones.filter(s => s.semana === w).map(s => s.id);
+  for (let w = 1; w <= 4; w++) assert.deepEqual(ids(w), ['fut-zigzag', 'fut-fartlek', 'fut-tecnica-carrera', 'fut-larga-pausas'], 'semana ' + w);
+  assert.equal(r.sesiones.find(s => s.id === 'fut-larga-pausas').rol, 'larga');
+  // un día de calidad pedido sobre un día suave: el día se convierte en calidad
+  assert.equal(B.armar({ deporte: FUT, dias: 3, semanas: 4, nivel: 'Intermedio', preferidas: [['fut-fartlek']] }).sesiones.find(s => s.id === 'fut-fartlek').rol, 'calidad');
+  // la etapa 1 del retorno no admite pasadas ni giros: lo pedido se reemplaza por algo seguro
+  const seguro = B.armar({ deporte: FUT, nivel: 'Avanzado', fase: 'construccion', dias: 3, semanas: 4, condicion: 'retorno', etapa: 1, preferidas: [['fut-sprints'], ['fut-zigzag'], ['fut-intermitente']] });
+  assert.ok(seguro.sesiones.every(s => !['fut-sprints', 'fut-zigzag', 'fut-intermitente'].includes(s.id)));
+  assert.deepEqual(M.auditarPlan(seguro.txt, Object.assign({ semanas: 4, dias: 3, nivel: 'Avanzado' }, CTX)), []);
+  // los códigos que no existen, las listas mal formadas y los excesos se acotan; las cuentas siguen cerrando
+  const raro = B.normalizar({ deporte: FUT, dias: 3, preferidas: [['no-existe', 'fut-zigzag', 'fut-zigzag', 7], 'fut-fartlek', null, ['a', 'b', 'c'], [], [], [], ['fut-larga']] });
+  assert.deepEqual(raro.preferidas, [['fut-zigzag'], ['fut-fartlek'], [], [], [], [], []]);
+  assert.deepEqual(B.normalizar({ deporte: FUT }).preferidas, []);
+  const { r: r2 } = armar({ deporte: FUT, nivel: 'Principiante', dias: 3, semanas: 4, preferidas: [['no-existe'], ['run-fartlek']] });
+  assert.ok(r2.sesiones.length === 12, 'una sesión de otro deporte se ignora');
+});
+
+test('pedir las mismas sesiones da el mismo plan, y sin pedir nada el plan es idéntico al de antes', () => {
+  const base = { deporte: 'Running', nivel: 'Intermedio', fase: 'construccion', dias: 4, semanas: 8 };
+  assert.equal(B.armar(base).txt, B.armar(Object.assign({ preferidas: [] }, base)).txt);
+  assert.equal(B.armar(base).txt, B.armar(Object.assign({ preferidas: [[], [], [], []] }, base)).txt);
+  const con = Object.assign({ preferidas: [['run-fartlek'], ['run-cuestas']] }, base);
+  assert.equal(B.armar(con).txt, B.armar(con).txt);
+  assert.notEqual(B.armar(con).txt, B.armar(base).txt);
+});
+
+test('elegir por palabras: reconoce la lesión, arranca por la etapa más cuidadosa y después de una cirugía no salta a correr', () => {
+  const r = t => B.recomendar(Object.assign({ deporte: 'Rugby', nivel: 'Intermedio' }, typeof t === 'string' ? { texto: t } : t)).opciones;
+  const casos = [
+    ['dolor de rodilla, rótula, sube escaleras con dolor', 'sfp'], ['operado de menisco hace 3 semanas', 'menisco'], ['tendinopatía de aquiles', 'tend_aquiles'], ['tendinopatia rotuliana', 'tend_rotuliana'],
+    ['dolor en el glúteo medio', 'tend_gluteo'], ['fascitis plantar', 'fascitis'], ['lumbalgia', 'lumbalgia'], ['periostitis tibial', 'mtss'], ['banda iliotibial', 'banda'],
+    ['reconstrucción de LCA', 'lca'], ['desgarro de isquiotibiales', 'isquios'], ['esguince de tobillo', 'tobillo'], ['quiere volver a jugar al rugby', 'retorno'],
+  ];
+  for (const [t, c] of casos) assert.equal(r(t).condicion, c, t);
+  assert.equal(r('quiere correr más rápido').condicion, '');
+  assert.equal(r('operado de menisco').etapa, 1);
+  assert.ok(r('operado de menisco, ya trota sin dolor').etapa <= 2, 'después de una cirugía sin alta no salta a correr');
+  assert.equal(r('tendinopatía de aquiles, ya trota sin dolor').etapa, 3);
+  assert.equal(r('isquiotibiales, ya trota y quiere volver a la cancha').condicion, 'retorno');
+  assert.equal(r('retorno al rugby, ya corre, hace giros y frenadas').etapa, 3);
+  assert.equal(r('retorno al rugby, ya corre, hace sprint').etapa, 4);
+  assert.equal(r({ texto: 'menisco', deporte: 'Fútbol' }).deporte, FUT);
+  assert.equal(r({ texto: 'esguince', deporte: 'Ciclismo MTB' }).deporte, 'Ciclismo MTB');
+  assert.equal(r({ texto: 'esguince', deporte: 'Yoga' }).deporte, 'Running');
+  assert.equal(r({ texto: 'lumbalgia', dias: 3, semanas: 6 }).dias, 3);
+  assert.ok(B.recomendar({ texto: 'menisco' }).motivo.length > 10);
+  // el que recomienda siempre arma un plan válido
+  for (const [t] of casos) assert.ok(M.parsearFicha(B.armar(B.recomendar({ texto: t, deporte: 'Rugby' }).opciones).txt), t);
+});
+
+test('el pedido a la IA es corto, no lleva el nombre del socio y ofrece solo códigos de la biblioteca', () => {
+  const p = { texto: 'operado de menisco hace 3 semanas, juega al rugby', deporte: 'Rugby', nivel: 'Intermedio', edad: 34, dias: 4 };
+  const m = B.mensajesSeleccion(p), todo = m.map(x => x.content).join('\n');
+  assert.deepEqual(m.map(x => x.role), ['system', 'user']);
+  for (const id of Object.keys(C.CONDICIONES)) assert.ok(m[0].content.includes(id + ':'), id);
+  for (const d of B.DEPORTES) assert.ok(m[0].content.includes(d), d);
+  assert.ok(m[0].content.includes('fut-zigzag') && !m[0].content.includes('run-fartlek'), 'solo las sesiones del deporte del socio');
+  assert.ok(m[1].content.includes('operado de menisco') && m[1].content.includes('34 años'));
+  assert.ok(todo.length < 9500, 'el pedido es corto: ' + todo.length + ' letras');
+  for (const dep of ['Running', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking', 'Fútbol']) assert.ok(B.mensajesSeleccion({ texto: 'x', deporte: dep }).map(x => x.content).join('\n').length < 9500, dep);
+  assert.ok(!/especial|run-caminata-trote/.test(todo), 'la sesión de caminata y trote la arma el algoritmo');
+});
+
+test('lo que contesta la IA se revisa: lo inventado se descarta, lo que cuida manda y si no se entiende se avisa', () => {
+  const p = { texto: 'operado de menisco hace 3 semanas, juega al rugby', deporte: 'Rugby', nivel: 'Intermedio' };
+  const ia = o => B.interpretarSeleccion('Claro, acá va:\n```json\n' + JSON.stringify(o) + '\n```\nEspero que sirva.', p);
+  const ok = ia({ condicion: 'menisco', etapa: 2, deporte: FUT, nivel: 'Avanzado', dias: 4, semanas: 6, objetivo: 'base', sesiones: [['fut-trote'], ['fut-fartlek', 'fut-zigzag'], ['no-existe'], ['fut-larga']], motivo: 'Posoperatorio reciente' });
+  assert.equal(ok.origen, 'ia');
+  assert.deepEqual([ok.opciones.condicion, ok.opciones.etapa, ok.opciones.deporte, ok.opciones.nivel, ok.opciones.dias, ok.opciones.semanas, ok.opciones.objetivo], ['menisco', 2, FUT, 'Avanzado', 4, 6, 'base']);
+  assert.deepEqual(ok.opciones.preferidas, [['fut-trote'], ['fut-fartlek', 'fut-zigzag'], [], ['fut-larga']]);
+  assert.equal(ok.motivo, 'Posoperatorio reciente');
+  assert.ok(M.parsearFicha(B.armar(ok.opciones).txt));
+  // la actividad principal del socio manda: si es trekking, la IA no lo pasa a correr
+  const trek = B.interpretarSeleccion(JSON.stringify({ condicion: 'sfp', etapa: 2, deporte: 'Running', sesiones: [['run-fartlek']] }), { texto: 'dolor de rótula', deporte: 'Caminata / Trekking', nivel: 'Intermedio' });
+  assert.equal(trek.opciones.deporte, 'Caminata / Trekking');
+  assert.ok(B.armar(trek.opciones).sesiones.every(s => !s.tags.includes('impacto')), 'un plan de trekking no corre');
+  // la IA no vio la lesión que el texto nombra: manda la condición del texto
+  assert.equal(ia({ condicion: '', deporte: FUT, dias: 4 }).opciones.condicion, 'menisco');
+  // condición inexistente, etapa fuera de rango, días y semanas locos, deporte raro: todo se acota
+  const loco = ia({ condicion: 'cancer', etapa: 99, deporte: 'Ajedrez', nivel: 'Dios', dias: 40, semanas: -3, objetivo: 'x' });
+  assert.equal(loco.opciones.condicion, 'menisco');
+  assert.ok(loco.opciones.etapa <= 4 && loco.opciones.dias <= 7 && loco.opciones.semanas >= 1 && B.DEPORTES.includes(loco.opciones.deporte) && B.NIVELES.includes(loco.opciones.nivel));
+  assert.equal(ia({ condicion: 'menisco', etapa: 99, deporte: FUT }).opciones.etapa, 4);
+  // texto que no es JSON o JSON roto: se avisa con null para que la pantalla elija por palabras
+  for (const malo of ['', 'no sé', '{ roto', '[]', '{"x": ', null, undefined]) assert.equal(B.interpretarSeleccion(malo, p), null, String(malo));
+  assert.equal(B.interpretarSeleccion('{"hola": 1}', { texto: 'quiere salir a correr' }), null, 'un JSON sin nada útil no es una elección');
+});
+
+test('el catálogo trae cada condición con sus etapas, qué cambia en cada una y los criterios para pasar a la siguiente', () => {
+  const cat = B.catalogo();
+  assert.deepEqual(cat.map(c => c.id).sort(), Object.keys(C.CONDICIONES).sort());
+  for (const c of cat) {
+    assert.equal(c.etapas.length, C.CONDICIONES[c.id].etapas.length);
+    c.etapas.forEach((e, i) => { assert.ok(e.dice && e.nombre && !/^Etapa \d/.test(e.nombre), c.id); assert.equal(!!e.previa, i > 0, c.id); });
+    for (const dep of B.DEPORTES) for (let n = 1; n <= c.etapas.length; n++) assert.ok(M.parsearFicha(B.armar(B.opcionesDe(c.id, n, dep, { nivel: 'Intermedio' })).txt), `${c.id} ${n} ${dep}`);
+  }
+  assert.match(cat.find(c => c.id === 'retorno').etapas[3].dice, /Intensidad hasta alta/);
+  assert.match(cat.find(c => c.id === 'menisco').etapas[0].dice, /No se corre/);
+});
+
+test('cada escalón arma un plan de la duración que corresponde, y las tres lesiones nuevas más el retorno cubren todos los deportes', () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(n => B.opcionesDe('retorno', n, FUT).dias), [3, 4, 4, 4, 5]);
+  assert.deepEqual([1, 2, 3, 4, 5].map(n => B.opcionesDe('retorno', n, FUT).semanas), [4, 4, 6, 6, 8]);
+  assert.equal(B.opcionesDe('retorno', 4, FUT).fase, 'construccion');
+  assert.equal(B.opcionesDe('menisco', 4, 'Running').fase, 'base');
+  assert.equal(B.opcionesDe('', 0, 'Natación').semanas, 8);
+  assert.equal(B.opcionesDe('menisco', 99, 'Running').etapa, 4, 'la etapa se acota');
 });

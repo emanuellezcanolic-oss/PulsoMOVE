@@ -118,3 +118,12 @@ Los archivos nuevos de la web son `web/entrenamiento_biblioteca.js`, `web/entren
 Acciones nuevas (todas con la sesión del equipo; recepción no entra): `entr_plantillas` (lista, sin el texto), `entr_plan_plantilla` (marcar o quitar una plantilla),
 `entr_plantilla_usar` (copiar una plantilla a otro socio). `entr_plan_guardar` ahora también guarda con qué variables se armó un plan de la biblioteca
 (solo valores conocidos), para poder decir cuánto se editó respecto del original.
+
+### Agregado el 10/12/2026: elegir el plan según la necesidad, retorno a la cancha y solo la parte al aire libre
+
+- La Biblioteca abre en **«Según la necesidad»**: el profe cuenta qué necesita el socio y una consulta corta a la IA (o, sin IA, un criterio por palabras) elige condición, etapa,
+  deporte y qué sesión va cada día; el plan lo arma el algoritmo. La IA no escribe sesiones. Usa la misma ruta `entr_ia` de siempre (no hay acciones nuevas).
+- Condiciones nuevas: lesión de menisco, distensión de isquiotibiales, esguince de tobillo y **retorno a la cancha** (fútbol, rugby), más el deporte «Fútbol / Rugby».
+- `entr_plan_guardar` guarda además **qué sesión se eligió para cada día** (`preferidas`) dentro de la variable `bib`. Es el mismo paso del servidor de arriba (clasp push + update-deployment):
+  sin él todo anda, pero un plan armado con sesiones elegidas se guarda sin ese dato y el «editado X%» se calcula contra el plan sin elegir.
+- El generador con IA y el plan del club ya no escriben ejercicios de gimnasio ni de fuerza, y un plan de caminata no lleva trote salvo que se sume en «También hace».

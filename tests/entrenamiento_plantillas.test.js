@@ -154,3 +154,15 @@ test('el servidor guarda cómo se contó el esfuerzo (esfuerzo de 0 a 10 o pulsa
   for (const malo of [99, 231, 'x', null]) assert.equal(guardar({ fcMax: malo }).fcMax, undefined, 'pulso máximo ' + malo);
   assert.equal(guardar({ fcMax: 180.4 }).fcMax, 180);
 });
+
+test('el servidor guarda qué sesión se eligió para cada día (códigos, hasta 4 por día y 7 días) y descarta lo que no es una lista', () => {
+  const { d, a1 } = escenario();
+  const guardar = bib => JSON.parse(pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: a1, plan: { txt: PLAN + '\nNOTA | ' + Math.random(), dep: 'Fútbol / Rugby', bib: JSON.stringify(Object.assign({ deporte: 'Fútbol / Rugby' }, bib)) } }).data.plan.bib);
+  const g = guardar({ preferidas: [['fut-zigzag', 'fut-fartlek'], [], ['fut-larga']] });
+  assert.equal(g.deporte, 'Fútbol / Rugby');
+  assert.deepEqual(g.preferidas, [['fut-zigzag', 'fut-fartlek'], [], ['fut-larga']]);
+  assert.equal(guardar({ preferidas: 'fut-larga' }).preferidas, undefined);
+  assert.equal(guardar({ preferidas: [[], []] }).preferidas, undefined, 'una lista vacía no se guarda');
+  assert.equal(guardar({ preferidas: [[], [], [], [], [], [], [], ['x']] }).preferidas, undefined, 'más de 7 días no se guarda');
+  assert.equal(guardar({ preferidas: [['a', 'b', 'c', 'd', 'e', 'f']] }).preferidas[0].length, 4);
+});

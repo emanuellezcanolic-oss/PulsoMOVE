@@ -367,3 +367,103 @@ test('el plan que escribe la IA se revisa: si se pidió contar el esfuerzo y cas
   assert.doesNotMatch(nada.revision, /contar el esfuerzo/, 'sin pedirlo no se revisa');
   assert.deepEqual(M.auditarPlan(con, { semanas: 4, dias: 3, nivel: 'Intermedio', medida: 'rpe' }).filter(x => /esfuerzo/.test(x)), []);
 });
+
+test('una consulta corta a la IA (elegir un plan de la biblioteca) es una sola llamada, devuelve el texto y traduce los errores', async () => {
+  const B = require('../web/entrenamiento_biblioteca.js');
+  const h = hooks((n, cuerpo) => ok('{"condicion":"menisco","etapa":1,"deporte":"Fútbol / Rugby","sesiones":[["fut-trote"]],"motivo":"x"}'));
+  const mensajes = B.mensajesSeleccion({ texto: 'operado de menisco', deporte: 'Rugby', nivel: 'Intermedio' });
+  const txt = await M.consultarIA(h, mensajes, 600);
+  assert.equal(h.llamadas.length, 1, 'una sola llamada');
+  assert.equal(h.llamadas[0].ruta, 'chat');
+  assert.equal(h.llamadas[0].cuerpo.messages.length, 2);
+  assert.ok(h.llamadas[0].cuerpo.max_tokens <= 600, 'la respuesta es corta');
+  assert.equal(JSON.stringify(h.llamadas[0].cuerpo).includes('Authorization'), false);
+  assert.ok(B.interpretarSeleccion(txt, { texto: 'operado de menisco' }));
+  const h2 = hooks(() => ({ estado: 401, cuerpo: JSON.stringify({ error: { message: 'Invalid API Key' } }) }));
+  await assert.rejects(() => M.consultarIA(h2, mensajes), e => e.status === 401 && /clave/i.test(e.message));
+  assert.equal(h2.llamadas.length, 1, 'un error de clave no se reintenta');
+});
+
+// ---------- Solo la parte al aire libre, y la caminata es caminata (10/12/2026) ----------
+const GIM_PROMPT = /sentadill|estocad|zona media|pliometr|fuerza 2×|FUERZA — fases|core →|lunges|Fuerza funcional|circuito de fuerza|en fuerza\)/i;
+const PLAN_GIM = "# BASES\nEC | 8' de caminata lenta | movilidad de cadera\nAF | 5' caminando | estirar suave\nOJO | si algo molesta, se corta\n\n"
+  + "# SEMANA 1 | 2 h 20 | arrancamos\nDIA | A | 45' | Caminata fácil\nEC | 8' | la de siempre\nPR | 32' | caminata continua a paso cómodo\nAF | 5' | el de siempre\n"
+  + "DIA | B | 40' | Técnica y fuerza ligera\nEC | 8' | movilidad de cadera y tobillo\nPR | 27' | circuito sin material: 2 min sentadillas, 2 min estocadas alternas, 2 min apoyos en banco, repetir 3 veces\nNOTA | ritmo controlado\nAF | 5' | el de siempre\n"
+  + "DIA | C | 45' | Cuestas suaves\nEC | 8' | 3 min de trotes suaves en plano para preparar la subida\nPR | 32' | 6 subidas de 30 s en cuesta, bajada trotando suave como pausa\nALT | si la rodilla molesta, 4 subidas y bajar caminando en vez de trotar\nAF | 5' | el de siempre\n";
+
+test('el generador con IA no recibe nada de fuerza ni de gimnasio, y se le dice que el plan es solo la parte al aire libre', async () => {
+  const sistemas = [];
+  for (const dep of ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking', 'Triatlón', 'Fútbol', 'Rugby']) for (const nivel of ['Principiante', 'Avanzado']) for (const ctx of [{ lugares: ['Parque o aire libre'], material: ['Sin material'] }, { lugares: ['Gimnasio'], material: ['Mancuernas o pesas'] }]) {
+    const h = hooks();
+    await M.generar('nuevo', params({ dep, ctx, sem: '4', dias: '3', atleta: atleta({ dep, nivel }) }), h);
+    const s = h.llamadas[0].cuerpo.messages[0].content;
+    assert.match(s, /ALCANCE DEL PLAN: es solo la parte aeróbica al aire libre/, dep);
+    assert.match(s, /ningún ejercicio de gimnasio ni de fuerza/);
+    assert.doesNotMatch(s, GIM_PROMPT, `${dep} ${nivel}: el prompt enseña fuerza`);
+    sistemas.push(s);
+  }
+  assert.equal(sistemas.length, 36);
+});
+
+test('con caminata como actividad principal el plan es de caminata: pasos, ritmo y pendiente, sin biblioteca de running ni trote', async () => {
+  const h = hooks();
+  await M.generar('nuevo', params({ dep: 'Caminata / Trekking', sem: '4', dias: '3', atleta: atleta({ dep: 'Caminata / Trekking', nivel: 'Intermedio' }) }), h);
+  const s = h.llamadas[0].cuerpo.messages[0].content;
+  assert.match(s, /ACTIVIDAD PRINCIPAL: CAMINATA/);
+  assert.match(s, /ninguna sesión lleva trote, carrera ni «caminata y trote»/);
+  assert.match(s, /BIBLIOTECA CAMINATA Y TREKKING/);
+  assert.doesNotMatch(s, /Daniels|Pfitzinger|MARATÓN|BIBLIOTECA RUNNING|1-2 km de trote/);
+  assert.match(s, /pasos por minuto/);
+  // si el profe suma trote, se puede alternar
+  const h2 = hooks();
+  await M.generar('nuevo', params({ dep: 'Caminata / Trekking', dep2: 'Running', sem: '4', dias: '3' }), h2);
+  assert.match(h2.llamadas[0].cuerpo.messages[0].content, /el profe pidió sumar trote/);
+  const h3 = hooks();
+  await M.generar('nuevo', params({ dep: 'Caminata / Trekking', otras: ['Trote suave'], sem: '4', dias: '3' }), h3);
+  assert.match(h3.llamadas[0].cuerpo.messages[0].content, /el profe pidió sumar trote/);
+  // un plan de running sigue igual: no recibe nada de caminata
+  const h4 = hooks();
+  await M.generar('nuevo', params({ dep: 'Running', sem: '4', dias: '3' }), h4);
+  assert.doesNotMatch(h4.llamadas[0].cuerpo.messages[0].content, /ACTIVIDAD PRINCIPAL: CAMINATA|BIBLIOTECA CAMINATA/);
+});
+
+test('si la IA escribe ejercicios de gimnasio, la sesión se reemplaza por una de la actividad con los mismos minutos, y el profe lo ve', async () => {
+  const h = hooks(() => ok(PLAN_GIM));
+  const r = await M.generar('nuevo', params({ dep: 'Caminata / Trekking', sem: '1', dias: '3', atleta: atleta({ dep: 'Caminata / Trekking' }) }), h);
+  assert.doesNotMatch(r.txt, M.GIMNASIO);
+  const f = M.parsearFicha(r.txt), b = f.semanas[0].dias[1];
+  assert.equal(b.nombre, 'Caminata a paso firme');
+  assert.equal(b.pr.length, 1);
+  assert.equal(b.pr[0].min, "27'", 'conserva los minutos');
+  assert.equal(b.total, "40'");
+  assert.equal(f.semanas[0].dias[0].nombre, 'Caminata fácil', 'lo que estaba bien no se toca');
+  assert.match(r.revision, /Se reemplazaron 1 sesión o parte que traía ejercicios de gimnasio o de fuerza/);
+  assert.deepEqual(M.auditarPlan(r.txt, { semanas: 1, dias: 3, nivel: 'Intermedio' }).filter(x => /gimnasio|fuerza/.test(x)), []);
+});
+
+test('un plan de caminata no trae trote ni carrera, salvo que el profe lo haya sumado', async () => {
+  const sin = hooks(() => ok(PLAN_GIM));
+  const r = await M.generar('nuevo', params({ dep: 'Caminata / Trekking', sem: '1', dias: '3', atleta: atleta({ dep: 'Caminata / Trekking' }) }), sin);
+  assert.doesNotMatch(r.txt, /trot|corr(er|iendo)/i);
+  assert.match(r.txt, /caminata suave en plano para preparar la subida/);
+  assert.match(r.txt, /bajada caminando suave como pausa/);
+  assert.match(r.txt, /4 subidas y bajar caminando\n/, 'queda coherente con lo que había');
+  assert.match(r.revision, /se pasó a caminata/);
+  const con = hooks(() => ok(PLAN_GIM));
+  const r2 = await M.generar('nuevo', params({ dep: 'Caminata / Trekking', dep2: 'Running', sem: '1', dias: '3', atleta: atleta({ dep: 'Caminata / Trekking' }) }), con);
+  assert.match(r2.txt, /trotes suaves en plano/, 'con trote pedido no se toca');
+  assert.doesNotMatch(r2.revision, /se pasó a caminata/);
+});
+
+test('la revisión de gimnasio no toca un plan limpio, respeta cada deporte y también avisa si algo se le escapa', () => {
+  const limpio = "# BASES\nEC | a | b\nAF | c\nOJO | la fuerza y los ejercicios de rehabilitación van por tu plan de kinesiología\n\n# SEMANA 1 | 1 h | x\nDIA | A | 30' | Rodaje\nEC | 8' | e\nPR | 17' | pedaleo cómodo\nAF | 5' | f";
+  const o = M.soloOutdoor(limpio, { dep: 'Ciclismo de Ruta' });
+  assert.deepEqual([o.texto === limpio, o.gimnasio, o.trote], [true, 0, 0]);
+  assert.deepEqual(M.auditarPlan(limpio, { semanas: 1, dias: 1 }).filter(x => /gimnasio|fuerza/.test(x)), [], 'el renglón de cuidados puede decir que la fuerza va por otro plan');
+  const sucio = limpio.replace('pedaleo cómodo', 'sentadillas con peso');
+  const casos = { 'Ciclismo de Ruta': /Rodaje suave/, 'Natación': /Nado continuo suave/, 'Running': /Trote suave continuo/, 'Fútbol': /Trote suave continuo/, 'Caminata / Trekking': /Caminata a paso firme/ };
+  for (const [dep, nombre] of Object.entries(casos)) assert.match(M.soloOutdoor(sucio, { dep }).texto, nombre, dep);
+  assert.match(M.auditarPlan(sucio, { semanas: 1, dias: 1 }).join(' '), /ejercicio de gimnasio o de fuerza/);
+  for (const palabra of ['sentadillas', 'estocadas', 'peso muerto', 'press banca', 'mancuernas', 'zona media', 'pliometría', 'circuito de fuerza', 'fuerza ligera', 'burpees', 'planchas', 'apoyos en banco']) assert.match(palabra, M.GIMNASIO, palabra);
+  for (const bien of ['marcha activa: braceo y zancada', 'subidas fuertes', 'ritmo con fuerza en el último tramo', 'plancha de hielo', 'puente colgante', 'caminata por la costanera']) assert.doesNotMatch(bien, M.GIMNASIO, bien);
+});

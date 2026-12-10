@@ -515,10 +515,23 @@
     ] };
   }
 
+  // La elección de un plan de la biblioteca, de juguete: lee unas palabras del pedido y elige una sesión de cada tipo de la lista que le llegó
+  function eleccionDeJuguete(texto) {
+    const t = ((/Qué necesita según el profe: «([^»]*)»/.exec(texto) || [])[1] || '').toLowerCase();
+    const hay = re => re.test(t);
+    const cond = hay(/menisc/) ? ['menisco', 1] : hay(/rótula|rotula|patelo/) ? ['sfp', 2] : hay(/aquiles/) ? ['tend_aquiles', 2] : hay(/isquio/) ? ['isquios', 3] : hay(/esguince|tobillo/) ? ['tobillo', 2] : hay(/volver|retorno/) ? ['retorno', 2] : ['', 0];
+    const dep = /rugby|fútbol|futbol/.test(t) ? 'Fútbol / Rugby' : 'Running';
+    const lista = (texto.split('SESIONES DE ')[1] || '').split('\n').slice(1), por = rol => lista.filter(l => l.indexOf(' · ' + rol + ' · ') > 0).map(l => l.split(' · ')[0]);
+    const pick = (rol, n) => por(rol).slice(0, n);
+    return JSON.stringify({ condicion: cond[0], etapa: cond[1], deporte: dep, nivel: 'Intermedio', dias: 4, semanas: 4, objetivo: 'salud',
+      sesiones: dep === 'Fútbol / Rugby' ? [pick('suave', 2), pick('calidad', 2), pick('tecnica', 1), pick('larga', 1)] : [], motivo: '(Práctica) Elección de juguete por palabras del pedido: en la app real la hace la IA.' });
+  }
+
   // En la práctica no se llama a ninguna IA: se arma un plan de juguete con el mismo formato que pide el generador, para ver cómo queda
   function iaDeJuguete(url, o) {
     if (/\/models$/.test(url)) return { status: 200, cuerpo: JSON.stringify({ data: [{ id: 'llama-3.3-70b-versatile' }] }) };
     const texto = (JSON.parse(o.body || '{}').messages || []).map(m => m.content).join('\n');
+    if (/ELEGÍS un plan de una biblioteca/.test(texto)) return { status: 200, cuerpo: JSON.stringify({ choices: [{ message: { content: eleccionDeJuguete(texto) }, finish_reason: 'stop' }] }) };
     let desde = 1, hasta = 4;
     const r = /semanas (\d+) a (\d+)/.exec(texto);
     if (r) { desde = +r[1]; hasta = +r[2]; } else { const t = /(\d+) semanas/.exec(texto); if (t) hasta = Math.min(+t[1], 24); }

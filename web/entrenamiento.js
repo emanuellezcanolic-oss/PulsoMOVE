@@ -141,7 +141,7 @@ p{margin:4px 0}
     };
 
     // La pantalla de biblioteca: qué se mira, con qué filtros y qué plan modelo está abierto
-    function bibVacio() { return { fuente: 'algoritmo', f: { deporte: '', nivel: '', fase: '', objetivo: '', desnivel: '', dias: '', semanas: '', condicion: '', etapa: '1' }, sel: null, seed: 0 }; }
+    function bibVacio() { return { fuente: 'necesidad', nec: { texto: null, dias: '', semanas: '', sel: null, estado: 'libre', msg: '' }, f: { deporte: '', nivel: '', fase: '', objetivo: '', desnivel: '', dias: '', semanas: '', condicion: '', etapa: '1' }, sel: null, seed: 0 }; }
 
     function formVacio() {
       return { atletaId: '', dep: 'Running', dep2: '', otras: [], pasos: '', agenda: [], pasosCam: '', medida: '', fcMax: '', fase: '', desnivel: '', intensidad: '', nivelBib: '', condicion: '', etapa: '1', version: '0', obj: '', dias: '4', sem: '12', mon: MEDICION[0], fondoDia: 'Sábado', fechaEvento: '', notas: '', posicion: '', temporada: 'pretemporada',
@@ -643,10 +643,9 @@ p{margin:4px 0}
 
     // ---------- Biblioteca de planes ----------
 
-    function contenidoAlgoritmo(B) {
-      const b = S.bib, f = b.f, fa = B.facetas(), ec = fa.condiciones.find(x => x.id === f.condicion);
-      const sel = (k, titulo, ops, todos) => `<label class="campo">${titulo}<select data-ent-b="${k}">${opcion('', todos, f[k])}${ops.map(([v, t]) => opcion(v, t, f[k])).join('')}</select></label>`;
-      const lista = B.listar({ deporte: f.deporte, nivel: f.nivel, fase: f.fase, objetivo: f.objetivo, desnivel: f.desnivel, dias: f.dias, semanas: f.semanas, condicion: f.condicion, etapa: Number(f.etapa) || 1 }, 18);
+    // El plan elegido, armado y a la vista, con la versión, el panel del profe y el botón para usarlo
+    function bloqueAbierto(B) {
+      const b = S.bib;
       let abierto = '';
       if (b.sel) {
         const out = B.armar(Object.assign({}, b.sel, { seed: b.seed })), hay = !!S.form.atletaId;
@@ -657,6 +656,14 @@ p{margin:4px 0}
           ${hay ? '' : '<div class="ent-aviso">Elegí un socio arriba: el plan se guarda en su ficha y ahí se personaliza.</div>'}
           ${panelProfe(out)}<div class="ent-plan"><div id="ent-plan">${ficha ? M.renderFicha(ficha) : ''}</div></div></div>`;
       }
+      return abierto;
+    }
+
+    function contenidoAlgoritmo(B) {
+      const b = S.bib, f = b.f, fa = B.facetas(), ec = fa.condiciones.find(x => x.id === f.condicion);
+      const sel = (k, titulo, ops, todos) => `<label class="campo">${titulo}<select data-ent-b="${k}">${opcion('', todos, f[k])}${ops.map(([v, t]) => opcion(v, t, f[k])).join('')}</select></label>`;
+      const lista = B.listar({ deporte: f.deporte, nivel: f.nivel, fase: f.fase, objetivo: f.objetivo, desnivel: f.desnivel, dias: f.dias, semanas: f.semanas, condicion: f.condicion, etapa: Number(f.etapa) || 1 }, 18);
+      const abierto = bloqueAbierto(B);
       return `<div class="ent-grid">
           ${sel('deporte', 'Deporte', fa.deportes.map(x => [x, x]), 'Todos')}${sel('nivel', 'Nivel', fa.niveles.map(x => [x, x]), 'Todos')}${sel('fase', 'Fase', fa.fases, 'Todas')}
           ${sel('objetivo', 'Objetivo', fa.objetivos, 'Todos')}${sel('desnivel', 'Desnivel', fa.desniveles, 'Todos')}${sel('dias', 'Días por semana', fa.dias.map(x => [x, x]), 'Todos')}
@@ -668,15 +675,67 @@ p{margin:4px 0}
           <button class="boton claro" data-accion="ent-bib-ver" data-i="${i}">Ver</button></div>`).join('') || '<p class="ent-aclara">No hay planes con esa combinación.</p>'}`;
     }
 
+
+    // ---------- Elegir según la necesidad ----------
+    // El profe cuenta qué necesita el socio; la IA (con una consulta corta) o un criterio por palabras elige condición, etapa, deporte y qué sesión va cada día,
+    // y la biblioteca arma el plan. La IA no escribe sesiones: por eso es rápido y casi no gasta cuota.
+    const ORIGEN_NEC = { ia: '🤖 Elegido por la IA', reglas: '📋 Elegido por palabras clave, sin IA', catalogo: '📚 Del catálogo' };
+    function textoNec() {
+      const n = S.bib.nec, a = atl(S.form.atletaId);
+      return n.texto === null ? [a && a.lesiones, a && a.notas].filter(Boolean).join('. ') : n.texto;
+    }
+    function perfilNec() {
+      const a = atl(S.form.atletaId), n = S.bib.nec;
+      return { texto: textoNec(), deporte: a ? a.dep : '', nivel: nivelDe(a && a.nivel) || '', edad: a && a.fnac ? M.edad(a.fnac) : 0, dias: n.dias, semanas: n.semanas };
+    }
+    function elegidoNec(B) {
+      const n = S.bib.nec, sel = n.sel;
+      if (!sel) return '';
+      const o = sel.opciones, fa = B.facetas(), ec = fa.condiciones.find(x => x.id === o.condicion), nombres = {};
+      B.piezas().forEach(x => { nombres[x.id] = x.nombre; });
+      const dias = o.preferidas.some(l => l.length) ? '<p class="ent-aclara"><b>Sesiones elegidas:</b> ' + o.preferidas.map((l, i) => l.length ? 'Día ' + String.fromCharCode(65 + i) + ': ' + l.map(x => esc(nombres[x] || x)).join(' o ') : '').filter(Boolean).join(' · ') + '. Si alguna no es segura para la etapa, la biblioteca elige otra.</p>' : '';
+      const campo = (k, t, ops, v) => `<label class="campo">${t}<select data-ent-n="${k}">${ops.map(([x, y]) => opcion(x, y, v)).join('')}</select></label>`;
+      return `<div class="ent-caja" id="ent-nec-elegido"><h2 style="margin-top:0">Plan elegido <span class="ent-pill ok">${ORIGEN_NEC[sel.origen] || ''}</span></h2>
+        ${sel.motivo ? `<p>${esc(sel.motivo)}</p>` : ''}${dias}
+        <div class="ent-grid">
+          ${campo('condicion', 'Condición o lesión', [['', 'Ninguna']].concat(fa.condiciones.map(x => [x.id, x.nombre])), o.condicion)}
+          ${ec ? campo('etapa', 'Etapa', ec.etapas.map(e => [String(e.n), e.n + ' · ' + e.nombre]), String(o.etapa)) : ''}
+          ${campo('deporte', 'Deporte', fa.deportes.map(x => [x, x]), o.deporte)}
+          ${campo('nivel', 'Nivel', fa.niveles.map(x => [x, x]), o.nivel)}
+          ${campo('dias', 'Días por semana', [2, 3, 4, 5, 6, 7].map(x => [String(x), String(x)]), String(o.dias))}
+          ${campo('semanas', 'Semanas', [4, 6, 8, 12, 16].map(x => [String(x), String(x)]), String(o.semanas))}
+        </div><p class="ent-aclara">Cambiá lo que haga falta: el plan se vuelve a armar al instante. Se recomienda personalizarlo después al menos un 30%.</p></div>`;
+    }
+    function contenidoNecesidad(B) {
+      const n = S.bib.nec, ocupado = n.estado === 'pensando', hay = !!S.form.atletaId;
+      const cat = B.catalogo().map(c => `<details style="margin:6px 0"><summary><b>${esc(c.nombre)}</b> <span class="ent-meta">${esc(c.zona)}</span></summary>
+        <p class="ent-aclara">${esc(c.resumen)}</p>
+        ${c.etapas.map(e => `<div style="margin:8px 0"><b>Etapa ${e.n} · ${esc(e.nombre)}</b><br><span class="ent-meta">${esc(e.dice)}${e.previa ? ' Para pasar a esta etapa: ' + esc(e.previa) : ''}</span>
+          <div class="ent-fila" style="margin-top:4px">${B.DEPORTES.map(d => `<button class="chip" data-accion="ent-nec-ver" data-c="${esc(c.id)}" data-e="${e.n}" data-d="${esc(d)}">${esc(d)}</button>`).join('')}</div></div>`).join('')}</details>`).join('');
+      return `<div class="ent-caja"><label class="campo ancho">Qué necesita este socio
+          <textarea data-ent-nq="texto" rows="3" maxlength="500" placeholder="Ej: operado de menisco hace 3 semanas, juega al rugby y quiere volver a la cancha">${esc(textoNec())}</textarea></label>
+        <div class="ent-grid" style="margin-top:8px">
+          <label class="campo">Días por semana<select data-ent-nq="dias">${opcion('', 'Que lo decida el sistema', n.dias)}${[2, 3, 4, 5, 6].map(x => opcion(String(x), x, n.dias)).join('')}</select></label>
+          <label class="campo">Semanas<select data-ent-nq="semanas">${opcion('', 'Que lo decida el sistema', n.semanas)}${[4, 6, 8, 12].map(x => opcion(String(x), x, n.semanas)).join('')}</select></label>
+        </div>
+        <div class="botones" style="margin-top:10px"><button class="boton verde" data-accion="ent-nec-elegir"${ocupado ? ' disabled' : ''}>🤖 Elegir el plan con IA</button>
+          <button class="boton claro" data-accion="ent-nec-reglas"${ocupado ? ' disabled' : ''} title="No usa IA: busca palabras como menisco, rótula, aquiles, esguince…">📋 Elegir sin IA</button></div>
+        <p class="ent-aclara">La IA <b>no escribe</b> el plan: elige de la biblioteca qué condición, etapa y sesiones corresponden, con una sola consulta corta. El plan sale armado al instante y siempre respeta lo que hay que evitar en cada etapa. No se le envía el nombre del socio.</p>
+        ${ocupado ? `<div class="ent-prog" role="status"><span id="ent-nec-msg">${esc(n.msg || 'Consultando a la IA…')}</span></div>` : n.msg ? `<div class="ent-aviso">${esc(n.msg)}</div>` : ''}</div>
+        ${elegidoNec(B)}${bloqueAbierto(B)}
+        <h2 style="font-size:14px">Planes por lesión o condición</h2>
+        <p class="ent-aclara">Elegí condición, etapa y deporte, y se arma el plan (con el nivel del socio si elegiste uno arriba). Cada etapa se habilita por criterios, no por fecha; los criterios están debajo de cada etapa.</p>${cat}`;
+    }
+
     function vistaBiblio() {
       const B = raiz.PulsoBiblioteca, b = S.bib, h = S.hechos;
       const pestana = (id, t) => `<button class="chip" aria-pressed="${b.fuente === id}" data-accion="ent-bib-fuente" data-p="${id}">${t}</button>`;
-      const cuerpo = b.fuente === 'equipo' ? contenidoFuente('equipo') : b.fuente === 'dinamico' ? contenidoFuente('club') : (B ? contenidoAlgoritmo(B) : '<p class="ent-aclara">Cargando la biblioteca…</p>');
+      const cuerpo = b.fuente === 'necesidad' ? (B ? contenidoNecesidad(B) : '<p class="ent-aclara">Cargando la biblioteca…</p>') : b.fuente === 'equipo' ? contenidoFuente('equipo') : b.fuente === 'dinamico' ? contenidoFuente('club') : (B ? contenidoAlgoritmo(B) : '<p class="ent-aclara">Cargando la biblioteca…</p>');
       return `<div class="ent-barra"><button class="boton claro" data-accion="ent-lista">← Atletas</button></div>
         <h1 class="titulo">Biblioteca de planes</h1>
         <p class="ent-aclara">Planes modelo para correr, trail, bici, natación y caminata, ordenados por fase, nivel, objetivo y desnivel. Son un punto de partida: se usan con un socio y se personalizan (se recomienda cambiar al menos un 30%). Los de condiciones o lesiones apoyan el trabajo de kinesiología y no lo reemplazan.</p>
         <div class="ent-caja"><label class="campo ancho">Para qué socio<select data-ent="atletaId"><option value="">— Elegí un socio para guardar el plan en su ficha —</option>${S.atletas.map(x => opcion(x.id, x.nombre + ' · ' + (x.dep || ''), S.form.atletaId)).join('')}</select></label></div>
-        <div class="ent-fila" style="margin:8px 0">${pestana('algoritmo', 'Planes modelo')}${pestana('dinamico', 'Running dinámico (A, B, C)')}${pestana('equipo', 'Del equipo' + (h.plantillas ? ' (' + h.plantillas.length + ')' : ''))}</div>${cuerpo}`;
+        <div class="ent-fila" style="margin:8px 0">${pestana('necesidad', '🎯 Según la necesidad')}${pestana('algoritmo', 'Planes modelo')}${pestana('dinamico', 'Running dinámico (A, B, C)')}${pestana('equipo', 'Del equipo' + (h.plantillas ? ' (' + h.plantillas.length + ')' : ''))}</div>${cuerpo}`;
     }
 
     function vistaGenerador() {
@@ -745,6 +804,42 @@ p{margin:4px 0}
       return { atletaId: f.atletaId, atleta: a || null, dep: f.dep, dep2: f.dep2, otras: f.otras.slice(), pasos: f.pasos, esfuerzo: esfuerzoParaIA(f), obj: f.obj, dias: f.dias, sem: f.sem, mon: f.mon, notas: f.notas, fechaEvento: f.fechaEvento,
         posicion: f.posicion, temporada: f.temporada, fondoDia: f.fondoDia, ctx: { lugares: canon(LUGARES, f.lugares), material: canon(MATERIAL, f.material) },
         planActual: planActual || '', lesion: { detalle: f.lesionDetalle, nivel: f.lesionNivel }, kb: { plans: [], refs: [] } };
+    }
+
+
+    // Elige el plan: con una consulta corta a la IA o, si no hay IA o no contesta, por palabras. Siempre termina con un plan elegido.
+    async function elegirPlan(conIA) {
+      const n = S.bib.nec, mio = verificarDueno();
+      try { await cargarBib(); } catch (e) { c.falla(e); return; }
+      const B = raiz.PulsoBiblioteca, perfil = perfilNec();
+      if (perfil.texto.trim().length < 3) { n.msg = 'Contá qué necesita el socio: una lesión, el deporte o lo que quiere lograr.'; c.recargar(); return; }
+      let res = null, aviso = '';
+      if (conIA) {
+        n.estado = 'pensando'; n.msg = 'Consultando a la IA…'; c.recargar();
+        try {
+          await asegurarModelo(false);
+          const H = { progreso: m => { n.msg = m; const x = raiz.document.getElementById('ent-nec-msg'); if (x) x.textContent = m; }, llamarIA: (ruta, cuerpo) => cliente.llamar('entr_ia', { ruta: ruta, cuerpo: cuerpo }) };
+          res = B.interpretarSeleccion(await M.consultarIA(H, B.mensajesSeleccion(perfil), 700), perfil);
+          if (!res) aviso = 'La IA no devolvió una elección que se pueda usar: se eligió por palabras clave.';
+        } catch (e) { aviso = (e.message || 'No se pudo consultar a la IA.') + ' Se eligió por palabras clave.'; }
+      }
+      if (verificarDueno() !== mio) return;
+      if (!res) res = B.recomendar(perfil);
+      n.estado = 'libre'; n.msg = aviso; n.sel = res; S.bib.sel = res.opciones; S.bib.seed = 0;
+      c.recargar();
+      setTimeout(() => { const x = raiz.document.getElementById('ent-nec-elegido'); if (x && x.scrollIntoView) x.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+    }
+    // El profe corrige lo elegido: el plan se arma de nuevo con lo que cambió
+    function editarNec(k, v) {
+      const B = raiz.PulsoBiblioteca, n = S.bib.nec;
+      if (!B || !n.sel) return;
+      const o = n.sel.opciones;
+      let nuevo;
+      if (k === 'condicion') nuevo = B.opcionesDe(v, 1, o.deporte, { nivel: o.nivel });
+      else if (k === 'etapa') nuevo = B.opcionesDe(o.condicion, Number(v), o.deporte, { nivel: o.nivel });
+      else if (k === 'deporte') nuevo = B.normalizar(Object.assign({}, o, { deporte: v, preferidas: [] }));
+      else nuevo = B.normalizar(Object.assign({}, o, { [k]: v }));
+      n.sel = Object.assign({}, n.sel, { opciones: nuevo }); S.bib.sel = nuevo; c.recargar();
     }
 
     function fallaGen(mensaje) { S.gen = { estado: 'error', mensaje: mensaje }; c.recargar(); }
@@ -913,7 +1008,7 @@ p{margin:4px 0}
           cargarBib().then(() => c.recargar()).catch(e => c.falla(e));
         }
         else if (a === 'ent-bib-fuente') {
-          S.bib.fuente = el.dataset.p; c.recargar();
+          S.bib.fuente = el.dataset.p; S.bib.sel = null; c.recargar();
           if (S.bib.fuente === 'equipo') await recargarPlantillas();
           if (S.bib.fuente === 'dinamico') cargarClub().then(() => c.recargar()).catch(e => c.falla(e));
         }
@@ -922,6 +1017,15 @@ p{margin:4px 0}
           const l = B.listar({ deporte: f.deporte, nivel: f.nivel, fase: f.fase, objetivo: f.objetivo, desnivel: f.desnivel, dias: f.dias, semanas: f.semanas, condicion: f.condicion, etapa: Number(f.etapa) || 1 }, 18);
           S.bib.sel = (l[Number(el.dataset.i)] || {}).opciones || null; S.bib.seed = 0; c.recargar();
           setTimeout(() => { const n = raiz.document.getElementById('ent-bib-abierto'); if (n && n.scrollIntoView) n.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+        }
+        else if (a === 'ent-nec-elegir') await elegirPlan(true);
+        else if (a === 'ent-nec-reglas') await elegirPlan(false);
+        else if (a === 'ent-nec-ver') {
+          try { await cargarBib(); } catch (e) { c.falla(e); return; }
+          const B = raiz.PulsoBiblioteca, at = atl(S.form.atletaId);
+          const o = B.opcionesDe(el.dataset.c, Number(el.dataset.e), el.dataset.d, { nivel: nivelDe(at && at.nivel) || 'Principiante' });
+          S.bib.nec.sel = { opciones: o, motivo: '', origen: 'catalogo' }; S.bib.nec.msg = ''; S.bib.sel = o; S.bib.seed = 0; c.recargar();
+          setTimeout(() => { const n = raiz.document.getElementById('ent-nec-elegido'); if (n && n.scrollIntoView) n.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
         }
         else if (a === 'ent-bib-cerrar') { S.bib.sel = null; c.recargar(); }
         else if (a === 'ent-bib-usar') {
@@ -1094,6 +1198,7 @@ p{margin:4px 0}
       app.addEventListener('input', ev => {
         const t = ev.target, k = t.dataset && t.dataset.ent;
         if (t.dataset && t.dataset.ed) { setEd(S.edicion, t.dataset.ed, t.value); return; }
+        if (t.dataset && t.dataset.entNq) { S.bib.nec[t.dataset.entNq] = t.value; return; }
         if (!k) return;
         if (k === 'moveQ') { S.move.q = t.value; clearTimeout(relojMove); relojMove = setTimeout(() => buscarMove(S.move.q), 250); return; }
         if (k === 'buscar') { S.buscar = t.value; const l = raiz.document.getElementById('ent-lista'); if (l) l.innerHTML = tarjetas(); return; }
@@ -1101,6 +1206,8 @@ p{margin:4px 0}
       });
       app.addEventListener('change', ev => {
         const t = ev.target;
+        if (t.dataset && t.dataset.entNq) { S.bib.nec[t.dataset.entNq] = t.value; return; }
+        if (t.dataset && t.dataset.entN) { editarNec(t.dataset.entN, t.value); return; }
         if (t.dataset && t.dataset.entH) { S.hechos[t.dataset.entH] = t.value; return; }
         if (t.dataset && t.dataset.entAg !== undefined) { S.form.agenda[Number(t.dataset.entAg)] = t.value; return; }
         if (t.dataset && t.dataset.entB) {
@@ -1116,7 +1223,7 @@ p{margin:4px 0}
         const k = t.dataset && t.dataset.ent;
         if (!k || !(k in S.form)) return;
         S.form[k] = t.value;
-        if (k === 'atletaId') prefill(t.value);
+        if (k === 'atletaId') { prefill(t.value); S.bib.nec = { texto: null, dias: '', semanas: '', sel: null, estado: 'libre', msg: '' }; if (S.bib.fuente === 'necesidad') S.bib.sel = null; }   // otra persona: lo que se había elegido era de la anterior
         if (k === 'atletaId' || k === 'dep' || k === 'condicion' || k === 'dias' || k === 'medida') { if (k === 'condicion') S.form.etapa = '1'; c.recargar(); }   // cambian los campos que se muestran
       });
     }

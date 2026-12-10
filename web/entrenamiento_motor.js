@@ -58,13 +58,12 @@ Fijar ritmos con el VDOT del atleta; si no hay dato, usar rangos por nivel, nunc
 MARATÓN (Pfitzinger & Douglas, "Advanced Marathoning"): mesociclos resistencia base → umbral+resistencia → específico de carrera → afinamiento (taper). Tipos de sesión: recuperación, aeróbico general, medio-largo, tirada larga, umbral (LT/tempo), VO2máx, ritmo de maratón y carreras de preparación (tune-up). Construcción progresiva del volumen y recuperación entre sesiones de calidad.
 ULTRA / TRAIL (Koop, "Training Essentials for Ultrarunning"): la intensidad bien dosificada pesa más que solo acumular kilómetros; entrenar con especificidad al terreno de la carrera (desnivel positivo/vertical y tipo de superficie); periodización hacia el evento; ensayar la estrategia de alimentación e hidratación y hacer "gut training" (entrenar el intestino), porque en ultra la nutrición decide la carrera.
 DISTRIBUCIÓN (Seiler / Fitzgerald, "80/20 Running"): ~80% del tiempo en baja intensidad (E) y ~20% en alta (T/I/R); lo fácil, realmente fácil.
-PERIODIZACIÓN Y CARGA: de lo general a lo específico; microciclos con descarga periódica; cadencia objetivo ~170-185 ppm; fuerza 2×/sem (excéntrico, zona media, pliometría ligera); progresión conservadora del volumen (~≤10%/sem) y respetar el ACWR 0.8-1.3 (Gabbett).`;
+PERIODIZACIÓN Y CARGA: de lo general a lo específico; microciclos con descarga periódica; cadencia objetivo ~170-185 ppm; progresión conservadora del volumen (~≤10%/sem) y respetar el ACWR 0.8-1.3 (Gabbett).`;
 const CIC_LIB=`BIBLIOTECA CICLISMO (esto es TU fundamento como entrenador; NO nombres a estos autores dentro del plan):
 FUNDAMENTO (Allen & Coggan, "Training and Racing with a Power Meter"): FTP como ancla; 7 zonas de potencia; carga por TSS/IF/NP; PMC → CTL (fitness, 42 d), ATL (fatiga, 7 d), TSB (frescura). Rampa de CTL segura ≤ ~5-8 TSS/semana.
 INTENSIDAD (Friel, "Manual de entrenamiento del ciclista", 4ª ed): la intensidad es el factor decisivo, no solo el volumen. Construir primero una base aeróbica amplia (modelo pirámide) antes de la alta intensidad. Medir con potencia (ideal), FC o RPE de Borg; el umbral funcional (FTP/UL) es la referencia central.
 PERIODIZACIÓN (Friel): períodos Preparación → Base → Fortalecimiento → Máximo → Carrera → Transición. De lo general a lo específico: volumen alto e intensidad baja al inicio; luego baja el volumen y sube la intensidad y la especificidad. Semana de descarga/recuperación cada 4ª semana (cada 3ª en mayores de 40) en Base y Fortalecimiento: NO saltarla. Apuntar a 2-3 picos de forma por año, no forma constante todo el año.
-CAPACIDADES (Friel): resistencia aeróbica (casi todo el año), fuerza (gimnasio), vigor/fuerza en bici (subidas, marchas largas), habilidades de velocidad (cadencia y técnica de pedaleo), resistencia muscular (tipo contrarreloj, clave), resistencia anaeróbica (VO2máx) y potencia (sprints).
-FUERZA — fases (Friel): AA (adaptación anatómica: muchas reps, carga leve) en Preparación → FM (fuerza máxima: cargas altas, pocas reps) en Base 1 → MF (mantenimiento) el resto de la temporada; sin pesas la semana de una carrera prioritaria. Importante sobre todo en mujeres y mayores de 40.
+CAPACIDADES (Friel): resistencia aeróbica (casi todo el año), vigor/fuerza en bici (subidas, marchas largas), habilidades de velocidad (cadencia y técnica de pedaleo), resistencia muscular (tipo contrarreloj, clave), resistencia anaeróbica (VO2máx) y potencia (sprints).
 SESIONES CLAVE (potencia): Z2 fondo largo (base metabólica y mitocondrial, San Millán); esfuerzo controlado sostenido al 88-94% del FTP; Umbral 2×20 min 95-105%; alternancias por encima y por debajo del umbral; VO2máx 5×3 min 110-120% o series 30/15 (Rønnestad). Cadencia 85-95 rpm. Distribución polarizada ~80/20 (Seiler): mayoría en Z2, minoría en Z4-Z5.
 TEST (Friel): reevaluar FTP/potencia crítica cada 4-6 semanas para reajustar zonas y carga.`;
 
@@ -165,15 +164,76 @@ SIMPLICIDAD (que se pueda ejecutar sin pensar):
 - Mantené igual la distribución 80/20 y una sesión de recuperación real por semana.`;
 }
 
+
+/* ALCANCE. Los socios del club ya hacen su fuerza en el gimnasio, con otra aplicación y otro plan. Este generador es solo de la parte al aire libre:
+   caminar, trotar, pedalear, nadar y, en deportes de cancha, la carrera con aceleraciones y cambios de dirección. Se escribe en positivo (lo que sí es el plan)
+   porque una lista de lo prohibido funciona como menú; lo que se escape lo corrige GIMNASIO en código. */
+const REGLA_ALCANCE=`
+🎯 ALCANCE DEL PLAN: es solo la parte aeróbica al aire libre. Cada sesión es una actividad continua o por tramos de caminar, trotar, pedalear o nadar (y, en deportes de cancha, carrera con aceleraciones y cambios de dirección). Los socios del club hacen su fuerza en el gimnasio con otro plan, así que acá no se escribe ningún ejercicio de gimnasio ni de fuerza, ni liviano ni con el peso del cuerpo. Las sesiones técnicas son de técnica de la propia actividad: pisada, pedaleo, brazada, postura, respiración.`;
+
+/* La caminata como actividad principal: no es un plan de running con otro nombre. */
+const CAM_LIB=`BIBLIOTECA CAMINATA Y TREKKING (fundamento para vos, el entrenador; NO nombres a estos autores dentro del plan):
+INTENSIDAD (Tudor-Locke; Garber/ACSM): caminar a unos 100 pasos por minuto ya es esfuerzo moderado; a paso firme, de 110 a 130. Se dosifica con la prueba del habla y el esfuerzo percibido (Borg), no con el pulso.
+PASOS (Paluch y cols. 2022; Tudor-Locke): los pasos diarios y la cadencia son metas concretas y motivantes; subir de a poco, alrededor de un 10% por semana.
+CARGA (Gabbett; Nielsen): los saltos bruscos de tiempo o de desnivel son los que lesionan; subir el tiempo o la pendiente, no las dos cosas a la vez, y bajar cada cuarta semana.
+ESTÍMULOS PARA VARIAR (todos caminando): paso cómodo continuo, tramos a paso firme o rápido, subidas y bajadas, terreno de sendero, salida larga de trekking con mochila liviana, caminata con foco en la pisada y el braceo, y días con meta de pasos.
+ADHERENCIA: lo que mantiene a la persona caminando es el disfrute y la variedad de lugares; una salida distinta cada tanto.`;
+
+const bloqueCaminata=(trote)=>`
+🥾 ACTIVIDAD PRINCIPAL: CAMINATA / TREKKING. Todo el plan es caminar: ${trote?"el profe pidió sumar trote, así que se puede alternar con caminata y trote en algunas sesiones":"ninguna sesión lleva trote, carrera ni «caminata y trote»; si una variante pide correr, la caminata la reemplaza"}. El plan progresa por tiempo, por ritmo (cómodo, firme, rápido), por pendiente y terreno, por pasos por minuto y por días con meta de pasos, y se describe con esas medidas.`;
+
+/* Revisión en código de lo que el modelo escribió. Dos cosas que no deberían pasar y, si pasan, no llegan al socio:
+   1) ejercicios de gimnasio o de fuerza: la sesión entera se reemplaza por una de la actividad, con los mismos minutos;
+   2) trote o carrera en un plan de caminata (salvo que el profe haya sumado trote): se pasa a caminata. */
+const GIMNASIO=/sentadill|estocad|peso muerto|press\s+(de\s+)?banca|press militar|mancuerna|kettlebell|prensa de|\bpolea|\bsquats?\b|\blunges?\b|dominadas?|hip thrust|puentes? de (gl[uú]te|cadera)|flexiones de brazos?|abdominales|burpees?|pliometr|saltos? (al cajón|al banco|sobre)|cajón|apoyos? en banco|zona media|circuito (de fuerza|sin material)|fuerza (ligera|funcional|m[aá]xima|de zona)|trabajo de fuerza|ejercicios? de fuerza|\by fuerza\b|isom[eé]trico|elevaciones? de (gemelos?|talones?)|planchas\b|plancha (frontal|lateral|abdominal)/i;
+const SESION_DE={
+  caminata:["Caminata a paso firme","caminata a paso firme y parejo: podés hablar, pero no cantar"],
+  bici:["Rodaje suave","pedaleo cómodo y parejo, que puedas hablar de corrido"],
+  nado:["Nado continuo suave","nado continuo y cómodo, respirando parejo"],
+  trote:["Trote suave continuo","trote suave y parejo, que puedas hablar de corrido"]};
+function actividadDe(dep){
+  const d=String(dep||"").toLowerCase();
+  return /camin|trek/.test(d)?"caminata":/cicl|bici|spinning|mtb/.test(d)?"bici":/nat/.test(d)?"nado":"trote";
+}
+function soloOutdoor(txt,o){
+  o=o||{};
+  const f=parsearFicha(txt);
+  if(!f) return {texto:txt,gimnasio:0,trote:0};
+  const act=actividadDe(o.dep), [nombre,base]=SESION_DE[act];
+  let gim=0, tro=0;
+  const num=x=>{const m=/^\s*(\d+)\s*['’´]?\s*$/.exec(String(x==null?"":x));return m?+m[1]:null};
+  const tieneGim=d=>[d.nombre,d.nota,d.ec&&d.ec.txt,d.af&&d.af.txt].concat((d.pr||[]).map(x=>x.txt)).some(x=>GIMNASIO.test(String(x||"")));
+  f.semanas.forEach(s=>s.dias.forEach(d=>{
+    if(!tieneGim(d)) return;
+    const mins=(d.pr||[]).map(x=>num(x.min)), todos=mins.length&&mins.every(x=>x!==null);
+    d.nombre=nombre; d.nota="";
+    d.pr=[{min:todos?mins.reduce((a,b)=>a+b,0)+"'":((d.pr[0]||{}).min||""),txt:base}];
+    if(d.ec&&GIMNASIO.test(d.ec.txt)) d.ec.txt="movilidad de tobillos, rodillas y cadera";
+    if(d.af&&GIMNASIO.test(d.af.txt)) d.af.txt="estirar suave lo que se trabajó";
+    if(GIMNASIO.test(d.alt||"")) d.alt="";
+    gim++;
+  }));
+  ["ec","af","ojo"].forEach(k=>{ f.bases[k]=(f.bases[k]||[]).filter(x=>{ if(GIMNASIO.test(x)){gim++;return false;} return true; }); });
+  if(o.soloCaminata){
+    const A=[[/\s+en vez de (?:trotar|correr)\b/gi,""],[/caminata y trote|trote y caminata|caminata-trote/gi,"caminata"],[/trotes?\s+(muy\s+)?suaves?/gi,"caminata suave"],[/trotar/gi,"caminar"],[/trotando/gi,"caminando"],[/trot[aá]s/gi,"caminás"],[/\btrotes?\b/gi,"caminata"],[/\bcorrer\b/gi,"caminar"],[/\bcorriendo\b/gi,"caminando"],[/\brodaje\b/gi,"caminata"]];
+    const arr=t=>{ let r=String(t==null?"":t); A.forEach(([re,es])=>{ r=r.replace(re,()=>{tro++;return es;}); }); return r; };
+    f.semanas.forEach(s=>s.dias.forEach(d=>{
+      d.nombre=arr(d.nombre); d.nota=arr(d.nota); d.alt=arr(d.alt);
+      if(d.ec)d.ec.txt=arr(d.ec.txt); if(d.af)d.af.txt=arr(d.af.txt);
+      (d.pr||[]).forEach(x=>{x.txt=arr(x.txt);});
+    }));
+    ["ec","af","ojo"].forEach(k=>{ f.bases[k]=(f.bases[k]||[]).map(arr); });
+  }
+  return {texto:(gim||tro)?fichaATexto(f):txt,gimnasio:gim,trote:tro};
+}
+
 /* El plan salía plagado de inglés ("high-cadence drills", "cornering"). */
 const GLOSARIO_COMUN=`- drill / drills → ejercicios de técnica
-- core → zona media (abdomen y lumbares)
 - foam roller → rodillo de masaje
 - sprint → pique (esfuerzo máximo corto)
 - warm-up / cool-down → entrada en calor / vuelta a la calma
 - easy / recovery → suave / regenerativo
-- pace → ritmo
-- lunges → estocadas`;
+- pace → ritmo`;
 
 const GLOSARIO_CICL=`- high-cadence → cadencia alta
 - single-leg / one-leg → con una sola pierna
@@ -225,7 +285,7 @@ const REGLA_COHERENCIA=`
    calendario para sostener la adherencia. */
 const ADHERENCIA_LIB=`BIBLIOTECA — VARIACIÓN Y ADHERENCIA (fundamento tuyo; NO nombres a estos autores dentro del plan):
 Monotonía (Foster 1998): semanas sin variación de carga se asocian a enfermedad y sobreentrenamiento.
-Carga ondulante (Rhea 2002, en fuerza) y concentrada (Verkhoshansky; Issurin): alternar rinde más que subir lineal, y el choque se paga con descarga.
+Carga ondulante (Rhea 2002) y concentrada (Verkhoshansky; Issurin): alternar rinde más que subir lineal, y el choque se paga con descarga.
 Lesión (Gabbett 2016; Nielsen 2014): lastima el salto brusco, no el volumen alto.
 Abandono (Dishman): la mitad deja el programa en seis meses. Un plan que no se cumple no sirve.
 Motivación (Deci y Ryan; Teixeira 2012): autonomía, competencia y vínculo. Las alternativas, los tests y el grupo cubren las tres.
@@ -246,7 +306,7 @@ const REPERTORIO=`
 - Continuo intensivo: sostenido y exigente, más corto que un fondo.
 - Continuo en circuito: vueltas a un circuito con subida dura y bajada suave.
 - Fondo: la salida larga, suave.
-- Circuito de fuerza, zona media, estabilidad, pliometría, saltabilidad, técnica de carrera.
+- Técnica de carrera.
 - Test: para medir y reajustar la carga.
 - Doble turno: dos sesiones el mismo día. Solo en semana de choque y con nivel para bancarlo.`;
 
@@ -272,7 +332,7 @@ const REGLA_DINAMISMO=`
 4. Dentro de un mismo tipo de sesión cambiá la receta entre semanas: distancia, pausa, terreno, sentido, orden de los bloques.
 5. Cada 3 o 4 semanas, algo que dé ganas de ir: salida en grupo, sesión en otro lugar, una larga sin reloj, un test, o una carrera corta como objetivo. Ponele nombre.
 6. Una sesión fácil de verdad por semana. El día de descanso, sin tarea.
-7. Un día fijo de fuerza por semana, salvo que el atleta ya la cubra o que el lugar y el material no den.
+7. Todo el plan es de la actividad al aire libre: la fuerza la hace el socio en el gimnasio con otro plan.
 8. En la sesión más dura y en la más larga, dejá la versión alternativa.`;
 
 
@@ -446,7 +506,7 @@ Antes de escribir cada ejercicio preguntate: ¿esta persona puede hacerlo hoy, e
   if(sinCancha)t+=`
 - NO HAY CANCHA NI GIMNASIO. El plan se hace con lo que ofrece la calle o el parque: distancias entre árboles o postes, bancos, escaleras, cuestas, el borde del cordón. Nombrá esas referencias concretas en los ejercicios.`;
   if(sinMaterial)t+=`
-- SIN MATERIAL. La fuerza va a peso del cuerpo y aprovechando el lugar: sentadillas, estocadas, apoyos en banco, subidas de escalón, trabajo en cuesta, isométricos. Nada que necesite pesas, máquinas, conos, pelotas ni bandas.`;
+- SIN MATERIAL. Todo se hace con lo que ofrece el lugar: el camino, las cuestas, las escaleras, las referencias del parque. Nada que necesite pesas, máquinas, conos, pelotas ni bandas.`;
   if(donde("Casa (poco espacio)"))t+=`
 - ESPACIO CHICO EN CASA. Lo que se haga adentro tiene que entrar en pocos metros cuadrados y sin saltos ruidosos.`;
   if(!tiene("Reloj con pulso"))t+=`
@@ -812,11 +872,14 @@ async function generarPlan(modo,P,H){
   const nivelAtl=(a&&a.nivel)||"Intermedio";
   const esPrinc=/^principiante/i.test(nivelAtl);
   const runLib=esPrinc?RUN_LIB_BASICO:RUN_LIB, cicLib=esPrinc?CIC_LIB_BASICO:CIC_LIB;
-  const libBlock=isField?"":(isTri?(runLib+"\n\n"+cicLib):(isCicl?cicLib:runLib));
+  const isCam=/camin|trek/i.test(dep_clean);
+  const pideTrote=[dep2].concat(otras).some(x=>/trot|corr|running|trail/i.test(String(x||"")));   // caminata + trote pedido: ahí sí se puede trotar
+  const libBlock=isField?"":(isCam?CAM_LIB:(isTri?(runLib+"\n\n"+cicLib):(isCicl?cicLib:runLib)));
 
   const systemPrompt = isField ? `Sos el preparador físico del club The Move Club (Argentina). Generás planes para DEPORTES DE CAMPO (fútbol, básquet, hockey, etc.). Solo el plan, sin introducciones.
 
 ${REGLA_DESTINATARIO}
+${REGLA_ALCANCE}
 ${bloqueEpoca()}
 
 ⚠️ REGLA ABSOLUTA: Este es un deporte de campo, NO running. PROHIBIDO generar series de 1000m, 2000m, ni rodajes continuos como método principal. El trabajo aeróbico se hace con pelota o en circuitos intermitentes.
@@ -824,7 +887,6 @@ ${bloqueEpoca()}
 BASES CIENTÍFICAS OBLIGATORIAS PARA DEPORTES DE CAMPO:
 - Jovanovic HIIT & Agile Periodization: ondulación de carga semanal, SIT (series de pique máximo), RSA (capacidad de repetir piques), SSG (Small Sided Games)
 - Bompa: bloques Acumulación → Transformación → Realización según fase de temporada
-- Verkhoshansky: método conjugado, pliometría, fuerza reactiva
 - Gabbett: ACWR 0.8-1.3, carga crónica vs aguda
 - Estructura energética del fútbol: ~90 min, ~1000 acciones explosivas, 600-700m en piques, 10-15% alta intensidad
 
@@ -833,9 +895,8 @@ TIPOS DE SESIÓN para fútbol/deportes de campo:
 • RSA (piques repetidos): 5-8 × 20-30m piques con pausa incompleta 20-30seg (resistencia anaeróbica)
 • HIIT intermitente: 10-15 × (10seg pique / 20seg trote) o 6×4min Z4 con 3min pausa (aeróbico potencia)
 • Juego reducido (SSG): 3vs3 o 4vs4 en espacio reducido, 4-6 series de 4-6min, pausa 2-3min (aeróbico + técnico)
-• Pliometría/potencia: saltos, cambios de dirección, aceleraciones, frenadas excéntricas
+• Potencia en carrera: aceleraciones, cambios de dirección y frenadas
 • Técnico-táctico: trabajo con pelota integrando estímulo físico
-• Fuerza funcional: sentadillas, estocadas, zona media, cadena posterior
 
 ESTRUCTURA DE CADA SESIÓN:
 **Entrada en calor (15 min):** activación preventiva (cadera, isquios, tobillo), ejercicios de movilidad dinámica, aceleraciones progresivas 30-40m × 4-6 reps, rondo o trabajo técnico suave
@@ -844,7 +905,7 @@ ESTRUCTURA DE CADA SESIÓN:
 **Carga:** tiempo total | RPE: X/10
 
 PERIODIZACIÓN por temporada:
-- Pretemporada: 60% fuerza/pliometría + 40% aeróbico (SSG, HIIT)
+- Pretemporada: base aeróbica y carrera específica (aceleraciones, SIT, HIIT intermitente, SSG)
 - En temporada: 30% físico + 70% técnico-táctico con carga física integrada, recuperación post-partido
 - Postemporada: recuperación activa, regeneración, trabajo compensatorio
 
@@ -861,23 +922,22 @@ ${REGLA_COMPLETITUD}`
 : `Sos el Head Coach de The Move Club (Argentina). Solo el plan, sin introducciones.
 REGLA: No inventás datos. Todo basado en ciencia validada.
 ${REGLA_DESTINATARIO}
+${REGLA_ALCANCE}
 ${bloqueEpoca()}
 
-RESISTENCIA: Daniels (VDOT/zonas), Seiler (80/20 polarizado), Pfitzinger (volumen), Koop (trail), Friel (TSS/CTL), House-Johnston (Uphill Athlete), Gabbett (ACWR 0.8-1.3).
+${isCam?"RESISTENCIA: Seiler (80/20 polarizado), Tudor-Locke (pasos y cadencia), Gabbett (ACWR 0.8-1.3).":"RESISTENCIA: Daniels (VDOT/zonas), Seiler (80/20 polarizado), Pfitzinger (volumen), Koop (trail), Friel (TSS/CTL), House-Johnston (Uphill Athlete), Gabbett (ACWR 0.8-1.3)."}
 PERIODIZACIÓN: Microciclos Ajuste→Control→Carga→Descarga (3:1). Z1=suave Z2=ligero Z3=algo duro Z4=duro Z5=máximo. Si no hay VAM/FTP: rangos por nivel, nunca inventar valores.
 
 ${libBlock}
 
 ESTRUCTURA DE CADA SESIÓN:
-**Entrada en calor (10-15 min):** ejercicios de técnica específicos + activación + rodaje suave
-**Parte principal:** series×distancia, intensidad (Zona + EEP), pausa cronometrada
-**Vuelta a la calma:** 1-2 km de trote muy suave + estiramientos 8-10 min
+${isCam?"**Entrada en calor (5-10 min):** caminata lenta y movilidad de tobillos y cadera\n**Parte principal:** tiempo y ritmo (cómodo, firme o rápido), pendiente o terreno, y pasos si corresponde\n**Vuelta a la calma:** 5 min de caminata lenta + estiramiento suave":"**Entrada en calor (10-15 min):** ejercicios de técnica específicos + activación + rodaje suave\n**Parte principal:** series×distancia, intensidad (Zona + EEP), pausa cronometrada\n**Vuelta a la calma:** 1-2 km de trote muy suave + estiramientos 8-10 min"}
 **Carga:** km totales | RPE: X/10 | Zona: Z[X]
 ${isTrail?"TRAIL: incluir D+ estimado, tipo terreno, técnica subida (cadencia corta 85-90spm) y bajada (excéntrico)":""}
 
 ${FORMATO_FICHA}
 ${bloqueNivel(nivelAtl)}
-${bloqueMix(dep_clean,dep2,otras)}${bloquePasos(pasos)}${bloqueEsfuerzo(P.esfuerzo)}
+${isCam?bloqueCaminata(pideTrote):""}${bloqueMix(dep_clean,dep2,otras)}${bloquePasos(pasos)}${bloqueEsfuerzo(P.esfuerzo)}
 ${bloqueContexto(ctx)}
 ${isCicl?MTB_BLOCK:""}
 ${ADHERENCIA_LIB}
@@ -907,10 +967,10 @@ ${entrenaSolo?"TODO el trabajo aeróbico debe ser INTERMITENTE y de ejecución I
 
 Por cada semana:
 ## SEMANA X — [Ajuste/Control/Carga/Descarga]
-**Objetivo:** [adaptación] | **Foco:** [SIT/RSS/SSG/Fuerza/Recuperación]
+**Objetivo:** [adaptación] | **Foco:** [SIT/RSS/SSG/Recuperación]
 
 Por cada día de entrenamiento:
-### [DÍA] — [SIT / RSS / HIIT / Pliometría / SSG / Fuerza / Recuperación]
+### [DÍA] — [SIT / RSS / HIIT / SSG / Recuperación]
 **Entrada en calor:** activación preventiva 15 min con ejercicios de técnica de fútbol
 **Parte principal:** [método Jovanovic] — N × [distancia/tiempo] al [%vel máx o RPE], pausa [tiempo] — clave: [técnica]
 **Vuelta a la calma:** trote suave 5-8 min + estiramientos musculatura específica
@@ -992,10 +1052,14 @@ Rediseñá el plan desde el perfil actual del atleta hacia el nuevo objetivo. Ma
   // Corrige, revisa y deja listo para dibujar. El texto que se guarda es el corregido, nunca HTML.
   const terminar=(crudo,parcial)=>{
     const fix=corregirAnglicismos(crudo);
-    const t=fix.texto;
+    const so=soloOutdoor(fix.texto,{dep:dep_clean,soloCaminata:isCam&&!pideTrote});
+    const t=so.texto;
+    const ajustes=[];
+    if(so.gimnasio)ajustes.push(`Se reemplazaron ${so.gimnasio} ${so.gimnasio>1?"sesiones o partes que traían":"sesión o parte que traía"} ejercicios de gimnasio o de fuerza por ${so.gimnasio>1?"sesiones":"una sesión"} de la actividad, con los mismos minutos: este plan es solo la parte al aire libre.`);
+    if(so.trote)ajustes.push("El plan es de caminata y traía trote o carrera: se pasó a caminata. Si querés sumar trote, elegilo en «También hace».");
     const avisos=auditarPlan(t,{semanas:semN,dias:+dias,nivel:nivelAtl,lugares:ctx.lugares,material:ctx.material,medida:P.esfuerzo&&P.esfuerzo.medida});
     const ficha=parsearFicha(t);
-    return {txt:t,html:ficha?renderFicha(ficha):mdToHtml(t),revision:panelRevision(avisos,fix.cambios),a,dep,obj,aid,parcial:!!parcial,semanas:contarSemanas(t)};
+    return {txt:t,html:ficha?renderFicha(ficha):mdToHtml(t),revision:panelRevision(avisos,fix.cambios,ajustes),a,dep,obj,aid,parcial:!!parcial,semanas:contarSemanas(t)};
   };
   try{
     const txt = (modo==="nuevo"&&plan0.tramos>1)
@@ -1209,14 +1273,18 @@ function auditarPlan(txt,ctx){
     const u=[...new Set(j.map(x=>x.toUpperCase()))];
     if(u.length) av.push(`Nivel inicial, pero el plan usa: ${u.join(", ")}.`);
   }
+  const gim=String(txt).split(/\r?\n/).filter(l=>!/^\s*OJO\s*\|/i.test(l)).join("\n").match(GIMNASIO);   // el renglón de cuidados puede decir que la fuerza va por otro plan
+  if(gim)av.push(`El plan trae un ejercicio de gimnasio o de fuerza («${gim[0].toLowerCase()}»): este plan es solo la parte al aire libre. Sacalo o reemplazalo desde «Editar plan».`);
   if(/(como se indica|según lo detallado|bloques como descritos|series descritas|la progresión indicada|como se describi)/i.test(txt))
     av.push("Hay sesiones que se remiten a sí mismas en vez de describir el trabajo.");
   return av;
 }
 
-function panelRevision(avisos,corregidos){
-  if(!avisos.length&&!corregidos) return "";
+function panelRevision(avisos,corregidos,ajustes){
+  ajustes=ajustes||[];
+  if(!avisos.length&&!corregidos&&!ajustes.length) return "";
   const items=[];
+  ajustes.forEach(a=>items.push(`<li>${a}</li>`));
   if(corregidos) items.push(`<li>Se tradujeron ${corregidos} término${corregidos>1?"s":""} en inglés.</li>`);
   avisos.forEach(a=>items.push(`<li>${a}</li>`));
   const hayAlerta=avisos.length>0;
@@ -1247,7 +1315,16 @@ function cabeceraImpresion(a,dep,obj){
 }
 
 function generar(modo,P,H){return generarPlan(modo,P,H)}
-const exportar={generar,usarModelo,usarCabecera,elegirModelo,GROQ_MODEL_EXCLUDE,GROQ_MODEL_FALLBACK,parsearFicha,renderFicha,fichaATexto,recalcularFicha,mdToHtml,corregirAnglicismos,auditarPlan,panelRevision,cabeceraImpresion,
+/* Una consulta corta a la IA (por ejemplo, elegir un plan de la biblioteca): una sola llamada, sin armar planes. Devuelve el texto de la respuesta. */
+async function consultarIA(H,mensajes,maxTok){
+  _H=H;
+  const res=await pedirAGroq("",mensajes,maxTok||700);
+  if(!res.ok){const err=new Error(await groqErrorMsg(res));err.status=res.status;throw err;}
+  const data=await res.json();
+  const ch=(data.choices&&data.choices[0])||{};
+  return (ch.message&&ch.message.content)||"";
+}
+const exportar={generar,consultarIA,soloOutdoor,GIMNASIO,usarModelo,usarCabecera,elegirModelo,GROQ_MODEL_EXCLUDE,GROQ_MODEL_FALLBACK,parsearFicha,renderFicha,fichaATexto,recalcularFicha,mdToHtml,corregirAnglicismos,auditarPlan,panelRevision,cabeceraImpresion,
   contarSemanas,isFieldSport,FIELD_SPORTS,edad,wtotal,calcACWR,esc,bloqueNivel,groqErrorMsgDe:groqErrorMsg,leerLimites,
   _afinacion:{reiniciarCalibracion,calibracion:()=>_charsPorTok,planificarTramos,salidaParaTramo,salidaQueEntra,estTok,MARGEN_TPM,TOPE_SALIDA,GROQ_TPM}};
 if (typeof module !== 'undefined' && module.exports) module.exports = exportar;

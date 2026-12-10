@@ -13,22 +13,24 @@
   const CONDICIONES = CND.CONDICIONES;
 
   // ---------- Categorías ----------
-  const DEPORTES = ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking'];
+  const FUTBOL = 'Fútbol / Rugby';   // la carrera de los deportes de cancha, sin pelota ni contacto: aceleraciones, cambios de dirección y pasadas
+  const DEPORTES = ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking', FUTBOL];
   const FASES = [['base', 'Preparación general · base'], ['construccion', 'Preparación específica'], ['puesta_a_punto', 'Puesta a punto (tapering)'], ['transicion', 'Transición · descanso activo']];
   const NIVELES = ['Principiante', 'Intermedio', 'Avanzado'];
   const OBJETIVOS = [['salud', 'Salud y constancia'], ['base', 'Base aeróbica'], ['rendimiento', 'Mejorar el rendimiento'], ['competencia', 'Prepararse para una prueba']];
   const INTENSIDADES = [['suave', 'Suave'], ['mixta', 'Mixta'], ['exigente', 'Con calidad']];
   const DESNIVELES = [['plano', 'Plano'], ['ondulado', 'Ondulado'], ['montana', 'Montaña']];
-  const DESNIVEL_DEFECTO = { 'Running': 'plano', 'Trail Running': 'ondulado', 'Ciclismo de Ruta': 'plano', 'Ciclismo MTB': 'ondulado', 'Natación': 'plano', 'Caminata / Trekking': 'plano' };
+  const DESNIVEL_DEFECTO = { 'Running': 'plano', 'Trail Running': 'ondulado', 'Ciclismo de Ruta': 'plano', 'Ciclismo MTB': 'ondulado', 'Natación': 'plano', 'Caminata / Trekking': 'plano', [FUTBOL]: 'plano' };
   const INTENSIDAD_DE_OBJETIVO = { salud: 'mixta', base: 'mixta', rendimiento: 'mixta', competencia: 'exigente' };
   const PASOS = 'Día de pasos';   // un día que no se mide en kilómetros ni en series sino en cantidad de pasos del día (la persona los cuenta con su celular o reloj)
-  const AGENDA_OPCIONES = DEPORTES.concat([PASOS]);
-  const corre = d => d === 'Running' || d === 'Trail Running';
+  const AGENDA_OPCIONES = DEPORTES.filter(d => d !== FUTBOL).concat([PASOS]);   // el día a día se arma con actividades de resistencia
+  const corre = d => d === 'Running' || d === 'Trail Running' || d === FUTBOL;
   const ORDEN = { suave: 0, media: 1, alta: 2 };
   const nombreDe = (lista, id) => (lista.find(x => x[0] === id) || [])[1] || id;
   const ETIQUETAS = {   // lo que una sesión puede tener, y que una condición puede pedir que se evite
     impacto: 'golpe contra el suelo (trote)', bajada: 'bajadas', subida: 'subidas', 'cadencia-baja': 'marcha pesada con pedaleo lento', braza: 'patada de pecho',
-    intervalos: 'series o intervalos fuertes', sprint: 'pasadas rápidas', tecnico: 'terreno técnico o irregular', cadencia: 'trabajo de pasos o pedaleo rápido',
+    intervalos: 'series o intervalos fuertes', sprint: 'pasadas a máxima velocidad', tecnico: 'terreno técnico o irregular', cadencia: 'trabajo de pasos o pedaleo rápido',
+    aceleracion: 'aceleraciones progresivas', cambios: 'cambios de dirección y frenadas',
   };
 
   // ---------- Tiempos: minutos totales de cada sesión en la primera semana, con entrada en calor y vuelta a la calma [Principiante, Intermedio, Avanzado] ----------
@@ -40,6 +42,7 @@
     'Caminata / Trekking': { suave: [35, 50, 65], calidad: [40, 55, 70], larga: [60, 90, 150], tecnica: [30, 40, 50], recup: [25, 30, 40] },
     'Día de pasos': { suave: [30, 40, 50], calidad: [30, 40, 50], larga: [45, 60, 75], tecnica: [30, 40, 50], recup: [25, 30, 35] },
   };
+  TIEMPOS[FUTBOL] = TIEMPOS.Running;
   TIEMPOS['Trail Running'] = {};
   Object.keys(TIEMPOS.Running).forEach(r => { TIEMPOS['Trail Running'][r] = TIEMPOS.Running[r].map(x => Math.round(x * 1.1)); });
 
@@ -55,6 +58,8 @@
       alt: 'si hoy no llegás con el tiempo, dividilo en dos caminatas cortas durante el día' },
   };
   BASE_DEP['Día de pasos'] = Object.assign({}, BASE_DEP['Caminata / Trekking'], { alt: 'si hoy no llegás a la meta, sumá lo que falte con caminatas cortas de 10 minutos durante el día' });
+  BASE_DEP[FUTBOL] = { ec: [10, 'caminata, trote muy suave y movilidad'], af: [5, 'caminando y estirar suave'], ecTxt: ["10' de caminata y trote muy suave", 'movilidad de tobillos, rodillas y cadera'], afTxt: ["5' caminando", 'estirar suave lo que se trabajó'],
+    alt: BASE_DEP.Running.alt };
   BASE_DEP['Trail Running'] = BASE_DEP.Running; BASE_DEP['Ciclismo MTB'] = BASE_DEP['Ciclismo de Ruta'];
 
   // ---------- Piezas: las sesiones, con sus versiones ----------
@@ -116,7 +121,7 @@
     let n = Math.min(tope, Math.floor(m / ciclo));
     if (n < 2) return [[m, entrada || 'pedaleo suave y parejo, entrando de a poco en ritmo']];
     let sobra = m - n * ciclo;
-    if (sobra > 0 && sobra < 3 && n > 2) { n--; sobra += ciclo; }
+    if (sobra > 0 && sobra < 3) { if (n <= 2) return [[m, entrada || 'pedaleo suave y parejo, entrando de a poco en ritmo']]; n--; sobra += ciclo; }   // un sobrante de 1 o 2 minutos no es una parte
     const L = [];
     if (sobra > 0) L.push([sobra, entrada || 'pedaleo suave, entrando de a poco en ritmo']);
     L.push([n * ciclo, `${n} veces: ${texto}`]);
@@ -286,6 +291,48 @@
   def(CAM, 'recup', 'cam-recup-resp', 'Caminata y respiración', {}, m => T(m, 'caminata suave llevando el aire profundo hacia la panza, con los hombros sueltos'));
   def(CAM, 'recup', 'cam-recup-2', 'Caminata muy tranquila', {}, m => T(m, 'caminata muy tranquila, a un paso más lento que el habitual'));
 
+  // Más sesiones de correr: aceleraciones dentro del rodaje, escalera de ritmo y fondo con cambios suaves
+  def(RUN, 'suave', 'run-strides', 'Rodaje con aceleraciones suaves', { nivelMin: 1, intens: 'media', tags: ['impacto', 'aceleracion'] },
+    m => ciclos(m, 8, 6, 'trote suave y parejo y, al final, una aceleración progresiva de unos 20 segundos (sin llegar al máximo) y trote muy suave para recuperar', 'trote suave, entrando de a poco en ritmo'));
+  def(RUN, 'calidad', 'run-escalera-ritmo', 'Escalera de ritmo', { nivelMin: 1, intens: 'media', tags: ['impacto', 'intervalos'], fases: ['base', 'construccion', 'puesta_a_punto'] },
+    m => (m >= 31 ? [[m - 23, 'trote suave para entrar en ritmo'], [23, `5, 4, 3, 2 y 1 minutos, cada uno un poco más fuerte que el anterior (de frases cortas a palabras sueltas), con 2 minutos de trote muy suave entre cada uno`]] : reps(m, 3, 2, `algo más rápido (${FRASES})`, 'trote suave')));
+  def(RUN, 'larga', 'run-fondo-cambios', 'Fondo con cambios de ritmo suaves', { nivelMin: 1, intens: 'media', tags: ['impacto'] },
+    m => reps(m, 9, 1, 'trote suave y parejo', `1 minuto algo más rápido (${FRASES})`, 'trote suave y parejo, entrando de a poco en ritmo'));
+  def(CAM, 'calidad', 'cam-progresiva', 'Caminata progresiva', { intens: 'media' },
+    m => { if (m < 9) return T(m, 'caminata a paso firme y parejo'); const [a, b, c] = tercios(m); return [[a, 'caminata a paso cómodo'], [b, `a paso rápido (${FRASES})`], [c, 'a paso cómodo para terminar']]; });
+
+  // Fútbol y rugby: la parte de carrera, sin pelota ni contacto y con lo que hay en una plaza o una cancha (marcas hechas con botellas, buzos o ramas).
+  // Cada escalón del retorno (trote continuo → aceleraciones → cambios de dirección → pasadas a máxima velocidad) es una etiqueta distinta, así una lesión
+  // puede pedir que se evite el siguiente hasta tener el alta.
+  const FUT = [FUTBOL];
+  def(FUT, 'suave', 'fut-trote', 'Trote suave continuo', { tags: ['impacto'] }, m => T(m, `trote suave y parejo, ${HABLA}`));
+  def(FUT, 'suave', 'fut-trote-pasto', 'Trote suave por la cancha o el pasto', { tags: ['impacto'] }, m => T(m, 'trote suave por el pasto o la tierra de una cancha o una plaza, eligiendo lo más blando'));
+  def(FUT, 'suave', 'fut-trote-vueltas', 'Trote suave dando vueltas a la cancha', { tags: ['impacto'] }, m => T(m, 'trote suave alrededor de una cancha o una plaza, cambiando el sentido cada 10 minutos'));
+  def(FUT, 'calidad', 'fut-fartlek', 'Fartlek de cancha', { intens: 'media', tags: ['impacto', 'intervalos'], fases: ['base', 'construccion', 'puesta_a_punto'] }, (m, c) => reps(m, c.k >= 2 ? 3 : 2, 2, `algo más rápido (${FRASES})`, 'trote suave'));
+  def(FUT, 'calidad', 'fut-aceleraciones', 'Aceleraciones progresivas', { intens: 'media', tags: ['impacto', 'aceleracion'] },
+    (m, c) => ciclos(m, 3, c.k >= 2 ? 10 : 8, 'una aceleración progresiva de unos 40 metros —empezás suave y terminás fuerte, sin llegar al máximo— y volver caminando hasta recuperar', 'trote suave, entrando de a poco en ritmo'));
+  def(FUT, 'calidad', 'fut-zigzag', 'Zigzag entre marcas', { intens: 'media', tags: ['impacto', 'cambios'] },
+    m => ciclos(m, 4, 6, '2 vueltas a un zigzag de 5 marcas separadas por 3 metros (botellas, buzos o ramas), a trote y después algo más rápido, y 2 minutos de caminata', 'trote suave, entrando de a poco en ritmo'));
+  def(FUT, 'calidad', 'fut-frenadas', 'Aceleración y frenada', { nivelMin: 1, intens: 'media', tags: ['impacto', 'cambios', 'aceleracion'], fases: ['base', 'construccion', 'puesta_a_punto'] },
+    m => ciclos(m, 4, 6, '4 repeticiones de acelerar unos 15 metros y frenar en 3 o 4 pasos, volviendo caminando, y pausa hasta completar los 4 minutos', 'trote suave, entrando de a poco en ritmo'));
+  def(FUT, 'calidad', 'fut-giros', 'Giros abiertos y cerrados', { nivelMin: 1, intens: 'media', tags: ['impacto', 'cambios'], fases: ['base', 'construccion', 'puesta_a_punto'] },
+    m => ciclos(m, 4, 6, 'un circuito de 20 metros de ida y vuelta con giros: primero abiertos y a trote, después cerrados y algo más rápidos, y 2 minutos de caminata', 'trote suave, entrando de a poco en ritmo'));
+  def(FUT, 'calidad', 'fut-sprints', 'Pasadas a máxima velocidad', { nivelMin: 1, intens: 'alta', tags: ['impacto', 'sprint'], fases: ['base', 'construccion', 'puesta_a_punto'] },
+    (m, c) => ciclos(m, 4, c.k >= 2 ? 8 : 6, '1 pasada de 30 metros a máxima velocidad y caminata de vuelta hasta recuperar del todo', 'trote suave, entrando de a poco en ritmo'));
+  def(FUT, 'calidad', 'fut-intermitente', 'Trabajo intermitente como en el partido', { nivelMin: 1, intens: 'alta', tags: ['impacto', 'intervalos'], fases: ['construccion', 'puesta_a_punto'] },
+    (m, c) => ciclos(m, 4, c.k >= 2 ? 8 : 6, `3 minutos de 15 segundos fuerte (${DURO}) y 15 segundos de trote suave, y 1 minuto de caminata`, 'trote suave, entrando de a poco en ritmo'));
+  def(FUT, 'larga', 'fut-larga', 'Trote continuo largo', { tags: ['impacto'] }, m => T(m, `trote suave y parejo; si hace falta, caminás 1 minuto cada 20 y seguís (${HABLA})`));
+  def(FUT, 'larga', 'fut-larga-cambios', 'Trote largo con cambios de ritmo suaves', { nivelMin: 1, intens: 'media', tags: ['impacto'] },
+    m => reps(m, 9, 1, 'trote suave y parejo', `1 minuto algo más rápido (${FRASES})`, 'trote suave y parejo, entrando de a poco en ritmo'));
+  def(FUT, 'larga', 'fut-larga-pausas', 'Trote largo con pausas caminando', { tags: ['impacto'] }, m => T(m, 'trote suave; cada 15 minutos caminás 1 minuto y seguís'));
+  def(FUT, 'tecnica', 'fut-tecnica-carrera', 'Técnica de carrera', { tags: ['impacto', 'cadencia'] },
+    m => T(m, 'trote suave y, cada 3 minutos, 20 metros con rodillas altas, 20 con talones al glúteo y 20 con pasos cortos y rápidos, volviendo caminando'));
+  def(FUT, 'tecnica', 'fut-coordinacion', 'Coordinación y pasos cortos', { tags: ['impacto', 'cadencia'] }, m => reps(m, 1, 2, 'pasos cortos y rápidos, livianos, apoyando bajo el cuerpo', 'trote suave'));
+  def(FUT, 'tecnica', 'fut-movilidad', 'Movilidad dinámica y trote', { tags: ['impacto'] }, m => T(m, 'trote muy suave alternado con 1 minuto de movilidad: círculos de cadera, flexión suave de rodillas y marcha con elevación de rodillas'));
+  def(FUT, 'recup', 'fut-recup', 'Trote de recuperación', { tags: ['impacto'] }, m => T(m, 'trote muy suave, más lento de lo que te sale; si querés, intercalás caminata'));
+  def(FUT, 'recup', 'fut-recup-cam', 'Caminata de recuperación', {}, m => T(m, 'caminata suave y relajada, sin apuro'));
+  def(FUT, 'recup', 'fut-recup-mov', 'Caminata y movilidad', {}, m => T(m, 'caminata tranquila parando cada 10 minutos a mover tobillos, rodillas y cadera'));
+
   // En qué se apoyan las decisiones de diseño. Es para el profe (la biblioteca lo muestra); nunca va dentro del plan del socio.
   // Las citas están escritas de memoria: confirmalas antes de usarlas como referencia.
   const EVIDENCIA = [
@@ -331,6 +378,8 @@
       condicion: condicion,
       etapa: condicion ? clamp(1, CONDICIONES[condicion].etapas.length, Math.round(Number(o.etapa) || 1)) : 0,
       seed: Math.abs(Math.round(Number(o.seed) || 0)) % 1000,
+      // las sesiones que se prefieren para cada día (una lista por día, hasta 4): solo cuentan las que existen y, al armar, solo las que son seguras para la etapa
+      preferidas: (Array.isArray(o.preferidas) ? o.preferidas : []).slice(0, 7).map(l => (Array.isArray(l) ? l : [l]).filter((x, j, a) => typeof x === 'string' && V.some(v => v.id === x) && a.indexOf(x) === j).slice(0, 4)),
     };
   }
 
@@ -409,6 +458,7 @@
     L.push('AF | ' + base.afTxt.join(' | '));
     const ojo = ['si algo molesta de una forma distinta a la de siempre, se corta ahí y se consulta', 'el ritmo es el de poder hablar de corrido: si no podés, bajalo'];
     if (et) et.pautas.forEach(p => ojo.push(p));
+    if (deportes.some(d => d === FUTBOL)) ojo.push('este plan es solo la parte de carrera: el contacto, los remates y el juego con el equipo los habilita tu kinesiólogo junto con tu preparador');
     if (op.medida !== 'habla') {
       // la escala completa, una sola vez, para que la persona tenga las referencias a mano
       ojo.push('cómo medir el esfuerzo: ' + ['suave', 'sostenido', 'fuerte', 'maximo'].map(n => `${ESFUERZOS[n].nombre} (${esfuerzo(n)})`).join('; '));
@@ -431,7 +481,10 @@
       let esc = Math.min(ESCALERA.length - 1, Math.floor(CARGA(w - 1) * 0.75));
       if (descarga && escPrev >= 0) esc = Math.max(0, escPrev - 1);
       escPrev = esc;
-      const roles = roles0.map(r => (r === 'calidad' && tope === 'suave') ? 'suave' : r);
+      const roles = roles0.map(r => (r === 'calidad' && tope === 'suave') ? 'suave' : r).map((r, i) => {
+        const dep0 = op.agenda[i] || op.deporte, p = (op.preferidas[i] || []).map(PIEZAS).filter(x => x && x.deps.indexOf(dep0) >= 0 && !x.especial)[0];
+        return p ? p.rol : r;   // si se pidió una sesión para ese día, el día toma su tipo (y su duración)
+      });
       const deps = depsDeLaSemana(op, roles, pol, trotes);
       let total = 0, resto = 0;   // el redondeo a 5 minutos se reparte entre los días de la semana para que el total suba parejo
       const dias = roles.map((rol, i) => {
@@ -444,6 +497,8 @@
             && ORDEN[x.intens] <= ORDEN[tope] && !x.tags.some(t => evitar.indexOf(t) >= 0));
           const de = r => cand.filter(x => x.rol === r);
           let c = de(rol); if (!c.length) c = de('suave'); if (!c.length) c = de('recup'); if (!c.length) c = cand;
+          const pref = c.filter(x => (op.preferidas[i] || []).indexOf(x.id) >= 0);   // lo pedido para este día, si es seguro; si no, lo de siempre
+          if (pref.length) c = pref;
           if (!c.length) c = V.filter(x => x.id === 'cam-firme');
           const previa = sesiones.length ? (sesiones.filter(s => s.semana === w - 1 && s.indice === i)[0] || {}).id : null;
           const arranque = mezcla(op.seed, w, i) % c.length;
@@ -551,9 +606,111 @@
         }
     return out;
   }
+
+  // ---------- Elegir según la necesidad ----------
+  // La IA no escribe el plan: elige de esta biblioteca (condición, etapa, deporte y qué sesión va cada día) con un pedido corto, y el algoritmo lo arma.
+  // Si la IA no responde, el mismo pedido lo resuelve un criterio por palabras. Lo elegido nunca saltea los filtros de seguridad de la etapa.
+  const sinTildes = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const DEP_DE_SOCIO = { 'Running': 'Running', 'Trail Running': 'Trail Running', 'Ciclismo de Ruta': 'Ciclismo de Ruta', 'Ciclismo MTB': 'Ciclismo MTB', 'Natación': 'Natación', 'Caminata / Trekking': 'Caminata / Trekking',
+    'Spinning': 'Ciclismo de Ruta', 'Spinning / Indoor': 'Ciclismo de Ruta', 'Triatlón': 'Running', 'Duatlón': 'Running', 'Atletismo de Campo': 'Running', 'Remo': 'Caminata / Trekking', 'Esquí de Fondo': 'Caminata / Trekking',
+    'Deportes de Combate': 'Caminata / Trekking', 'Fútbol': FUTBOL, 'Rugby': FUTBOL, 'Hockey': FUTBOL, 'Basketball': FUTBOL, 'Voley': FUTBOL, 'Tenis': FUTBOL, 'Pádel': FUTBOL };
+  // lo que dice el texto del profe o de la ficha → condición (en orden: lo más específico y lo que más cuida, primero)
+  const PALABRAS = [
+    ['lca', /\blca\b|cruzado/], ['menisco', /menisc/], ['isquios', /isquio|hamstring|parte (de atras|posterior) del muslo|desgarro de muslo/], ['tobillo', /esguince|torcedura|tobillo/],
+    ['tend_aquiles', /aquiles/], ['tend_rotuliana', /rotuliana|rodilla del saltador/], ['tend_gluteo', /gluteo|trocant|bursitis/], ['fascitis', /fascitis|plantar/],
+    ['banda', /iliotibial|\bbit\b/], ['mtss', /mtss|periostitis|canillitas|tibial|shin ?splint/], ['sfp', /patelofemoral|rotula|condromalacia|dolor anterior de (la )?rodilla|rodilla de corredor/], ['lumbalgia', /lumbalg|lumbar|espalda baja|ciatic/],
+  ];
+  const RETORNO = /retorno|volver a (jugar|la cancha|entrenar con (el equipo|el grupo))|vuelta a la cancha|vuelta al deporte|alta deportiva/;
+  // etapa por defecto de cada escalón, y cuánto dura el plan: lo más cuidadoso cuando no hay datos
+  const DIAS_ETAPA = [3, 4, 4, 4, 5], SEM_ETAPA = [4, 4, 6, 6, 8];
+
+  function opcionesDe(condicion, etapa, deporte, aj) {
+    aj = aj || {};
+    const c = CONDICIONES[condicion], n = c ? clamp(1, c.etapas.length, Math.round(Number(etapa) || 1)) : 0;
+    const tardio = condicion === 'retorno' && n >= 3;
+    return normalizar(Object.assign({ deporte: deporte, condicion: condicion || '', etapa: n, nivel: 'Principiante', fase: tardio ? 'construccion' : 'base', objetivo: tardio ? 'rendimiento' : 'salud', intensidad: condicion === 'retorno' && n >= 4 ? 'exigente' : undefined,   // las pasadas a máxima velocidad piden poder trabajar fuerte
+      dias: n ? DIAS_ETAPA[Math.min(n, 5) - 1] : 4, semanas: n ? SEM_ETAPA[Math.min(n, 5) - 1] : 8 }, aj));
+  }
+
+  function recomendar(p) {
+    p = p || {};
+    const t = sinTildes(p.texto), motivo = [];
+    let cond = '';
+    for (const [id, re] of PALABRAS) if (re.test(t)) { cond = id; break; }
+    const corriendo = /(ya|esta)\s+(corre|trota|trotando|corriendo)|trota sin dolor|corre sin dolor|sin dolor al (correr|trotar)/.test(t);
+    if (RETORNO.test(t) && (!cond || corriendo)) cond = 'retorno';
+    const dep = DEP_DE_SOCIO[p.deporte] || (cond === 'retorno' ? FUTBOL : 'Running');
+    let etapa = 1;
+    if (cond) {
+      const operado = /oper|cirug|post ?op|reconstruc|sutura/.test(t), alta = /alta (del |de la |de )?(kine|kinesi|medic|cirujan|traumat)|autoriz/.test(t);
+      if (corriendo) etapa = cond === 'retorno' ? 2 : 3;
+      if (cond === 'retorno' && /cambios? de direccion|giros?|frenadas?/.test(t)) etapa = 3;
+      if (cond === 'retorno' && /sprint|velocidad maxima|pasadas/.test(t)) etapa = 4;
+      if (!operado && /sin dolor|sin molestias|ya camina bien|camina sin dolor/.test(t)) etapa = Math.max(etapa, 2);
+      if (operado && !alta && cond !== 'retorno') etapa = Math.min(etapa, 2);   // después de una cirugía no se salta a correr sin el alta
+      motivo.push('Por lo que contás, la necesidad parece ser «' + CONDICIONES[cond].nombre + '»' + (etapa === 1 ? ': se arranca por la etapa más cuidadosa, que se sube cuando se cumplan los criterios.' : ' en la etapa ' + etapa + '.'));
+    } else motivo.push('No se detectó una lesión o condición: se arma un plan general para el deporte del socio.');
+    const aj = {};
+    ['nivel', 'dias', 'semanas', 'objetivo'].forEach(k => { if (p[k]) aj[k] = p[k]; });
+    return { opciones: opcionesDe(cond, etapa, dep, aj), motivo: motivo.join(' '), origen: 'reglas' };
+  }
+
+  // Las sesiones del deporte, en lista corta, para que la IA elija por código
+  function sesionesDe(dep) { return V.filter(v => v.deps.indexOf(dep) >= 0 && !v.especial).map(v => v.id + ' · ' + v.rol + ' · ' + v.intens + ' · ' + v.nombre); }
+
+  function mensajesSeleccion(p) {
+    p = p || {};
+    const dep = DEP_DE_SOCIO[p.deporte] || 'Running';
+    const conds = Object.keys(CONDICIONES).map(id => id + ': ' + CONDICIONES[id].nombre + ' [' + CONDICIONES[id].etapas.map((e, i) => (i + 1) + '=' + e.nombre.replace(/^Etapa \d · /, '')).join('; ') + ']');
+    const sistema = [
+      'Sos un asistente de un club deportivo y ELEGÍS un plan de una biblioteca cerrada para un socio. No escribís el plan: elegís códigos de las listas y la biblioteca lo arma.',
+      'Respondé únicamente un objeto JSON, sin texto antes ni después, con estas claves:',
+      '"condicion": código de la lista de condiciones, o "" si no hay lesión ni condición.',
+      '"etapa": número de etapa de esa condición (0 si no hay condición). Si falta información, elegí la etapa más cuidadosa; con dolor en reposo, dolor de noche, bloqueo, fiebre o pérdida de fuerza, la etapa 1.',
+      '"deporte": el deporte habitual del socio, tal como figura en el pedido; solo si no figura, uno de la lista de deportes. La actividad principal del socio no se cambia.',
+      '"nivel": Principiante, Intermedio o Avanzado.',
+      '"dias": de 2 a 6. "semanas": de 4 a 12. "objetivo": salud, base, rendimiento o competencia.',
+      '"sesiones": una lista por día de entrenamiento (A, B, C…), cada una con 1 a 3 códigos de la lista de sesiones, de modo que los días fuertes queden separados por días suaves y el día largo vaya al final. Si elegís un deporte distinto al de la lista de sesiones, dejá "sesiones" vacío.',
+      '"motivo": una frase corta, para el profe, que explique la elección.',
+      'Usá solo códigos que figuren en las listas.',
+      '', 'CONDICIONES', conds.join('\n'), '', 'DEPORTES', DEPORTES.join(' · '), '', 'SESIONES DE ' + dep.toUpperCase() + ' (código · tipo · intensidad · nombre)', sesionesDe(dep).join('\n'),
+    ].join('\n');
+    const usuario = ['Socio: nivel ' + (p.nivel || 'sin dato') + (p.edad ? ', ' + p.edad + ' años' : '') + ', deporte habitual: ' + (p.deporte || 'sin dato') + '.',
+      'Qué necesita según el profe: «' + String(p.texto || '').slice(0, 500) + '».', p.dias ? 'Días por semana pedidos: ' + p.dias + '.' : '', p.semanas ? 'Semanas pedidas: ' + p.semanas + '.' : ''].filter(Boolean).join('\n');
+    return [{ role: 'system', content: sistema }, { role: 'user', content: usuario }];
+  }
+
+  // Lo que contestó la IA, ya revisado: lo que no existe se descarta y lo que cuida (una lesión que el texto nombra) manda sobre lo que elija la IA
+  function interpretarSeleccion(texto, p) {
+    const a = String(texto || ''), i = a.indexOf('{'), j = a.lastIndexOf('}');
+    if (i < 0 || j <= i) return null;
+    let r; try { r = JSON.parse(a.slice(i, j + 1)); } catch (e) { return null; }
+    if (!r || typeof r !== 'object') return null;
+    const reglas = recomendar(p), cond = CONDICIONES[r.condicion] ? r.condicion : '';
+    let condicion = cond, etapa = cond ? Number(r.etapa) || 1 : 0;
+    if (!cond && reglas.opciones.condicion) { condicion = reglas.opciones.condicion; etapa = reglas.opciones.etapa; }   // el texto nombra una lesión y la IA no la vio
+    const deporte = (p && DEP_DE_SOCIO[p.deporte]) || (DEPORTES.indexOf(r.deporte) >= 0 ? r.deporte : reglas.opciones.deporte);   // la actividad principal del socio manda
+    const aj = { preferidas: Array.isArray(r.sesiones) ? r.sesiones : [] };
+    if (NIVELES.indexOf(r.nivel) >= 0) aj.nivel = r.nivel; else if (p && p.nivel) aj.nivel = p.nivel;
+    if (Number(r.dias) >= 2 && Number(r.dias) <= 6) aj.dias = Number(r.dias);
+    if (Number(r.semanas) >= 4 && Number(r.semanas) <= 12) aj.semanas = Number(r.semanas);
+    if (OBJETIVOS.some(x => x[0] === r.objetivo)) aj.objetivo = r.objetivo;
+    if (!condicion && !r.deporte && !aj.preferidas.length) return null;
+    return { opciones: opcionesDe(condicion, etapa, deporte, aj), motivo: String(r.motivo || '').slice(0, 300), origen: 'ia' };
+  }
+
+  // Para la pantalla: cada condición con sus etapas y qué cambia en cada una
+  const dice = e => ({ no: 'No se corre: los días de carrera pasan a caminata y bici.', 'caminata-trote': 'Caminata y trote alternados.', suave: 'Trote continuo y suave.', libre: 'Se corre sin restricciones propias de la lesión.' }[e.running])
+    + ' Intensidad hasta ' + { suave: 'suave', media: 'media', alta: 'alta' }[e.maxIntens] + (e.maxMin ? ', sesiones de hasta ' + e.maxMin + ' minutos' : '') + '.'
+    + (e.evitar.length ? ' Se evita: ' + e.evitar.map(t => ETIQUETAS[t]).filter(Boolean).join(', ') + '.' : '');
+  function catalogo() {
+    return CND.lista().map(c => ({ id: c.id, nombre: c.nombre, zona: c.zona, resumen: CONDICIONES[c.id].resumen,
+      etapas: CONDICIONES[c.id].etapas.map((e, i) => ({ n: i + 1, nombre: e.nombre.replace(/^Etapa \d · /, ''), dice: dice(e), previa: i ? CONDICIONES[c.id].etapas[i - 1].pasa : '' })) }));
+  }
+
   function piezas() { return V.map(v => ({ id: v.id, nombre: v.nombre, deps: v.deps.slice(), rol: v.rol, tags: v.tags.slice(), nivelMin: v.nivelMin, intens: v.intens, fases: v.fases.slice(), desn: v.desn.slice(), especial: !!v.especial, origen: v.origen || '' })); }
 
-  const exportar = { armar, normalizar, titulo, EVIDENCIA, ESFUERZOS, escalaEsfuerzo, AGENDA_OPCIONES, PASOS, etiquetasDe, porcentajeEditado, facetas, listar, piezas, DEPORTES, FASES, NIVELES, OBJETIVOS, INTENSIDADES, DESNIVELES, ETIQUETAS, CONDICIONES };
+  const exportar = { FUTBOL, DEP_DE_SOCIO, opcionesDe, recomendar, mensajesSeleccion, interpretarSeleccion, catalogo, armar, normalizar, titulo, EVIDENCIA, ESFUERZOS, escalaEsfuerzo, AGENDA_OPCIONES, PASOS, etiquetasDe, porcentajeEditado, facetas, listar, piezas, DEPORTES, FASES, NIVELES, OBJETIVOS, INTENSIDADES, DESNIVELES, ETIQUETAS, CONDICIONES };
   if (typeof module !== 'undefined' && module.exports) module.exports = exportar;
   else raiz.PulsoBiblioteca = exportar;
 })(typeof window !== 'undefined' ? window : globalThis);
