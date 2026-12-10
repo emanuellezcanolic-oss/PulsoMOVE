@@ -32,7 +32,7 @@ test('reevaluación: solo Emanuel, lun/mié/vie de 8 a 12; martes nadie', () => 
 test('ingreso: 7, 12 (la ideal, primero) y 13; todos los días de semana', () => {
   const d = entorno();
   const l = ver(d, LUNES, 'ingreso').profes;
-  assert.equal(resumen(l), 'Agustina:13:00 | Emanuel:07:00 | Javier:12:00,07:00');
+  assert.equal(resumen(l), 'Agustina:13:00 | Emanuel:12:00,07:00,13:00 | Javier:12:00,07:00');
   assert.equal(l.find(x => x.nombre.startsWith('Javier')).horas[0].pref, 'p1');
   assert.equal(resumen(ver(d, MARTES, 'ingreso').profes), 'Agustina:13:00 | Javier:12:00,07:00');      // Emanuel solo lun, mié y vie
 });

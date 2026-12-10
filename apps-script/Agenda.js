@@ -19,7 +19,7 @@ const AGENDA_EXTERNOS = [{ dni: '1', nombre: 'Santiago', sede: 'bariloche', dias
 // las evaluaciones de ingreso, de 7 a 8, de 12 a 13 (la ideal) o de 13 a 14. Sin entrada para una sede o tipo: vale el horario de cada profe.
 const AGENDA_VENTANAS = { puelo: {
   ingreso: [{ profe: 'Javier Larramendy', horas: ['07:00', '12:00'], pref: ['12:00'] }, { profe: 'Agustina Ostarriecht', horas: ['13:00'] },
-    { profe: 'Emanuel Lezcano', horas: ['07:00'] }],
+    { profe: 'Emanuel Lezcano', horas: ['07:00', '12:00', '13:00'], pref: ['12:00'] }],
   reevaluacion: [{ profe: 'Emanuel Lezcano' }] } };
 const externoEnSede = (x, sede) => x.sede === sede || (x.sedes || []).indexOf(sede) >= 0;
 const externoHoras = (x, dia) => x.horasPorDia ? (x.horasPorDia[dia] || []) : x.horas;
