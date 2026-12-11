@@ -1001,6 +1001,7 @@ function bloqueIdeas(D, cuantas) {
     return `<div class="dos-columnas mis-tareas"><aside class="lado">${panelDia(hechas, delDia.length, profes)}</aside><div class="principal">
       <h1 class="titulo">${esc(tituloDia(E.hoy))} <span>·</span> hoy</h1>
       <p class="bajada">Ordenadas por prioridad. Tocá una tarea para marcarla.</p>
+      ${bannerAgendaPulso()}
       ${datos}
       <div class="filtros">${chip('pendientes', 'Pendientes')}${chip('hechas', 'Hechas')}${chip('todas', 'Todas')}
         <select data-accion="tipo" aria-label="Tipo de tarea"><option value="">Todos los tipos</option>${tipos.map(t => `<option ${E.tipo === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
@@ -1014,6 +1015,13 @@ function bloqueIdeas(D, cuantas) {
       ${bloqueEspera(enEspera)}
       ${E.dia && !E.dia.hoy.pendientes && E.filtro === 'pendientes' ? bloqueIdeas(E.dia, 3) : ''}
     </div></div>`;
+  }
+
+  // Cartel grande para recepción (Emanuel, 11/12/2026): los turnos se cargan en PulsoMOVE, no en el calendario de Google
+  function bannerAgendaPulso() {
+    if (!tiene('recepcion')) return '';
+    return `<div class="banner-agenda-pulso" role="alert"><b>📣 ¡IMPORTANTE!</b><strong>Cargá la agenda desde PulsoMOVE, <u>no</u> desde el calendario de Google.</strong>
+      <span>Reservá el turno en la solapa Calendario, con «➕ Reservar evaluación». Lo que se carga directo en Google no cuenta acá y después alguien tiene que pasarlo a mano.</span></div>`;
   }
 
   // ---------- PulsoMOVE Profes: planes a renovar (Profes.js) ----------
@@ -4429,7 +4437,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'planes' ? vistaPlanes() : E.vista === 'profes' ? vistaProfes() : E.vista === 'pmes' ? vistaMesProfe()
       : E.vista === 'pres' ? vistaResumenProfes()
       : E.vista === 'ppl' ? vistaPlanilla()
-      : E.vista === 'cal' ? PulsoCalendario.vista(E.cal, E.calSede || '', E.calDia, esc, E.calModo || 'semana', E.calOcultos || (E.calOcultos = (() => { try { const v = JSON.parse(localStorage.getItem('pulso_cal_ocultos') || '[]'); return Array.isArray(v) ? v : []; } catch (e3) { return []; } })()))
+      : E.vista === 'cal' ? bannerAgendaPulso() + PulsoCalendario.vista(E.cal, E.calSede || '', E.calDia, esc, E.calModo || 'semana', E.calOcultos || (E.calOcultos = (() => { try { const v = JSON.parse(localStorage.getItem('pulso_cal_ocultos') || '[]'); return Array.isArray(v) ? v : []; } catch (e3) { return []; } })()))
       : E.vista === 'ped' ? PulsoPedidos.vistaCoord(E.ped, E.pedForm, esc)
       : E.vista === 'combos' ? PulsoCombos.vista(E.combos, esc)
       : E.vista === 'precios' ? PulsoPrecios.vista(E.precios, esc)
