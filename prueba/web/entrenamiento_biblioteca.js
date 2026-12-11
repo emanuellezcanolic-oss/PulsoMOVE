@@ -613,7 +613,8 @@
   const sinTildes = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const DEP_DE_SOCIO = { 'Running': 'Running', 'Trail Running': 'Trail Running', 'Ciclismo de Ruta': 'Ciclismo de Ruta', 'Ciclismo MTB': 'Ciclismo MTB', 'Natación': 'Natación', 'Caminata / Trekking': 'Caminata / Trekking',
     'Spinning': 'Ciclismo de Ruta', 'Spinning / Indoor': 'Ciclismo de Ruta', 'Triatlón': 'Running', 'Duatlón': 'Running', 'Atletismo de Campo': 'Running', 'Remo': 'Caminata / Trekking', 'Esquí de Fondo': 'Caminata / Trekking',
-    'Deportes de Combate': 'Caminata / Trekking', 'Fútbol': FUTBOL, 'Rugby': FUTBOL, 'Hockey': FUTBOL, 'Basketball': FUTBOL, 'Voley': FUTBOL, 'Tenis': FUTBOL, 'Pádel': FUTBOL };
+    'Deportes de Combate': 'Caminata / Trekking', 'Handball': FUTBOL, 'Squash': FUTBOL, 'Béisbol / Sóftbol': FUTBOL, 'Patín': 'Caminata / Trekking', 'Golf': 'Caminata / Trekking', 'Gimnasia': 'Caminata / Trekking',
+    'Escalada': 'Caminata / Trekking', 'Surf / SUP': 'Caminata / Trekking', 'Kayak': 'Caminata / Trekking', 'Snowboard': 'Caminata / Trekking', 'Fútbol': FUTBOL, 'Rugby': FUTBOL, 'Hockey': FUTBOL, 'Basketball': FUTBOL, 'Voley': FUTBOL, 'Tenis': FUTBOL, 'Pádel': FUTBOL };
   // lo que dice el texto del profe o de la ficha → condición (en orden: lo más específico y lo que más cuida, primero)
   const PALABRAS = [
     ['lca', /\blca\b|cruzado/], ['menisco', /menisc/], ['isquios', /isquio|hamstring|parte (de atras|posterior) del muslo|desgarro de muslo/], ['tobillo', /esguince|torcedura|tobillo/],

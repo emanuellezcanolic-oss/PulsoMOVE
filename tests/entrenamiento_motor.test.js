@@ -467,3 +467,41 @@ test('la revisión de gimnasio no toca un plan limpio, respeta cada deporte y ta
   for (const palabra of ['sentadillas', 'estocadas', 'peso muerto', 'press banca', 'mancuernas', 'zona media', 'pliometría', 'circuito de fuerza', 'fuerza ligera', 'burpees', 'planchas', 'apoyos en banco']) assert.match(palabra, M.GIMNASIO, palabra);
   for (const bien of ['marcha activa: braceo y zancada', 'subidas fuertes', 'ritmo con fuerza en el último tramo', 'plancha de hielo', 'puente colgante', 'caminata por la costanera']) assert.doesNotMatch(bien, M.GIMNASIO, bien);
 });
+
+// ---------- Una lesión registrada manda, y los deportes de campo salen en formato ficha (11/12/2026) ----------
+test('si la ficha tiene una lesión o una cirugía, el pedido a la IA se lo dice y le pone el cuidado por encima del objetivo; sin lesión no agrega nada', async () => {
+  for (const dep of ['Running', 'Caminata / Trekking', 'Handball', 'Fútbol', 'Ciclismo MTB']) {
+    const con = hooks();
+    await M.generar('nuevo', params({ dep, sem: '4', dias: '3', atleta: atleta({ dep, lesiones: 'Reconstrucción de LCA rodilla derecha hace 2 meses' }) }), con);
+    const s = con.llamadas[0].cuerpo.messages[0].content;
+    assert.match(s, /LESIONES REGISTRADAS EN LA FICHA: «Reconstrucción de LCA rodilla derecha hace 2 meses»/, dep);
+    assert.match(s, /manda sobre el objetivo y sobre el deporte/);
+    assert.match(s, /sesiones son de caminata y pedaleo suave/);
+    for (const nada of ['', 'ninguna', 'Ninguno', 'no', '—']) {
+      const sin = hooks();
+      await M.generar('nuevo', params({ dep, sem: '4', dias: '3', atleta: atleta({ dep, lesiones: nada }) }), sin);
+      assert.doesNotMatch(sin.llamadas[0].cuerpo.messages[0].content, /LESIONES REGISTRADAS/, `${dep} «${nada}»`);
+    }
+  }
+});
+
+test('los deportes de campo piden y reciben el formato de ficha: nada de markdown, de «Foco», de fuerza ni de cierres sueltos', async () => {
+  for (const dep of ['Fútbol', 'Handball', 'Rugby', 'Hockey', 'Squash']) {
+    const h = hooks();
+    await M.generar('nuevo', params({ dep, sem: '4', dias: '3', atleta: atleta({ dep }) }), h);
+    const sis = h.llamadas[0].cuerpo.messages[0].content, usr = h.llamadas[0].cuerpo.messages[1].content;
+    assert.match(usr, /# SEMANA 1/, dep);
+    assert.match(usr, /No escribas nada después de la última semana/);
+    assert.doesNotMatch(usr, /## SEMANA|\*\*Foco|\*\*Objetivo|DISTRIBUCIÓN ENERGÉTICA|PROGRESIÓN ACWR|Zonas Personalizadas/, `${dep}: el pedido pide markdown`);
+    assert.doesNotMatch(sis, /\*\*Carga:\*\*|\*\*Entrada en calor|\*\*Parte principal|\*\*Vuelta a la calma|Fuerza funcional|Pliometría/, `${dep}: el prompt enseña el formato viejo`);
+    assert.match(sis, /FORMATO DE SALIDA/);
+  }
+  // los demás deportes tampoco piden el formato viejo
+  for (const dep of ['Running', 'Ciclismo de Ruta', 'Natación', 'Caminata / Trekking']) {
+    const h = hooks();
+    await M.generar('nuevo', params({ dep, sem: '4', dias: '3', atleta: atleta({ dep }) }), h);
+    const sis = h.llamadas[0].cuerpo.messages[0].content, usr = h.llamadas[0].cuerpo.messages[1].content;
+    assert.doesNotMatch(usr, /## SEMANA|Zonas Personalizadas|Progresión de Cargas|Formato texto por sesión/, dep);
+    assert.doesNotMatch(sis, /\*\*Carga:\*\*|\*\*Entrada en calor|\*\*Parte principal/, dep);
+  }
+});

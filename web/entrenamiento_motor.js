@@ -165,6 +165,14 @@ SIMPLICIDAD (que se pueda ejecutar sin pensar):
 }
 
 
+/* Una lesión o una cirugía registrada en la ficha manda sobre el objetivo y sobre el deporte. */
+const bloqueLesiones=l=>{
+  const t=String(l||"").trim();
+  if(t.length<3||/^(ning[uú]n[oa]?(\s+lesi[oó]n)?|no|nada|sin lesiones?|-|—|n\/a)$/i.test(t)) return "";
+  return `
+🩹 LESIONES REGISTRADAS EN LA FICHA: «${t.slice(0,300)}». Esto manda sobre el objetivo y sobre el deporte: el plan arranca con carga baja y sube solo si no hay dolor. Mientras haya una lesión o una cirugía reciente, las sesiones son de caminata y pedaleo suave; el trote llega de a poco, y las pasadas a máxima velocidad, los cambios de dirección bruscos y los saltos no entran. En BASES, el renglón OJO lleva una pauta sobre esa lesión y cuándo consultar.`;
+};
+
 /* ALCANCE. Los socios del club ya hacen su fuerza en el gimnasio, con otra aplicación y otro plan. Este generador es solo de la parte al aire libre:
    caminar, trotar, pedalear, nadar y, en deportes de cancha, la carrera con aceleraciones y cambios de dirección. Se escribe en positivo (lo que sí es el plan)
    porque una lista de lo prohibido funciona como menú; lo que se escape lo corrige GIMNASIO en código. */
@@ -959,7 +967,7 @@ async function generarPlan(modo,P,H){
   const systemPrompt = isField ? `Sos el preparador físico del club The Move Club (Argentina). Generás planes para DEPORTES DE CAMPO (fútbol, básquet, hockey, etc.). Solo el plan, sin introducciones.
 
 ${REGLA_DESTINATARIO}
-${REGLA_ALCANCE}
+${REGLA_ALCANCE}${bloqueLesiones(a&&a.lesiones)}
 ${bloqueEpoca()}
 
 ⚠️ REGLA ABSOLUTA: Este es un deporte de campo, NO running. PROHIBIDO generar series de 1000m, 2000m, ni rodajes continuos como método principal. El trabajo aeróbico se hace con pelota o en circuitos intermitentes.
@@ -978,11 +986,10 @@ TIPOS DE SESIÓN para fútbol/deportes de campo:
 • Potencia en carrera: aceleraciones, cambios de dirección y frenadas
 • Técnico-táctico: trabajo con pelota integrando estímulo físico
 
-ESTRUCTURA DE CADA SESIÓN:
-**Entrada en calor (15 min):** activación preventiva (cadera, isquios, tobillo), ejercicios de movilidad dinámica, aceleraciones progresivas 30-40m × 4-6 reps, rondo o trabajo técnico suave
-**Parte principal:** ejercicios intermitentes/explosivos según tipo de sesión, series × duración/distancia, intensidad (% vel máxima o RPE), pausa cronometrada
-**Vuelta a la calma:** trote suave 5-8 min, estiramientos específicos cuádriceps/isquios/gemelos/cadera, rodillo de masaje si hay
-**Carga:** tiempo total | RPE: X/10
+CONTENIDO DE CADA SESIÓN (va en las líneas EC, PR y AF del formato de salida):
+EC (unos 15 min): activación preventiva (cadera, isquios, tobillo), movilidad dinámica y aceleraciones progresivas de 30-40 m.
+PR: ejercicios intermitentes según el tipo de sesión, repeticiones × duración o distancia, intensidad (esfuerzo de 0 a 10 o habla) y pausa cronometrada.
+AF: trote suave de 5 a 8 minutos y estiramiento de cuádriceps, isquios, gemelos y cadera.
 
 PERIODIZACIÓN por temporada:
 - Pretemporada: base aeróbica y carrera específica (aceleraciones, SIT, HIIT intermitente, SSG)
@@ -1002,7 +1009,7 @@ ${REGLA_COMPLETITUD}`
 : `Sos el Head Coach de The Move Club (Argentina). Solo el plan, sin introducciones.
 REGLA: No inventás datos. Todo basado en ciencia validada.
 ${REGLA_DESTINATARIO}
-${REGLA_ALCANCE}
+${REGLA_ALCANCE}${bloqueLesiones(a&&a.lesiones)}
 ${bloqueEpoca()}
 
 ${isCam?"RESISTENCIA: Seiler (80/20 polarizado), Tudor-Locke (pasos y cadencia), Gabbett (ACWR 0.8-1.3).":"RESISTENCIA: Daniels (VDOT/zonas), Seiler (80/20 polarizado), Pfitzinger (volumen), Koop (trail), Friel (TSS/CTL), House-Johnston (Uphill Athlete), Gabbett (ACWR 0.8-1.3)."}
@@ -1010,9 +1017,8 @@ PERIODIZACIÓN: Microciclos Ajuste→Control→Carga→Descarga (3:1). Z1=suave 
 
 ${libBlock}
 
-ESTRUCTURA DE CADA SESIÓN:
-${isCam?"**Entrada en calor (5-10 min):** caminata lenta y movilidad de tobillos y cadera\n**Parte principal:** tiempo y ritmo (cómodo, firme o rápido), pendiente o terreno, y pasos si corresponde\n**Vuelta a la calma:** 5 min de caminata lenta + estiramiento suave":"**Entrada en calor (10-15 min):** ejercicios de técnica específicos + activación + rodaje suave\n**Parte principal:** series×distancia, intensidad (Zona + EEP), pausa cronometrada\n**Vuelta a la calma:** 1-2 km de trote muy suave + estiramientos 8-10 min"}
-**Carga:** km totales | RPE: X/10 | Zona: Z[X]
+CONTENIDO DE CADA SESIÓN (va en las líneas EC, PR y AF del formato de salida):
+${isCam?"EC (5-10 min): caminata lenta y movilidad de tobillos y cadera.\nPR: tiempo y ritmo (cómodo, firme o rápido), pendiente o terreno, y pasos si corresponde.\nAF: 5 min de caminata lenta y estiramiento suave.":"EC (10-15 min): ejercicios de técnica específicos, activación y rodaje suave.\nPR: series × distancia o tiempo, intensidad (esfuerzo de 0 a 10 o habla) y pausa cronometrada.\nAF: 5 a 10 min de movimiento muy suave y estiramiento."}
 ${isTrail?"TRAIL: incluir D+ estimado, tipo terreno, técnica subida (cadencia corta 85-90spm) y bajada (excéntrico)":""}
 
 ${FORMATO_FICHA}
@@ -1041,24 +1047,12 @@ Posición: ${posicion||"no especificada"} | Momento temporada: ${temporada}
 Días disponibles: ${dias} días/semana | Duración: ${sem} semanas${fechaStr}
 ${notas?"NOTAS: "+notas:""}
 
-Generá plan completo ${sem} semanas para ${dep}.
-⚠️ PROHIBIDO: series de 1000m, 2000m, rodajes continuos como trabajo principal.
-${entrenaSolo?"TODO el trabajo aeróbico debe ser INTERMITENTE y de ejecución INDIVIDUAL.":"TODO el trabajo aeróbico debe ser INTERMITENTE o con metodología de juego reducido."}
-
-Por cada semana:
-## SEMANA X — [Ajuste/Control/Carga/Descarga]
-**Objetivo:** [adaptación] | **Foco:** [SIT/RSS/SSG/Recuperación]
-
-Por cada día de entrenamiento:
-### [DÍA] — [SIT / RSS / HIIT / SSG / Recuperación]
-**Entrada en calor:** activación preventiva 15 min con ejercicios de técnica de fútbol
-**Parte principal:** [método Jovanovic] — N × [distancia/tiempo] al [%vel máx o RPE], pausa [tiempo] — clave: [técnica]
-**Vuelta a la calma:** trote suave 5-8 min + estiramientos musculatura específica
-**Carga:** X min | RPE: X/10
+Generá el plan completo de ${sem} semanas para ${dep}, en el formato de salida de las instrucciones: BASES una sola vez y después cada semana con sus días A, B, C…
+Cada día es una sesión con nombre propio (aceleraciones, piques, trabajo intermitente, cambios de dirección, trote suave, recuperación). ${entrenaSolo?"El trabajo aeróbico es intermitente y de ejecución individual.":"El trabajo aeróbico es intermitente o con juego reducido."}
+En la línea PR va el trabajo del día: repeticiones × distancia o tiempo, intensidad (esfuerzo de 0 a 10 o habla) y pausa.
 
 CANTIDAD EXACTA A ESCRIBIR: ${sem} semanas × ${dias} días = ${(+sem)*(+dias)} sesiones, TODAS desarrolladas por completo.
-Escribí las ${sem} semanas numeradas de "## SEMANA 1" a "## SEMANA ${sem}", sin saltear ninguna.
-Terminá con ## DISTRIBUCIÓN ENERGÉTICA y ## PROGRESIÓN ACWR.`
+Numerá las semanas de "# SEMANA 1" a "# SEMANA ${sem}", sin saltear ninguna. No escribas nada después de la última semana.`
     : `[NUEVO PLAN DE ENTRENAMIENTO PERSONALIZADO]
 ${atlInfo}
 CONFIGURACIÓN: ${dep} | Objetivo: ${obj} | ${dias} días/semana | ${sem} semanas${fechaStr} | Monitoreo: ${mon}
@@ -1067,12 +1061,11 @@ ${notas?"NOTAS DEL PROFESOR: "+notas:""}${trailNote}
 
 Generá el plan completo semana a semana. Microciclos: Ajuste (sem 1-2) → Control → Carga → Descarga, luego nuevo bloque con +5-8% volumen.
 
-IMPORTANTE: NO uses tablas. Formato texto por sesión. Cada sesión: Entrada en calor / Parte principal / Vuelta a la calma / Carga + RPE.
+IMPORTANTE: usá el formato de salida de las instrucciones, sin tablas: cada día con sus líneas DIA, EC, PR, NOTA, ALT y AF.
 El fondo largo va siempre el ${fondoDia} y es la sesión de mayor volumen de la semana.
 
 CANTIDAD EXACTA A ESCRIBIR: ${sem} semanas × ${dias} días = ${(+sem)*(+dias)} sesiones de entrenamiento, TODAS desarrolladas por completo.
-Escribí las ${sem} semanas numeradas de "## SEMANA 1" a "## SEMANA ${sem}", sin saltear ninguna.
-Terminá con Zonas Personalizadas y Progresión de Cargas.`;
+Numerá las semanas de "# SEMANA 1" a "# SEMANA ${sem}", sin saltear ninguna. No escribas nada después de la última semana.`;
 
     userPrompt = isField
       ? (atlInfo + "\n" + fieldUserNote)
@@ -1094,7 +1087,7 @@ INSTRUCCIONES:
 - Aumentá la complejidad de las sesiones (más series, menor recuperación, mayor intensidad)
 - Mantené la estructura: Ajuste→Control→Carga→Descarga
 - ${isTrail?"Para trail: incrementá D+ gradualmente, introducir terrenos más técnicos":"Para running: introducir más trabajo Z3-Z4 en semanas de carga"}
-- NO uses tablas. Formato texto: DÍA A / DÍA B / FONDO (${fondoDia}), con Entrada en calor / Parte principal / Vuelta a la calma / Carga por cada sesión.`;
+- Mismo formato de salida de las instrucciones, sin tablas: días A, B, C… con sus líneas DIA, EC, PR, NOTA, ALT y AF (el fondo largo va el ${fondoDia}).`;
   }
   else if(modo==="lesion"){
     const dolor=(P.lesion&&P.lesion.detalle)||"dolor no especificado";

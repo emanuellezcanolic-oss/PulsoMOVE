@@ -791,3 +791,22 @@ test('cada escalón arma un plan de la duración que corresponde, y las tres les
   assert.equal(B.opcionesDe('', 0, 'Natación').semanas, 8);
   assert.equal(B.opcionesDe('menisco', 99, 'Running').etapa, 4, 'la etapa se acota');
 });
+
+test('todos los deportes que ofrece el formulario tienen un equivalente en la biblioteca, para poder armar un plan de lesión', () => {
+  const fs = require('fs'), path = require('path');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'web', 'entrenamiento.js'), 'utf8');
+  const lista = nombre => [...new RegExp('const ' + nombre + " = \\[([^\\]]+)\\]").exec(src)[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
+  const deportes = lista('DEP_RES').concat(lista('DEP_CAMPO'));
+  assert.ok(deportes.length >= 25, String(deportes.length));
+  for (const d of deportes) assert.ok(B.DEP_DE_SOCIO[d] && B.DEPORTES.includes(B.DEP_DE_SOCIO[d]), `«${d}» no tiene equivalente en la biblioteca`);
+  for (const d of ['Handball', 'Squash', 'Fútbol', 'Rugby']) assert.equal(B.DEP_DE_SOCIO[d], FUT);
+  for (const d of ['Golf', 'Escalada', 'Surf / SUP', 'Kayak', 'Snowboard', 'Gimnasia', 'Patín']) assert.equal(B.DEP_DE_SOCIO[d], 'Caminata / Trekking', d);
+  // una lesión con cualquiera de ellos arma un plan válido, sin jerga ni gimnasio
+  for (const d of deportes) {
+    const o = B.recomendar({ texto: 'reconstrucción de LCA', deporte: d, nivel: 'Intermedio' }).opciones;
+    assert.equal(o.condicion, 'lca'); assert.equal(o.etapa, 1);
+    const { r } = armar(o);
+    assert.ok(r.sesiones.every(s => !s.tags.includes('impacto') && !s.tags.includes('cambios') && !s.tags.includes('sprint')), `${d}: LCA etapa 1 no corre`);
+    assert.ok(!PROHIBIDO.test(r.txt), d);
+  }
+});
