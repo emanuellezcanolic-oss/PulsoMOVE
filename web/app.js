@@ -1277,16 +1277,24 @@ function bloqueIdeas(D, cuantas) {
   // "¿Cómo viene Fulano?": socios de la Planilla con el plan vencido y sin renovar. Le llega al profe y a la recepción de la sede;
   // si uno responde, desaparece para el otro. No es una tarea: no cuenta en el cumplimiento.
   const AVISO_MAX_VISIBLES = 5;
-  const AVISO_BOTONES = [['renueva', '🔄 Renueva', 'verde'], ['vacaciones', '🌴 Está de vacaciones', 'claro'], ['no_vuelve', '👋 No vuelve', 'claro'], ['no_se', '🤔 Todavía no sé', 'claro']];
+  const AVISO_BOTONES = [['renueva', '🔄 Renueva', 'verde'], ['vacaciones', '🌴 Está de vacaciones', 'claro'], ['lesion', '🩹 Se lesionó', 'claro'], ['enfermo', '🤒 Está enfermo', 'claro'],
+    ['no_vuelve', '👋 No vuelve', 'claro'], ['sin_respuesta', '📵 Le escribí, no contestó', 'claro'], ['no_se', '🤔 Todavía no sé', 'claro']];
+  // «¿Le ofreciste kinesiología?» (Emanuel, 11/12/2026): se pregunta al contar una lesión y vuelve hasta que se conteste
+  const KINE_BOTONES = [['si', '✅ Sí, se la ofrecí', 'verde'], ['ya_la_hace', '💪 Ya hace kinesiología', 'claro'], ['no_corresponde', '🚫 No corresponde', 'claro'], ['no_todavia', '⏳ Todavía no', 'claro']];
+  const TEXTO_KINE = { si: 'se le ofreció kinesiología', ya_la_hace: 'ya hace kinesiología', no_corresponde: 'kinesiología no corresponde', no_todavia: 'falta ofrecerle kinesiología' };
   const textoRespuestaAviso = h => ({ renueva: '🔄 Renueva' + (h.hasta ? ' el ' + ddmm(h.hasta) : ''), vacaciones: '🌴 Vacaciones' + (h.hasta ? ' hasta el ' + ddmm(h.hasta) : ''),
-    vacaciones_pedida: '🌴 Pidió cargar vacaciones' + (h.hasta ? ' hasta el ' + ddmm(h.hasta) : ''), no_vuelve: '👋 No vuelve' + (h.nota ? ': ' + h.nota : ''), no_se: '🤔 Todavía no sabe' + (h.nota ? ': ' + h.nota : '') }[h.respuesta] || h.respuesta);
+    vacaciones_pedida: '🌴 Pidió cargar vacaciones' + (h.hasta ? ' hasta el ' + ddmm(h.hasta) : ''), no_vuelve: '👋 No vuelve' + (h.nota ? ': ' + h.nota : ''), no_se: '🤔 Todavía no sabe' + (h.nota ? ': ' + h.nota : ''),
+    lesion: '🩹 Se lesionó' + (h.kine ? ' (' + TEXTO_KINE[h.kine] + ')' : '') + (h.nota ? ': ' + h.nota : ''), kine: '🩹 Kinesiología: ' + (TEXTO_KINE[h.kine] || ''), enfermo: '🤒 Está enfermo' + (h.nota ? ': ' + h.nota : ''),
+    sin_respuesta: '📵 Le escribieron y no contestó' + (h.nota ? ': ' + h.nota : '') }[h.respuesta] || h.respuesta);
 
   function tarjetaAviso(a, src) {
     const meta = [a.profe ? 'Profe: ' + a.profe : '', SEDES[a.sede] || ''].filter(Boolean).join(' · ');
     return `<article class="aviso-cond${a.dias >= 1 ? ' insiste' : ''}">
       <b class="aviso-titulo">${esc(a.titulo)}</b>${meta ? `<span class="aviso-meta">${esc(meta)}</span>` : ''}
       ${a.lineas.map(l => `<p>${esc(l)}</p>`).join('')}
-      <div class="aviso-botones">${AVISO_BOTONES.map(([r, t, c]) => `<button class="boton ${c}" data-accion="aviso-resp" data-s="${esc(a.socio_id)}" data-r="${r}" data-src="${src}">${t}</button>`).join('')}</div>
+      <div class="aviso-botones">${a.kine_pendiente
+        ? KINE_BOTONES.map(([k, t, c]) => `<button class="boton ${c}" data-accion="aviso-kine" data-s="${esc(a.socio_id)}" data-k="${k}" data-src="${src}">${t}</button>`).join('')
+        : AVISO_BOTONES.map(([r, t, c]) => `<button class="boton ${c}" data-accion="aviso-resp" data-s="${esc(a.socio_id)}" data-r="${r}" data-src="${src}">${t}</button>`).join('')}</div>
     </article>`;
   }
 
@@ -1297,6 +1305,23 @@ function bloqueIdeas(D, cuantas) {
       <p class="aclara">Estos socios ya cumplieron su plan y todavía no renovaron. Con lo que nos cuentes los acompañamos mejor. Si lo responde otra persona, desaparece para todos.</p>
       ${vis.map(a => tarjetaAviso(a, src)).join('')}
       ${resto.length ? `<details class="catalogo"><summary>Ver ${resto.length} más</summary>${resto.map(a => tarjetaAviso(a, src)).join('')}</details>` : ''}</section>`;
+  }
+
+  // El profe no responde «¿Cómo siguen?»: lo hace recepción. Acá ve, en chico, lo que fueron contando de sus socios (Emanuel, 11/12/2026).
+  const textoSeguimiento = x => {
+    const r = x.respuesta;
+    if (!r) return 'Recepción todavía no lo consultó';
+    const q = x.quien ? ' · ' + x.quien : '';
+    const t = { renueva: '🔄 Renueva' + (x.hasta ? ' el ' + ddmm(x.hasta) : ''), vacaciones: '🌴 De vacaciones' + (x.hasta ? ' hasta el ' + ddmm(x.hasta) : ''), vacaciones_pedida: '🌴 De vacaciones' + (x.hasta ? ' hasta el ' + ddmm(x.hasta) : ''),
+      no_vuelve: '👋 No vuelve' + (x.nota ? ': ' + x.nota : ''), no_se: '🤔 Todavía no se sabe', sin_respuesta: '📵 Le escribieron, no contestó',
+      lesion: '🩹 Se lesionó' + (x.kine ? ' · ' + TEXTO_KINE[x.kine] : '') + (x.nota ? ': ' + x.nota : ''), enfermo: '🤒 Está enfermo' + (x.nota ? ': ' + x.nota : '') }[r] || r;
+    return t + q;
+  };
+  function bloqueSeguimientoProfe(lista) {
+    if (!lista || !lista.length) return '';
+    return `<details class="seguimiento-profe"><summary>💬 Cómo siguen tus socios con el plan vencido <span class="cuenta">${lista.length}</span></summary>
+      <p class="aclara">Lo cuenta recepción. Acá solo lo ves, para estar al tanto.</p>
+      <ul>${lista.map(x => `<li><b>${esc(x.nombre)}</b> <span>${esc(textoSeguimiento(x))}</span></li>`).join('')}</ul></details>`;
   }
 
   function avisoActual(src, id) {
@@ -1317,6 +1342,14 @@ function bloqueIdeas(D, cuantas) {
       no_vuelve: `<h3 class="sin-mayus">👋 ${esc(a.nombre)} no vuelve</h3>
         <label class="campo">Motivo <span class="opcional">(opcional)</span><textarea name="nota" maxlength="200" placeholder="Lo que nos contó"></textarea></label>
         <p class="aclara" style="margin:0">Queda anotado en su ficha. Si no renueva, a los 7 días pasa a baja solo, como siempre.</p>`,
+      lesion: `<h3 class="sin-mayus">🩹 ${esc(a.nombre)} se lesionó</h3>
+        <fieldset class="campo" style="border:0;padding:0;margin:0"><legend>¿Le ofreciste kinesiología?</legend>
+          ${KINE_BOTONES.map(([k, t]) => `<label style="display:block;margin:4px 0"><input type="radio" name="kine" value="${k}" required> ${t.replace(/^\S+\s/, '')}</label>`).join('')}</fieldset>
+        <label class="campo">Qué te contó <span class="opcional">(opcional)</span><textarea name="nota" maxlength="200" placeholder="Lo que nos contó"></textarea></label>
+        <p class="aclara" style="margin:0">Si todavía no se la ofreciste, te lo volvemos a preguntar hasta que contestes.</p>`,
+      enfermo: `<h3 class="sin-mayus">🤒 ${esc(a.nombre)} está enfermo</h3>
+        <label class="campo">Qué te contó <span class="opcional">(opcional)</span><textarea name="nota" maxlength="200" placeholder="Lo que nos contó"></textarea></label>
+        <p class="aclara" style="margin:0">Queda anotado. En una semana te lo volvemos a preguntar.</p>`,
     }[respuesta];
     dialogo(`<form class="marca-form" style="border:0;padding:0">${cuerpo}
         <div class="botones"><button class="boton verde">Guardar</button><button type="button" class="boton claro" data-cerrar>Cancelar</button></div></form>`, d => {
@@ -1326,9 +1359,10 @@ function bloqueIdeas(D, cuantas) {
         ev.preventDefault();
         const campo = n => { const x = form.querySelector('[name=' + n + ']'); return x ? String(x.value || '').trim() : ''; };
         const datos = { socio_id: a.socio_id, respuesta: respuesta };
-        if (respuesta !== 'no_vuelve') datos.fecha = campo('fecha');
-        else datos.nota = campo('nota');
-        if (respuesta !== 'no_vuelve' && !datos.fecha) { aviso(PulsoApi.mensaje(respuesta === 'renueva' ? 'aviso_sin_fecha' : 'vac_sin_vuelta'), true); return; }
+        const conNota = ['no_vuelve', 'lesion', 'enfermo'].indexOf(respuesta) >= 0;
+        if (!conNota) datos.fecha = campo('fecha'); else datos.nota = campo('nota');
+        if (respuesta === 'lesion') { const k = form.querySelector('[name=kine]:checked'); datos.kine = k ? k.value : ''; if (!datos.kine) { aviso(PulsoApi.mensaje('aviso_sin_kine'), true); return; } }
+        if (!conNota && !datos.fecha) { aviso(PulsoApi.mensaje(respuesta === 'renueva' ? 'aviso_sin_fecha' : 'vac_sin_vuelta'), true); return; }
         const btn = form.querySelector('button.verde');
         btn.disabled = true;
         try { await enviarAviso(datos, src, a); d.close(); } catch (e) { btn.disabled = false; falla(e); }
@@ -1344,7 +1378,10 @@ function bloqueIdeas(D, cuantas) {
     if (r.ya_respondido) aviso(`Ya lo contó ${r.ya_respondido.quien || 'otra persona'}: gracias igual. 💛`);
     else aviso({ renueva: `🔄 Anotado: ${a.nombre} renueva el ${ddmm(datos.fecha)}. Ese día lo volvemos a mirar.`,
       vacaciones: r.registrada === 'vacaciones_pedida' ? '🌴 Listo: le avisamos a recepción para que cargue las vacaciones.' : `🌴 Vacaciones cargadas hasta el ${ddmm(datos.fecha)}.`,
-      no_vuelve: '👋 Anotado en su ficha. Gracias por contarnos.', no_se: '🤔 Sin problema: te lo volvemos a preguntar el próximo día hábil.' }[datos.respuesta]);
+      no_vuelve: '👋 Anotado en su ficha. Gracias por contarnos.', no_se: '🤔 Sin problema: te lo volvemos a preguntar el próximo día hábil.',
+      lesion: datos.kine === 'no_todavia' ? '🩹 Anotado. Te vuelvo a preguntar por la kinesiología hasta que se la ofrezcas.' : '🩹 Anotado en su ficha. Gracias por contarnos.',
+      kine: datos.kine === 'no_todavia' ? '⏳ Dale, te lo vuelvo a preguntar.' : '🩹 Anotado: ' + TEXTO_KINE[datos.kine] + '.',
+      enfermo: '🤒 Anotado. En una semana te lo volvemos a preguntar.', sin_respuesta: '📵 Anotado: te lo volvemos a preguntar el próximo día hábil.' }[datos.respuesta]);
     E.pl = null;
     if (src === 'pl') cargarVista(); else render();
     // «No vuelve» es una baja: recepción puede ofrecerle el lugar a alguien de la lista de espera
@@ -1659,7 +1696,7 @@ function bloqueIdeas(D, cuantas) {
       <h1 class="titulo">${esc(tituloDia(E.planes.hoy))} <span>·</span> tus planes</h1>
       ${bandaTurnosProfe()}
       ${bloqueAvisosDueno(M.avisos_dueno)}
-      ${bloqueAvisosCondicion(M.avisos_condicion, 'planes')}
+      ${bloqueSeguimientoProfe(M.seguimiento_socios)}
       ${bloqueSinObjetivo(M)}
       ${avisoCubrir(M)}
       ${avisoSabado(M)}
@@ -5315,10 +5352,16 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     else if (a === 'aviso-resp') {
       const av = avisoActual(el.dataset.src, el.dataset.s), r = el.dataset.r;
       if (!av) return;
-      if (r === 'no_se') {
+      if (r === 'no_se' || r === 'sin_respuesta') {
         el.disabled = true;
-        try { await enviarAviso({ socio_id: av.socio_id, respuesta: 'no_se' }, el.dataset.src, av); } catch (e) { el.disabled = false; falla(e); }
+        try { await enviarAviso({ socio_id: av.socio_id, respuesta: r }, el.dataset.src, av); } catch (e) { el.disabled = false; falla(e); }
       } else dialogoAviso(av, r, el.dataset.src);
+    }
+    else if (a === 'aviso-kine') {
+      const av = avisoActual(el.dataset.src, el.dataset.s);
+      if (!av) return;
+      el.disabled = true;
+      try { await enviarAviso({ socio_id: av.socio_id, respuesta: 'kine', kine: el.dataset.k }, el.dataset.src, av); } catch (e) { el.disabled = false; falla(e); }
     }
     else if (a === 'aviso-dueno') {
       const av = (((E.planes || {}).mio || {}).avisos_dueno || []).find(x => x.id === el.dataset.id);

@@ -3,7 +3,7 @@
   const CLAVE_SESION = 'pulso_sesion';
   const CLAVE_COLA = 'pulso_cola';
   // Errores que no se arreglan reintentando: la marca se descarta y se avisa
-  const DEFINITIVOS = ['prohibido', 'no_existe', 'datos_invalidos', 'ya_pedida', 'sin_recepcion', 'ya_avisado', 'ya_anotado', 'sin_lugar', 'turno_repetido', 'vac_solo_recepcion', 'vac_sin_vuelta', 'vac_vencida', 'vac_larga', 'aviso_sin_fecha', 'aviso_fecha_lejos', 'celular_invalido', 'espera_semana', 'espera_baja_pedida', 'espera_oferta_activa', 'espera_tope_beneficio', 'espera_sin_lugar', 'espera_nombre_incompleto', 'espera_sin_franja', 'pendiente_sin_profe', 'pendiente_sin_motivo', 'liquidada', 'periodo_abierto', 'mejora_corta', 'mejora_tope'];
+  const DEFINITIVOS = ['prohibido', 'no_existe', 'datos_invalidos', 'ya_pedida', 'sin_recepcion', 'ya_avisado', 'ya_anotado', 'sin_lugar', 'turno_repetido', 'vac_solo_recepcion', 'vac_sin_vuelta', 'vac_vencida', 'vac_larga', 'aviso_sin_fecha', 'aviso_fecha_lejos', 'aviso_sin_kine', 'celular_invalido', 'espera_semana', 'espera_baja_pedida', 'espera_oferta_activa', 'espera_tope_beneficio', 'espera_sin_lugar', 'espera_nombre_incompleto', 'espera_sin_franja', 'pendiente_sin_profe', 'pendiente_sin_motivo', 'liquidada', 'periodo_abierto', 'mejora_corta', 'mejora_tope'];
   // "ocupado" garantiza que el pedido no se hizo, así que repetirlo es seguro aunque guarde datos.
   const ESPERAS_OCUPADO = [3000, 8000];
   const LIMITE_MS = 90000;   // el servidor espera su turno hasta 20 s; más que esto ya es un pedido colgado
@@ -26,6 +26,7 @@
     vac_sin_vuelta: 'Para cargar vacaciones hace falta la fecha de vuelta.',
     vac_vencida: 'Las vacaciones se cargan hasta 7 días después del vencimiento. Ya pasó ese plazo: si no renueva, cuenta como baja.',
     vac_larga: 'Las vacaciones son de 60 días como máximo desde que vence la membresía. Elegí una fecha de vuelta más cercana.',
+    aviso_sin_kine: 'Contanos si le ofreciste kinesiología al socio lesionado.',
     aviso_sin_fecha: 'Poné la fecha en que va a renovar así lo volvemos a mirar ese día.',
     aviso_fecha_lejos: 'La fecha de renovación puede ser hasta 10 días desde hoy. Si es más lejos, tocá "Todavía no sé" y lo volvemos a mirar.',
     nombre_incompleto: 'Falta el apellido: anotá nombre y apellido (al menos dos palabras).',
