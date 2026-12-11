@@ -24,10 +24,11 @@
     if (d.length === 12) {
       if (d.slice(4, 6) === '15') d = d.slice(0, 4) + d.slice(6);
       else if (d.slice(3, 5) === '15') d = d.slice(0, 3) + d.slice(5);
+      else if (d.slice(0, 2) === '11' && d.slice(2, 4) === '15') d = d.slice(0, 2) + d.slice(4);
     }
     if (d.length === 8 && d.slice(0, 2) === '15') d = '2944' + d.slice(2);
     if (d.length === 6) d = '2944' + d;
-    return d.length === 10 && /^[23]/.test(d);
+    return d.length === 10 && /^(11|[23])/.test(d);
   }
   const nombreCompleto = s => String(s || '').trim().split(/\s+/).filter(x => /[a-zA-ZÀ-ÿ]/.test(x)).length >= 2;
   // Qué falta para poder guardar (alta y edición). `campos`: solo lo que se va a mandar.

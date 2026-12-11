@@ -37,7 +37,7 @@ function acwrBadge(a){
   if(v<=1.5)return`<span class="badge bo">ACWR:${v.toFixed(2)}</span>`;
   return`<span class="badge br">ACWR:${v.toFixed(2)}</span>`;
 }
-const FIELD_SPORTS=["Fútbol","Rugby","Hockey","Basketball","Tenis","Voley","Pádel","Atletismo de Campo","Deportes de Combate"];
+const FIELD_SPORTS=["Fútbol","Rugby","Hockey","Basketball","Tenis","Voley","Pádel","Atletismo de Campo","Deportes de Combate","Handball", "Squash", "Golf", "Béisbol / Sóftbol", "Patín", "Gimnasia", "Escalada", "Surf / SUP", "Kayak", "Snowboard"];
 function isFieldSport(d){return FIELD_SPORTS.some(s=>d&&d.startsWith(s.split(" ")[0]));}
 const GROQ_MODEL_PREF=["llama-3.3-70b-versatile","llama-3.1-70b-versatile","moonshotai/kimi-k2-instruct-0905","moonshotai/kimi-k2-instruct","openai/gpt-oss-120b","meta-llama/llama-4-maverick-17b-128e-instruct","deepseek-r1-distill-llama-70b","qwen/qwen3-32b","meta-llama/llama-4-scout-17b-16e-instruct","openai/gpt-oss-20b","llama-3.1-8b-instant","gemma2-9b-it"];
 /* modelos que no sirven para generar texto (audio, imagen, moderación) */

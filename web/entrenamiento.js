@@ -5,7 +5,7 @@
 // Todo lo que se dibuja desde datos pasa por esc(): las fichas y los planes los comparte todo el equipo.
 (function (raiz) {
   const DEP_RES = ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Triatlón', 'Duatlón', 'Remo', 'Esquí de Fondo', 'Spinning / Indoor', 'Caminata / Trekking'];
-  const DEP_CAMPO = ['Fútbol', 'Rugby', 'Hockey', 'Basketball', 'Tenis', 'Voley', 'Pádel', 'Atletismo de Campo', 'Deportes de Combate'];
+  const DEP_CAMPO = ['Fútbol', 'Rugby', 'Hockey', 'Basketball', 'Tenis', 'Voley', 'Pádel', 'Atletismo de Campo', 'Deportes de Combate', 'Handball', 'Squash', 'Golf', 'Béisbol / Sóftbol', 'Patín', 'Gimnasia', 'Escalada', 'Surf / SUP', 'Kayak', 'Snowboard'];
   const NIVELES = ['Principiante', 'Intermedio', 'Avanzado', 'Competitivo', 'Élite'];
   const OBJ = [
     ['Deportes de campo', ['Pretemporada — Base física', 'En temporada — Mantenimiento y rendimiento', 'Período competitivo — Pico de forma', 'Postemporada — Recuperación activa', 'Mejorar potencia y explosividad', 'Mejorar velocidad y aceleración (sprint)', 'Prevención de lesiones']],

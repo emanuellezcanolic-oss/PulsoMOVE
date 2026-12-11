@@ -41,7 +41,10 @@ test('celulares: formatos mezclados van al formato de WhatsApp y lo inválido qu
   assert.equal(c('2,944E+9'), '');
   assert.equal(c(''), '');
   assert.equal(c('12345'), '');
-  assert.equal(c('1112345678'), '');   // no empieza con 2 o 3
+  assert.equal(c('1255551234'), '');   // área inexistente
+  assert.equal(c('11 5555-1234'), '5491155551234');   // Buenos Aires
+  assert.equal(c('011 15 5555 1234'), '5491155551234');
+  assert.equal(c('+54 9 351 412-3456'), '5493514123456');
 });
 
 test('franjas: sale del texto libre del horario', () => {
@@ -552,7 +555,7 @@ test('re-sincronizar: si la tocaron en la app (historial o estado posterior a la
 test('pantalla: el celular y los datos obligatorios se chequean igual que en el servidor', () => {
   require('../web/espera.js');
   const W = globalThis.PulsoEspera;
-  ['2944 12-3456', '+54 9 2944 123456', '0294415123456', '15123456', '123456', '', '2,944E+9', '12345', '1112345678'].forEach(c => assert.equal(W.celularValido(c), !!L.leNormalizarCelular(c), c));
+  ['2944 12-3456', '+54 9 2944 123456', '0294415123456', '15123456', '123456', '', '2,944E+9', '12345', '1112345678', '11 5555-1234', '1255551234'].forEach(c => assert.equal(W.celularValido(c), !!L.leNormalizarCelular(c), c));
   assert.deepEqual(W.faltanParaGuardar({ nombre: 'Ana', celular: '1', franjas: '' }), ['nombre', 'celular', 'franja']);
   assert.deepEqual(W.faltanParaGuardar({ nombre: 'Ana Inventada', celular: '2944123456', franjas: 'tarde' }), []);
   assert.deepEqual(W.faltanParaGuardar({ observaciones: 'x' }), []);   // en la edición se chequea solo lo que se cambia

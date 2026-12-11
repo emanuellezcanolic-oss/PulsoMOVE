@@ -587,6 +587,33 @@ function ventasLargasDe(usuario, usuarios, deps) {
   };
 }
 
+// Lo que se le acreditó a cada recepcionista en el mes, con nombre y apellido del socio y en qué está (Emanuel, 10/12/2026):
+// socios nuevos y planes de 3 meses o más. Sale de las mismas filas que suman a «Mi mes»; lo que espera confirmación se marca aparte.
+function ventasAcreditadasDe(dni, mes, filas, usuarios) {
+  const nombre = d => (usuarios.find(u => u.dni === d) || {}).nombre || '';
+  const out = { nuevos: [], largos: [] };
+  filas.filter(v => String(v.fecha).indexOf(mes) === 0 && String(v.fecha) >= INICIO_VENTAS).forEach(v => {
+    const dueno = v.estado === 'asignada' ? v.dni_vendio : v.dni_cobro;
+    let e = null;
+    if (dueno === dni) {
+      if (v.estado === 'pedida') e = { cuenta: true, espera: true, texto: 'esperando confirmación · la pidió ' + (nombre(v.pide_dni) || 'otra persona') };
+      else if (v.estado === 'disputa') e = { cuenta: true, espera: true, texto: 'en disputa · decide coordinación' };
+      else e = { cuenta: true, espera: false, texto: 'acreditada' };
+    } else if ((v.estado === 'pedida' || v.estado === 'disputa') && v.pide_dni === dni) {
+      e = { cuenta: false, espera: true, texto: v.estado === 'pedida' ? 'esperando confirmación de ' + (nombre(v.responde_dni) || 'quien cobró') : 'esperando confirmación · decide coordinación' };
+    } else if (v.estado === 'asignada' && v.dni_cobro === dni) {
+      e = { cuenta: false, espera: false, texto: 'se acreditó a ' + (nombre(v.dni_vendio) || 'otra persona') };
+    }
+    if (!e) return;
+    const fila = { fecha: v.fecha, socio: v.socio_nombre, plan: v.plan, cuenta: e.cuenta, espera: e.espera, estado: e.texto };
+    if (v.tipo === 'nuevo') out.nuevos.push(fila);
+    if (v.largo !== 'no') out.largos.push(fila);
+  });
+  const orden = (a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(a.socio).localeCompare(String(b.socio));
+  out.nuevos.sort(orden); out.largos.sort(orden);
+  return out;
+}
+
 function ventasLargasDeSede(usuario, usuarios, sede, deps) {
   if (!tieneRol(usuario, 'admin') && !tieneRol(usuario, 'coordinador')) return [];
   const nombre = dni => (usuarios.find(u => u.dni === dni) || {}).nombre || '';
@@ -1489,7 +1516,7 @@ function respaldo(req, deps) {
   exigirClave(req, deps);
   const usuarios = deps.repo.leer('usuarios').map(u => { const c = Object.assign({}, u); delete c.pin_hash; delete c.sal; return c; });
   const out = { usuarios: usuarios };
-  ['tareas', 'registro', 'garantia', 'actividad', 'rendimiento', 'objetivos', 'cierres', 'profes', 'fichajes', 'reservas_qr', 'avisos', 'uso', 'agenda', 'agenda_franjas', 'agenda_bloqueos', 'beneficios', 'stock', 'ventas', 'ventas_largas', 'ocupacion', 'proximas', 'liquidacion', 'liq_qr', 'coberturas', 'consulta_estado', 'pases', 'aviso_condicion', 'aviso_dueno', 'liqpro', 'liqpro_mov', 'liqpro_sesiones', 'permisos', 'lectura', 'uso_config', 'mejoras'].forEach(h => { out[h] = deps.repo.leer(h); });
+  ['tareas', 'registro', 'garantia', 'actividad', 'rendimiento', 'objetivos', 'cierres', 'profes', 'fichajes', 'reservas_qr', 'avisos', 'uso', 'agenda', 'agenda_franjas', 'agenda_bloqueos', 'profe_horarios', 'beneficios', 'stock', 'ventas', 'ventas_largas', 'ocupacion', 'proximas', 'liquidacion', 'liq_qr', 'coberturas', 'consulta_estado', 'pases', 'aviso_condicion', 'aviso_dueno', 'liqpro', 'liqpro_mov', 'liqpro_sesiones', 'permisos', 'lectura', 'uso_config', 'mejoras'].forEach(h => { out[h] = deps.repo.leer(h); });
   return out;
 }
 
@@ -1545,7 +1572,7 @@ function vistaRendimiento(req, deps) {
     const puntaje = puntuar(valores, propios);
     const puntos = calcularPuntos(valores);
     if (!coordina) SOLO_COORDINACION.forEach(k => { delete valores[k]; });
-    const out = { dni: u.dni, nombre: u.nombre, turno: u.turno, sede: u.sede, valores: valores, puntaje: puntaje, puntos: puntos, serie: serieTareas(u.dni, mes, tareas), ventas_dias: ventasDePersona(u.dni, mes, coordina, filasVentas), nuevos_meses: liqNuevosPorMes(u.dni, filasLiq, filasVentas, deps.hoy().slice(0, 7)), escalon: liqEscalon(u, mes, deps.hoy(), filasLiq, liqNuevosDeCajas(filasVentas, u.dni, mes) != null ? liqNuevosDeCajas(filasVentas, u.dni, mes) : (valores.nuevos == null ? null : Number(valores.nuevos))) };
+    const out = { dni: u.dni, nombre: u.nombre, turno: u.turno, sede: u.sede, valores: valores, puntaje: puntaje, puntos: puntos, serie: serieTareas(u.dni, mes, tareas), ventas_acreditadas: tieneRol(u, 'recepcion') ? ventasAcreditadasDe(u.dni, mes, filasLargas, usuarios) : null, ventas_dias: ventasDePersona(u.dni, mes, coordina, filasVentas), nuevos_meses: liqNuevosPorMes(u.dni, filasLiq, filasVentas, deps.hoy().slice(0, 7)), escalon: liqEscalon(u, mes, deps.hoy(), filasLiq, liqNuevosDeCajas(filasVentas, u.dni, mes) != null ? liqNuevosDeCajas(filasVentas, u.dni, mes) : (valores.nuevos == null ? null : Number(valores.nuevos))) };
     if (veUso(usuario)) {
       out.tiempos = tiemposDe(u.dni, mes, registro, u.hora_fin);
       out.uso = usoDelMes(u, mes, filasUso, registro, deps);

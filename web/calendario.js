@@ -24,7 +24,7 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
     const reservar = C.puede_reservar && habil && enAgenda && f >= C.hoy;
     if (!lista.length && !reservar) return '';
     const boton = (t, e, txt) => `<button class="boton claro cal-mini" data-accion="cal-estado" data-id="${esc(t.id)}" data-e="${e}" data-socio="${esc(t.socio)}">${txt}</button>`;
-    const filas = lista.map(t => `<li class="cal-turno"><span><b>${esc(t.hora)}</b> ${esc(t.socio)} · ${TIPOS[t.tipo] || esc(t.tipo)} · ${esc(t.profe)}${t.nota ? ' · ' + esc(t.nota) : ''} ${ESTADOS[t.estado] || ''}</span>${
+    const filas = lista.map(t => `<li class="cal-turno"><span><b>${esc(t.hora)}</b> ${esc(t.socio)} · ${TIPOS[t.tipo] || esc(t.tipo)} · ${esc(t.profe)}${t.nota ? ' · ' + esc(t.nota) : ''}${t.agendo ? ' · agendó ' + esc(t.agendo.split(' ')[0]) : ''} ${ESTADOS[t.estado] || ''}</span>${
       !(C.puede_reservar || t.mio) ? '' : t.estado === 'agendado'
         ? `<span class="cal-acciones">${f <= C.hoy ? boton(t, 'hecho', 'Hecho') + boton(t, 'no_vino', 'No vino') : ''}${C.puede_reservar ? boton(t, 'cancelado', 'Cancelar') : ''}</span>`
         : `<span class="cal-acciones">${boton(t, 'agendado', 'Deshacer')}</span>`}</li>`).join('');
@@ -126,7 +126,7 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
     const top = (e.ini - h0 * 60) * PX / 60, alto = Math.max((e.fin - e.ini) * PX / 60 - 2, 20);
     const ancho = 100 / e.cols;
     const estado = t.estado === 'hecho' ? ' cal-ev-hecho' : t.estado === 'no_vino' ? ' cal-ev-nov' : '';
-    return `<button class="cal-ev${estado}" data-accion="cal-evento" data-id="${esc(t.id)}" style="top:${top}px;height:${alto}px;left:calc(${e.col * ancho}% + 1px);width:calc(${ancho}% - 3px);background:${color}" title="${esc(t.hora + ' ' + t.socio + ' · ' + (TIPOS[t.tipo] || t.tipo) + ' · ' + t.profe)}"><b>${esc(t.hora)}</b> ${esc(t.socio)}<span>${TIPOS[t.tipo] || esc(t.tipo)}${conProfe ? ' · ' + esc(String(t.profe).split(' ')[0]) : ''}${ESTADOS[t.estado] ? ' ' + ESTADOS[t.estado] : ''}</span></button>`;
+    return `<button class="cal-ev${estado}" data-accion="cal-evento" data-id="${esc(t.id)}" style="top:${top}px;height:${alto}px;left:calc(${e.col * ancho}% + 1px);width:calc(${ancho}% - 3px);background:${color}" title="${esc(t.hora + ' ' + t.socio + ' · ' + (TIPOS[t.tipo] || t.tipo) + ' · ' + t.profe + (t.agendo ? ' · agendó ' + t.agendo : ''))}"><b>${esc(t.hora)}</b> ${esc(t.socio)}<span>${TIPOS[t.tipo] || esc(t.tipo)}${conProfe ? ' · ' + esc(String(t.profe).split(' ')[0]) : ''}${ESTADOS[t.estado] ? ' ' + ESTADOS[t.estado] : ''}</span>${t.agendo ? `<span>Agendó ${esc(t.agendo.split(' ')[0])}</span>` : ''}</button>`;
   }
 
   function columna(C, f, turnos, trabajo, h0, h1, sede, colorDe, esc, conProfe) {
@@ -193,7 +193,7 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
     const boton = (e, txt) => `<button class="boton claro cal-mini" data-accion="cal-estado" data-id="${esc(t.id)}" data-e="${e}" data-socio="${esc(t.socio)}">${txt}</button>`;
     const puede = C.puede_reservar || t.mio;
     return `<h3>${esc(t.socio)}</h3><p>${DIAS_LARGOS[diaSemana(t.fecha)]} ${Number(t.fecha.slice(8))} de ${MESES[Number(t.fecha.slice(5, 7)) - 1]} · <b>${esc(t.hora)}</b></p>
-      <p>${TIPOS[t.tipo] || esc(t.tipo)} · ${esc(t.profe)} · ${esc(SEDES[t.sede] || t.sede)} ${ESTADOS[t.estado] || ''}</p>${t.nota ? `<p class="aclara">${esc(t.nota)}</p>` : ''}
+      <p>${TIPOS[t.tipo] || esc(t.tipo)} · ${esc(t.profe)} · ${esc(SEDES[t.sede] || t.sede)} ${ESTADOS[t.estado] || ''}</p>${t.nota ? `<p class="aclara">${esc(t.nota)}</p>` : ''}${t.agendo ? `<p class="aclara">Lo agendó ${esc(t.agendo)}.</p>` : ''}
       <div class="cal-acciones">${!puede ? '' : t.estado === 'agendado' ? (t.fecha <= C.hoy ? boton('hecho', 'Hecho') + boton('no_vino', 'No vino') : '') + (C.puede_reservar ? boton('cancelado', 'Cancelar') : '') : boton('agendado', 'Deshacer')}
       <button class="boton claro cal-mini" data-accion="cerrar-dialogo">Cerrar</button></div>`;
   }

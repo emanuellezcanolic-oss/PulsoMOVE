@@ -122,10 +122,11 @@ function leNormalizarCelular(s, areaDefecto) {
   if (d.length === 12) {
     if (d.slice(4, 6) === '15') d = d.slice(0, 4) + d.slice(6);
     else if (d.slice(3, 5) === '15') d = d.slice(0, 3) + d.slice(5);
+    else if (d.slice(0, 2) === '11' && d.slice(2, 4) === '15') d = d.slice(0, 2) + d.slice(4);   // Buenos Aires: 11 15 + 8 dígitos
   }
   if (d.length === 8 && d.slice(0, 2) === '15') d = area + d.slice(2);
   if (d.length === 6) d = area + d;
-  if (d.length !== 10 || !/^[23]/.test(d)) return '';
+  if (d.length !== 10 || !/^(11|[23])/.test(d)) return '';   // áreas de Argentina: 11 (Buenos Aires), 2xx y 3xx
   return '549' + d;
 }
 
