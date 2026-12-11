@@ -5,7 +5,7 @@
 // Todo lo que se dibuja desde datos pasa por esc(): las fichas y los planes los comparte todo el equipo.
 (function (raiz) {
   const DEP_RES = ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Triatlón', 'Duatlón', 'Remo', 'Esquí de Fondo', 'Spinning / Indoor', 'Caminata / Trekking'];
-  const DEP_CAMPO = ['Fútbol', 'Rugby', 'Hockey', 'Basketball', 'Tenis', 'Voley', 'Pádel', 'Atletismo de Campo', 'Deportes de Combate'];
+  const DEP_CAMPO = ['Fútbol', 'Rugby', 'Hockey', 'Basketball', 'Tenis', 'Voley', 'Pádel', 'Atletismo de Campo', 'Deportes de Combate', 'Handball', 'Squash', 'Golf', 'Béisbol / Sóftbol', 'Patín', 'Gimnasia', 'Escalada', 'Surf / SUP', 'Kayak', 'Snowboard'];
   const NIVELES = ['Principiante', 'Intermedio', 'Avanzado', 'Competitivo', 'Élite'];
   const OBJ = [
     ['Deportes de campo', ['Pretemporada — Base física', 'En temporada — Mantenimiento y rendimiento', 'Período competitivo — Pico de forma', 'Postemporada — Recuperación activa', 'Mejorar potencia y explosividad', 'Mejorar velocidad y aceleración (sprint)', 'Prevención de lesiones']],
@@ -279,15 +279,23 @@ p{margin:4px 0}
     }
     function opcionesBib(f) {
       const a = atl(f.atletaId), obj = objetivoBib(f.obj);
-      return { deporte: f.dep, nivel: f.nivelBib || nivelDe(a && a.nivel) || 'Principiante', fase: f.fase || FASE_DE_OBJETIVO[obj], objetivo: obj, intensidad: f.intensidad || undefined,
+      const Bb = raiz.PulsoBiblioteca;
+      return { deporte: (DEP_BIB.indexOf(f.dep) < 0 && Bb && Bb.DEP_DE_SOCIO[f.dep]) || f.dep, nivel: f.nivelBib || nivelDe(a && a.nivel) || 'Principiante', fase: f.fase || FASE_DE_OBJETIVO[obj], objetivo: obj, intensidad: f.intensidad || undefined,
         desnivel: f.desnivel || undefined, dias: Number(f.dias), semanas: Number(f.sem), pasos: Number(f.pasos) || 0, pasosCam: f.pasosCam === 'si', medida: f.medida || 'habla', fcMax: Number(f.fcMax) || (f.medida === 'fc' && atl(f.atletaId) && atl(f.atletaId).fnac ? Math.round(208 - 0.7 * M.edad(atl(f.atletaId).fnac)) : 0), agenda: Array.from({ length: Number(f.dias) || 4 }, (_, i) => f.agenda[i] || ''), condicion: f.condicion || '', etapa: Number(f.etapa) || 1, seed: Number(f.version) || 0 };
     }
     // Qué camino toma «Armar plan»: la biblioteca, el plan combinado de caminata + bici + trote (también sin IA), o la IA para lo que no está resuelto
+    // Una lesión o una cirugía no se resuelve con un plan hecho por la IA: se arma por etapas desde la biblioteca, con criterios para avanzar
+    function irANecesidad(msg, texto) {
+      S.v = 'biblio'; S.lesionAbierta = false;
+      S.bib.fuente = 'necesidad'; S.bib.sel = null;
+      S.bib.nec = { texto: texto == null ? null : texto, dias: '', semanas: '', sel: null, estado: 'libre', msg: msg || '' };
+      c.recargar(); raiz.scrollTo(0, 0);
+    }
     function rutaDe(f) {
       // si se eligió qué hacer cada día, lo arma la biblioteca (y no se mezcla con «También hace»)
       if (f.agenda.slice(0, Number(f.dias) || 4).some(Boolean)) return f.otras.length || f.dep2 ? 'agenda-y-otras' : DEP_BIB.indexOf(f.dep) < 0 ? 'agenda-deporte' : 'bib';
       const extras = f.otras.map(x => ACT_DE_OTRA[x] || 'otra').concat(f.dep2 ? [ACT_DE_DEP[f.dep2] || 'otra'] : []);
-      if (!extras.length) return DEP_BIB.indexOf(f.dep) >= 0 ? 'bib' : 'ia';
+      if (!extras.length) return (DEP_BIB.indexOf(f.dep) >= 0 || (f.condicion && raiz.PulsoBiblioteca && raiz.PulsoBiblioteca.DEP_DE_SOCIO[f.dep])) ? 'bib' : 'ia';
       if (f.condicion) return 'condicion-varias';
       const acts = [ACT_DE_DEP[f.dep]].concat(extras).filter(Boolean);
       return acts.length === 1 + extras.length && new Set(acts).size >= 2 && acts.every(x => x !== 'otra') ? 'mix' : 'ia';
@@ -575,7 +583,7 @@ p{margin:4px 0}
         ${S.lesionAbierta ? `<div class="ent-caja" style="background:var(--suave)"><div class="ent-alerta">Esto no reemplaza la evaluación de kinesiología. Si hay dolor en reposo o de noche, pérdida de fuerza o de sensibilidad, hinchazón marcada o un golpe fuerte reciente, derivá a evaluación médica antes de entrenar.</div>
           <div class="ent-grid"><label class="campo ancho">Qué le duele o qué lesión tiene<input data-ent="lesionDetalle" maxlength="300" value="${esc(f.lesionDetalle)}" placeholder="Ej: dolor en el tendón de Aquiles derecho al correr"></label>
           <label class="campo">Intensidad del dolor<select data-ent="lesionNivel">${DOLOR.map(([v, t]) => opcion(v, v + ' · ' + t, f.lesionNivel)).join('')}</select></label></div>
-          <div class="botones" style="margin-top:10px"><button class="boton verde" data-accion="ent-gen" data-modo="lesion"${ocupado ? ' disabled' : ''}>Generar adaptación</button></div></div>` : ''}</div>`;
+          <div class="botones" style="margin-top:10px"><button class="boton verde" data-accion="ent-gen" data-modo="lesion"${ocupado ? ' disabled' : ''}>Elegir el plan para esta lesión</button></div></div>` : ''}</div>`;
     }
 
     // idPlan: el plan guardado que se está mirando. compartir: se puede guardar como plantilla (cualquiera del equipo). editar: se puede corregir o borrar (quien lo hizo o coordinación).
@@ -1013,14 +1021,31 @@ p{margin:4px 0}
       const mio = verificarDueno();
       const fallo = m => { if (verificarDueno() === mio) fallaGen(m); };   // un error que llega cuando ya entró otra persona no se le muestra a ella
       const f = S.form;
+      if (modo === 'lesion') {
+        if (f.lesionDetalle.trim().length < 3) { fallo('Contá qué le duele o qué lesión tiene.'); return; }
+        const a1 = atl(f.atletaId);
+        irANecesidad('Para una lesión el plan se arma por etapas, con criterios para pasar a la siguiente. Revisá el texto y elegí el plan.', [f.lesionDetalle.trim(), a1 && a1.lesiones].filter(Boolean).join('. '));
+        return;
+      }
+      if (!f.condicion) {
+        const a0 = atl(f.atletaId), txt = [a0 && a0.lesiones, f.notas].filter(Boolean).join('. ');
+        if (txt.trim().length >= 3) {
+          try { await cargarBib(); } catch (e) { /* si la biblioteca no carga, sigue como antes */ }
+          const B0 = raiz.PulsoBiblioteca, det = B0 ? B0.recomendar({ texto: txt, deporte: a0 && a0.dep }).opciones.condicion : '';
+          if (det && det !== 'retorno') {
+            const nombre = (B0.facetas().condiciones.find(x => x.id === det) || {}).nombre || det;
+            irANecesidad('En la ficha figura una lesión o una cirugía («' + nombre + '»). Un plan hecho por la IA no la tiene en cuenta: acá se arma por etapas, con criterios para avanzar. Revisá lo que dice la ficha y elegí el plan.', null);
+            return;
+          }
+        }
+      }
       if (!f.obj) { fallo('Elegí un objetivo antes de generar.'); return; }
-      if (modo === 'lesion' && f.lesionDetalle.trim().length < 3) { fallo('Contá qué le duele o qué lesión tiene.'); return; }
       if (modo === 'nuevo' && !forzarIA) {
         const ruta = rutaDe(f);
         if (ruta === 'agenda-y-otras') { fallo('Elegí una sola forma de combinar: qué hacés cada día, o «También hace». Las dos juntas no.'); return; }
         if (ruta === 'agenda-deporte') { fallo('Para elegir qué hacer cada día, el deporte principal tiene que ser correr, trail, bici, natación o caminata.'); return; }
         if (ruta === 'condicion-varias') { fallo('Con una condición o lesión se arma un deporte por vez: sacá las actividades que se suman, o dejá la condición en «Ninguna».'); return; }
-        if (ruta === 'ia' && f.condicion) { fallo('Para una condición o lesión la biblioteca necesita un deporte de resistencia: correr, trail, bici, natación o caminata. Para otros deportes usá «Adaptar por lesión».'); return; }
+        if (ruta === 'ia' && f.condicion) { fallo('Para una condición o lesión la biblioteca necesita un deporte de resistencia: correr, trail, bici, natación o caminata. Elegí uno de esos deportes o dejá la condición en «Ninguna».'); return; }
         if (ruta !== 'ia') { await armarSinIA(ruta); return; }
       }
       let planActual = '';
