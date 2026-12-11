@@ -185,7 +185,7 @@ function entrOrigenBib(v) {
   }
   // lo que se hace cada día: solo los deportes conocidos ('' = lo decide el algoritmo)
   if (Array.isArray(o.agenda) && o.agenda.length <= 7) {
-    const ok = ['', 'Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking', 'Día de pasos'];
+    const ok = ['', 'Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking', 'En casa', 'Día de pasos'];
     const ag = o.agenda.map(x => (ok.indexOf(x) >= 0 ? x : ''));
     if (ag.some(Boolean)) limpio.agenda = ag;
   }

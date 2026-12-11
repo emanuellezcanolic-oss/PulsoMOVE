@@ -127,3 +127,9 @@ Acciones nuevas (todas con la sesión del equipo; recepción no entra): `entr_pl
 - `entr_plan_guardar` guarda además **qué sesión se eligió para cada día** (`preferidas`) dentro de la variable `bib`. Es el mismo paso del servidor de arriba (clasp push + update-deployment):
   sin él todo anda, pero un plan armado con sesiones elegidas se guarda sin ese dato y el «editado X%» se calcula contra el plan sin elegir.
 - El generador con IA y el plan del club ya no escriben ejercicios de gimnasio ni de fuerza, y un plan de caminata no lleva trote salvo que se sume en «También hace».
+
+### Agregado el 11/12/2026: plantillas por lesión, plan para la casa y memoria por socio
+
+- Cada etapa de cada lesión trae plantillas ya armadas (todo caminando, todo en bici, alternadas, caminata variada, para la casa, trote o cancha) y cuatro formas de medir (habla, pasos, frecuencia cardíaca, podómetro). Nueva actividad «En casa».
+- `entr_plan_guardar` acepta «En casa» en el día a día de un plan de la biblioteca: es el mismo paso del servidor de arriba (clasp push + update-deployment).
+- Lo que el profe carga en el generador y en «Según la necesidad» queda guardado **por socio y por usuario, en el navegador** (nada se sube). «Guardar en la ficha» suma el texto al historial de lesiones del socio (eso sí lo ve todo el equipo, con las acciones de siempre).

@@ -343,6 +343,8 @@
 
   // Los giros, las frenadas y las pasadas a máxima velocidad nunca se habilitan solos desde una lesión: solo el plan de retorno los reintroduce, por escalones
   Object.keys(CONDICIONES).forEach(id => { if (id !== 'retorno') CONDICIONES[id].etapas.forEach(e => { if (e.evitar.indexOf('cambios') < 0) e.evitar.push('cambios'); }); });
+  // Y la caminata hacia atrás y de costado no entra en la primera etapa de ninguna condición (la fase irritable o recién operada): empieza desde la segunda
+  Object.keys(CONDICIONES).forEach(id => { const e = CONDICIONES[id].etapas[0]; if (e.evitar.indexOf('marcha-variada') < 0) e.evitar.push('marcha-variada'); });
 
   // Con cuántas etapas arranca cada una y cómo se llama, para que la pantalla pueda ofrecerlas
   function lista() {

@@ -17,7 +17,7 @@ const PROHIBIDO = /microciclo|mesociclo|ACWR|\bTSS\b|umbral|VO2|\bdrill|\bwarm|\
 const CITAS = /JOSPT|BJSM|Br J Sports|Scand J|Sports Med|et al\.|Lancet|Silbernagel|Willy|Cook JL|Grindem|Kongsgaard/;
 
 test('las categorías están completas y cada condición trae etapas, pautas, evidencia para el profe y banderas rojas', () => {
-  assert.deepEqual(B.DEPORTES, ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking', 'Fútbol / Rugby']);
+  assert.deepEqual(B.DEPORTES, ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking', 'Fútbol / Rugby', 'En casa']);
   assert.deepEqual(B.FASES.map(x => x[0]), ['base', 'construccion', 'puesta_a_punto', 'transicion']);
   assert.deepEqual(Object.keys(C.CONDICIONES).sort(), ['banda', 'fascitis', 'isquios', 'lca', 'lumbalgia', 'menisco', 'mtss', 'retorno', 'sfp', 'tend_aquiles', 'tend_gluteo', 'tend_rotuliana', 'tobillo']);
   for (const [id, c] of Object.entries(C.CONDICIONES)) {
@@ -59,7 +59,7 @@ test('todas las combinaciones de deporte, nivel, fase, días, semanas y desnivel
     });
     n++;
   }
-  assert.equal(n, 7 * 3 * 4 * 6 * 2 * 3);
+  assert.equal(n, 8 * 3 * 4 * 6 * 2 * 3);
 });
 
 test('ninguna parte principal dura menos de 3 minutos: los sobrantes chicos se juntan con otra parte', () => {
@@ -229,7 +229,7 @@ test('en todas las condiciones y etapas se respeta lo que hay que evitar, el top
       n++;
     }
   }
-  assert.equal(n, 45 * 7 * 3 * 2 * 2);
+  assert.equal(n, 45 * 8 * 3 * 2 * 2);
 });
 
 test('la metrónomo/cadencia sale en las sesiones de trote de las etapas que la piden, y solo ahí', () => {
@@ -306,7 +306,7 @@ test('el porcentaje editado mide cuánto cambió el profe: sin cambios 0, todo d
 
 test('la lista de la biblioteca filtra por categoría, trae título y etiquetas, y cada tarjeta se puede armar', () => {
   const f = B.facetas();
-  assert.equal(f.deportes.length, 7);
+  assert.equal(f.deportes.length, 8);
   assert.equal(f.condiciones.length, 13);
   const l = B.listar({ deporte: 'Natación', nivel: 'Intermedio', fase: 'construccion' }, 100);
   assert.ok(l.length > 0 && l.every(x => x.opciones.deporte === 'Natación' && x.opciones.nivel === 'Intermedio' && x.opciones.fase === 'construccion'));
@@ -809,4 +809,91 @@ test('todos los deportes que ofrece el formulario tienen un equivalente en la bi
     assert.ok(r.sesiones.every(s => !s.tags.includes('impacto') && !s.tags.includes('cambios') && !s.tags.includes('sprint')), `${d}: LCA etapa 1 no corre`);
     assert.ok(!PROHIBIDO.test(r.txt), d);
   }
+});
+
+// ---------- Plantillas por lesión (11/12/2026) ----------
+const MEDIDAS_PL = Object.keys(B.MEDICIONES);
+test('toda condición, etapa, estilo y forma de medir tiene su plantilla: sale como ficha completa, sin jerga ni gimnasio, con 8 semanas por defecto', () => {
+  let n = 0;
+  for (const [condicion, etapa] of CASOS) for (const est of B.estilosDe(condicion, etapa)) for (const medicion of MEDIDAS_PL) {
+    const o = B.plantilla(condicion, etapa, est.id, { medicion, nivel: 'Intermedio' });
+    assert.equal(o.semanas, 8); assert.equal(o.condicion, condicion); assert.equal(o.etapa, etapa);
+    const { r, f } = armar(o), rotulo = `${condicion} ${etapa} ${est.id} ${medicion}`;
+    assert.equal(f.semanas.length, 8, rotulo);
+    assert.ok(!PROHIBIDO.test(r.txt) && !CITAS.test(r.txt), rotulo);
+    assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 8, dias: o.dias, nivel: 'Intermedio' }, CTX)), [], rotulo);
+    const et = C.CONDICIONES[condicion].etapas[etapa - 1];
+    r.sesiones.forEach(s => assert.ok(!s.tags.some(t => et.evitar.includes(t)), `${rotulo}: «${s.nombre}» lleva algo que se evita`));
+    n++;
+  }
+  assert.ok(n > 800, String(n));
+});
+
+test('los estilos son lo que dicen: todo caminando, todo en bici, alternado, para la casa', () => {
+  const ses = (c, e, est, aj) => B.armar(B.plantilla(c, e, est, aj)).sesiones;
+  assert.ok(ses('lca', 2, 'caminando').every(s => s.dep === 'Caminata / Trekking'));
+  assert.ok(ses('lca', 2, 'bici').every(s => s.dep === 'Ciclismo de Ruta'));
+  for (const e of [1, 2, 3, 4]) {
+    const alt = B.armar(B.plantilla('lca', e, 'alternado')), deps = semana => alt.sesiones.filter(s => s.semana === semana).map(s => s.dep);
+    for (let w = 1; w <= 8; w++) { const d = deps(w); d.forEach((x, i) => assert.equal(x, i % 2 === 0 ? 'Caminata / Trekking' : 'Ciclismo de Ruta', `LCA etapa ${e} semana ${w} día ${i}`)); }
+  }
+  assert.ok(ses('lca', 2, 'casa').every(s => s.dep === 'En casa'));
+  assert.equal(B.plantilla('lca', 2, 'casa').deporte, 'En casa');
+  assert.equal(B.plantilla('lca', 3, 'trote').deporte, 'Running');
+  assert.equal(B.plantilla('nada', 1, 'bici'), null); assert.equal(B.plantilla('lca', 1, 'volar'), null);
+  assert.deepEqual(B.estilosDe('lca', 1).map(x => x.id), ['caminando', 'bici', 'alternado', 'variada', 'casa']);
+  assert.deepEqual(B.estilosDe('lca', 3).map(x => x.id), ['caminando', 'bici', 'alternado', 'variada', 'casa', 'trote']);
+  assert.deepEqual(B.estilosDe('retorno', 2).map(x => x.id), ['cancha', 'trote']);
+  assert.deepEqual(B.estilosDe('nada', 1), []);
+});
+
+test('las cuatro formas de medir: habla, pasos de cada caminata, frecuencia cardíaca y podómetro con meta por día', () => {
+  const txt = (est, medicion, c = 'lca', e = 2) => B.armar(B.plantilla(c, e, est, { medicion, nivel: 'Intermedio' })).txt;
+  assert.ok(!/unos \d+ pasos|pulsaciones|meta del día/.test(txt('caminando', 'habla')));
+  assert.match(txt('caminando', 'pasos'), /\(unos \d+ pasos\)/);
+  assert.match(txt('caminando', 'fc'), /pulsaciones|pulso máximo/);
+  assert.ok(!/unos \d+ pasos/.test(txt('bici', 'pasos')), 'en la bici no hay pasos');
+  const pod = B.armar(B.plantilla('lca', 2, 'caminando', { medicion: 'podometro' }));
+  assert.match(pod.txt, /meta del día: 5000 pasos/);
+  const dias = pod.sesiones.filter(s => s.semana === 1).map(s => s.dep);
+  assert.deepEqual(dias, ['Caminata / Trekking', 'Día de pasos', 'Caminata / Trekking', 'Día de pasos']);
+  assert.deepEqual(B.armar(B.plantilla('lca', 2, 'alternado', { medicion: 'podometro' })).sesiones.filter(s => s.semana === 1).map(s => s.dep), ['Caminata / Trekking', 'Ciclismo de Ruta', 'Día de pasos', 'Caminata / Trekking'], 'alternado con podómetro: caminata, bici y un día de pasos');
+  assert.match(B.armar(B.plantilla('lca', 2, 'casa', { medicion: 'pasos' })).txt, /\(unos \d+ pasos\)/, 'en casa también se cuentan los pasos de las caminatas');
+  assert.ok(!/pasos\)/.test(B.armar(B.plantilla('lca', 2, 'casa', { medicion: 'pasos' })).sesiones.filter(s => /Bici/.test(s.nombre)).map(s => s.nombre).join()));
+  assert.deepEqual([1, 2, 3, 4].map(e => B.plantilla('lca', e, 'caminando', { medicion: 'podometro' }).pasos), [4000, 5000, 6000, 7000]);
+  assert.equal(B.plantilla('lca', 2, 'caminando', { medicion: 'fc', fcMax: 185 }).fcMax, 185);
+  assert.equal(B.plantilla('lca', 2, 'caminando', { medicion: 'inventada' }).medida, 'habla');
+});
+
+test('la caminata variada: hacia atrás, de costado y en varias direcciones, pero nunca en la primera etapa de ninguna lesión', () => {
+  const marcha = o => B.armar(o).sesiones.filter(s => s.tags.includes('marcha-variada'));
+  for (const id of Object.keys(C.CONDICIONES)) {
+    assert.ok(C.CONDICIONES[id].etapas[0].evitar.includes('marcha-variada'), id);
+    for (const est of ['caminando', 'variada', 'casa']) assert.equal(marcha(B.plantilla(id, 1, est)).length, 0, `${id} etapa 1 ${est}`);
+  }
+  const v = B.armar(B.plantilla('lca', 2, 'variada', { nivel: 'Intermedio' }));
+  const t = v.txt;
+  assert.ok(marcha(B.plantilla('lca', 2, 'variada')).length >= 8, 'hay sesiones de marcha variada en el plan');
+  assert.match(t, /hacia atrás/); assert.match(t, /de costado|laterales/);
+  assert.ok(M.parsearFicha(t).semanas.every(s => s.dias.some(d => /atrás|costado|laterales|direcciones/i.test(d.pr.map(p => p.txt).join(' ') + d.nombre))), 'todas las semanas tienen alguna');
+  assert.match(t, /lugar parejo|sin obstáculos|libre de obstáculos/);
+  assert.ok(!/salto|trote|sentadill/i.test(t.split('\n').filter(l => !/^OJO\s*\|/.test(l)).join('\n')), 'es marcha, no ejercicios');
+});
+
+test('el plan para la casa: caminata, marcha en el lugar y bici fija, sin material ni ejercicios de fuerza', () => {
+  assert.ok(B.DEPORTES.includes('En casa') && B.AGENDA_OPCIONES.includes('En casa'));
+  for (const nivel of B.NIVELES) for (const fase of FASES) for (const seed of [0, 1, 2]) {
+    const { r } = armar({ deporte: 'En casa', nivel, fase, dias: 5, semanas: 8, seed });
+    assert.ok(!PROHIBIDO.test(r.txt));
+    assert.ok(r.sesiones.every(s => !s.tags.includes('impacto') && !s.tags.includes('subida')), 'en casa no hay impacto ni cuestas');
+  }
+  const todo = [];
+  for (const seed of [0, 1, 2, 3, 4, 5]) B.armar({ deporte: 'En casa', nivel: 'Intermedio', dias: 6, semanas: 8, seed }).sesiones.forEach(s => todo.push(s.id));
+  assert.ok(new Set(todo).size >= 12, 'varias sesiones distintas');
+  assert.ok(todo.some(id => /bici/.test(id)) && todo.some(id => /direcciones|pisada|marcha/.test(id)));
+});
+
+test('con una condición la agenda puede traer «En casa», y la biblioteca lo respeta', () => {
+  const r = B.armar({ deporte: 'Caminata / Trekking', condicion: 'lca', etapa: 2, nivel: 'Principiante', dias: 4, semanas: 4, agenda: ['En casa', 'Ciclismo de Ruta', 'En casa', 'Día de pasos'] });
+  assert.deepEqual(r.sesiones.filter(s => s.semana === 1).map(s => s.dep), ['En casa', 'Ciclismo de Ruta', 'En casa', 'Día de pasos']);
 });
