@@ -14,13 +14,13 @@
 
   // ---------- Categorías ----------
   const FUTBOL = 'Fútbol / Rugby';   // la carrera de los deportes de cancha, sin pelota ni contacto: aceleraciones, cambios de dirección y pasadas
-  const DEPORTES = ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking', FUTBOL];
+  const DEPORTES = ['Running', 'Trail Running', 'Ciclismo de Ruta', 'Ciclismo MTB', 'Natación', 'Caminata / Trekking', FUTBOL, 'En casa'];
   const FASES = [['base', 'Preparación general · base'], ['construccion', 'Preparación específica'], ['puesta_a_punto', 'Puesta a punto (tapering)'], ['transicion', 'Transición · descanso activo']];
   const NIVELES = ['Principiante', 'Intermedio', 'Avanzado'];
   const OBJETIVOS = [['salud', 'Salud y constancia'], ['base', 'Base aeróbica'], ['rendimiento', 'Mejorar el rendimiento'], ['competencia', 'Prepararse para una prueba']];
   const INTENSIDADES = [['suave', 'Suave'], ['mixta', 'Mixta'], ['exigente', 'Con calidad']];
   const DESNIVELES = [['plano', 'Plano'], ['ondulado', 'Ondulado'], ['montana', 'Montaña']];
-  const DESNIVEL_DEFECTO = { 'Running': 'plano', 'Trail Running': 'ondulado', 'Ciclismo de Ruta': 'plano', 'Ciclismo MTB': 'ondulado', 'Natación': 'plano', 'Caminata / Trekking': 'plano', [FUTBOL]: 'plano' };
+  const DESNIVEL_DEFECTO = { 'Running': 'plano', 'Trail Running': 'ondulado', 'Ciclismo de Ruta': 'plano', 'Ciclismo MTB': 'ondulado', 'Natación': 'plano', 'Caminata / Trekking': 'plano', [FUTBOL]: 'plano', 'En casa': 'plano' };
   const INTENSIDAD_DE_OBJETIVO = { salud: 'mixta', base: 'mixta', rendimiento: 'mixta', competencia: 'exigente' };
   const PASOS = 'Día de pasos';   // un día que no se mide en kilómetros ni en series sino en cantidad de pasos del día (la persona los cuenta con su celular o reloj)
   const AGENDA_OPCIONES = DEPORTES.filter(d => d !== FUTBOL).concat([PASOS]);   // el día a día se arma con actividades de resistencia
@@ -30,7 +30,7 @@
   const ETIQUETAS = {   // lo que una sesión puede tener, y que una condición puede pedir que se evite
     impacto: 'golpe contra el suelo (trote)', bajada: 'bajadas', subida: 'subidas', 'cadencia-baja': 'marcha pesada con pedaleo lento', braza: 'patada de pecho',
     intervalos: 'series o intervalos fuertes', sprint: 'pasadas a máxima velocidad', tecnico: 'terreno técnico o irregular', cadencia: 'trabajo de pasos o pedaleo rápido',
-    aceleracion: 'aceleraciones progresivas', cambios: 'cambios de dirección y frenadas',
+    aceleracion: 'aceleraciones progresivas', cambios: 'cambios de dirección y frenadas', 'marcha-variada': 'caminata hacia atrás y de costado',
   };
 
   // ---------- Tiempos: minutos totales de cada sesión en la primera semana, con entrada en calor y vuelta a la calma [Principiante, Intermedio, Avanzado] ----------
@@ -43,6 +43,7 @@
     'Día de pasos': { suave: [30, 40, 50], calidad: [30, 40, 50], larga: [45, 60, 75], tecnica: [30, 40, 50], recup: [25, 30, 35] },
   };
   TIEMPOS[FUTBOL] = TIEMPOS.Running;
+  TIEMPOS['En casa'] = { suave: [25, 35, 45], calidad: [30, 40, 50], larga: [40, 60, 75], tecnica: [25, 35, 40], recup: [20, 25, 30] };
   TIEMPOS['Trail Running'] = {};
   Object.keys(TIEMPOS.Running).forEach(r => { TIEMPOS['Trail Running'][r] = TIEMPOS.Running[r].map(x => Math.round(x * 1.1)); });
 
@@ -60,6 +61,8 @@
   BASE_DEP['Día de pasos'] = Object.assign({}, BASE_DEP['Caminata / Trekking'], { alt: 'si hoy no llegás a la meta, sumá lo que falte con caminatas cortas de 10 minutos durante el día' });
   BASE_DEP[FUTBOL] = { ec: [10, 'caminata, trote muy suave y movilidad'], af: [5, 'caminando y estirar suave'], ecTxt: ["10' de caminata y trote muy suave", 'movilidad de tobillos, rodillas y cadera'], afTxt: ["5' caminando", 'estirar suave lo que se trabajó'],
     alt: BASE_DEP.Running.alt };
+  BASE_DEP['En casa'] = { ec: [5, 'caminata lenta por la casa y movilidad'], af: [5, 'caminata lenta y estirar suave'], ecTxt: ["5' de caminata lenta por la casa", 'movilidad de tobillos, rodillas y cadera'], afTxt: ["5' de caminata lenta", 'estirar suave lo que se trabajó'],
+    alt: 'si hoy el cuerpo no da, hacé la mitad del tiempo, caminando despacio por la casa' };
   BASE_DEP['Trail Running'] = BASE_DEP.Running; BASE_DEP['Ciclismo MTB'] = BASE_DEP['Ciclismo de Ruta'];
 
   // ---------- Piezas: las sesiones, con sus versiones ----------
@@ -301,6 +304,35 @@
   def(CAM, 'calidad', 'cam-progresiva', 'Caminata progresiva', { intens: 'media' },
     m => { if (m < 9) return T(m, 'caminata a paso firme y parejo'); const [a, b, c] = tercios(m); return [[a, 'caminata a paso cómodo'], [b, `a paso rápido (${FRASES})`], [c, 'a paso cómodo para terminar']]; });
 
+  // Caminata variada: tramos hacia atrás y de costado, en un lugar parejo y sin obstáculos y siempre a paso lento (marcha, no ejercicio de fuerza)
+  def(CAM, 'tecnica', 'cam-atras', 'Caminata con tramos hacia atrás', { tags: ['marcha-variada'] },
+    m => reps(m, 4, 1, 'caminata a paso cómodo hacia adelante', 'caminata lenta hacia atrás, en un lugar parejo y sin obstáculos, mirando por encima del hombro', 'caminata a paso cómodo, entrando de a poco en ritmo'));
+  def(CAM, 'tecnica', 'cam-lateral', 'Caminata con pasos laterales', { tags: ['marcha-variada'] },
+    m => reps(m, 5, 2, 'caminata a paso cómodo', 'pasos laterales a paso lento, un lado y después el otro, en un lugar parejo', 'caminata a paso cómodo, entrando de a poco en ritmo'));
+  def(CAM, 'tecnica', 'cam-multidireccion', 'Caminata en varias direcciones', { tags: ['marcha-variada'] },
+    m => ciclos(m, 6, 8, '3 minutos hacia adelante, 1 hacia atrás, 1 de costado hacia la derecha y 1 hacia la izquierda, todo a paso lento y en un lugar parejo', 'caminata cómoda, entrando de a poco en ritmo'));
+
+  // Plan para la casa: todo dentro de la casa o el patio (caminata, marcha en el lugar y, si hay, bici fija). Nada de ejercicios de fuerza.
+  const CASA = ['En casa'];
+  const enCasa = { camina: true };
+  def(CASA, 'suave', 'casa-pasillo', 'Caminata por la casa y el patio', enCasa, m => T(m, `caminata continua dando vueltas por la casa, el patio o el pasillo, a paso cómodo, ${HABLA}`));
+  def(CASA, 'suave', 'casa-marcha', 'Marcha en el lugar y vueltas', enCasa, m => reps(m, 5, 1, 'marcha en el lugar braceando', 'caminata lenta por la casa', 'caminata cómoda por la casa'));
+  def(CASA, 'suave', 'casa-bici-suave', 'Bici fija suave', {}, m => T(m, `pedaleo suave y parejo en la bici fija o el rodillo, sin resistencia alta, ${HABLA}`));
+  def(CASA, 'calidad', 'casa-tramos', 'Tramos más rápidos en casa', { camina: true, intens: 'media' }, m => reps(m, 3, 2, `a paso rápido por la casa o el patio (${FRASES})`, 'a paso cómodo', 'caminata cómoda por la casa'));
+  def(CASA, 'calidad', 'casa-bici-ritmo', 'Bici fija con cambios de ritmo', { intens: 'media' }, m => reps(m, 3, 2, `pedaleo algo más rápido (${FRASES})`, 'pedaleo suave', 'pedaleo suave y parejo'));
+  def(CASA, 'calidad', 'casa-progresiva', 'Caminata progresiva en casa', { camina: true, intens: 'media' },
+    m => { if (m < 9) return T(m, 'caminata a paso firme y parejo'); const [a, b, c] = tercios(m); return [[a, 'caminata a paso cómodo'], [b, `a paso rápido (${FRASES})`], [c, 'a paso cómodo para terminar']]; });
+  def(CASA, 'larga', 'casa-larga', 'Caminata larga por la casa y el patio', enCasa, m => T(m, 'caminata cómoda y pareja por la casa y el patio, con una pausa corta si la necesitás'));
+  def(CASA, 'larga', 'casa-larga-pausas', 'Caminata larga con pausas', enCasa, m => T(m, 'caminata cómoda; cada 15 minutos una pausa de 1 minuto para tomar agua y soltar los hombros'));
+  def(CASA, 'larga', 'casa-bici-larga', 'Bici fija larga', {}, m => T(m, 'pedaleo cómodo y parejo en la bici fija, a un ritmo que puedas sostener de principio a fin'));
+  def(CASA, 'tecnica', 'casa-direcciones', 'Caminata hacia adelante, atrás y de costado', { camina: true, tags: ['marcha-variada'] },
+    m => ciclos(m, 6, 8, '3 minutos hacia adelante, 1 hacia atrás, 1 de costado hacia la derecha y 1 hacia la izquierda, a paso lento y con el lugar libre de obstáculos', 'caminata cómoda por la casa, entrando de a poco en ritmo'));
+  def(CASA, 'tecnica', 'casa-pisada', 'Caminata con foco en la pisada', enCasa, m => T(m, 'caminata a paso cómodo apoyando primero el talón y rodando el pie hasta la punta, con los hombros relajados'));
+  def(CASA, 'tecnica', 'casa-pasos', 'Caminata contando pasos', { camina: true, tags: ['cadencia'] }, m => T(m, 'caminata a paso firme por la casa y el patio; durante 1 minuto contá tus pasos y tratá de sostener esa cantidad todo el tiempo'));
+  def(CASA, 'recup', 'casa-recup', 'Caminata suave y estirar', enCasa, m => T(m, 'caminata suave y relajada por la casa, parando a estirar suave si el cuerpo lo pide'));
+  def(CASA, 'recup', 'casa-recup-mov', 'Caminata y movilidad', enCasa, m => T(m, 'caminata lenta parando cada 10 minutos a mover tobillos, rodillas y cadera'));
+  def(CASA, 'recup', 'casa-recup-bici', 'Bici fija muy suave', {}, m => T(m, 'pedaleo muy suave en la bici fija, sin resistencia, soltando las piernas'));
+
   // Fútbol y rugby: la parte de carrera, sin pelota ni contacto y con lo que hay en una plaza o una cancha (marcas hechas con botellas, buzos o ramas).
   // Cada escalón del retorno (trote continuo → aceleraciones → cambios de dirección → pasadas a máxima velocidad) es una etiqueta distinta, así una lesión
   // puede pedir que se evite el siguiente hasta tener el alta.
@@ -513,7 +545,7 @@
         min = Math.max(Math.max(20, Math.floor((ecMin + afMin + 10) / 5) * 5), min);   // como mínimo, entrada en calor, vuelta a la calma y 10 minutos de trabajo
         const bd = d.trote ? BASE_DEP.Running : b;
         const partes = v.gen(min - ecMin - afMin, { k, w, esc, fase: op.fase, pasos: pasosDe(w) });
-        if (op.pasosCam && dep === 'Caminata / Trekking' && !d.trote) {   // «unos 2200 pasos»: con unos 110 pasos por minuto de caminata a paso firme
+        if (op.pasosCam && (dep === 'Caminata / Trekking' || v.camina) && !d.trote) {   // «unos 2200 pasos»: con unos 110 pasos por minuto de caminata a paso firme
           let g = 0; partes.forEach((x, j) => { if (x[0] > partes[g][0]) g = j; });
           if (partes[g][0] >= 10) partes[g] = [partes[g][0], partes[g][1] + ' (unos ' + Math.round(partes[g][0] * 110 / 100) * 100 + ' pasos)'];
         }
@@ -597,7 +629,7 @@
     const out = [], tope = limite || 60, uno = x => (x === undefined || x === '' ? null : x);
     const pide = (v, lista) => (uno(v) ? [v] : lista);
     for (const deporte of pide(f.deporte, DEPORTES)) for (const nivel of pide(f.nivel, NIVELES)) for (const fase of pide(f.fase, FASES.map(x => x[0])))
-      for (const objetivo of pide(f.objetivo, OBJETIVOS.map(x => x[0]))) for (const desnivel of pide(f.desnivel, deporte === 'Natación' ? ['plano'] : DESNIVELES.map(x => x[0])))
+      for (const objetivo of pide(f.objetivo, OBJETIVOS.map(x => x[0]))) for (const desnivel of pide(f.desnivel, (deporte === 'Natación' || deporte === 'En casa') ? ['plano'] : DESNIVELES.map(x => x[0])))
         for (const dias of pide(f.dias, [3, 4, 5])) for (const semanas of pide(f.semanas, [4, 8, 12])) {
           if (out.length >= tope) return out;
           const o = { deporte, nivel, fase, objetivo, desnivel, dias: Number(dias), semanas: Number(semanas), condicion: f.condicion || '', etapa: f.etapa || 0, intensidad: f.intensidad };
@@ -709,9 +741,55 @@
       etapas: CONDICIONES[c.id].etapas.map((e, i) => ({ n: i + 1, nombre: e.nombre.replace(/^Etapa \d · /, ''), dice: dice(e), previa: i ? CONDICIONES[c.id].etapas[i - 1].pasa : '' })) }));
   }
 
+
+  // ---------- Plantillas por lesión ----------
+  // Cada etapa de cada condición tiene plantillas ya armadas: un ESTILO (todo caminando, todo en bici, alternado, variada, para la casa, trote o cancha) y una forma
+  // de MEDIR (habla, pasos de cada caminata, pulsaciones o podómetro con meta de pasos por día). Se combinan en el momento y se personalizan después.
+  const ESTILOS = {
+    caminando: ['Todo caminando', 'Todos los días caminando: se progresa por tiempo y ritmo.'],
+    bici: ['Todo en bici', 'Todos los días en bici, con cambios de ritmo suaves.'],
+    alternado: ['Caminata y bici alternadas', 'Un día caminata y otro bici, de manera alternada.'],
+    variada: ['Caminata variada', 'Caminata con tramos hacia atrás y de costado, alternada con caminata común.'],
+    casa: ['Plan para la casa', 'Todo dentro de la casa o el patio: caminata, marcha en el lugar y, si hay, bici fija.'],
+    trote: ['Caminata y trote', 'Para las etapas que ya habilitan trotar, con las pautas de la lesión.'],
+    cancha: ['Carrera de cancha', 'Para fútbol, rugby y otros deportes de cancha: solo la parte de carrera, sin contacto.'],
+  };
+  const MEDICIONES = { habla: 'Solo con el habla y la sensación', pasos: 'Contando los pasos de cada caminata', fc: 'Con frecuencia cardíaca', podometro: 'Con podómetro: meta de pasos por día' };
+  const META_PASOS = [4000, 5000, 6000, 7000, 8000];   // meta diaria sugerida por etapa; el profe la corrige
+
+  function estilosDe(condicion, etapa) {
+    const c = CONDICIONES[condicion];
+    if (!c) return [];
+    const e = c.etapas[clamp(1, c.etapas.length, Math.round(Number(etapa) || 1)) - 1];
+    const l = condicion === 'retorno' ? ['cancha', 'trote'] : ['caminando', 'bici', 'alternado', 'variada', 'casa'].concat(e.running !== 'no' ? ['trote'] : []);
+    return l.map(id => ({ id: id, nombre: ESTILOS[id][0], dice: ESTILOS[id][1] }));
+  }
+  function plantilla(condicion, etapa, estilo, aj) {
+    aj = aj || {};
+    const c = CONDICIONES[condicion];
+    if (!c || !ESTILOS[estilo]) return null;
+    const n = clamp(1, c.etapas.length, Math.round(Number(etapa) || 1)), dias = clamp(2, 7, Math.round(Number(aj.dias) || DIAS_ETAPA[Math.min(n, 5) - 1]));
+    const med = MEDICIONES[aj.medicion] ? aj.medicion : 'habla';
+    const dep = { caminando: 'Caminata / Trekking', bici: 'Ciclismo de Ruta', alternado: 'Caminata / Trekking', variada: 'Caminata / Trekking', casa: 'En casa', trote: 'Running', cancha: FUTBOL }[estilo];
+    let agenda = [], preferidas = [];
+    if (estilo === 'alternado') agenda = Array.from({ length: dias }, (_, i) => (i % 2 === 0 ? 'Caminata / Trekking' : 'Ciclismo de Ruta'));
+    const conPodometro = aj.medicion === 'podometro';
+    if (estilo === 'alternado' && conPodometro) agenda = Array.from({ length: dias }, (_, i) => (i % 3 === 2 ? PASOS : (i % 3 === 0 ? 'Caminata / Trekking' : 'Ciclismo de Ruta')));   // caminata, bici y un día de pasos
+    if (estilo === 'variada') preferidas = Array.from({ length: dias }, (_, i) => (i % 2 === 0 ? ['cam-multidireccion', 'cam-atras', 'cam-lateral'] : []));
+    const o = { condicion: condicion, etapa: n, deporte: dep, dias: dias, semanas: aj.semanas || 8, nivel: aj.nivel || 'Principiante', preferidas: preferidas, medida: 'habla' };
+    if (med === 'pasos') o.pasosCam = true;
+    if (med === 'fc') { o.medida = 'fc'; if (aj.fcMax) o.fcMax = aj.fcMax; }
+    if (med === 'podometro') {
+      o.pasos = META_PASOS[Math.min(n, 5) - 1];
+      if (estilo !== 'alternado') agenda = Array.from({ length: dias }, (_, i) => (i % 2 === 1 ? PASOS : ''));   // un día de por medio es «de pasos»: se mide con el podómetro del celular o del reloj
+    }
+    o.agenda = agenda;
+    return opcionesDe(condicion, n, dep, o);
+  }
+
   function piezas() { return V.map(v => ({ id: v.id, nombre: v.nombre, deps: v.deps.slice(), rol: v.rol, tags: v.tags.slice(), nivelMin: v.nivelMin, intens: v.intens, fases: v.fases.slice(), desn: v.desn.slice(), especial: !!v.especial, origen: v.origen || '' })); }
 
-  const exportar = { FUTBOL, DEP_DE_SOCIO, opcionesDe, recomendar, mensajesSeleccion, interpretarSeleccion, catalogo, armar, normalizar, titulo, EVIDENCIA, ESFUERZOS, escalaEsfuerzo, AGENDA_OPCIONES, PASOS, etiquetasDe, porcentajeEditado, facetas, listar, piezas, DEPORTES, FASES, NIVELES, OBJETIVOS, INTENSIDADES, DESNIVELES, ETIQUETAS, CONDICIONES };
+  const exportar = { ESTILOS, MEDICIONES, estilosDe, plantilla, FUTBOL, DEP_DE_SOCIO, opcionesDe, recomendar, mensajesSeleccion, interpretarSeleccion, catalogo, armar, normalizar, titulo, EVIDENCIA, ESFUERZOS, escalaEsfuerzo, AGENDA_OPCIONES, PASOS, etiquetasDe, porcentajeEditado, facetas, listar, piezas, DEPORTES, FASES, NIVELES, OBJETIVOS, INTENSIDADES, DESNIVELES, ETIQUETAS, CONDICIONES };
   if (typeof module !== 'undefined' && module.exports) module.exports = exportar;
   else raiz.PulsoBiblioteca = exportar;
 })(typeof window !== 'undefined' ? window : globalThis);
