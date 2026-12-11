@@ -1324,3 +1324,9 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 
 .lista-acreditadas { list-style: none; margin: 0 0 10px; padding: 0; }
 .lista-acreditadas li { padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.08); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+
+/* Cómo siguen tus socios (solo lectura para el profe) */
+.seguimiento-profe { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--borde, rgba(255,255,255,.12)); border-radius: 12px; font-size: .85rem; }
+.seguimiento-profe summary { cursor: pointer; font-weight: 600; }
+.seguimiento-profe ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.seguimiento-profe li span { opacity: .8; }

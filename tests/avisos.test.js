@@ -115,8 +115,8 @@ test('aviso "Renueva": fecha obligatoria (hasta 10 días), silencia hasta esa fe
 
 test('aviso "Todavía no sé": vuelve el próximo día hábil con el contador subiendo', () => {
   const d = entorno('2026-12-03');    // jueves
-  assert.equal(responder(d, '20111222', { socio_id: '1', respuesta: 'no_se', fecha: '2026-12-05' }).error, 'datos_invalidos');
-  assert.equal(responder(d, '20111222', { socio_id: '1', respuesta: 'no_se' }).ok, true);
+  assert.equal(responder(d, '20999000', { socio_id: '1', respuesta: 'no_se', fecha: '2026-12-05' }).error, 'datos_invalidos');
+  assert.equal(responder(d, '20999000', { socio_id: '1', respuesta: 'no_se' }).ok, true);
   assert.deepEqual(ids(avisosProfe(d, '20111222')), ['2']);      // queda el otro socio, este no
   assert.equal(avisosDe(d, '20999000').find(x => x.socio_id === '1'), undefined);
   d.dia = '2026-12-04';               // viernes: es el próximo día hábil
@@ -133,14 +133,14 @@ test('aviso "No vuelve": queda documentado con el motivo, sin sacarlo antes de l
   const d = entorno();
   assert.equal(responder(d, '20111222', { socio_id: '5', respuesta: 'no_vuelve' }).error, 'prohibido');   // no es su socio
   assert.equal(responder(d, '20111222', { socio_id: '1', respuesta: 'no_vuelve', nota: 'x'.repeat(201) }).error, 'datos_invalidos');
-  const r = responder(d, '20111222', { socio_id: '1', respuesta: 'no_vuelve', nota: 'Se mudó de ciudad' });
+  const r = responder(d, '20999000', { socio_id: '1', respuesta: 'no_vuelve', nota: 'Se mudó de ciudad' });
   assert.equal(r.ok, true);
   assert.deepEqual(ids(avisosDe(d, '20999000')), ['2', '5']);
   assert.deepEqual(ids(avisosProfe(d, '20111222')), ['2']);
   const f = ficha(d, '20999000', '1');
   assert.equal(f.condicion, 'ACTIVO');                         // la condición sigue siendo la automática: la baja la cuenta la PC a los 7 días
   assert.equal(d.repo.hojas.profe_planilla_edit, undefined);
-  assert.deepEqual(f.aviso_hist.map(h => [h.quien, h.respuesta, h.nota]), [['Profe Uno', 'no_vuelve', 'Se mudó de ciudad']]);
+  assert.deepEqual(f.aviso_hist.map(h => [h.quien, h.respuesta, h.nota]), [['Rocío', 'no_vuelve', 'Se mudó de ciudad']]);
   // sin motivo también vale
   assert.equal(responder(d, '20999000', { socio_id: '2', respuesta: 'no_vuelve' }).ok, true);
   // a los 7 días la PC lo pasa a BAJA (condición automática) y el aviso ya no corresponde
@@ -148,20 +148,10 @@ test('aviso "No vuelve": queda documentado con el motivo, sin sacarlo antes de l
   assert.deepEqual(ids(avisosDe(d, '20999000')), []);
 });
 
-test('aviso "Está de vacaciones": recepción las carga con las reglas; si lo responde un profe queda como pedido a recepción', () => {
+test('aviso "Está de vacaciones": solo recepción las carga, con las reglas; el profe ya no responde', () => {
   const d = entorno();
-  // el profe no las carga: queda como pedido, con la fecha de vuelta
-  assert.equal(responder(d, '20111222', { socio_id: '1', respuesta: 'vacaciones' }).error, 'vac_sin_vuelta');
-  assert.equal(responder(d, '20111222', { socio_id: '1', respuesta: 'vacaciones', fecha: '2027-03-01' }).error, 'vac_larga');
-  const p = responder(d, '20111222', { socio_id: '1', respuesta: 'vacaciones', fecha: '2026-12-20' });
-  assert.equal(p.ok, true);
-  assert.equal(p.data.registrada, 'vacaciones_pedida');
-  assert.equal(d.repo.hojas.profe_planilla_edit, undefined);                          // todavía no hay condición cargada
-  assert.deepEqual(ids(avisosProfe(d, '20111222')), ['2']);                           // a este socio ya no le aparece al profe
-  const pedido = avisosDe(d, '20999000').find(x => x.socio_id === '1');                // a recepción sí, con el pedido
-  assert.equal(pedido.titulo, 'Profe Uno cuenta que Socia 1 está de vacaciones');
-  assert.deepEqual(pedido.lineas, ['Dice que vuelve el 20/12. Si lo confirmás, cargá las vacaciones así no cuentan como baja.']);
-  assert.equal(pedido.pedido_vacaciones.hasta, '2026-12-20');
+  assert.equal(responder(d, '20111222', { socio_id: '1', respuesta: 'vacaciones', fecha: '2026-12-20' }).error, 'prohibido');   // el profe solo mira
+  assert.equal(d.repo.hojas.profe_planilla_edit, undefined);
   // recepción las carga: con las reglas de siempre (hasta 7 días después de vencer, con vuelta, hasta 60 días)
   assert.equal(responder(d, '20999000', { socio_id: '1', respuesta: 'vacaciones', fecha: '2027-03-01' }).error, 'vac_larga');
   assert.equal(responder(d, '20999000', { socio_id: '1', respuesta: 'vacaciones' }).error, 'vac_sin_vuelta');
@@ -172,7 +162,7 @@ test('aviso "Está de vacaciones": recepción las carga con las reglas; si lo re
   assert.equal(f.condicion_manual.hasta, '2026-12-20');
   assert.equal(f.condicion_manual.quien, 'Rocío');
   assert.deepEqual(ids(avisosDe(d, '20999000')), ['2', '5']);
-  assert.deepEqual(f.aviso_hist.map(h => h.respuesta), ['vacaciones', 'vacaciones_pedida']);
+  assert.deepEqual(f.aviso_hist.map(h => h.respuesta), ['vacaciones']);
   // recepción directo, en otro socio: queda cargada sin pasar por el pedido
   assert.equal(responder(d, '20999002', { socio_id: '5', respuesta: 'vacaciones', fecha: '2026-12-15' }).ok, true);
   assert.equal(ficha(d, '20999002', '5').condicion, 'VACACIONES');
@@ -187,7 +177,7 @@ test('aviso: quién puede responder, y si otro ya respondió no se pisa', () => 
   assert.equal(responder(d, '20555666', { socio_id: '1', respuesta: 'no_se' }).ok, true);              // coordinación de la sede
   assert.equal(pedir(d, { accion: 'aviso_condicion_responder', socio_id: '1', respuesta: 'no_se' }).error, 'sin_sesion');
   // el otro llega tarde: no se guarda de nuevo y se le cuenta quién fue
-  const tarde = responder(d, '20111222', { socio_id: '1', respuesta: 'renueva', fecha: '2026-12-04' });
+  const tarde = responder(d, '20999002', { socio_id: '1', respuesta: 'renueva', fecha: '2026-12-04' });
   assert.equal(tarde.ok, true);
   assert.equal(tarde.data.ya_respondido.quien, 'Coordinación');
   assert.equal(tarde.data.ya_respondido.respuesta, 'no_se');
@@ -196,7 +186,7 @@ test('aviso: quién puede responder, y si otro ya respondió no se pisa', () => 
 
 test('aviso: una respuesta vale para ese vencimiento; si renueva y vuelve a vencer, se pregunta de nuevo', () => {
   const d = entorno();
-  responder(d, '20111222', { socio_id: '1', respuesta: 'no_vuelve' });
+  responder(d, '20999000', { socio_id: '1', respuesta: 'no_vuelve' });
   assert.deepEqual(ids(avisosProfe(d, '20111222')), ['2']);
   pedir(d, { accion: 'cargar_profe_planilla', clave: PROPS.CLAVE_CARGA, hoy: HOY, filas: [fila('1', { vence: '2026-12-02' })] });
   assert.deepEqual(ids(avisosProfe(d, '20111222')), []);                       // el mismo vencimiento: sigue respondido
@@ -229,10 +219,10 @@ test('aviso: las respuestas de más de 180 días se borran solas', () => {
 
 test('aviso: los mensajes de error se entienden y la hoja nueva tiene sus columnas', () => {
   const api = require('../web/api.js');
-  ['aviso_sin_fecha', 'aviso_fecha_lejos'].forEach(c => assert.notEqual(api.mensaje(c), api.mensaje('cualquiera'), c));
+  ['aviso_sin_fecha', 'aviso_fecha_lejos', 'aviso_sin_kine'].forEach(c => assert.notEqual(api.mensaje(c), api.mensaje('cualquiera'), c));
   const fs = require('fs'), path = require('path');
   const hojas = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Hojas.js'), 'utf8');
-  assert.match(hojas, /aviso_condicion: \['id', 'socio_id', 'sede', 'profe_dni', 'vence', 'respuesta', 'hasta', 'nota', 'dni', 'nombre', 'ts'\]/);
+  assert.match(hojas, /aviso_condicion: \['id', 'socio_id', 'sede', 'profe_dni', 'vence', 'respuesta', 'hasta', 'nota', 'dni', 'nombre', 'ts', 'kine'\]/);
 });
 
 test('aviso: con sin_lista la respuesta se guarda igual pero no recalcula la lista (más rápido)', () => {
@@ -243,4 +233,51 @@ test('aviso: con sin_lista la respuesta se guarda igual pero no recalcula la lis
   assert.deepEqual(ids(avisosDe(d, '20999000')), ['2'], 'la respuesta quedó guardada: el socio 1 ya no figura');
   const conLista = responder(d, '20999000', { socio_id: '2', respuesta: 'no_se' });
   assert.ok(Array.isArray(conLista.data.avisos), 'sin el parámetro todo sigue como antes');
+});
+
+test('aviso «Se lesionó»: pide si le ofrecieron kinesiología y, si todavía no, sigue preguntando hasta que contesten', () => {
+  const d = entorno();
+  const r = datos => responder(d, '20999000', Object.assign({ socio_id: '1' }, datos));
+  assert.equal(r({ respuesta: 'lesion' }).error, 'aviso_sin_kine');                       // el cartel es obligatorio
+  assert.equal(r({ respuesta: 'lesion', kine: 'quizás' }).error, 'aviso_sin_kine');
+  assert.equal(r({ respuesta: 'no_se', kine: 'si' }).error, 'datos_invalidos');            // kine solo con lesión
+  assert.equal(r({ respuesta: 'kine', kine: 'si' }).error, 'datos_invalidos');             // sin lesión previa no hay nada que contestar
+  assert.equal(r({ respuesta: 'lesion', kine: 'no_todavia', nota: 'Se torció la rodilla' }).ok, true);
+  const pend = avisosDe(d, '20999000').find(x => x.socio_id === '1');                       // vuelve a aparecer, ya sin los otros botones
+  assert.equal(pend.kine_pendiente, true);
+  assert.equal(pend.titulo, 'Socia 1 se lesionó');
+  d.dia = '2026-12-04';                                                                    // días después sigue pendiente
+  assert.equal(avisosDe(d, '20999000').find(x => x.socio_id === '1').kine_pendiente, true);
+  assert.equal(r({ respuesta: 'kine', kine: 'ya_la_hace' }).ok, true);
+  assert.equal(avisosDe(d, '20999000').find(x => x.socio_id === '1'), undefined);          // contestado: se calla 7 días
+  d.dia = '2026-12-09';
+  assert.ok(avisosDe(d, '20999000').find(x => x.socio_id === '1'));                        // a la semana vuelve el «¿Cómo viene?» normal
+  assert.equal(avisosDe(d, '20999000').find(x => x.socio_id === '1').kine_pendiente, false);
+  assert.deepEqual(ficha(d, '20111222', '1').aviso_hist.map(h => [h.respuesta, h.kine]), [['kine', 'ya_la_hace'], ['lesion', 'no_todavia']]);
+});
+
+test('aviso «Está enfermo» y «Le escribí, no contestó»: se anotan con nota y no piden kinesiología', () => {
+  const d = entorno();
+  assert.equal(responder(d, '20999000', { socio_id: '1', respuesta: 'enfermo', nota: 'Gripe' }).ok, true);
+  assert.equal(responder(d, '20999000', { socio_id: '2', respuesta: 'sin_respuesta' }).ok, true);
+  assert.deepEqual(ids(avisosDe(d, '20999000')), ['5']);
+  d.dia = '2026-12-03';                                                                    // sin respuesta vuelve el próximo día hábil; enfermo, a la semana
+  assert.deepEqual(ids(avisosDe(d, '20999000')), ['2', '5']);
+  d.dia = '2026-12-09';
+  assert.deepEqual(ids(avisosDe(d, '20999000')), ['1', '2', '5']);
+  assert.deepEqual(ficha(d, '20111222', '1').aviso_hist.map(h => [h.respuesta, h.nota, h.kine]), [['enfermo', 'Gripe', '']]);
+});
+
+test('el profe solo mira: ve en chico lo que contó recepción de sus socios y no puede responder', () => {
+  const d = entorno();
+  const seg = () => pedir(d, { accion: 'profe_tareas', token: entrar(d, '20111222') }).data.mio.seguimiento_socios;
+  assert.deepEqual(seg().map(x => [x.socio_id, x.respuesta]), [['2', ''], ['1', '']]);      // todavía nadie contó nada
+  responder(d, '20999000', { socio_id: '1', respuesta: 'lesion', kine: 'si', nota: 'Hombro' });
+  responder(d, '20999000', { socio_id: '2', respuesta: 'renueva', fecha: '2026-12-04' });
+  const v = seg();
+  assert.deepEqual(v.map(x => [x.socio_id, x.respuesta, x.kine, x.nota, x.hasta, x.quien]),
+    [['2', 'renueva', '', '', '2026-12-04', 'Rocío'], ['1', 'lesion', 'si', 'Hombro', '', 'Rocío']]);
+  assert.equal(responder(d, '20111222', { socio_id: '1', respuesta: 'no_vuelve' }).error, 'prohibido');
+  // los de otro profe no aparecen
+  assert.deepEqual(pedir(d, { accion: 'profe_tareas', token: entrar(d, '20333444') }).data.mio.seguimiento_socios.map(x => x.socio_id), ['5']);
 });

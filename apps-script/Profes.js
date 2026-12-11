@@ -168,7 +168,9 @@ function profeTareas(req, deps) {
     out.mio.reeval = reevalDeProfe(usuario, deps, hoy, usuarios);
     out.mio.sin_objetivo = sociosSinObjetivo(usuario, deps);
     out.mio.extra = sociosPlanExtra(usuario, deps);
-    out.mio.avisos_condicion = avisosCondicionDe(usuario, usuarios, deps, 'profe');
+    const segAvisos = avisosYSeguimientoProfe(usuario, usuarios, deps);
+    out.mio.avisos_condicion = segAvisos.avisos;
+    out.mio.seguimiento_socios = segAvisos.seguimiento;
     out.mio.avisos_dueno = avisosDuenoDe(usuario, deps, usuarios);
     out.mio.revisiones = revisionesDeProfe(usuario, deps, hoy);
     out.mio.opciones = opcionesDeProfe(usuario, usuarios);
