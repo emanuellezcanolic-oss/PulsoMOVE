@@ -468,6 +468,87 @@ function recalcularFicha(f){
   return f;
 }
 
+
+/* El plan SIEMPRE se dibuja con el mismo diseño (renderFicha). Groq es un modelo de texto: a veces no respeta el formato de líneas y escribe títulos, negritas
+   y «Entrada en calor:» en prosa. En vez de mostrar eso tal cual, aFicha() lo lee —con o sin formato— y lo pasa al formato de ficha; lo que sí se entiende
+   (semanas, días, entrada en calor, parte principal, vuelta a la calma, minutos) se conserva. Devuelve null si no encuentra semanas con días. */
+const ETIQUETA_SEMANA={ajuste:"arrancamos con cuidado",control:"vemos cómo responde el cuerpo",carga:"sumamos trabajo",choque:"la semana más fuerte",descarga:"aflojamos para asimilar",mantenimiento:"mantenemos lo logrado"};
+function aFicha(txt){
+  const limpia=l=>String(l).replace(/^\s*(?:#{1,6}\s*|[-*•▪]\s+)/,"").replace(/\*\*|__|`/g,"").trim();
+  const mins=x=>{const m=/(\d+)\s*(?:min(?:utos)?\b|['’´])/i.exec(String(x||""));return m?+m[1]:null};
+  const lider=x=>{const m=/^\s*(?:unos\s+)?(\d+)\s*(?:min(?:utos)?\b|['’´])\s*(?:de\s+)?/i.exec(String(x||""));return m?{n:+m[1],resto:String(x).slice(m[0].length).trim()}:null};   // «15 min de trote»: los minutos van aparte
+  const soloMin=x=>{const m=/^\s*(\d+)\s*['’´]?\s*$/.exec(String(x||""));return m?+m[1]:null};
+  const reSem=/^SEMANA\s*(\d+)\s*(?:[—–:|-]+\s*(.*))?$/i, reDia=/^D[IÍ]A\s*([A-G]|\d)\b\s*(?:[—–:|.-]+\s*(.*))?$/i;
+  const reCampo=/^(entrada en calor|calentamiento|parte principal|principal|vuelta a la calma|enfriamiento|carga|objetivo|foco|nota|notas|alternativa|versi[oó]n alternativa)\s*(?:\(([^)]*)\))?\s*:\s*(.*)$/i;
+  const semanas=[], bases={ec:[],af:[],ojo:[]}; let sem=null,dia=null,ultimo=null;
+  const nueva=(n)=>{ if(sem&&sem.n===n) return sem; sem={n,etiqueta:"",total:"",dias:[]}; semanas.push(sem); dia=null; ultimo=null; return sem; };
+  const nuevoDia=(letra,nombre,total)=>{ if(!sem) nueva(1); const L=String(letra).toUpperCase(), i=sem.dias.findIndex(d=>d.letra===L); dia={letra:L,nombre:(nombre||"").trim(),total:total||"",ec:null,pr:[],af:null,nota:"",alt:"",carga:null}; if(i>=0) sem.dias.splice(i,1); sem.dias.push(dia); ultimo=null; };   // el mismo día escrito dos veces: queda el último
+  // un título pegado al final de otra línea («…tobillo,## SEMANA 1») pasa a su propia línea
+  for(const cruda of String(txt||"").replace(/\r/g,"").replace(/([^\n#])\s*(#{1,3}\s*SEMANA\s*\d)/gi,"$1\n$2").split("\n")){
+    const l0=limpia(cruda); if(!l0) continue;
+    const c=l0.split("|").map(x=>x.trim()), tag=(c[0]||"").toUpperCase().replace("Í","I");
+    // formato de ficha (también si vino mezclado con prosa)
+    const ms=/^SEMANA\s*(\d+)$/i.exec(c[0]||"");
+    if(c.length>=2&&ms){ const w=nueva(+ms[1]); w.total=c[1]||""; w.etiqueta=c.slice(2).join(" · "); continue; }
+    if(c.length>=3&&tag==="DIA"){ nuevoDia(c[1],c[3],c[2]); continue; }
+    if(c.length>=2&&!dia&&!sem&&["EC","AF","OJO"].indexOf(tag)>=0){ bases[tag.toLowerCase()]=c.slice(1).filter(esItemReal); continue; }   // las bases de la ficha, si las trae
+    if(c.length>=2&&dia&&["EC","PR","AF"].indexOf(tag)>=0){ const x={min:c[1]||"",txt:c.slice(2).join(" · ")}; if(tag==="EC")dia.ec=x; else if(tag==="AF")dia.af=x; else dia.pr.push(x); ultimo=x; continue; }
+    if(c.length>=2&&dia&&tag==="NOTA"){ dia.nota=c.slice(1).join(" "); continue; }
+    if(c.length>=2&&dia&&tag==="ALT"){ dia.alt=c.slice(1).join(" "); continue; }
+    let m=reSem.exec(l0);
+    if(m){ const w=nueva(+m[1]); if(m[2]&&!w.etiqueta) w.etiqueta=m[2].trim(); continue; }
+    m=reDia.exec(l0);
+    if(m){ nuevoDia(m[1],m[2]); continue; }
+    m=reCampo.exec(l0);
+    if(m){
+      const k=m[1].toLowerCase(), extra=m[2]||"", val=m[3].trim();
+      if(!dia){ if(sem&&/objetivo/.test(k)&&!sem.etiqueta) sem.etiqueta=val; ultimo=null; continue; }   // «Objetivo» y «Foco» de la semana
+      if(/foco/.test(k)){ ultimo=null; continue; }
+      if(/objetivo/.test(k)){ ultimo=null; continue; }
+      if(/^carga/.test(k)){ dia.carga=mins(val)||mins(extra); ultimo=null; continue; }
+      if(/^nota/.test(k)){ dia.nota=val; ultimo=null; continue; }
+      if(/alternativa/.test(k)){ dia.alt=val; ultimo=null; continue; }
+      const ld=lider(val), me=mins(extra);
+      const x={min:me!=null?me+"'":(ld?ld.n+"'":""),txt:ld?ld.resto:val};
+      if(!x.txt) x.txt=/calor|calentamiento/.test(k)?"la de siempre":/calma|enfriamiento/.test(k)?"el de siempre":"el trabajo del día";
+      if(/calor|calentamiento/.test(k)) dia.ec=x; else if(/calma|enfriamiento/.test(k)) dia.af=x; else dia.pr.push(x);
+      ultimo=x; continue;
+    }
+    if(ultimo&&dia) ultimo.txt+=" "+l0;   // renglón de continuación
+  }
+  const dias=semanas.reduce((n,w)=>n+w.dias.length,0);
+  if(!semanas.length||!dias) return null;
+  semanas.forEach(w=>{
+    const e=ETIQUETA_SEMANA[String(w.etiqueta||"").toLowerCase().replace(/[^a-záéíóúñ]/g,"")];
+    if(e) w.etiqueta=e; else if(/^(ajuste|control|carga|choque|descarga|mantenimiento)\b/i.test(w.etiqueta||"")) w.etiqueta=ETIQUETA_SEMANA[/^(\w+)/.exec(w.etiqueta.toLowerCase())[1]]||"";
+    w.dias.forEach(d=>{
+      if(!d.nombre) d.nombre="Sesión";
+      const mEc=d.ec?soloMin(d.ec.min):null, mAf=d.af?soloMin(d.af.min):null;
+      const total=d.carga||soloMin(d.total)||null;
+      d.pr.forEach(x=>{ if(!x.min) x.min=""; });
+      // «Parte principal» sin minutos: lo que falta del total del día
+      if(d.pr.length===1&&!d.pr[0].min&&total&&mEc!=null&&mAf!=null&&total>mEc+mAf) d.pr[0].min=(total-mEc-mAf)+"'";
+      d.total=d.total&&!soloMin(d.total)?d.total:(total?total+"'":d.total||"");
+      if(d.ec&&!d.ec.min) d.ec.min="";
+      if(d.af&&!d.af.min) d.af.min="";
+    });
+  });
+  if(!bases.ojo.length) bases.ojo=["si algo molesta de una forma distinta a la de siempre, se corta ahí y se consulta"];
+  const f={bases:bases,semanas:semanas.map(w=>({n:w.n,total:w.total||"",etiqueta:w.etiqueta||"",dias:w.dias.map(d=>({letra:d.letra,total:d.total||"",nombre:d.nombre,ec:d.ec,pr:d.pr.filter(x=>x.txt),nota:d.nota,alt:d.alt,af:d.af}))}))};
+  f.semanas.forEach(w=>w.dias.forEach(d=>{ if(!d.pr.length) d.pr=[{min:"",txt:"el trabajo del día, como lo indique el profe"}]; }));
+  recalcularFicha(f);
+  return fichaATexto(f);
+}
+/* La ficha de un texto, venga como venga: en formato de ficha, o en cualquier otro (se pasa con aFicha). */
+function fichaFlexible(txt){
+  const f=parsearFicha(txt);
+  const n=contarSemanas(txt);
+  if(f&&f.semanas.length>=n) return f;
+  const t=aFicha(txt);
+  const g=t?parsearFicha(t):null;
+  return g&&(!f||g.semanas.length>f.semanas.length)?g:f;
+}
+
 function esc(t){return String(t||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 
 /* ─────── RECORRIDOS DE CAMPO (F3.5 de Basecamp) ───────
@@ -1124,10 +1205,14 @@ Rediseñá el plan desde el perfil actual del atleta hacia el nuevo objetivo. Ma
   const plan0=planificarTramos(semN||1,dias,estTok(systemCont)+estTok(userPrompt)+500);
   // Corrige, revisa y deja listo para dibujar. El texto que se guarda es el corregido, nunca HTML.
   const terminar=(crudo,parcial)=>{
-    const fix=corregirAnglicismos(crudo);
+    let base=crudo, otroFormato=false;
+    {const f0=parsearFicha(crudo);
+     if(!f0||f0.semanas.length<contarSemanas(crudo)){ const conv=aFicha(crudo); if(conv&&parsearFicha(conv)&&(!f0||parsearFicha(conv).semanas.length>f0.semanas.length)){ base=conv; otroFormato=true; } }}
+    const fix=corregirAnglicismos(base);
     const so=soloOutdoor(fix.texto,{dep:dep_clean,soloCaminata:isCam&&!pideTrote});
     const t=so.texto;
     const ajustes=[];
+    if(otroFormato)ajustes.push("La IA escribió el plan con otro formato: se pasó al formato de siempre. Revisá los tiempos de cada sesión.");
     if(so.gimnasio)ajustes.push(`Se reemplazaron ${so.gimnasio} ${so.gimnasio>1?"sesiones o partes que traían":"sesión o parte que traía"} ejercicios de gimnasio o de fuerza por ${so.gimnasio>1?"sesiones":"una sesión"} de la actividad, con los mismos minutos: este plan es solo la parte al aire libre.`);
     if(so.trote)ajustes.push("El plan es de caminata y traía trote o carrera: se pasó a caminata. Si querés sumar trote, elegilo en «También hace».");
     const avisos=auditarPlan(t,{semanas:semN,dias:+dias,nivel:nivelAtl,lugares:ctx.lugares,material:ctx.material,medida:P.esfuerzo&&P.esfuerzo.medida});
@@ -1397,7 +1482,7 @@ async function consultarIA(H,mensajes,maxTok){
   const ch=(data.choices&&data.choices[0])||{};
   return (ch.message&&ch.message.content)||"";
 }
-const exportar={generar,consultarIA,soloOutdoor,GIMNASIO,usarModelo,usarCabecera,elegirModelo,GROQ_MODEL_EXCLUDE,GROQ_MODEL_FALLBACK,parsearFicha,renderFicha,parsearTramos,htmlRecorridos,fichaATexto,recalcularFicha,mdToHtml,corregirAnglicismos,auditarPlan,panelRevision,cabeceraImpresion,
+const exportar={generar,consultarIA,aFicha,fichaFlexible,soloOutdoor,GIMNASIO,usarModelo,usarCabecera,elegirModelo,GROQ_MODEL_EXCLUDE,GROQ_MODEL_FALLBACK,parsearFicha,renderFicha,parsearTramos,htmlRecorridos,fichaATexto,recalcularFicha,mdToHtml,corregirAnglicismos,auditarPlan,panelRevision,cabeceraImpresion,
   contarSemanas,isFieldSport,FIELD_SPORTS,edad,wtotal,calcACWR,esc,bloqueNivel,groqErrorMsgDe:groqErrorMsg,leerLimites,
   _afinacion:{reiniciarCalibracion,calibracion:()=>_charsPorTok,planificarTramos,salidaParaTramo,salidaQueEntra,estTok,MARGEN_TPM,TOPE_SALIDA,GROQ_TPM}};
 if (typeof module !== 'undefined' && module.exports) module.exports = exportar;
