@@ -505,3 +505,54 @@ test('los deportes de campo piden y reciben el formato de ficha: nada de markdow
     assert.doesNotMatch(sis, /\*\*Carga:\*\*|\*\*Entrada en calor|\*\*Parte principal/, dep);
   }
 });
+
+// ---------- El plan siempre se dibuja con el mismo diseño, venga como venga de la IA (12/12/2026) ----------
+const PLAN_MD = "SEMANA 1 — Control\nObjetivo: medir la respuesta del cuerpo.\nFoco: SIT – Recuperación – HIIT\n\nDÍA A — SIT\nEntrada en calor: 15 min de activación preventiva – movilidad de cadera, isquios y tobillo,## SEMANA 1 — Control\nObjetivo: medir la respuesta del cuerpo.\n\n"
+  + "DÍA A — SIT\nEntrada en calor: 15 min de activación preventiva – movilidad de cadera, isquios y tobillo.\nParte principal: 6 × 30 m pique máximo, RPE 9/10, pausa completa 2 min entre repeticiones.\nVuelta a la calma: 5 min de trote muy suave + estiramientos.\nCarga: 40 min | RPE 7/10\n\n"
+  + "DÍA B — Recuperación\n**Entrada en calor:** 10 min caminata\n**Parte principal:** 20 min de trote suave\n**Vuelta a la calma:** 5 min\n**Carga:** 35 min | RPE 3/10\n\n"
+  + "## SEMANA 2 — Descarga\n### DÍA A — Fondo\n- Entrada en calor (10 min): caminata y movilidad\n- Parte principal (30 min): trote suave y parejo\n- Vuelta a la calma (5 min): estirar\n";
+
+test('un plan escrito en markdown se pasa al formato de ficha: semanas, días, minutos y nombres, sin duplicados ni títulos sueltos', () => {
+  const t = M.aFicha(PLAN_MD), f = M.parsearFicha(t);
+  assert.ok(f, 'se lee como ficha');
+  assert.equal(f.semanas.length, 2);
+  const [s1, s2] = f.semanas;
+  assert.deepEqual(s1.dias.map(d => d.letra + ':' + d.nombre), ['A:SIT', 'B:Recuperación'], 'el día A escrito dos veces queda una sola vez');
+  assert.equal(s1.etiqueta, 'vemos cómo responde el cuerpo', 'el nombre del microciclo pasa a palabras comunes');
+  assert.equal(s2.etiqueta, 'aflojamos para asimilar');
+  const a = s1.dias[0];
+  assert.deepEqual([a.ec.min, a.pr[0].min, a.af.min, a.total], ["15'", "20'", "5'", "40'"], 'los minutos de la parte principal salen del total');
+  assert.ok(!/^15 min/.test(a.ec.txt) && !/##|\*\*/.test(t), 'sin minutos repetidos en el texto ni restos de markdown');
+  assert.deepEqual(s2.dias[0].pr.map(p => p.min), ["30'"]);
+  assert.equal(s1.total, '1 h 15', 'el total de la semana se vuelve a sumar');
+  assert.ok(f.bases.ojo.length >= 1);
+  assert.doesNotMatch(t, /Control|Foco|Objetivo/, 'no quedan nombres técnicos');
+});
+
+test('un plan que ya está en formato de ficha no cambia, y uno mezclado (una parte en ficha y otra en prosa) se completa', () => {
+  const ficha = "# BASES\nEC | 5' de caminata | movilidad\nAF | 5' caminando | estirar\nOJO | si algo molesta, se corta\n\n# SEMANA 1 | 30' | arrancamos\nDIA | A | 30' | Caminata\nEC | 5' | la de siempre\nPR | 20' | caminata a paso firme\nAF | 5' | el de siempre\n";
+  assert.deepEqual(M.fichaFlexible(ficha), M.parsearFicha(ficha));
+  const otra = M.parsearFicha(M.aFicha(ficha));
+  assert.deepEqual(otra, M.parsearFicha(ficha), 'pasar por aFicha no deforma una ficha, ni sus bases');
+  const mezcla = ficha + "\nSEMANA 2 — Carga\nDÍA A — Tramos\nEntrada en calor: 5 min caminata\nParte principal: 25 min con tramos\nVuelta a la calma: 5 min\n";
+  const f = M.fichaFlexible(mezcla);
+  assert.equal(f.semanas.length, 2);
+  assert.equal(f.semanas[0].dias[0].nombre, 'Caminata');
+  assert.equal(f.semanas[1].dias[0].pr[0].min, "25'");
+  for (const malo of ['', 'hola', 'Entrada en calor: 5 min', '# BASES\nEC | a']) assert.equal(M.aFicha(malo), null, JSON.stringify(malo));
+  assert.equal(M.fichaFlexible('hola'), null);
+});
+
+test('si Groq escribe el plan con otro formato, igual sale con el diseño de siempre y se le avisa al profe', async () => {
+  const h = hooks(() => ok(PLAN_MD));
+  const r = await M.generar('nuevo', params({ dep: 'Handball', sem: '2', dias: '2', atleta: atleta({ dep: 'Handball' }) }), h);
+  const f = M.parsearFicha(r.txt);
+  assert.ok(f && f.semanas.length === 2, 'el texto guardado ya es una ficha');
+  assert.match(r.html, /class="ent-ficha"/, 'se dibuja con renderFicha y no con el texto suelto');
+  assert.doesNotMatch(r.html, /##|\*\*|Foco:/);
+  assert.match(r.revision, /otro formato/);
+  // y un plan que ya viene bien no muestra ese aviso
+  const bien = hooks(() => ok(CANNED));
+  const r2 = await M.generar('nuevo', params({ sem: '1', dias: '1' }), bien);
+  assert.doesNotMatch(r2.revision, /otro formato/);
+});

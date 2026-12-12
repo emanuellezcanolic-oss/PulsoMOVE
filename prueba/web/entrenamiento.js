@@ -674,7 +674,7 @@ p{margin:4px 0}
 
     function abrirEditor(destino) {
       const txt = destino === 'plan' ? (S.plan && S.plan.txt) : (S.gen.r && S.gen.r.txt);
-      const f = M.parsearFicha(txt || '');
+      const f = M.fichaFlexible(txt || '');
       if (!f) {
         if (destino === 'plan') { S.editarTexto = true; c.recargar(); c.aviso('Este plan no tiene el formato de ficha: se edita como texto.'); } else c.aviso('Este plan no se puede editar en pantalla.');
         return;
@@ -954,7 +954,7 @@ p{margin:4px 0}
     function vistaPlan() {
       if (S.edicion && S.edicion.destino === 'plan') return vistaEditor();
       const p = S.plan, a = atl(p.atleta_id);
-      const f = M.parsearFicha(p.txt);
+      const f = M.fichaFlexible(p.txt);   // un plan guardado con otro formato se dibuja igual, con el diseño de siempre
       const html = f ? M.renderFicha(f) : M.mdToHtml(p.txt);
       const puedeBorrar = esCoord() || p.por === nombre();
       return `<div class="ent-barra"><button class="boton claro" data-accion="ent-abrir" data-id="${esc(p.atleta_id)}">← ${esc(a ? a.nombre : 'Atleta')}</button></div>
@@ -1075,7 +1075,9 @@ p{margin:4px 0}
         return;
       }
       if (!f.condicion) {
-        const a0 = atl(f.atletaId), txt = [a0 && a0.lesiones, f.notas].filter(Boolean).join('. ');
+        // del historial solo cuentan las lesiones que pueden seguir vigentes: una con año de hace dos o más (por ejemplo «esguince (2024)») ya pasó
+        const anio = new Date().getFullYear(), vigentes = String((atl(f.atletaId) || {}).lesiones || '').split(/[.;\n]+/).filter(x => { const y = (/\b(19|20)\d{2}\b/.exec(x) || [])[0]; return !y || Number(y) > anio - 2; }).join('. ');
+        const a0 = atl(f.atletaId), txt = [vigentes, f.notas].filter(Boolean).join('. ');
         if (txt.trim().length >= 3) {
           try { await cargarBib(); } catch (e) { /* si la biblioteca no carga, sigue como antes */ }
           const B0 = raiz.PulsoBiblioteca, det = B0 ? B0.recomendar({ texto: txt, deporte: a0 && a0.dep }).opciones.condicion : '';
