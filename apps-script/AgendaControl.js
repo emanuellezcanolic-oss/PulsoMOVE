@@ -111,3 +111,70 @@ function agendaControlAplicar(deps, hallazgos) {
 function agendaControlar(deps, eventos) {
   return agendaControlAplicar(deps, agendaControlHallazgos(deps, eventos));
 }
+
+// ---------- Traer de Google lo que se cargó en Google (Emanuel, 11/12/2026: «solo por hoy, que lo haga el sistema y no recepción») ----------
+// Es la misma mirada que el control (turno de Google que no está en la Agenda) pero, en vez de dejar una tarea, carga el turno en la Agenda
+// como los importados del 02/12 (creado_por «importado»), con el id del evento de Google para que el control lo reconozca. No escribe nada en Google.
+function agendaLeerTituloGoogle(titulo) {
+  let t = texto(titulo);
+  const m = t.match(/\+?\d[\d\s().-]{6,}\d/);
+  const celular = m ? leNormalizarCelular(m[0]) : '';
+  if (m) t = t.replace(m[0], ' ');
+  const bajo = leSinTildes(t).toLowerCase();
+  const tipo = /\brefu\b|\bre-?ev\b|reeval|\brev\b/.test(bajo) ? 'reevaluacion' : /\bev\b|\befu\b|evaluaci|\beval\b/.test(bajo) ? 'ingreso' : 'otro';
+  const nombre = t.replace(/\b(refu|efu|reeval\w*|reevaluaci\w*|evaluaci\w*|eval|pagado|pago)\b/gi, ' ').replace(/\bev(?:\s+(?:a|t|ema))?\b/gi, ' ')
+    .replace(/[-–:]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return { tipo: tipo, nombre: nombre || texto(titulo), celular: celular };
+}
+
+// eventos: lo mismo que lee el control. Devuelve los turnos nuevos para la hoja `agenda` (sin escribirlos) y qué saltó.
+function agendaTraerDeGoogleArmar(deps, eventos) {
+  const hoy = deps.hoy(), finRango = sumarDiasProfe(hoy, CONTROL_DIAS_ADELANTE);
+  const usuarios = deps.repo.leer('usuarios');
+  const agenda = deps.repo.leer('agenda');
+  const ts = new Date(deps.ahora()).toISOString();
+  const ya = {};
+  agenda.forEach(t => { ya[t.id] = true; });
+  const nuevos = [], omitidos = [];
+  (eventos || []).forEach(c => {
+    (c.eventos || []).filter(e => e.fecha >= hoy && e.fecha <= finRango).forEach(e => {
+      if (e.diaCompleto || e.recurrente || CONTROL_NO_PACIENTE.test(e.titulo)) return;
+      if (Object.keys(CONTROL_SEDES_TXT).some(sd => sd !== c.sede && CONTROL_SEDES_TXT[sd].test(e.titulo))) { omitidos.push({ titulo: e.titulo, fecha: e.fecha, hora: e.hora, por: 'nombra otra sede' }); return; }
+      const hay = agenda.concat(nuevos).find(t => ctlSinId(t.google_evento) === ctlSinId(e.id))
+        || agenda.concat(nuevos).find(t => t.sede === c.sede && t.fecha === e.fecha && t.hora === e.hora && t.estado !== 'cancelado' && mismoProfe(t.profe, c.profe));
+      if (hay) return;
+      const l = agendaLeerTituloGoogle(e.titulo);
+      const u = usuarios.find(x => mismoProfe(x.nombre, c.profe));
+      const id = 'ag-imp-g' + ctlHash(ctlSinId(e.id) + e.fecha + e.hora);
+      if (ya[id]) return;
+      ya[id] = true;
+      nuevos.push({ id: id, tipo: l.tipo, sede: c.sede, fecha: e.fecha, hora: e.hora, profe: c.profe, profe_dni: u ? u.dni : '', socio_id: '', socio_nombre: l.nombre,
+        estado: 'agendado', nota: 'Google: ' + texto(e.titulo).slice(0, 150), creado_por: 'importado', creado: ts, actualizado: ts,
+        google_estado: '', google_evento: ctlSinId(e.id), google_calendario: c.calId, google_intentos: '0', google_error: '', telefono: l.celular });
+    });
+  });
+  return { nuevos: nuevos, omitidos: omitidos };
+}
+
+// Escribe los turnos y quita las tareas «Revisar turno de la agenda» que pedían justo esto (que recepción no tenga que hacerlo).
+function agendaTraerDeGoogleAplicar(deps, armado) {
+  armado.nuevos.forEach(f => deps.repo.agregar('agenda', f));
+  const claves = {};
+  armado.nuevos.forEach(f => { claves['agctl-' + ctlHash('falta|' + f.google_evento + '|' + f.fecha + f.hora)] = true; });
+  const tareas = deps.repo.leer('tareas');
+  const quedan = tareas.filter(t => !(t.tipo === CONTROL_TIPO && t.estado === 'pendiente' && claves[t.id]));
+  if (quedan.length < tareas.length) deps.repo.escribir('tareas', quedan);
+  return { importados: armado.nuevos.length, tareas_cerradas: tareas.length - quedan.length };
+}
+
+// Las tareas «Revisar turno de la agenda» que ya no tienen nada que corregir (porque recepción lo cargó o se importó) quedan hechas.
+function agendaCerrarResueltas(deps, eventos) {
+  const vigentes = {};
+  agendaControlHallazgos(deps, eventos).forEach(h => { vigentes['agctl-' + ctlHash(h.clave)] = true; });
+  const tareas = deps.repo.leer('tareas');
+  const ts = new Date(deps.ahora()).toISOString();
+  let n = 0;
+  tareas.forEach(t => { if (t.tipo === CONTROL_TIPO && t.estado === 'pendiente' && !vigentes[t.id]) { t.estado = 'hecha'; t.hecha_en = ts; n++; } });
+  if (n) deps.repo.escribir('tareas', tareas);
+  return n;
+}

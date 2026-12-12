@@ -84,3 +84,30 @@ test('los turnos importados de Google no piden celular; y como mucho 15 avisos p
   assert.equal(r.nuevas, 15);
   assert.equal(d.repo.leer('tareas').some(t => /evaluación de ingreso/.test(t.situacion)), false);
 });
+
+test('traer de Google: carga lo que falta como turno importado, con el celular y el tipo, y le saca la tarea a recepción', () => {
+  const d = entorno([turno()]);
+  const eventos = cal({}, [propio(),
+    ev({ id: 'a1@google.com', titulo: 'Nazarena Barria - Ev A 2944611578', fecha: '2026-12-15', hora: '10:45' }),
+    ev({ id: 'a2@google.com', titulo: 'Braian Dillom - 1132936449 - Ev', fecha: '2026-12-15', hora: '12:00' }),
+    ev({ id: 'a3@google.com', titulo: 'Hugo Javier Cardenas refu', fecha: '2026-12-16', hora: '09:00' }),
+    ev({ id: 'a4@google.com', titulo: 'GUILLE', fecha: '2026-12-16', hora: '13:30' }),
+    ev({ id: 'a5@google.com', titulo: 'CERRADO', fecha: '2026-12-16', hora: '14:00' })]);
+  L.agendaControlar(d, eventos);                                    // el control deja sus tareas «falta»
+  assert.equal(d.repo.hojas.tareas.length, 4);
+  const armado = L.agendaTraerDeGoogleArmar(d, eventos);
+  assert.deepEqual(armado.nuevos.map(f => [f.hora, f.tipo, f.socio_nombre, f.telefono]), [
+    ['10:45', 'ingreso', 'Nazarena Barria', '5492944611578'],
+    ['12:00', 'ingreso', 'Braian Dillom', '5491132936449'],        // área 11 de Buenos Aires
+    ['09:00', 'reevaluacion', 'Hugo Javier Cardenas', ''],
+    ['13:30', 'otro', 'GUILLE', '']]);
+  assert.equal(armado.nuevos[0].creado_por, 'importado');
+  assert.equal(armado.nuevos[0].google_evento, 'a1');
+  const r = L.agendaTraerDeGoogleAplicar(d, armado);
+  assert.deepEqual([r.importados, r.tareas_cerradas], [4, 4]);
+  assert.equal(d.repo.hojas.tareas.length, 0);                       // recepción ya no tiene nada que hacer
+  assert.equal(d.repo.hojas.agenda.length, 5);
+  // y si se corre de nuevo no duplica nada, ni el control vuelve a avisar
+  assert.equal(L.agendaTraerDeGoogleArmar(d, eventos).nuevos.length, 0);
+  assert.equal(L.agendaControlar(d, eventos).hallazgos, 0);
+});

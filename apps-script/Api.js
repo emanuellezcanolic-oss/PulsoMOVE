@@ -2022,6 +2022,11 @@ function atenderPedido(req, am) {
       anotarSiTardo();
     }
   }
+  // Traer a la Agenda lo que se cargó en los calendarios de Google: lee Google fuera del turno y después toma el suyo (Hojas.js)
+  if (accion === 'agenda_traer_google' && am.tomarTurno && typeof agendaTraerDeGoogle === 'function') {
+    try { exigirClave(req, am.deps()); } catch (e) { return { ok: false, error: 'prohibido' }; }
+    try { return agendaTraerDeGoogle(req, am); } catch (e) { return { ok: false, error: 'interno', detalle: String((e && e.message) || e).slice(0, 200) }; }
+  }
   // Entradas: se frenan antes de pedir turno (sin contador en el entorno no se aplica nada)
   const frenar = !!am.contador && ACCIONES_ENTRADA.indexOf(accion) >= 0;
   const dniEntrada = frenar ? normalizarDni(req.dni).slice(0, 12) : '';

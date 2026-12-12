@@ -422,6 +422,31 @@ function controlAgenda() {
   }
 }
 
+// A pedido (accion «agenda_traer_google», con clave): lee los calendarios de Google y carga en la Agenda lo que falta. `simular: true` solo lo muestra.
+function agendaTraerDeGoogle(req, am) {
+  const deps = am.deps(), cal = calendarioGoogle(), hoy = deps.hoy();
+  const leidos = [], fallas = [];
+  Object.keys(AGENDA_CALENDARIOS).forEach(sede => AGENDA_CALENDARIOS[sede].forEach(def => {
+    try {
+      const calId = cal.resolver(def.calendario, def.descripcion || '');
+      leidos.push({ sede: sede, profe: def.profe[0], calId: calId, eventos: cal.listar(calId, hoy, sumarDiasProfe(hoy, CONTROL_DIAS_ADELANTE)) });
+    } catch (e) { fallas.push(def.calendario + ': ' + String((e && e.message) || e).slice(0, 100)); }
+  }));
+  if (!am.tomarTurno()) return { ok: false, error: 'ocupado' };
+  try {
+    am.marcarDueno('agenda_traer_google');
+    const d = am.deps();
+    const armado = agendaTraerDeGoogleArmar(d, leidos);
+    if (req.simular === true) return { ok: true, data: { simulado: true, nuevos: armado.nuevos, omitidos: armado.omitidos, fallas: fallas, leidos: leidos.map(l => l.sede + '|' + l.profe + '|' + l.eventos.length) } };
+    const r = agendaTraerDeGoogleAplicar(d, armado);
+    if (req.cerrar_resueltas === true && !fallas.length) r.cerradas_por_resueltas = agendaCerrarResueltas(d, leidos);
+    am.guardar();
+    return { ok: true, data: Object.assign(r, { nuevos: armado.nuevos.map(f => [f.sede, f.profe, f.fecha, f.hora, f.tipo, f.socio_nombre, f.telefono]), omitidos: armado.omitidos, fallas: fallas }) };
+  } finally {
+    am.soltarTurno();
+  }
+}
+
 // La tarea programada (cada 5 minutos). Las llamadas a Google van fuera del turno; solo anotar el resultado lo toma.
 function sincronizarAgendaGoogle() {
   try { controlAgendaSiToca(); } catch (e) { console.warn('PulsoMOVE control_agenda: ' + String((e && e.message) || e).slice(0, 200)); }
