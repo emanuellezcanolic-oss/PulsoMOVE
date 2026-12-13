@@ -29,6 +29,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           malos() {
+            [ "$(curl -s --max-time 20 "$SITIO" | wc -c)" -eq 0 ] && echo "index.html"
             for f in $(grep -oE '(web|apps-script)/[A-Za-z_]+\.(js|css)\?v=[0-9a-z]+' index.html | sort -u); do
               n=$(curl -s --max-time 20 "$SITIO$f" | wc -c)
               [ "$n" -eq 0 ] && echo "$f"
