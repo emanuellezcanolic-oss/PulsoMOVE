@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>MOVE Wrapped 2026</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800&display=swap">
+<style>
+  :root { --papel:#0f0f0e; --hoja:#1b1b19; --tinta:#f4f3f2; --gris:#ada5a1; --linea:#34332f; --verde:#8d9a5b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--papel); color:var(--tinta); font-family:Montserrat, Arial, sans-serif; font-weight:500; line-height:1.45; }
+  main { max-width:412px; margin:0 auto; padding:16px; }
+  [hidden] { display:none !important; }
+  h1 { font-size:24px; margin:12px 0; } h2 { font-size:16px; margin:0 0 10px; }
+  header img { display:block; margin:8px auto; height:56px; }
+  .caja, #barra-prueba { background:var(--hoja); border:1px solid var(--linea); border-radius:12px; padding:14px; margin:12px 0; }
+  label.campo { display:block; margin:12px 0; font-size:14px; color:var(--gris); }
+  input[type=text], input[type=date], input[type=url] { display:block; width:100%; margin-top:4px; padding:12px; font:inherit; font-size:16px; color:var(--tinta); background:var(--papel); border:1px solid var(--linea); border-radius:8px; color-scheme:dark; }
+  .boton, button { display:inline-block; font:inherit; font-weight:700; cursor:pointer; border:1px solid var(--verde); background:var(--verde); color:#10100f; border-radius:999px; padding:10px 18px; margin:4px 4px 0 0; text-decoration:none; }
+  .secundario, #barra-prueba button { background:transparent; color:var(--tinta); border-color:var(--linea); }
+  #barra-prueba { border-style:dashed; font-size:13px; } #barra-prueba p { margin:0 0 6px; } #barra-prueba button { padding:6px 12px; }
+  #error { color:#ff8a7a; min-height:1.4em; }
+  .grilla { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .dato { background:var(--hoja); border:1px solid var(--linea); border-radius:12px; padding:12px; }
+  .dato b { display:block; font-size:22px; font-weight:800; } .dato span { font-size:12px; color:var(--gris); }
+  #calendario { display:grid; grid-template-columns:24px repeat(31, 1fr); gap:1.5px; align-items:center; }
+  #calendario .mes { font-size:9px; color:var(--gris); } #calendario i { aspect-ratio:1/1.6; border-radius:1px; } #calendario i.vacia { visibility:hidden; }
+  ul, ol { list-style:none; margin:0; padding:0; } li { display:flex; justify-content:space-between; gap:8px; padding:7px 0; border-bottom:1px solid var(--linea); font-size:14px; }
+  .top { font-size:34px; font-weight:800; margin:0 0 8px; }
+  .chico { font-size:12px; color:var(--gris); }
+  #previa img { width:100%; border:1px solid var(--linea); border-radius:8px; margin:12px 0 4px; }
+  #qr img, #qr canvas { max-width:100%; } #qr canvas { display:none; } #qr img { background:#fff; padding:12px; display:block; margin:10px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header><img id="logo" alt="The MOVE Club"></header>
+  <div id="barra-prueba" hidden></div>
+
+  <section id="ingreso">
+    <h1>Tu 2026 en MOVE</h1>
+    <p>Ingresá tus datos para ver tu año.</p>
+    <form id="form" class="caja" autocomplete="off">
+      <label class="campo">DNI <input id="dni" type="text" inputmode="numeric" required></label>
+      <label class="campo">Fecha de nacimiento <input id="fnac" type="date" required></label>
+      <button type="submit">Ver mi año</button>
+      <p id="error" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="aviso" hidden>
+    <h1>Antes de empezar</h1>
+    <div class="caja">
+      <p>Vas a ver tus asistencias de 2026, tu sede y horario más frecuentes y las fechas de tus evaluaciones. No mostramos resultados ni datos de salud.</p>
+      <p>Guardamos que ingresaste y si pediste tu imagen. El ranking es opcional y empieza apagado.</p>
+      <p class="chico">Tus datos se tratan según la Ley 25.326 de protección de datos personales. Podés pedir acceso, corrección o baja en recepción.</p>
+      <button type="button" id="acepto">Entiendo y acepto</button>
+    </div>
+  </section>
+
+  <section id="resumen" hidden>
+    <h1 id="saludo"></h1>
+    <p id="sin-datos" class="caja" hidden>Sin datos: todavía no tenés asistencias registradas en 2026.</p>
+    <div id="con-datos">
+      <div id="logro" class="caja"></div>
+      <div id="datos" class="grilla"></div>
+      <div class="caja"><h2>Tu calendario</h2><div id="calendario"></div></div>
+      <div class="caja"><h2>Asistencias por mes</h2><canvas id="grafico" height="190"></canvas></div>
+      <p class="chico">Contamos las veces que escaneaste el QR o te dieron el presente. Si viniste sin registrarte, no aparece.</p>
+    </div>
+    <div id="evals" class="caja" hidden><h2>Tus evaluaciones</h2><ul id="evals-lista"></ul></div>
+    <div class="caja"><h2>Ranking</h2><div id="ranking"></div></div>
+    <div id="compartir" class="caja">
+      <h2>Compartí tu año</h2>
+      <button type="button" data-formato="historia">Para historias</button>
+      <button type="button" data-formato="cuadrada" class="secundario">Cuadrada</button>
+      <div id="previa"></div>
+    </div>
+    <button type="button" id="salir" class="secundario">Salir</button>
+  </section>
+
+  <section id="panel" hidden>
+    <h1>Panel de Wrapped</h1>
+    <div id="resumen-panel" class="grilla"></div>
+    <div class="caja"><h2>Quiénes más fueron</h2><ol id="mas-fueron"></ol></div>
+    <div class="caja"><h2>Quién pidió la imagen</h2><ul id="pedidos"></ul></div>
+    <div class="caja"><h2>Participación en el ranking</h2><ul id="socios-panel"></ul></div>
+    <div class="caja"><h2>QR de la página</h2>
+      <label class="campo">Dirección de la página <input id="qr-url" type="url" placeholder="https://…"></label>
+      <button type="button" id="hacer-qr">Generar QR</button>
+      <div id="qr"></div>
+    </div>
+    <button type="button" id="cerrar-panel" class="secundario">Volver</button>
+  </section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+window.LOGO_ISO='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB4bWxuczppbmtzY2FwZT0iaHR0cDovL3d3dy5pbmtzY2FwZS5vcmcvbmFtZXNwYWNlcy9pbmtzY2FwZSIgdmVyc2lvbj0iMS4xIiB3aWR0aD0iNjAwIiBoZWlnaHQ9IjM3Ny41MTkiIHZpZXdCb3g9IjAgMCA2MDAgMzc3LjUxOSI+CjxkZWZzPgo8Y2xpcFBhdGggaWQ9ImNsaXBfMSI+CjxwYXRoIHRyYW5zZm9ybT0ibWF0cml4KDEsMCwwLC0xLDAsMzc3LjUxOSkiIGQ9Ik0wIDM3Ny41MTlINjAwVjBIMFoiLz4KPC9jbGlwUGF0aD4KPC9kZWZzPgo8ZyBpbmtzY2FwZTpncm91cG1vZGU9ImxheWVyIiBpbmtzY2FwZTpsYWJlbD0iQ2FwYSAxIj4KPGcgY2xpcC1wYXRoPSJ1cmwoI2NsaXBfMSkiPgo8cGF0aCB0cmFuc2Zvcm09Im1hdHJpeCgxLDAsMCwtMSwxNjIuNTgzOSwzMDYuMjM5OCkiIGQ9Ik0wIDAtMjkuODE1LTQ3LjIwN0gtMTMzLjAyMUMtMTM2LjIxNy00Ny4yMDctMTM4LjE1OS00My42ODYtMTM2LjQ1NS00MC45ODRMNjYuMTMgMjgwLjI3NEM2Ny43MjMgMjgyLjgwMiA3MS40MDkgMjgyLjc5OSA3Mi45OTkgMjgwLjI2OUwxMjQuMjI5IDE5OC43NjcgOTUuNjU3IDE1MS41NiA2OC4zMjYgMTkzLjc5OC01Mi4xNzYgMS4yNDJaIiBmaWxsPSIjZjRmM2YyIi8+CjxwYXRoIHRyYW5zZm9ybT0ibWF0cml4KDEsMCwwLC0xLDQzNy40MTYsMzA2LjIzOTgpIiBkPSJNMCAwIDI5LjgxNS00Ny4yMDdIMTMzLjAyMUMxMzYuMjE3LTQ3LjIwNyAxMzguMTU5LTQzLjY4NiAxMzYuNDU1LTQwLjk4NEwtNjYuMTMgMjgwLjI3NEMtNjcuNzIzIDI4Mi44MDItNzEuNDA5IDI4Mi43OTktNzIuOTk5IDI4MC4yNjlMLTEyNC4yMjkgMTk4Ljc2Ny05NS42NTcgMTUxLjU2LTY4LjMyNiAxOTMuNzk4IDUyLjE3NiAxLjI0MloiIGZpbGw9IiNmNGYzZjIiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMzAwLjMwMDcsMjE1LjYyOTQxKSIgZD0iTTAgMCA1Ny44MzgtOTIuOTU2SC01OC43NDJaTS0yLjgwNyA4MS41NjYtMTQxLjQ0NC0xMzcuODE4SDE0MC41NTdMNC4wNyA4MS41NDJDMi40ODggODQuMDg0LTEuMjA3IDg0LjA5Ny0yLjgwNyA4MS41NjYiIGZpbGw9IiNmNGYzZjIiLz4KPC9nPgo8L2c+Cjwvc3ZnPgo=';window.LOGO_TEXTO_CLARO='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB4bWxuczppbmtzY2FwZT0iaHR0cDovL3d3dy5pbmtzY2FwZS5vcmcvbmFtZXNwYWNlcy9pbmtzY2FwZSIgdmVyc2lvbj0iMS4xIiB3aWR0aD0iNjAwIiBoZWlnaHQ9IjY5IiB2aWV3Qm94PSIwIDAgNjAwIDY5Ij4KPGRlZnM+CjxjbGlwUGF0aCBpZD0iY2xpcF8xIj4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMCw2OSkiIGQ9Ik0wIDY5SDYwMFYwSDBaIi8+CjwvY2xpcFBhdGg+CjwvZGVmcz4KPGcgaW5rc2NhcGU6Z3JvdXBtb2RlPSJsYXllciIgaW5rc2NhcGU6bGFiZWw9IkNhcGEgMSI+CjxwYXRoIHRyYW5zZm9ybT0ibWF0cml4KDEsMCwwLC0xLDE0LjUsMTguODYzMykiIGQ9Ik0wIDBWOS4xOTRINDAuNzQ2VjBIMjUuODRWLTQwLjUzN0gxNC45MDVWMFoiIGZpbGw9IiNmNGYzZjIiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsNzEuODkxNyw5LjY2OTM5OSkiIGQ9Ik0wIDBWLTE5LjA4NUgyMC4xM1YwSDMxLjA2NFYtNDkuNzMxSDIwLjEzVi0yOC4yNzhIMFYtNDkuNzMxSC0xMC45MzZWMFoiIGZpbGw9IiNmNGYzZjIiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMTQ5Ljc2MjIsOS42NjkzOTkpIiBkPSJNMCAwVi05LjE5NEgtMjYuMjU4Vi0xOS44NUgtMi4xNTlWLTI4LjM0OUgtMjYuMjU4Vi00MC41MzdILjU1OFYtNDkuNzMxSC0zNy4xOTRWMFoiIGZpbGw9IiNmNGYzZjIiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMTkwLjcxNyw5LjY2OTM5OSkiIGQ9Ik0wIDAgMTEuNjMyLTM0LjE5OUgxMS43NzFMMjIuNzc2IDBIMzguMTY5Vi00OS43MzFIMjcuOTMxVi0xNC40ODdIMjcuNzkxTDE1LjYwMi00OS43MzFINy4xNzVMLTUuMDE1LTE0LjgzNUgtNS4xNTRWLTQ5LjczMUgtMTUuMzkzVjBaIiBmaWxsPSIjZjRmM2YyIi8+CjxnIGNsaXAtcGF0aD0idXJsKCNjbGlwXzEpIj4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMjQ4LjAwNTYsNDAuODM4NykiIGQ9Ik0wIDBDLjQ4Ny0xLjk3NCAxLjI2NS0zLjc1IDIuMzMzLTUuMzI4IDMuNDAxLTYuOTA3IDQuNzkzLTguMTczIDYuNTEyLTkuMTI0IDguMjI5LTEwLjA3NiAxMC4zMTktMTAuNTUyIDEyLjc4LTEwLjU1MiAxNS4yNDEtMTAuNTUyIDE3LjMzLTEwLjA3NiAxOS4wNDktOS4xMjQgMjAuNzY2LTguMTczIDIyLjE2LTYuOTA3IDIzLjIyOS01LjMyOCAyNC4yOTYtMy43NSAyNS4wNzQtMS45NzQgMjUuNTYyIDAgMjYuMDQ5IDEuOTc0IDI2LjI5MiA0LjAwNSAyNi4yOTIgNi4wOTUgMjYuMjkyIDguMjc3IDI2LjA0OSAxMC4zODkgMjUuNTYyIDEyLjQzMyAyNS4wNzQgMTQuNDc2IDI0LjI5NiAxNi4yOTkgMjMuMjI5IDE3LjkgMjIuMTYgMTkuNTAzIDIwLjc2NiAyMC43NzkgMTkuMDQ5IDIxLjczMSAxNy4zMyAyMi42ODIgMTUuMjQxIDIzLjE1OSAxMi43OCAyMy4xNTkgMTAuMzE5IDIzLjE1OSA4LjIyOSAyMi42ODIgNi41MTIgMjEuNzMxIDQuNzkzIDIwLjc3OSAzLjQwMSAxOS41MDMgMi4zMzMgMTcuOSAxLjI2NSAxNi4yOTkgLjQ4NyAxNC40NzYgMCAxMi40MzMtLjQ4OCAxMC4zODktLjczMiA4LjI3Ny0uNzMyIDYuMDk1LS43MzIgNC4wMDUtLjQ4OCAxLjk3NCAwIDBNLTkuOTk2IDE2LjQzOEMtOC44ODEgMTkuNjE4LTcuMjc5IDIyLjM5My01LjE4OSAyNC43NjEtMy4xIDI3LjEyOS0uNTM1IDI4Ljk4NiAyLjUwNyAzMC4zMzMgNS41NDggMzEuNjc5IDguOTcyIDMyLjM1MyAxMi43OCAzMi4zNTMgMTYuNjM0IDMyLjM1MyAyMC4wNyAzMS42NzkgMjMuMDg5IDMwLjMzMyAyNi4xMDcgMjguOTg2IDI4LjY2MSAyNy4xMjkgMzAuNzUxIDI0Ljc2MSAzMi44NCAyMi4zOTMgMzQuNDQyIDE5LjYxOCAzNS41NTYgMTYuNDM4IDM2LjY3MSAxMy4yNTcgMzcuMjI4IDkuODA5IDM3LjIyOCA2LjA5NSAzNy4yMjggMi40NzIgMzYuNjcxLS45MDUgMzUuNTU2LTQuMDQgMzQuNDQyLTcuMTc0IDMyLjg0LTkuOTAyIDMwLjc1MS0xMi4yMjQgMjguNjYxLTE0LjU0NiAyNi4xMDctMTYuMzY4IDIzLjA4OS0xNy42OTEgMjAuMDctMTkuMDE0IDE2LjYzNC0xOS42NzYgMTIuNzgtMTkuNjc2IDguOTcyLTE5LjY3NiA1LjU0OC0xOS4wMTQgMi41MDctMTcuNjkxLS41MzUtMTYuMzY4LTMuMS0xNC41NDYtNS4xODktMTIuMjI0LTcuMjc5LTkuOTAyLTguODgxLTcuMTc0LTkuOTk2LTQuMDQtMTEuMTEtLjkwNS0xMS42NjcgMi40NzItMTEuNjY3IDYuMDk1LTExLjY2NyA5LjgwOS0xMS4xMSAxMy4yNTctOS45OTYgMTYuNDM4IiBmaWxsPSIjZjRmM2YyIi8+CjxwYXRoIHRyYW5zZm9ybT0ibWF0cml4KDEsMCwwLC0xLDMwMy40ODQ0LDU5LjQwMDcpIiBkPSJNMCAwLTE2LjA5MSA0OS43MzFILTQuODc3TDYuMTk4IDE0Ljc2Nkg2LjMzOEwxNy41NTEgNDkuNzMxSDI4LjgzNkwxMi4zMjggMFoiIGZpbGw9IiNmNGYzZjIiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMzczLjc2MDYsOS42NjkzOTkpIiBkPSJNMCAwVi05LjE5NEgtMjYuMjU3Vi0xOS44NUgtMi4xNThWLTI4LjM0OUgtMjYuMjU3Vi00MC41MzdILjU1OVYtNDkuNzMxSC0zNy4xOTRWMFoiIGZpbGw9IiNmNGYzZjIiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsNDMxLjIyMjMsMjIuOTM4MzAyKSIgZD0iTTAgMEMtLjY0OSAxLjA0NS0xLjQ2MSAxLjk2MS0yLjQzNiAyLjc1Mi0zLjQxMSAzLjU0LTQuNTE2IDQuMTU1LTUuNzQ1IDQuNTk3LTYuOTc3IDUuMDM4LTguMjY1IDUuMjU5LTkuNjExIDUuMjU5LTEyLjA3MiA1LjI1OS0xNC4xNjIgNC43ODItMTUuODc5IDMuODMxLTE3LjU5OCAyLjg3OC0xOC45OTIgMS42MDMtMjAuMDU5IDAtMjEuMTI3LTEuNjAyLTIxLjkwNC0zLjQyNS0yMi4zOTMtNS40NjctMjIuODc5LTcuNTExLTIzLjEyNC05LjYyNC0yMy4xMjQtMTEuODA1LTIzLjEyNC0xMy44OTUtMjIuODc5LTE1LjkyNy0yMi4zOTMtMTcuOS0yMS45MDQtMTkuODc0LTIxLjEyNy0yMS42NTEtMjAuMDU5LTIzLjIyOS0xOC45OTItMjQuODA3LTE3LjU5OC0yNi4wNzMtMTUuODc5LTI3LjAyNC0xNC4xNjItMjcuOTc2LTEyLjA3Mi0yOC40NTMtOS42MTEtMjguNDUzLTYuMjY4LTI4LjQ1My0zLjY1Ny0yNy40MzEtMS43NzUtMjUuMzg4IC4xMDUtMjMuMzQ1IDEuMjU1LTIwLjY1MSAxLjY3Mi0xNy4zMDhIMTIuMjZDMTEuOTgyLTIwLjQyIDExLjI2LTIzLjIyOSAxMC4xLTI1LjczNiA4LjkzOS0yOC4yNDMgNy40MDYtMzAuMzggNS41MDMtMzIuMTQ0IDMuNTk5LTMzLjkxIDEuMzcxLTM1LjI1Ni0xLjE4My0zNi4xODQtMy43MzctMzcuMTEyLTYuNTQ2LTM3LjU3Ni05LjYxMS0zNy41NzYtMTMuNDE4LTM3LjU3Ni0xNi44NDQtMzYuOTE1LTE5Ljg4NC0zNS41OTItMjIuOTI3LTM0LjI2OC0yNS40OTEtMzIuNDQ2LTI3LjU4MS0zMC4xMjQtMjkuNjcxLTI3LjgwMi0zMS4yNzItMjUuMDc0LTMyLjM4Ny0yMS45NC0zMy41MDMtMTguODA1LTM0LjA1OS0xNS40MjgtMzQuMDU5LTExLjgwNS0zNC4wNTktOC4wOTEtMzMuNTAzLTQuNjQ0LTMyLjM4Ny0xLjQ2Mi0zMS4yNzIgMS43MTgtMjkuNjcxIDQuNDkyLTI3LjU4MSA2Ljg2MS0yNS40OTEgOS4yMjktMjIuOTI3IDExLjA4Ni0xOS44ODQgMTIuNDMzLTE2Ljg0NCAxMy43NzktMTMuNDE4IDE0LjQ1My05LjYxMSAxNC40NTMtNi44NzIgMTQuNDUzLTQuMjgzIDE0LjA1OC0xLjg0NSAxMy4yNjkgLjU5NCAxMi40NzggMi43NzQgMTEuMzI5IDQuNzAyIDkuODIyIDYuNjI5IDguMzEyIDguMjIgNi40NDMgOS40NzMgNC4yMTQgMTAuNzI2IDEuOTg1IDExLjUxNi0uNTY5IDExLjg0Mi0zLjQ0N0gxLjI1NUMxLjA2OC0yLjE5NCAuNjUxLTEuMDQ1IDAgMCIgZmlsbD0iI2Y0ZjNmMiIvPgo8cGF0aCB0cmFuc2Zvcm09Im1hdHJpeCgxLDAsMCwtMSw0NjEuODcwMSw5LjY2OTM5OSkiIGQ9Ik0wIDBWLTQwLjUzN0gyNC4yNFYtNDkuNzMxSC0xMC45MzVWMFoiIGZpbGw9IiNmNGYzZjIiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsNTI4LjgwMyw1NS42MDUpIiBkPSJNMCAwQy0zLjc2LTMuMjczLTguOTYyLTQuOTEtMTUuNjAxLTQuOTEtMjIuMzM1LTQuOTEtMjcuNTQ2LTMuMjg2LTMxLjIzNy0uMDM0LTM0LjkyOSAzLjIxNS0zNi43NzYgOC4yMy0zNi43NzYgMTUuMDExVjQ1LjkzNkgtMjUuODM5VjE1LjAxMUMtMjUuODM5IDEzLjY2My0yNS43MjQgMTIuMzM5LTI1LjQ5MSAxMS4wNC0yNS4yNiA5LjczOS0yNC43NzEgOC41OS0yNC4wMjkgNy41OTItMjMuMjg3IDYuNTk0LTIyLjI1MyA1Ljc4Mi0yMC45MjkgNS4xNTUtMTkuNjA2IDQuNTI3LTE3LjgyOSA0LjIxNC0xNS42MDEgNC4yMTQtMTEuNzAxIDQuMjE0LTkuMDA3IDUuMDg1LTcuNTIxIDYuODI3LTYuMDM1IDguNTY3LTUuMjkzIDExLjI5NC01LjI5MyAxNS4wMTFWNDUuOTM2SDUuNjQzVjE1LjAxMUM1LjY0MyA4LjI3NyAzLjc2MiAzLjI3NCAwIDAiIGZpbGw9IiNmNGYzZjIiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsNTY2LjQ4NTUsNTAuOTAzNCkiIGQ9Ik0wIDBDMS4wNjggMCAyLjA5IC4xMDUgMy4wNjUgLjMxMyA0LjA0IC41MjMgNC44OTkgLjg3MSA1LjY0MSAxLjM1OCA2LjM4NCAxLjg0NiA2Ljk3NyAyLjUwNyA3LjQxOCAzLjM0MyA3Ljg1OSA0LjE3OSA4LjA4IDUuMjQ3IDguMDggNi41NDcgOC4wOCA5LjEwMSA3LjM1OCAxMC45MjMgNS45MiAxMi4wMTUgNC40ODEgMTMuMTA2IDIuNTc3IDEzLjY1MiAuMjA4IDEzLjY1MkgtMTEuNzAxVjBaTS0uNjI3IDIxLjEwNEMxLjMyMyAyMS4xMDQgMi45MjUgMjEuNTY4IDQuMTggMjIuNDk4IDUuNDMzIDIzLjQyNiA2LjA2IDI0LjkzNSA2LjA2IDI3LjAyNSA2LjA2IDI4LjE4NiA1Ljg1MiAyOS4xMzggNS40MzMgMjkuODgxIDUuMDE1IDMwLjYyMyA0LjQ1OCAzMS4yMDQgMy43NjIgMzEuNjIyIDMuMDY1IDMyLjA0IDIuMjYzIDMyLjMzIDEuMzU4IDMyLjQ5MyAuNDUzIDMyLjY1NS0uNDg2IDMyLjczNy0xLjQ2MyAzMi43MzdILTExLjcwMVYyMS4xMDRaTS43NjcgNDEuMjM0QzMuMTM1IDQxLjIzNCA1LjI5MyA0MS4wMjUgNy4yNDMgNDAuNjA3IDkuMTk1IDQwLjE4OSAxMC44NjcgMzkuNTA0IDEyLjI1OCAzOC41NTIgMTMuNjUxIDM3LjYgMTQuNzMxIDM2LjMzNSAxNS40OTggMzQuNzU3IDE2LjI2MyAzMy4xNzcgMTYuNjQ2IDMxLjIyNyAxNi42NDYgMjguOTA2IDE2LjY0NiAyNi4zOTkgMTYuMDc3IDI0LjMwOSAxNC45NCAyMi42MzcgMTMuODAyIDIwLjk2NSAxMi4xMiAxOS41OTYgOS44OTIgMTguNTI4IDEyLjk1NSAxNy42NDUgMTUuMjQyIDE2LjEwMSAxNi43NTEgMTMuODk1IDE4LjI2IDExLjY5IDE5LjAxNCA5LjAzMSAxOS4wMTQgNS45MjEgMTkuMDE0IDMuNDEzIDE4LjUyOCAxLjI0MiAxNy41NTMtLjU5MiAxNi41NzgtMi40MjcgMTUuMjY1LTMuOTI0IDEzLjYxNi01LjA4NCAxMS45NjctNi4yNDUgMTAuMDg3LTcuMTA0IDcuOTc1LTcuNjYxIDUuODYyLTguMjE5IDMuNjkyLTguNDk3IDEuNDYzLTguNDk3SC0yMi42MzZWNDEuMjM0WiIgZmlsbD0iI2Y0ZjNmMiIvPgo8L2c+CjwvZz4KPC9zdmc+Cg==';document.getElementById('logo').src=window.LOGO_ISO;
+</script>
+<script>
+window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS8sYWkeqoqSAAQsGHoDHp7isShx0SqPCv0cv3BMvpmFVZxTD/exec';
+</script>
+<script>
+// MOVE Wrapped 2026 · pantallas del socio, imágenes para compartir y panel de Emanuel (vista previa).
+(function () {
+  'use strict';
+  const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+  const AZULES = ['#EEEEEE', '#B5D4F4', '#85B7EB', '#378ADD', '#185FA5'];
+  const $ = id => document.getElementById(id);
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fecha = iso => iso.split('-').reverse().join('/');
+  let token = '';
+  let datos = null;
+  let grafico = null;
+  // El panel se abre con un enlace privado (#panel=…). La clave queda en ese teléfono o compu y se borra de la dirección.
+  const enlace = /^#panel=([\w-]+)$/.exec(location.hash);
+  if (enlace) { localStorage.setItem('wrapped_panel', enlace[1]); history.replaceState(null, '', location.pathname); }
+  const claveAdmin = () => (window.WRAPPED_DEMO ? window.WRAPPED_DEMO.claveAdmin : localStorage.getItem('wrapped_panel'));
+
+  // En la prueba la lógica corre en el navegador; publicado, va al servidor propio de Wrapped.
+  async function llamar(accion, campos) {
+    const req = Object.assign({ accion: accion }, campos);
+    if (window.WRAPPED_DEMO) return window.WRAPPED_DEMO.llamar(req);
+    try {
+      const r = await fetch(window.WRAPPED_URL, { method: 'POST', body: JSON.stringify(req) });
+      return await r.json();
+    } catch (e) { return { ok: false, mensaje: 'No pudimos conectar. Probá de nuevo en un minuto' }; }
+  }
+
+  function ver(id) {
+    ['ingreso', 'aviso', 'resumen', 'panel'].forEach(p => { $(p).hidden = p !== id; });
+    window.scrollTo(0, 0);
+  }
+
+  async function pedir(accion, campos) {
+    const r = await llamar(accion, Object.assign({ token: token }, campos));
+    if (r.ok) return r.data;
+    if (r.error === 'sesion') { token = ''; ver('ingreso'); $('error').textContent = r.mensaje; }
+    throw new Error(r.mensaje);
+  }
+
+  async function ingresar(ev) {
+    ev.preventDefault();
+    $('error').textContent = 'Buscando tu año…';
+    const r = await llamar('ingresar', { dni: $('dni').value, fnac: $('fnac').value });
+    if (!r.ok) { $('error').textContent = r.mensaje; return; }
+    token = r.data.token;
+    $('error').textContent = '';
+    $('dni').value = ''; $('fnac').value = '';
+    if (r.data.consentimiento) await mostrar(); else ver('aviso');
+  }
+
+  const celdas = m => MESES.map((nombre, i) => {
+    const largo = new Date(Date.UTC(2026, i + 1, 0)).getUTCDate();
+    let fila = `<div class="mes">${nombre}</div>`;
+    for (let d = 1; d <= 31; d++) {
+      const iso = `2026-${String(i + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const n = m.dias[iso] || 0;
+      fila += d > largo ? '<i class="vacia"></i>' : `<i style="background:${AZULES[n ? Math.min(n + 2, 4) : 0]}" title="${fecha(iso)}: ${n}"></i>`;
+    }
+    return fila;
+  }).join('');
+
+  const tarjeta = (valor, texto) => (valor || valor === 0 ? `<div class="dato"><b>${esc(valor)}</b><span>${esc(texto)}</span></div>` : '');
+
+  function pintarRanking(rk) {
+    if (!rk.acepta) {
+      return '<p>El ranking es opcional. Si participás, otros socios y socias ven tu nombre de pila, tu inicial y tu percentil.</p><button class="boton" data-ranking="si">Quiero participar</button>';
+    }
+    const propio = rk.propio == null ? `<p>Todavía no entrás: hacen falta ${rk.minimo} turnos reservados en el año.</p>` : `<p class="top">Top ${rk.propio}%</p>`;
+    const lista = rk.lista.map(x => `<li><span>${esc(x.nombre)}</span><span>Top ${x.top}%</span></li>`).join('');
+    return `${propio}<ol>${lista}</ol><p class="chico">Ordenado por cumplimiento: turnos asistidos sobre turnos reservados.</p><button class="boton secundario" data-ranking="no">Salir del ranking</button>`;
+  }
+
+  async function mostrar() {
+    datos = await pedir('metricas', {});
+    const m = datos.metricas;
+    $('saludo').textContent = `${datos.nombre}, este fue tu 2026`;
+    const hay = m.total > 0;
+    $('sin-datos').hidden = hay;
+    $('con-datos').hidden = !hay;
+    if (hay) {
+      const p = datos.puesto;
+      const lugar = p.club && p.club <= 50 ? `<p class="top">Top ${p.club}%</p><p>Estás en el ${p.club}% que más fue al club este año.</p>` : '';
+      const enSede = p.sede && p.sede <= 50 && m.sede ? `<p class="chico">En ${esc(m.sede)}: top ${p.sede}%.</p>` : '';
+      $('logro').innerHTML = lugar + enSede + `<p><b>${esc(datos.mensaje)}</b></p>` + (datos.curiosidad ? `<p class="chico">${esc(datos.curiosidad)}</p>` : '');
+      $('datos').innerHTML = tarjeta(m.total, 'asistencias') + tarjeta(m.racha, m.racha === 1 ? 'semana de racha' : 'semanas seguidas de racha') +
+        tarjeta(m.sede, 'tu sede más frecuente') + tarjeta(m.hora, 'tu horario más frecuente') +
+        tarjeta(m.mejor_mes == null ? null : MESES[m.mejor_mes], 'tu mejor mes') +
+        (m.reservas ? tarjeta(Math.round(100 * m.total / m.reservas) + '%', `de adherencia: fuiste a ${m.total} de ${m.reservas} turnos reservados`) : '');
+      $('calendario').innerHTML = celdas(m);
+      if (grafico) grafico.destroy();
+      if (window.Chart) {
+        grafico = new window.Chart($('grafico'), {
+          type: 'bar', data: { labels: MESES, datasets: [{ data: m.meses, backgroundColor: '#378ADD' }] },
+          options: { plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 } } } },
+        });
+      } else $('grafico').replaceWith(document.createTextNode(m.meses.map((n, i) => `${MESES[i]} ${n}`).join(' · ')));
+    }
+    $('evals').hidden = !m.evaluaciones.length;
+    $('evals-lista').innerHTML = m.evaluaciones.map((f, i) => `<li><span>${i ? 'Reevaluación' : 'Evaluación'}</span><span>${fecha(f)}</span></li>`).join('');
+    $('ranking').innerHTML = pintarRanking(datos.ranking);
+    $('compartir').hidden = !hay;
+    $('previa').innerHTML = '';
+    ver('resumen');
+  }
+
+  // ---------- imágenes para compartir (sin evaluaciones ni apellido) ----------
+  const cargarImagen = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+
+  // Todo el año en una sola foto. `h` son las medidas de historia y `c` las de cuadrada.
+  async function dibujar(formato) {
+    const m = datos.metricas, chica = formato === 'cuadrada', alto = chica ? 1080 : 1920;
+    const t = chica
+      ? { iso: [22, 70], titulo: [136, 34], numero: [278, 150], rotulo: [314, 26], top: [378, 50], filas: [440, 540], valor: 38, nombre: 21, mensaje: [628, 28, 34], curioso: [696, 22], cal: [720, 25, 21], logo: [1032, 240] }
+      : { iso: [70, 130], titulo: [272, 52], numero: [530, 260], rotulo: [590, 44], top: [700, 82], filas: [820, 960], valor: 56, nombre: 30, mensaje: [1110, 42, 52], curioso: [1228, 32], cal: [1282, 39, 33], logo: [1800, 420] };
+    const c = document.createElement('canvas');
+    c.width = 1080; c.height = alto;
+    const g = c.getContext('2d');
+    const texto = (v, x, y, px, color, peso, ancho) => { g.font = `${peso || 700} ${px}px Montserrat, Arial, sans-serif`; g.fillStyle = color || '#f4f3f2'; g.fillText(v, x, y, ancho || 1000); };
+    // Parte un texto largo en renglones que entren.
+    const renglones = (v, px, ancho) => {
+      g.font = `700 ${px}px Montserrat, Arial, sans-serif`;
+      return String(v).split(' ').reduce((l, p) => { const u = l[l.length - 1], junto = u ? u + ' ' + p : p; if (u && g.measureText(junto).width > ancho) l.push(p); else l[l.length - 1] = junto; return l; }, ['']);
+    };
+    g.fillStyle = '#0f0f0e'; g.fillRect(0, 0, 1080, alto);
+    g.textAlign = 'center';
+    const iso = await cargarImagen(window.LOGO_ISO);
+    if (iso) { const w = t.iso[1] * iso.width / iso.height; g.drawImage(iso, 540 - w / 2, t.iso[0], w, t.iso[1]); }
+    texto('Mi 2026 en The MOVE Club', 540, t.titulo[0], t.titulo[1]);
+    texto(String(m.total), 540, t.numero[0], t.numero[1], null, 800);
+    texto('asistencias', 540, t.rotulo[0], t.rotulo[1], '#ada5a1', 500);
+    const club = datos.puesto.club;
+    if (club && club <= 50) texto(`Top ${club}% del club`, 540, t.top[0], t.top[1], '#b5d4f4', 800);
+    else if (m.reservas) texto(`${Math.round(100 * m.total / m.reservas)}% de adherencia`, 540, t.top[0], t.top[1], '#b5d4f4', 800);
+    const cajas = [
+      [club && club <= 50 && m.reservas ? Math.round(100 * m.total / m.reservas) + '%' : null, 'adherencia'],
+      [m.racha + (m.racha === 1 ? ' semana' : ' semanas'), 'racha más larga'],
+      [m.sede, 'mi sede'],
+      [m.hora, 'mi horario'],
+      [m.mejor_mes == null ? null : MESES[m.mejor_mes], 'mi mejor mes'],
+    ].filter(x => x[0]);
+    const primera = Math.ceil(cajas.length / 2);
+    [cajas.slice(0, primera), cajas.slice(primera)].forEach((fila, i) => fila.forEach(([v, rotulo], j) => {
+      const ancho = 1000 / fila.length, x = 40 + ancho * (j + 0.5);
+      texto(v, x, t.filas[i], t.valor, null, 800, ancho - 20);
+      texto(rotulo, x, t.filas[i] + t.nombre * 1.5, t.nombre, '#ada5a1', 500, ancho - 20);
+    }));
+    renglones(datos.mensaje, t.mensaje[1], 960).slice(0, 2).forEach((l, i) => texto(l, 540, t.mensaje[0] + i * t.mensaje[2], t.mensaje[1]));
+    if (datos.curiosidad) texto(datos.curiosidad, 540, t.curioso[0], t.curioso[1], '#ada5a1', 500);
+    const [y0, pasoY, ladoY] = t.cal, paso = 31, lado = 27, x0 = 540 - (31 * paso) / 2 + 30;
+    MESES.forEach((nombre, i) => {
+      g.textAlign = 'right';
+      texto(nombre, x0 - 10, y0 + i * pasoY + ladoY * 0.8, chica ? 18 : 24, '#ada5a1', 500, 80);
+      const largo = new Date(Date.UTC(2026, i + 1, 0)).getUTCDate();
+      for (let d = 1; d <= largo; d++) {
+        const n = m.dias[`2026-${String(i + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`] || 0;
+        g.fillStyle = n ? AZULES[Math.min(n + 2, 4)] : '#26251f';
+        g.fillRect(x0 + (d - 1) * paso, y0 + i * pasoY, lado, ladoY);
+      }
+    });
+    g.textAlign = 'center';
+    const firma = await cargarImagen(window.LOGO_TEXTO_CLARO);
+    if (firma) { const w = t.logo[1], h = w * firma.height / firma.width; g.drawImage(firma, 540 - w / 2, t.logo[0], w, h); }
+    return c;
+  }
+
+  async function compartir(formato) {
+    const c = await dibujar(formato);
+    await pedir('imagen', { formato: formato });
+    const url = c.toDataURL('image/png');
+    $('previa').innerHTML = `<img alt="Tu imagen para compartir" src="${url}"><a class="boton" download="mi-2026-move-${formato}.png" href="${url}">Descargar</a>
+      <p>Subila a tus historias y etiquetanos. ¡Queremos ver tu año!</p><p class="chico">En el celular también podés mantener apretada la imagen y guardarla.</p>`;
+    $('previa').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  // ---------- panel de Emanuel (vista previa; publicado vive en PulsoMOVE) ----------
+  async function panel(cambio) {
+    const r = await llamar('admin', Object.assign({ claveAdmin: claveAdmin() }, cambio));
+    if (!r.ok) { ver('ingreso'); $('error').textContent = r.mensaje; return; }
+    const d = r.data;
+    $('resumen-panel').innerHTML = tarjeta(d.resumen.entraron, 'entraron') + tarjeta(d.resumen.imagen, 'pidieron su imagen') + tarjeta(d.resumen.ranking, 'participan del ranking');
+    $('mas-fueron').innerHTML = d.masFueron.map((s, i) => `<li><span>${i + 1}. ${esc(s.nombre)} · ${esc(s.sede)}</span><span>${s.asistencias}${s.cumplimiento == null ? '' : ' · ' + s.cumplimiento + '%'}</span></li>`).join('');
+    $('pedidos').innerHTML = d.pedidos.map(p => `<li><span>${esc(p.nombre)} · ${esc(p.sede)}</span><span>${esc(p.formato)} · ${new Date(p.ts).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></li>`).join('') || '<li>Nadie pidió una imagen todavía.</li>';
+    $('socios-panel').innerHTML = d.socios.map(s => `<li><span>${esc(s.nombre)} · ${esc(s.sede)}</span><label><input type="checkbox" data-socio="${esc(s.socio_id)}"${s.acepta ? ' checked' : ''}> ranking</label></li>`).join('');
+    ver('panel');
+  }
+
+  function qr() {
+    const url = $('qr-url').value.trim();
+    const caja = $('qr');
+    caja.innerHTML = '';
+    if (!/^https:\/\/[^?#]+$/.test(url)) { caja.textContent = 'Poné una dirección que empiece con https:// y sin «?» ni «#».'; return; }
+    if (!window.QRCode) { caja.textContent = 'No se pudo cargar el generador de QR (hace falta internet).'; return; }
+    new window.QRCode(caja, { text: url, width: 320, height: 320, correctLevel: window.QRCode.CorrectLevel.M });
+    setTimeout(() => {
+      const c = caja.querySelector('canvas');
+      if (c) caja.insertAdjacentHTML('beforeend', `<a class="boton" download="qr-move-wrapped.png" href="${c.toDataURL('image/png')}">Descargar QR</a>`);
+    }, 50);
+  }
+
+  $('form').addEventListener('submit', ingresar);
+  $('acepto').addEventListener('click', async () => { await pedir('consentir', {}); await mostrar(); });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.ranking) { datos.ranking = await pedir('ranking', { acepta: b.dataset.ranking === 'si' }); $('ranking').innerHTML = pintarRanking(datos.ranking); }
+    if (b.dataset.formato) await compartir(b.dataset.formato);
+    if (b.id === 'salir') { token = ''; ver('ingreso'); }
+    if (b.id === 'abrir-panel') await panel({});
+    if (b.id === 'cerrar-panel') ver('ingreso');
+    if (b.id === 'hacer-qr') qr();
+    if (b.dataset.prueba) { const [dni, fnac] = b.dataset.prueba.split('|'); $('dni').value = dni; $('fnac').value = fnac; }
+  });
+  $('socios-panel').addEventListener('change', e => { if (e.target.dataset.socio) panel({ socio_id: e.target.dataset.socio, acepta: e.target.checked }); });
+  if (window.WRAPPED_DEMO) window.WRAPPED_DEMO.barra($('barra-prueba'));
+  ver('ingreso');
+  if (!window.WRAPPED_DEMO && claveAdmin() && enlace) { $('qr-url').value = location.origin + location.pathname; panel({}); }
+})();
+
+</script>
+</body>
+</html>
