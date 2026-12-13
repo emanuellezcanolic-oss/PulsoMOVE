@@ -1,0 +1,45 @@
+name: Verificar la web publicada
+
+# Protector (13/12/2026): una publicación de GitHub Pages dejó archivos vacíos y PulsoMOVE quedó en blanco.
+# Después de cada publicación se comprueba que ningún archivo de la app llegue vacío; si pasa, se vuelve a publicar.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+
+concurrency:
+  group: verificar-web
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    env:
+      SITIO: https://emanuellezcanolic-oss.github.io/PulsoMOVE/
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comprobar y, si hace falta, volver a publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          malos() {
+            for f in $(grep -oE '(web|apps-script)/[A-Za-z_]+\.(js|css)\?v=[0-9a-z]+' index.html | sort -u); do
+              n=$(curl -s --max-time 20 "$SITIO$f" | wc -c)
+              [ "$n" -eq 0 ] && echo "$f"
+            done
+          }
+          for pasada in 1 2 3; do
+            [ "${{ github.event_name }}" != "schedule" ] && sleep 120
+            [ -z "$(malos)" ] && { echo "Web bien"; exit 0; }
+            echo "Archivos vacíos (pasada $pasada):"; malos
+            gh api -X POST "repos/${{ github.repository }}/pages/builds"
+            sleep 120
+          done
+          [ -z "$(malos)" ] && { echo "Recuperada"; exit 0; }
+          echo "La web sigue con archivos vacíos"; exit 1

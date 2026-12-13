@@ -42,5 +42,32 @@
   <script src="web/app.js?v=20261213a"></script>
   <script src="web/orden.js?v=20261213a"></script>
   <script src="web/heuristicas.js?v=20261213a"></script>
+  <script>
+    // Protector (13/12/2026): una publicación dejó archivos vacíos y la app quedó en blanco. Si al abrir falta algún archivo,
+    // se vuelve a pedir salteando lo guardado y se recarga (hasta 2 veces); si sigue mal, se avisa en vez de quedar en blanco.
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        var app = document.getElementById('app');
+        var archivos = [].map.call(document.querySelectorAll('script[src^="web/"], script[src^="apps-script/"], link[rel="stylesheet"][href^="web/"]'),
+          function (e) { return e.src || e.href; });
+        var vacio = archivos.some(function (u) { var r = performance.getEntriesByName(u)[0]; return r && r.decodedBodySize === 0; });
+        var enBlanco = !app.innerHTML.trim();
+        var intentos = 0;
+        try { intentos = Number(sessionStorage.getItem('pulso_reintento')) || 0; } catch (e) { intentos = 2; }
+        if (!vacio && !enBlanco) { try { sessionStorage.removeItem('pulso_reintento'); } catch (e) {} return; }
+        if (intentos < 2) {
+          try { sessionStorage.setItem('pulso_reintento', intentos + 1); } catch (e) {}
+          Promise.all(archivos.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () {}); })).then(function () { location.reload(); });
+          return;
+        }
+        var aviso = document.createElement('div');
+        aviso.setAttribute('role', 'alert');
+        aviso.style.cssText = 'margin:16px;padding:20px;border-radius:14px;background:#f4d35e;color:#1a1a1a;text-align:center;font:600 1.1rem sans-serif';
+        aviso.innerHTML = 'PulsoMOVE no cargó bien. Esperá unos minutos y tocá el botón.<br><button type="button" style="margin-top:12px;padding:10px 18px;font:inherit">Volver a cargar</button>';
+        aviso.querySelector('button').onclick = function () { try { sessionStorage.removeItem('pulso_reintento'); } catch (e) {} location.reload(); };
+        document.body.insertBefore(aviso, document.body.firstChild);
+      }, 4000);
+    });
+  </script>
 </body>
 </html>
