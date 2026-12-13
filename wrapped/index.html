@@ -27,9 +27,10 @@
   #calendario { display:grid; grid-template-columns:24px repeat(31, 1fr); gap:1.5px; align-items:center; }
   #calendario .mes { font-size:9px; color:var(--gris); } #calendario i { aspect-ratio:1/1.6; border-radius:1px; } #calendario i.vacia { visibility:hidden; }
   ul, ol { list-style:none; margin:0; padding:0; } li { display:flex; justify-content:space-between; gap:8px; padding:7px 0; border-bottom:1px solid var(--linea); font-size:14px; }
-  #opciones { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; }
-  #opciones label { display:flex; align-items:center; gap:6px; border:1px solid var(--linea); border-radius:999px; padding:7px 12px; font-size:13px; cursor:pointer; }
-  #opciones input { width:16px; height:16px; margin:0; accent-color:var(--verde); }
+  #ajustes { margin-top:8px; }
+  #opciones, #dibujo { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; }
+  #opciones label, #dibujo label { display:flex; align-items:center; gap:6px; border:1px solid var(--linea); border-radius:999px; padding:7px 12px; font-size:13px; cursor:pointer; }
+  #opciones input, #dibujo input { width:16px; height:16px; margin:0; accent-color:var(--verde); }
   .cartel { border:2px solid var(--verde); border-radius:12px; padding:12px; margin-bottom:10px; text-align:center; }
   .cartel b { display:block; font-size:26px; font-weight:800; color:var(--tinta); }
   .top { font-size:34px; font-weight:800; margin:0 0 8px; }
@@ -77,11 +78,22 @@
     <div id="evals" class="caja" hidden><h2>Tus evaluaciones</h2><ul id="evals-lista"></ul></div>
     <div id="compartir" class="caja">
       <h2>Compartí tu año</h2>
-      <p class="chico">Marcá lo que querés mostrar en tu foto.</p>
-      <div id="opciones"></div>
-      <button type="button" id="otra-frase" class="secundario">Cambiar la frase</button>
+      <p class="chico">Publicala así como viene o personalizala.</p>
       <button type="button" data-formato="historia">Para historias</button>
       <button type="button" data-formato="cuadrada" class="secundario">Cuadrada</button>
+      <button type="button" id="personalizar" class="secundario" aria-expanded="false">Personalizar</button>
+      <div id="ajustes" hidden>
+        <p class="chico">Marcá lo que querés mostrar en tu foto.</p>
+        <div id="opciones"></div>
+        <p class="chico">Tus días en la foto:</p>
+        <div id="dibujo">
+          <label><input type="radio" name="dibujo" value="calendario" checked> Calendario</label>
+          <label><input type="radio" name="dibujo" value="grafico"> Gráfico por mes</label>
+          <label><input type="radio" name="dibujo" value="nada"> Ninguno</label>
+        </div>
+        <button type="button" id="otra-frase" class="secundario">Cambiar la frase</button>
+        <button type="button" id="de-fabrica" class="secundario">Volver a como viene</button>
+      </div>
       <div id="previa"></div>
     </div>
     <button type="button" id="salir" class="secundario">Salir</button>
@@ -181,11 +193,17 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
       ['puesto', p.primeros ? 'Cartel top 50' : 'Mi lugar en el club', p.primeros || (p.club && p.club <= 50)],
       ['lugarSede', 'Mi lugar en la sede', m.sede && p.sede && p.sede <= 50],
       ['adherencia', 'Adherencia', m.reservas], ['racha', 'Racha', m.racha], ['sede', 'Mi sede', m.sede], ['hora', 'Mi horario', m.hora],
-      ['horas', 'Horas', m.horas], ['mes', 'Mejor mes', m.mejor_mes != null], ['mensaje', 'Mensaje', datos.mensaje], ['calendario', 'Calendario', true],
+      ['horas', 'Horas', m.horas], ['mes', 'Mejor mes', m.mejor_mes != null], ['mensaje', 'Mensaje', datos.mensaje],
     ].filter(x => x[2]);
   }
   const marcado = clave => !!document.querySelector(`#opciones input[value="${clave}"]:checked`);
   let formatoVisto = '', cual = 0;
+  const dibujoElegido = () => document.querySelector('#dibujo input:checked').value;
+  // Como viene de fábrica: todo marcado, con el calendario.
+  function deFabrica() {
+    document.querySelectorAll('#opciones input').forEach(i => { i.checked = true; });
+    document.querySelector('#dibujo input[value="calendario"]').checked = true;
+  }
 
   async function mostrar() {
     datos = await pedir('metricas', {});
@@ -215,6 +233,9 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
     $('evals').hidden = !m.evaluaciones.length;
     $('evals-lista').innerHTML = m.evaluaciones.map((f, i) => `<li><span>${i ? 'Reevaluación' : 'Evaluación'}</span><span>${fecha(f)}</span></li>`).join('');
     $('opciones').innerHTML = opciones().map(([clave, texto]) => `<label><input type="checkbox" value="${clave}" checked> ${texto}</label>`).join('');
+    deFabrica();
+    $('ajustes').hidden = true;
+    $('personalizar').setAttribute('aria-expanded', 'false');
     formatoVisto = '';
     cual = 0;
     $('otra-frase').hidden = !(datos.frases && datos.frases.length > 1);
@@ -284,7 +305,17 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
       bloque(lineas.length * k(52, 34) + 10, y => lineas.forEach((l, i) => texto(l, 540, y + k(42, 28) + i * k(52, 34), k(42, 28))));
       if (datos.curiosidad && !(marcado('horas') && datos.curiosidad.indexOf('horas') >= 0)) bloque(k(48, 32), y => texto(datos.curiosidad, 540, y + k(34, 23), k(32, 22), gris, 500));
     }
-    if (marcado('calendario')) {
+    if (dibujoElegido() === 'grafico') {
+      const altoG = k(400, 250), base = altoG - k(44, 30), maximo = Math.max(1, ...m.meses), mejor = m.meses.indexOf(maximo);
+      bloque(altoG, y => m.meses.forEach((n, i) => {
+        const x = 90 + i * 75 + 10, h = (base - k(46, 32)) * n / maximo;
+        g.fillStyle = i === mejor && n ? OFF : n ? VERDE : 'rgba(244,243,242,0.14)';
+        g.fillRect(x, y + base - Math.max(h, 4), 55, Math.max(h, 4));
+        if (n) texto(String(n), x + 27, y + base - h - 10, k(30, 22), null, 800, 70);
+        texto(MESES[i], x + 27, y + base + k(36, 25), k(26, 19), gris, 500, 70);
+      }));
+    }
+    if (dibujoElegido() === 'calendario') {
       const pasoY = k(36, 22), ladoY = k(30, 18), paso = 31, lado = 27, x0 = 540 - (31 * paso) / 2 + 30;
       bloque(12 * pasoY, y => MESES.forEach((nombre, i) => {
         letra(k(23, 17), 500); g.fillStyle = gris; g.textAlign = 'right'; g.fillText(nombre, x0 - 10, y + i * pasoY + ladoY * 0.82);
@@ -349,6 +380,11 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.formato) await compartir(b.dataset.formato);
+    if (b.id === 'personalizar') {
+      $('ajustes').hidden = !$('ajustes').hidden;
+      b.setAttribute('aria-expanded', String(!$('ajustes').hidden));
+    }
+    if (b.id === 'de-fabrica') { deFabrica(); if (formatoVisto) await compartir(formatoVisto, true); }
     if (b.id === 'otra-frase') {
       cual = (cual + 1) % datos.frases.length;
       datos.mensaje = datos.frases[cual];
@@ -361,7 +397,7 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
     if (b.id === 'hacer-qr') qr();
     if (b.dataset.prueba) { const [dni, fnac] = b.dataset.prueba.split('|'); $('dni').value = dni; $('fnac').value = fnac; }
   });
-  $('opciones').addEventListener('change', () => { if (formatoVisto) compartir(formatoVisto, true); });
+  $('ajustes').addEventListener('change', () => { if (formatoVisto) compartir(formatoVisto, true); });
   if (window.WRAPPED_DEMO) window.WRAPPED_DEMO.barra($('barra-prueba'));
   ver('ingreso');
   if (!window.WRAPPED_DEMO && claveAdmin() && enlace) { $('qr-url').value = location.origin + location.pathname; panel({}); }
