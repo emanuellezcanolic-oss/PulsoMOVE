@@ -367,7 +367,7 @@ p{margin:4px 0}
 
     function metaMove() {
       const m = S.move, cuando = m.actualizado ? new Date(m.actualizado).toLocaleDateString('es-AR') : '';
-      return 'Busca al socio en MOVE y arma su ficha con lo que MOVE sabe: nacimiento, sexo, peso, altura, objetivo, nivel y lesiones.' + (m.total ? ' Datos de MOVE al ' + esc(cuando) + ' · ' + m.total + ' socios.' : '');
+      return 'Busca al socio en MOVE y arma su ficha con lo que MOVE sabe: nacimiento, objetivo, nivel y email. Sexo, peso, altura y lesiones no vienen de MOVE: completalos en la ficha.' + (m.total ? ' Datos de MOVE al ' + esc(cuando) + ' · ' + m.total + ' socios.' : '');
     }
 
     function vistaMove() {
