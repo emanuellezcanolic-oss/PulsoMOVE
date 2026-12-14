@@ -1336,3 +1336,12 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .banner-agenda-pulso b { font-size: 1.1rem; letter-spacing: .08em; }
 .banner-agenda-pulso strong { font-size: clamp(1.2rem, 3.4vw, 1.9rem); line-height: 1.2; }
 .banner-agenda-pulso span { font-size: 1rem; }
+
+/* Clases o libre, y el porqué de la fecha de vacaciones (14/12/2026) */
+.servicio { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; vertical-align: middle; }
+.servicio.clases { background: #e3f0ff; color: #14508f; }
+.servicio.libre { background: #fdeccd; color: #7a4d00; }
+.otra-situacion input[type=date] { padding: 6px 8px; border: 1px solid var(--linea); border-radius: 8px; font: inherit; }
+.otra-situacion .porque summary { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--naranja); color: #fff; font-weight: 800; list-style: none; }
+.otra-situacion .porque summary::-webkit-details-marker { display: none; }
+.porque p { margin: 6px 0 0; max-width: 46ch; color: var(--tinta); }

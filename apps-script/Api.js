@@ -122,6 +122,16 @@ function conDias(t, hoy) {
   return c;
 }
 
+// La PC sube quiénes tienen solo clases o entrenamiento libre (reemplaza la hoja entera)
+function cargarSocioServicio(req, deps) {
+  exigirClave(req, deps);
+  if (!Array.isArray(req.filas)) falla('datos_invalidos');
+  const filas = req.filas.map(f => ({ socio_id: texto(f && f.socio_id), servicio: texto(f && f.servicio) }))
+    .filter(f => f.socio_id && (f.servicio === 'clases' || f.servicio === 'libre'));
+  deps.repo.escribir('socio_servicio', filas);
+  return { filas: filas.length };
+}
+
 function misTareas(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   const esStaff = detectorStaff(usuarios);
@@ -137,7 +147,15 @@ function misTareas(req, deps) {
     .map(t => (esStaff(t.socio_nombre) ? Object.assign(t, { staff: true }) : t))
     .map(t => (enEspera(t, esperas) ? Object.assign(t, { en_espera: { hasta: esperas[t.id].hasta, detalle: esperas[t.id].detalle } }) : t));
   const historial = historialDeSocios(deps.repo.leer('registro'), deps.repo.leer('reservas_qr'));
-  tareas.forEach(t => { t.historial = historial[idDeSocio(t.socio_id)] || []; });
+  // quién no usa el servicio del profe: para saberlo al escribirle
+  const servicio = {};
+  deps.repo.leer('socio_servicio').forEach(f => { servicio[f.socio_id] = f.servicio; });
+  tareas.forEach(t => {
+    const id = idDeSocio(t.socio_id);
+    t.historial = historial[id] || [];
+    const suyo = servicio[id || t.socio_id];
+    if (suyo) t.servicio = suyo;
+  });
   return { hoy: hoy, tareas: tareas, para_adelantar: todas.filter(futuras).length };
 }
 
@@ -1980,6 +1998,7 @@ const ACCIONES = {
   entr_plan_borrar: (r, d) => entrPlanBorrar(r, d),
   entr_ia: (r, d) => entrIa(r, d),
   cargar_socios_move: (r, d) => cargarSociosMove(r, d),
+  cargar_socio_servicio: (r, d) => cargarSocioServicio(r, d),
   cargar_plan_entrenamiento: (r, d) => cargarPlanEntrenamiento(r, d),
   entr_socios_move: (r, d) => entrSociosMove(r, d),
   entr_atleta_importar: (r, d) => entrAtletaImportar(r, d),

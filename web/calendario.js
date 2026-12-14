@@ -87,7 +87,10 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
 
   // ---- Vistas tipo Google Calendar: día (una columna por profe) y semana (una columna por día), con horas y scroll ----
   const PX = 52;                                   // alto de una hora
-  const PALETA = ['#039be5', '#33b679', '#e67c73', '#8e24aa', '#f4511e', '#3f51b5', '#0b8043', '#f6bf26', '#d50000', '#616161'];
+  // Un color por persona, siempre el mismo (Estanislao, 14/12/2026: Belén, Sofía y Fer salían las tres en verde)
+  const COLOR_DE = { agustina: '#039be5', belen: '#2e7d32', camila: '#e67c73', emanuel: '#8e24aa', enzo: '#f4511e', estefania: '#3f51b5', fer: '#795548',
+    hugo: '#c49000', javier: '#d50000', juana: '#ad1457', santiago: '#616161', sofia: '#ec407a', sol: '#00838f' };
+  const PALETA = ['#1a237e', '#ff8f00', '#4a148c', '#006064', '#bf360c', '#37474f', '#880e4f', '#5d4037'];   // para quien se sume al equipo
   const hm = h => { const p = String(h || '0:0').split(':'); return Number(p[0]) * 60 + Number(p[1] || 0); };
   const sumar = (f, n) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const lunesDe = f => sumar(f, -diaSemana(f));
@@ -96,12 +99,22 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
   const mismo = (a, b) => { const x = sinTilde(a), y = sinTilde(b); return !!x && !!y && (x === y || x.indexOf(y) === 0 || y.indexOf(x) === 0); };
   const corto = f => Number(f.slice(8)) + ' ' + MESES[Number(f.slice(5, 7)) - 1].slice(0, 3);
 
+  function colorDeNombres(nombres) {
+    const usados = [], dados = [];
+    nombres.slice().sort().forEach(n => {
+      if (dados.some(d => mismo(d[0], n))) return;
+      let color = COLOR_DE[sinTilde(n).split(' ')[0]];
+      if (!color || usados.indexOf(color) >= 0) color = PALETA.find(c => usados.indexOf(c) < 0) || PALETA[dados.length % PALETA.length];
+      usados.push(color); dados.push([n, color]);
+    });
+    return n => { const d = dados.find(x => mismo(x[0], n)); return d ? d[1] : '#616161'; };
+  }
+
   function colores(C) {
     const nombres = [];
-    (C.turnos || []).forEach(t => { if (!nombres.some(n => mismo(n, t.profe))) nombres.push(t.profe); });
-    Object.keys(C.dias).forEach(f => C.dias[f].trabajan.forEach(x => { if (!nombres.some(n => mismo(n, x.nombre))) nombres.push(x.nombre); }));
-    nombres.sort();
-    return n => PALETA[Math.max(0, nombres.findIndex(x => mismo(x, n))) % PALETA.length];
+    (C.turnos || []).forEach(t => nombres.push(t.profe));
+    Object.keys(C.dias).forEach(f => C.dias[f].trabajan.forEach(x => nombres.push(x.nombre)));
+    return colorDeNombres(nombres);
   }
 
   function ubicar(lista) {
@@ -249,5 +262,5 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
     return `${cabeza}<div class="cal-agenda">${grande}</div>${modo === 'dia' ? detalle(C, sede, f, esc) : ''}`;
   }
 
-  raiz.PulsoCalendario = { vista, detalleTurno, lunesDe, sumar };
+  raiz.PulsoCalendario = { vista, detalleTurno, lunesDe, sumar, colorDeNombres };
 })(typeof window !== 'undefined' ? window : globalThis);

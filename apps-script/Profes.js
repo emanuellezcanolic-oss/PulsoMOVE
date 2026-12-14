@@ -30,11 +30,14 @@ function fusionarProfeTareas(viejas, nuevas, hoy, ts) {
     const cambioDeProfe = v && v.estado === 'derivada' && v.profe !== n.profe;
     const mismoCiclo = v && v.estado !== 'cerrada' && !cambioDeProfe && String(v.vence || '') === String(n.vence || '');
     if (!mismoCiclo) nuevasN++;
+    // de vacaciones: sigue fuera de la lista hasta el día de la vuelta
+    const volvio = mismoCiclo && v.estado === 'vacaciones' && String(v.vuelve || '') <= hoy;
+    const conserva = mismoCiclo && !volvio;
     filas.push({
       id: n.id, fecha: n.fecha, sede: n.sede, profe: n.profe, profe_dni: n.profe_dni, socio_id: n.socio_id, socio_nombre: n.socio_nombre,
       tipo: n.tipo, accion: n.accion, vence: n.vence, alta: n.alta, vino_vencido: n.vino_vencido, vino_plan: n.vino_plan, creado: n.creado,
-      estado: mismoCiclo ? v.estado : 'pendiente', hecha_en: mismoCiclo ? v.hecha_en : '', hecha_dni: mismoCiclo ? v.hecha_dni : '',
-      nota: mismoCiclo ? v.nota : '', cargada: mismoCiclo && v.cargada ? v.cargada : hoy, cerrada_en: '',
+      estado: conserva ? v.estado : 'pendiente', hecha_en: conserva ? v.hecha_en : '', hecha_dni: conserva ? v.hecha_dni : '',
+      nota: conserva ? v.nota : '', cargada: mismoCiclo && v.cargada ? v.cargada : hoy, cerrada_en: '', vuelve: conserva ? v.vuelve || '' : '',
     });
   });
   const desde = sumarDiasProfe(hoy, -DIAS_GUARDAR_PROFE);
@@ -90,7 +93,7 @@ function cargarProfePlanesHechos(req, deps) {
     if (mal) { mal.id = id; mal.fecha = x.fecha; corregidos++; return; }
     const desde = sumarDiasProfe(x.fecha, -DIAS_MISMO_PLAN), hasta = sumarDiasProfe(x.fecha, DIAS_MISMO_PLAN);
     const tarde = sumarDiasProfe(x.fecha, DIAS_ANOTAR_TARDE);
-    const ya = filas.some(t => t.id === id || (t.socio_id === x.socio_id && t.hecha_en && fechaArgentina(t.hecha_en) >= desde
+    const ya = filas.some(t => t.id === id || (t.socio_id === x.socio_id && t.hecha_en && t.estado !== 'vacaciones' && fechaArgentina(t.hecha_en) >= desde
       && fechaArgentina(t.hecha_en) <= (t.tipo === 'Plan extra' ? tarde : hasta)));
     if (ya) { estaban++; return; }
     filas.push({ id: id, fecha: x.fecha, sede: x.sede, profe: x.profe, profe_dni: x.profe_dni, socio_id: x.socio_id, socio_nombre: x.socio_nombre,
@@ -619,6 +622,19 @@ function profeOtraSituacion(req, deps) {
     deps.repo.escribir('profe_tareas', filas);
     return { tarea: vistaTareaProfe(t, hoy), dia_completo: anotarDiaCompleto(usuario, filas, deps) };
   }
+  if (que === 'vacaciones') {
+    const vuelve = texto(req.hasta);
+    if (!fechaIsoValida(vuelve)) falla('vac_sin_vuelta');
+    if (vuelve <= hoy) falla('datos_invalidos');
+    if (vuelve > sumarDiasProfe(hoy, DIAS_VACACIONES_MAX)) falla('vac_larga');
+    Object.assign(t, { estado: 'vacaciones', vuelve: vuelve, hecha_en: ts, hecha_dni: usuario.dni, nota: 'De vacaciones, vuelve el ' + ddmmAviso(vuelve) });
+    deps.repo.actualizar('profe_tareas', filas.indexOf(t), t);   // una sola fila: no reescribir la hoja
+    // le queda a recepción para confirmarlo, como en «¿Cómo viene?»: el profe no carga las vacaciones en la planilla
+    const fila = deps.repo.leer('profe_planilla').find(x => x.socio_id === t.socio_id);
+    deps.repo.agregar('aviso_condicion', { id: 'ac-' + t.socio_id + '-' + ts, socio_id: t.socio_id, sede: t.sede, profe_dni: usuario.dni,
+      vence: (fila && fila.vence) || t.vence || '', respuesta: 'vacaciones_pedida', hasta: vuelve, nota: '', dni: usuario.dni, nombre: usuario.nombre, ts: ts, kine: '' });
+    return { tarea: vistaTareaProfe(t, hoy), dia_completo: anotarDiaCompleto(usuario, filas, deps) };
+  }
   if (que !== 'otro_profe') falla('datos_invalidos');
   const r = avisarCambioDeProfe(usuario, usuarios, deps, t, texto(req.profe), req.dni);
   Object.assign(t, { estado: 'derivada', hecha_en: ts, hecha_dni: usuario.dni, nota: `No es su entrenado: ${r.nuevo ? 'es de ' + r.nuevo : 'no sabe de quién es'} (avisado a ${r.nombre})` });
@@ -748,7 +764,7 @@ function profeAdelantar(req, deps) {
 
 // ---------- Lo que ya hice, y deshacer si me equivoqué (Emanuel, 10/11/2026) ----------
 const DIAS_HECHAS_PROFE = 14;
-const ESTADOS_RESUELTOS = ['hecha', 'papel', 'derivada'];
+const ESTADOS_RESUELTOS = ['hecha', 'papel', 'derivada', 'vacaciones'];
 
 function hechasDeProfe(filas, dni, hoy) {
   const desde = sumarDiasProfe(hoy, -DIAS_HECHAS_PROFE);
@@ -781,7 +797,12 @@ function profeDeshacer(req, deps) {
     deps.repo.escribir('profe_tareas', filas.filter(x => x !== t));   // lo había agregado a mano: se borra
     return { tarea: Object.assign(vistaTareaProfe(t, hoy), { estado: 'borrada' }), aviso_recepcion: '' };
   }
-  Object.assign(t, { estado: 'pendiente', hecha_en: '', hecha_dni: '', nota: '' });
+  if (t.estado === 'vacaciones') {
+    const avisos = deps.repo.leer('aviso_condicion');
+    const quedan = avisos.filter(a => !(a.socio_id === t.socio_id && a.respuesta === 'vacaciones_pedida' && a.ts === t.hecha_en));
+    if (quedan.length !== avisos.length) deps.repo.escribir('aviso_condicion', quedan);
+  }
+  Object.assign(t, { estado: 'pendiente', hecha_en: '', hecha_dni: '', nota: '', vuelve: '' });
   deps.repo.escribir('profe_tareas', filas);
   // el día deja de estar completo si quedó algo pendiente para hoy
   if (t.fecha <= hoy) {

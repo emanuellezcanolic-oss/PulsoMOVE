@@ -562,9 +562,9 @@
   // Se cierra sola cuando MOVE muestra el dato: no se marca a mano
   function tarjetaVerificada(t, i) {
     return `<article class="tarjeta${t.estado === 'hecha' ? ' hecha' : ''}" style="--i:${i}"><div class="cabeza">
-        <span class="socio">${nomSocio(t)}</span>${etiquetaEstado(t)}
+        <span class="socio">${nomSocio(t)}</span>${etiquetaServicio(t)}${etiquetaEstado(t)}
         <span class="situacion">${esc(t.situacion)}</span>
-        <span class="accion">${conLinks(t.accion)}</span>
+        <span class="accion">${conLinks(t.accion)}</span>${notaServicio(t)}
         ${t.estado === 'hecha' ? '' : `<span class="nota">Hacelo en MOVE y tocá el botón. Mañana MOVE lo confirma: si sigue igual, la tarea vuelve a aparecer.</span>
         <button class="boton verde" data-accion="hice-en-move" data-id="${esc(t.id)}">Ya lo hice en MOVE</button>`}
       </div></article>`;
@@ -573,7 +573,7 @@
   function tarjetaLectura(t, i) {
     const m = t.marca;
     return `<article class="tarjeta${t.estado === 'hecha' ? ' hecha' : ''}" style="--i:${i}"><div class="cabeza">
-        <span class="socio">${nomSocio(t)}</span>${etiquetaEstado(t)}
+        <span class="socio">${nomSocio(t)}</span>${etiquetaServicio(t)}${etiquetaEstado(t)}
         <span class="profe">Profe: ${esc(t.profe || '—')}</span>
         <span class="situacion">${esc(t.situacion)}</span>
         <span class="accion">${conLinks(t.accion)}</span>
@@ -581,6 +581,12 @@
         ${m ? `<span class="nota"><b>Marcó${m.ts ? ' a las ' + horaLocal(m.ts) : ''}${m.segundos ? ' · ' + duracion(Number(m.segundos)) : ''}${m.adelantada ? ' · adelantada' : ''}:</b> ${esc(NOMBRE_CANAL[m.canal] || m.canal)} · ${esc(m.resultado)}${m.fecha ? ' ' + ddmm(m.fecha) : ''}${m.detalle ? ' · ' + esc(m.detalle) : ''}</span>` : ''}
       </div></article>`;
   }
+
+  // Socios que no usan el servicio del profe: se ve antes de escribirles (Estanislao y Emanuel, 14/12/2026)
+  const SERVICIOS = { clases: ['Clases', 'Va a clases: escribile por sus clases y reservas, no por rutina ni evaluación.'],
+    libre: ['Libre', 'Entrenamiento libre: usa solo las instalaciones. No le hables de plan ni de profe.'] };
+  const etiquetaServicio = t => (SERVICIOS[t.servicio] ? `<span class="servicio ${esc(t.servicio)}">${SERVICIOS[t.servicio][0]}</span>` : '');
+  const notaServicio = t => (SERVICIOS[t.servicio] && t.estado !== 'hecha' ? `<span class="nota">${SERVICIOS[t.servicio][1]}</span>` : '');
 
   // una tarea que se tiene por estar cubriendo a alguien
   const marcaCobertura = t => (t.cubre ? `<span class="de-cobertura">🔁 ${E.dia && E.dia.cobertura ? 'De ' + esc(E.dia.cobertura.titular) : 'Del reemplazo'}</span>` : '');
@@ -597,10 +603,10 @@
     const abierta = E.abierta === t.id;
     return `<article class="tarjeta${t.estado === 'hecha' ? ' hecha' : ''}" style="--i:${i}">
       <button class="cabeza" data-accion="abrir" data-id="${esc(t.id)}" aria-expanded="${abierta}">
-        <span class="socio">${nomSocio(t)}</span>${etiquetaEstado(t)}${marcaCobertura(t)}
+        <span class="socio">${nomSocio(t)}</span>${etiquetaServicio(t)}${etiquetaEstado(t)}${marcaCobertura(t)}
         ${t.profe ? `<span class="profe">Profe: ${esc(t.profe)}</span>` : ''}
         ${String(t.tipo).indexOf('Entrena en otra sede') === 0 ? `<span class="cartel-sede">🏠 ${esc(t.situacion)}</span>` : String(t.tipo).indexOf('Encargo · Quién vendió') === 0 ? `<span class="situacion">${itemsDe(t).length} ${itemsDe(t).length === 1 ? 'socio' : 'socios'} para confirmar. Tocá y marcá una opción en cada uno.</span>` : `<span class="situacion">${esc(t.situacion)}</span>`}
-        <span class="accion">${conLinks(t.accion)}</span>
+        <span class="accion">${conLinks(t.accion)}</span>${notaServicio(t)}
         ${t.ultima_anotacion ? `<span class="nota">Última anotación: “${esc(t.ultima_anotacion)}”</span>` : ''}${historialSocio(t)}
         <span class="ir-marcar ${t.estado === 'hecha' ? 'lista' : ''}">${abierta ? 'Cerrar' : t.estado === 'hecha' ? '✓ Hecha' : 'Marcar'}</span>
       </button>
@@ -977,7 +983,7 @@ function bloqueIdeas(D, cuantas) {
     const hechas = delDia.filter(t => t.estado === 'hecha').length;
     const tipos = [];
     todas.forEach(t => { if (tipos.indexOf(t.tipo) < 0) tipos.push(t.tipo); });
-    const visibles = todas.filter(t => (E.filtro === 'todas' || (E.filtro === 'hechas') === (t.estado === 'hecha')) && (!E.tipo || t.tipo === E.tipo));
+    const visibles = todas.filter(t => (E.filtro === 'todas' || (E.filtro === 'hechas') === (t.estado === 'hecha')) && (!E.tipo || t.tipo === E.tipo) && (!E.servicio || (t.servicio || 'resto') === E.servicio));
     const porNivel = NIVELES.map(n => [n, tipos.map(tipo => [tipo, visibles.filter(t => t.tipo === tipo && nivelDeTarea(t) === n.n)]).filter(g => g[1].length)]).filter(x => x[1].length);
     const primera = E.filtro === 'pendientes' ? visibles.find(t => t.estado === 'pendiente' && deHoy(t) && !String(t.tipo).startsWith('Cierre')) : null;
     const grupoHtml = ([tipo, lista]) => `<section class="grupo"><h2>${esc(tipo)} <span class="cuenta">${lista.length}</span></h2>${lista[0].intro ? `<p class="intro-grupo">${esc(lista[0].intro)}</p>` : ''}${motivoDeTipo(tipo)}${lista.map(t => tarjeta(t, i++)).join('')}</section>`;
@@ -1005,6 +1011,7 @@ function bloqueIdeas(D, cuantas) {
       ${datos}
       <div class="filtros">${chip('pendientes', 'Pendientes')}${chip('hechas', 'Hechas')}${chip('todas', 'Todas')}
         <select data-accion="tipo" aria-label="Tipo de tarea"><option value="">Todos los tipos</option>${tipos.map(t => `<option ${E.tipo === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+        ${E.servicio || todas.some(t => t.servicio) ? `<select data-accion="servicio" aria-label="Clases o libre"><option value="">Todos los socios</option>${[['clases', 'Solo clases'], ['libre', 'Solo libres'], ['resto', 'Entrenados y demás']].map(o => `<option value="${o[0]}" ${E.servicio === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>` : ''}
       </div>
       ${bandaCobertura()}
       ${bloqueAvisosCondicion(E.dia && E.dia.avisos_condicion, 'dia')}
@@ -1088,6 +1095,8 @@ function bloqueIdeas(D, cuantas) {
     </details>`;
   }
 
+  const diaMas = (f, n) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
   function otraSituacion(t) {
     const op = (E.planes.mio && E.planes.mio.opciones) || { profes: [], recepcion: [] };
     return `<details class="otra-situacion"><summary>Otra situación</summary>
@@ -1096,6 +1105,10 @@ function bloqueIdeas(D, cuantas) {
         <span class="aclara">· avisarle a</span>
         <select data-otra-rec="${esc(t.id)}" aria-label="A quién de recepción">${op.recepcion.map(u => `<option value="${esc(u.dni)}">${esc(u.nombre)}</option>`).join('')}</select>
         <button class="boton claro" data-accion="otra-situacion" data-que="otro_profe" data-id="${esc(t.id)}" ${op.recepcion.length ? '' : 'disabled'}>Avisar a recepción</button></div>
+      <div class="fila-accion"><span class="aclara">Está de vacaciones, vuelve el</span>
+        <input type="date" data-vac="${esc(t.id)}" min="${esc(diaMas(E.planes.hoy, 1))}" max="${esc(diaMas(E.planes.hoy, 60))}" aria-label="Fecha en que vuelve">
+        <details class="porque"><summary aria-label="Por qué hace falta la fecha" title="Por qué hace falta la fecha">!</summary><p><b>La fecha es importante.</b> Con ella, el socio sale de tu lista y vuelve solo ese día, y recepción puede cargar las vacaciones para que no cuente como baja. Sin fecha nadie sabe cuándo retomarlo y se puede quedar sin plan.</p></details>
+        <button class="boton claro" data-accion="otra-situacion" data-que="vacaciones" data-id="${esc(t.id)}">Guardar vacaciones</button></div>
       <div class="fila-accion"><button class="boton claro" data-accion="otra-situacion" data-que="papel" data-id="${esc(t.id)}">Tiene el plan en papel</button></div>
     </details>`;
   }
@@ -1672,7 +1685,7 @@ function bloqueIdeas(D, cuantas) {
   function bloqueHechas(M) {
     const H = M.hechas || [];
     if (!H.length) return '';
-    const que = t => (t.estado === 'papel' ? '📄 Plan en papel' : t.estado === 'derivada' ? '↪️ ' + (t.nota || 'Es de otro profe') : '✅ Renovado');
+    const que = t => (t.estado === 'papel' ? '📄 Plan en papel' : t.estado === 'vacaciones' ? '🏖 ' + (t.nota || 'De vacaciones') : t.estado === 'derivada' ? '↪️ ' + (t.nota || 'Es de otro profe') : '✅ Renovado');
     return `<details class="catalogo hechas-profe"><summary>Lo que ya hiciste (${H.length}): si te equivocaste, deshacelo</summary>
       ${H.map(t => `<div class="hecha-fila"><span><b>${nomSocio(t)}</b> · ${esc(que(t))} · ${esc(ddmmDe(t.hecha_en))}</span>
         <button class="boton claro" data-accion="plan-deshacer" data-id="${esc(t.id)}">Deshacer</button></div>`).join('')}</details>`;
@@ -5093,6 +5106,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const el = ev.target;
     if (el.dataset.accion === 'esp-franja') { ESP.alEscribir(el); return; }
     if (el.dataset.accion === 'tipo') { E.tipo = el.value; render(); }
+    if (el.dataset.accion === 'servicio') { E.servicio = el.value; render(); }
     if (el.dataset.tmes) { marcarTareaMes(el.dataset.tmes, el.checked); }
     if (el.dataset.accion === 'aus-pago') {
       cliente.llamar('profe_ausencia_guardar', { id: el.dataset.id, pago: el.value }).then(recargarEquipo).then(() => aviso('✅ Guardado.')).catch(falla);
@@ -5469,17 +5483,23 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     }
     else if (a === 'otra-situacion') {
       const id = el.dataset.id, que = el.dataset.que;
-      const valor = attr => { const s = [...app.querySelectorAll('select[' + attr + ']')].find(x => x.getAttribute(attr) === id); return s ? s.value : ''; };
+      const valor = attr => { const s = [...app.querySelectorAll('[' + attr + ']')].find(x => x.getAttribute(attr) === id); return s ? s.value : ''; };
+      const vuelve = que === 'vacaciones' ? valor('data-vac') : '';
+      if (que === 'vacaciones' && !vuelve) {   // sin fecha no se guarda: se abre el porqué
+        const porque = el.closest('.fila-accion').querySelector('.porque'); if (porque) porque.open = true;
+        aviso('Poné la fecha en que vuelve.', true);
+        return;
+      }
       el.disabled = true;
       try {
-        const r = await cliente.llamar('profe_otra_situacion', que === 'papel' ? { id, que } : { id, que, profe: valor('data-otra-profe'), dni: valor('data-otra-rec') });
+        const r = await cliente.llamar('profe_otra_situacion', que === 'papel' ? { id, que } : que === 'vacaciones' ? { id, que, hasta: vuelve } : { id, que, profe: valor('data-otra-profe'), dni: valor('data-otra-rec') });
         const M = E.planes && E.planes.mio;
         if (M) { M.hoy = M.hoy.filter(x => x.id !== id); M.resumen.pendientes_hoy = Math.max(0, M.resumen.pendientes_hoy - 1); }
         render();
         if (M) M.hechas = [r.tarea].concat(M.hechas || []);
         render();
         if (r.dia_completo) festejarDia(r);
-        else aviso((que === 'papel' ? '📄 Anotado: tiene el plan en papel.' : `✅ Listo: le avisamos a ${r.recepcionista}.`) + (M && M.proximas.length ? ' Si querés, traé uno de los próximos con "Traerlo a hoy".' : ''));
+        else aviso((que === 'papel' ? '📄 Anotado: tiene el plan en papel.' : que === 'vacaciones' ? `🏖 Anotado: vuelve a tu lista el ${ddmm(vuelve)}.` : `✅ Listo: le avisamos a ${r.recepcionista}.`) + (M && M.proximas.length ? ' Si querés, traé uno de los próximos con "Traerlo a hoy".' : ''));
       } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
     }
     else if (a === 'revision-responder') {

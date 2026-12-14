@@ -45,7 +45,7 @@ const COLUMNAS = {
   entr_planes: ['id', 'atleta_id', 'fecha', 'dep', 'obj', 'nivel', 'txt', 'por_dni', 'por_nombre', 'ts', 'borrado', 'plantilla', 'plantilla_por', 'origen'],
   cierres: ['fecha', 'ts', 'dni', 'nombre', 'sede', 'animo', 'respuestas', 'comentario', 'hechas', 'pendientes', 'mensajes', 'consultas', 'sala', 'profes', 'lo_mejor', 'equipo', 'socios', 'pregunta'],
   // PulsoMOVE Profes: planes a renovar por profe. No confundir con `profes`, que es la llegada por QR
-  profe_tareas: ['id', 'fecha', 'sede', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'tipo', 'accion', 'vence', 'alta', 'estado', 'hecha_en', 'hecha_dni', 'nota', 'cargada', 'cerrada_en', 'vino_vencido', 'vino_plan', 'creado'],
+  profe_tareas: ['id', 'fecha', 'sede', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'tipo', 'accion', 'vence', 'alta', 'estado', 'hecha_en', 'hecha_dni', 'nota', 'cargada', 'cerrada_en', 'vino_vencido', 'vino_plan', 'creado', 'vuelve'],
   // Socios activos de cada profe con su última evaluación y los horarios en que suelen venir (pulso_profes.py)
   profe_reeval: ['id', 'sede', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'ultima_eval', 'dias', 'habitos', 'cargada', 'sin_objetivo'],
   // Reevaluaciones pospuestas por el profe (impasse, lesión, vacaciones...): hasta qué fecha y por qué (Emanuel, 02/12/2026)
@@ -86,6 +86,8 @@ const COLUMNAS = {
   profe_planilla_edit: ['socio_id', 'campo', 'valor', 'hasta', 'vence_al_editar', 'ts', 'dni'],
   // Aviso "¿Cómo viene?" (Avisos.js): una fila por respuesta. vence = el vencimiento al que respondían; hasta = fecha de renovación o de vuelta.
   // respuesta: renueva | vacaciones | vacaciones_pedida (la pidió un profe) | no_vuelve | no_se. Se borran solas a los 180 días.
+  // Socios que no usan el servicio del profe: solo clases o libres (lo sube la PC; reemplaza la hoja entera)
+  socio_servicio: ['socio_id', 'servicio'],
   aviso_condicion: ['id', 'socio_id', 'sede', 'profe_dni', 'vence', 'respuesta', 'hasta', 'nota', 'dni', 'nombre', 'ts', 'kine'],
   // Propuestas de mejora (Mejoras.js, 03/12/2026): lo que el equipo cuenta que no funciona o que se puede mejorar. estado: nueva | vista | resuelta | no_se_hace.
   mejoras: ['id', 'ts', 'fecha', 'dni', 'nombre', 'sede', 'roles', 'tipo', 'donde', 'quien', 'texto', 'esperaba', 'equipo', 'version', 'estado', 'respuesta', 'resp_dni', 'resp_nombre', 'resp_ts'],
