@@ -68,9 +68,18 @@
 
   const esDescanso = t => !t || /^descanso\b/i.test(String(t).trim());
 
+  // Un plan de correr es solo correr (regla del club, 13/12/2026): de la planilla se sacan la fuerza, la zona media, los saltos, la técnica
+  // y la movilidad. Se corta renglón por renglón y por cada «+», así lo que es de correr en la misma celda se conserva.
+  const NO_ES_CORRER = /fuerza|zona media|multisaltos|estabilidad|\bdril|t[eé]cnica de carrera|a realizar post cambios|movilidad|\bmov\.? art|din[aá]micos|circuito de fuerza/i;
+  function soloCorrer(celda) {
+    if (!celda) return celda;
+    return String(celda).split(/\n|⏎/).map(l => l.split('+').filter(x => !NO_ES_CORRER.test(x)).map(x => x.trim()).filter(Boolean).join(' + '))
+      .map(l => l.replace(/^(primer|segundo) turno:\s*/i, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
   // Una sesión del día: algunas semanas el fondo largo o la fuerza están escritos en la fila de entrada en calor
   function sesionDe(v, pieDelDia) {
-    const ec = v && v[0], pp = v && v[1], vc = v && v[2];
+    const [ec, pp, vc] = [0, 1, 2].map(i => soloCorrer(v && v[i]));
     if (esDescanso(pp) && esDescanso(ec)) return null;
     if (!esDescanso(pp)) {
       return { ec: limpiar(esDescanso(ec) ? '' : ec), pr: limpiar(pp, pieDelDia), af: limpiar(esDescanso(vc) ? '' : vc), crudo: pp };
@@ -114,7 +123,6 @@
   function explicar(texto) {
     const t = sinTildes(texto);
     const E = [];
-    if (/fuerza en escalera/.test(t)) E.push('Fuerza en escaleras: ejercicios sobre una escalera (subir en estocada, saltos con los dos pies o con uno, y subida a máxima velocidad). Cada bloque es media escalera (unos ' + MEDIDAS.mediaEscalera + ' escalones) y descansás 2 minutos entre bloques. Si tenés una molestia de rodilla, tobillo o tendón, salteá los saltos.');
     if (/cuesta|escalera/.test(t)) E.push('Cuesta o escalera, la que tengas cerca. Una cuesta completa son unos ' + MEDIDAS.cuesta + ' metros de subida (media cuesta, unos ' + MEDIDAS.mediaCuesta + ') y una escalera completa, unos ' + MEDIDAS.escalera + ' escalones (media escalera, unos ' + MEDIDAS.mediaEscalera + '). «Y media» es una subida completa más una de la mitad del largo. Se sube fuerte y se baja suave, caminando o trotando muy suave.');
     if (/alternando sentido/.test(t)) E.push('Alternar el sentido es cambiar de dirección en cada vuelta del circuito: una vuelta para un lado y la siguiente al revés.');
     else if (/fraccionado/.test(t) && !/cuesta|escalera/.test(t)) E.push('Fraccionado: corrés tramos con pausas para recuperar. El último tiene que salir parecido al primero: si sale mucho peor, bajá un poco el ritmo.');
@@ -135,7 +143,7 @@
     const semanas = [];
     const L = [];
     L.push('# BASES');
-    L.push("EC | movilidad articular | 2 km de trote suave | ejercicios de técnica y progresiones cortas");
+    L.push('EC | 2 km de trote muy suave');
     L.push('AF | 1 a 2 km de trote muy suave | elongación general');
     L.push("OJO | si algo molesta, se corta ahí y se avisa | en las series el esfuerzo es fuerte pero parejo: la última tiene que salir como la primera");
     for (let w = desde; w < desde + n; w++) {
@@ -196,7 +204,7 @@
     { n: 'Caminata a paso firme', t: 'caminata a paso firme: podés hablar, pero no cantar' },
     { n: 'Caminata con tramos más rápidos', t: "caminata a paso firme con 4 tramos de 3' más rápidos (hablás entrecortado, en frases cortas) y 2' suaves entre cada uno", desde: 3 },
     { n: 'Caminata en subidas suaves', t: 'caminata a paso firme por subidas suaves, bajando sin apuro' },
-    { n: 'Caminata y movilidad', t: 'caminata cómoda, parando cada 10 minutos a mover cadera, hombros y espalda' },
+    { n: 'Caminata con pausas', t: 'caminata cómoda, con una pausa corta cada 10 minutos si la necesitás' },
   ];
   const VARIANTES_BICI = [
     { n: 'Bici suave', t: 'pedaleo cómodo, que puedas hablar de corrido' },
@@ -245,7 +253,7 @@
     const topePasos = Math.max(pasosBase, Math.min(12000, Math.round(pasosBase * 1.5 / 500) * 500));
     const L = [];
     L.push('# BASES');
-    L.push("EC | 5' de caminata suave | movilidad de tobillos, rodillas y cadera");
+    L.push("EC | 5' de caminata suave");
     L.push("AF | 5' de caminata muy suave | estirar suave lo que se trabajó");
     L.push('OJO | el ritmo es el de poder hablar de corrido: si no podés, aflojá | los días sin sesión, movete lo normal y fijate de llegar a la meta de pasos | en las semanas más livianas el cuerpo se acomoda y se asienta lo ganado');   // una sola línea OJO: si hubiera dos, la segunda pisa a la primera
     const semanas = [];

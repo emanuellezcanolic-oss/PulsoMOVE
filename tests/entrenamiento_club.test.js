@@ -34,7 +34,7 @@ test('las 66 combinaciones (3 dosis x 22 semanas) salen como ficha, completas y 
       assert.deepEqual(M.auditarPlan(r.txt, { semanas: n, dias: 5, nivel: 'Intermedio', lugares: CTX.lugares, material: CTX.material }), [], `${dosis} ${n}`);
     }
   }
-  assert.equal(sesiones, 3910);
+  assert.equal(sesiones, 3447);   // sin los días que eran solo fuerza
 });
 
 test('A, B y C son el mismo plan en tres dosis: mismas semanas, más kilómetros y más series de A a C', () => {
@@ -46,8 +46,8 @@ test('A, B y C son el mismo plan en tres dosis: mismas semanas, más kilómetros
   assert.deepEqual([a, b, c].map(r => r.semanas[0].total), [38, 44, 50]);
   assert.notEqual(a.txt, c.txt);
   // el fondo largo de la semana 3 crece con la dosis (10, 15 y 18 km en la grilla)
-  assert.match(a.txt, /DIA \| E \| 10 km \| Doble turno/);
-  assert.match(c.txt, /DIA \| E \| 18 km \| Doble turno/);
+  assert.match(a.txt, /DIA \| [A-G] \| 10 km \|/);
+  assert.match(c.txt, /DIA \| [A-G] \| 18 km \|/);
 });
 
 test('la lógica dinámica se conserva: las semanas no siguen siempre el mismo orden, y la semana de descarga baja el volumen', () => {
@@ -136,7 +136,7 @@ test('las pausas chica y grande (mP y MP) y los saltos de la escalera se escribe
 });
 
 test('en las 66 combinaciones no queda ningún «1/2», «mP» ni «MP», y cada sesión de cuestas o escaleras se explica con medidas aproximadas', () => {
-  let conTerreno = 0, conFuerza = 0;
+  let conTerreno = 0;
   for (const dosis of DOSIS) for (let n = 1; n <= 22; n++) {
     const r = P.armarClub(D, { dosis, semanas: n });
     assert.ok(!/1\/2|\b[mM]P\b|\by medias\b/.test(r.txt), `${dosis} ${n}: quedó una abreviatura`);
@@ -148,11 +148,10 @@ test('en las 66 combinaciones no queda ningún «1/2», «mP» ni «MP», y cada
         assert.ok(/300 metros/.test(d.nota) && /25 escalones/.test(d.nota) && /la que tengas cerca/.test(d.nota) && /y media/i.test(d.nota), `${dosis} ${n} ${d.nombre}: falta la explicación del terreno`);
         assert.ok(/sin cuestas ni escaleras cerca: usá la que tengas/.test(d.alt) && /90 segundos/.test(d.alt), 'la alternativa explica qué hacer sin terreno');
       }
-      if (/fuerza en escaleras/i.test(t)) { conFuerza++; assert.ok(/salteá los saltos/.test(d.nota), 'las sesiones con saltos avisan qué hacer con una molestia'); }
       assert.ok(!d.nota || d.nota.length <= 900, 'la explicación no es un texto interminable');
     }));
   }
-  assert.ok(conTerreno >= 30 && conFuerza >= 6, `${conTerreno} con terreno, ${conFuerza} con fuerza en escaleras`);
+  assert.ok(conTerreno >= 30, `${conTerreno} con terreno`);
 });
 
 test('la medida de una cuesta sale de la planilla («cuestas (300m~)») y las explicaciones nombran cada tipo de sesión', () => {
@@ -166,4 +165,21 @@ test('la medida de una cuesta sale de la planilla («cuestas (300m~)») y las ex
   assert.match(P.explicar('Pausa corta de 1 entre repeticiones'), /pausa corta es la que hacés entre repeticiones/i);
   assert.equal(P.explicar('Movilidad articular'), '');
   assert.ok(!/\|/.test(P.explicar('Fraccionado | en cuestas')));
+});
+
+// Regla de Emanuel (13/12/2026): un plan de correr es solo correr, también el del club
+test('las 66 combinaciones no traen fuerza, zona media, saltos, técnica ni movilidad', () => {
+  for (const dosis of DOSIS) for (let n = 1; n <= 22; n++) {
+    const r = P.armarClub(D, { dosis, semanas: n });
+    const hallado = /fuerza(?! a)|zona media|salto|estocada|plancha|puente|sentadilla|\bdril|ejercicios de t[eé]cnica|t[eé]cnica de carrera|movilidad|estabilidad/i.exec(r.txt);
+    assert.equal(hallado, null, `${dosis} ${n}: ${hallado && r.txt.slice(Math.max(0, hallado.index - 80), hallado.index + 60)}`);
+  }
+});
+
+test('la distancia de la prueba cambia la salida larga de la plantilla', () => {
+  require('../web/entrenamiento_condiciones.js');
+  const B = require('../web/entrenamiento_biblioteca.js');
+  const largo = distancia => Math.max(...B.armar({ deporte: 'Running', nivel: 'Intermedio', objetivo: 'competencia', dias: 3, semanas: 8, distancia }).sesiones.filter(s => s.rol === 'larga').map(s => s.min));
+  assert.ok(largo('5k') < largo('10k') && largo('10k') < largo('21k') && largo('21k') < largo('42k'), [largo('5k'), largo('10k'), largo('21k'), largo('42k')].join(' '));
+  assert.equal(B.armar({ deporte: 'Running', distancia: 'cualquiera' }).opciones.distancia, '');
 });

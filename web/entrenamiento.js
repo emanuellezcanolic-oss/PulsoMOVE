@@ -160,7 +160,7 @@ p{margin:4px 0}
     function armVacio() { return { nombre: '', deporte: 'Fútbol', dias: '2', semanas: '4', sube: 'si', dia: 0, borr: null, edit: null, ver: false, sesiones: [0, 1, 2].map(() => ({ nombre: '', recs: [], extra: '', extraMin: '15' })) }; }
 
     function formVacio() {
-      return { atletaId: '', dep: 'Running', dep2: '', otras: [], pasos: '', agenda: [], pasosCam: '', medida: '', fcMax: '', fase: '', desnivel: '', intensidad: '', nivelBib: '', condicion: '', etapa: '1', version: '0', obj: '', dias: '4', sem: '12', mon: MEDICION[0], fondoDia: 'Sábado', fechaEvento: '', notas: '', posicion: '', temporada: 'pretemporada',
+      return { camino: 'plantilla', tarea: 'nuevo', mas: false, atletaId: '', dep: 'Running', dep2: '', otras: [], pasos: '', agenda: [], pasosCam: '', medida: '', fcMax: '', fase: '', desnivel: '', intensidad: '', nivelBib: '', condicion: '', etapa: '1', version: '0', obj: '', dias: '4', sem: '12', mon: MEDICION[0], fondoDia: 'Sábado', fechaEvento: '', notas: '', posicion: '', temporada: 'pretemporada',
         lugares: ['Parque o aire libre'], material: ['Sin material'], lesionDetalle: '', lesionNivel: '1-3' };
     }
 
@@ -279,7 +279,8 @@ p{margin:4px 0}
     }
     function opcionesBib(f) {
       const a = atl(f.atletaId), obj = objetivoBib(f.obj);
-      return { deporte: f.dep, nivel: f.nivelBib || nivelDe(a && a.nivel) || 'Principiante', fase: f.fase || FASE_DE_OBJETIVO[obj], objetivo: obj, intensidad: f.intensidad || undefined,
+      const distancia = { '5K': '5k', '10K': '10k', 'Media Maratón (21K)': '21k', 'Maratón (42K)': '42k' }[f.obj];
+      return { deporte: f.dep, distancia: distancia, nivel: f.nivelBib || nivelDe(a && a.nivel) || 'Principiante', fase: f.fase || FASE_DE_OBJETIVO[obj], objetivo: obj, intensidad: f.intensidad || undefined,
         desnivel: f.desnivel || undefined, dias: Number(f.dias), semanas: Number(f.sem), pasos: Number(f.pasos) || 0, pasosCam: f.pasosCam === 'si', medida: f.medida || 'habla', fcMax: Number(f.fcMax) || (f.medida === 'fc' && atl(f.atletaId) && atl(f.atletaId).fnac ? Math.round(208 - 0.7 * M.edad(atl(f.atletaId).fnac)) : 0), agenda: Array.from({ length: Number(f.dias) || 4 }, (_, i) => f.agenda[i] || ''), condicion: f.condicion || '', etapa: Number(f.etapa) || 1, seed: Number(f.version) || 0 };
     }
     // Qué camino toma «Armar plan»: la biblioteca, el plan combinado de caminata + bici + trote (también sin IA), o la IA para lo que no está resuelto
@@ -499,7 +500,7 @@ p{margin:4px 0}
         ${a.move_id && !a.lesiones ? '<div class="ent-aviso"><b>Sin lesiones cargadas.</b> MOVE no las trae: preguntale al socio y cargalas en «Editar ficha» (escribí «Ninguna» si no tiene). Mientras esté vacío, el plan se arma suponiendo que no hay lesiones.</div>' : ''}
         ${!a.nivel ? '<div class="ent-alerta"><b>Falta el nivel.</b> Maneja todo el plan: elegilo en «Editar ficha» antes de generar.</div>' : ''}
         ${a.lesiones ? `<div class="ent-alerta"><b>Lesiones y cirugías:</b> ${esc(a.lesiones)}</div>` : ''}
-        <div class="botones"><button class="boton verde" data-accion="ent-ir-generar" data-id="${esc(a.id)}">✨ Generar plan</button><button class="boton claro" data-accion="ent-editar">Editar ficha</button>${borra ? '<button class="boton claro" data-accion="ent-borrar-atl">Borrar</button>' : ''}</div>
+        <div class="botones"><button class="boton verde" data-accion="ent-ir-generar" data-p="plantilla" data-id="${esc(a.id)}">📋 Plantilla (al instante)</button><button class="boton verde" data-accion="ent-ir-generar" data-p="ia" data-id="${esc(a.id)}">🤖 Con IA</button><button class="boton claro" data-accion="ent-editar">Editar ficha</button>${borra ? '<button class="boton claro" data-accion="ent-borrar-atl">Borrar</button>' : ''}</div>
         <p class="ent-aclara">Cargada por ${esc(a.creado_por || '—')}${a.actualizado_por ? ' · última modificación de ' + esc(a.actualizado_por) : ''}.</p>
         ${seccionPlanes(a)}${seccionCarga(a)}${seccionTests(a)}
         <h2>Notas</h2><form class="ent-caja" data-form="ent-notas"><label class="campo" style="display:grid;gap:4px"><textarea name="notas" rows="3" maxlength="4000" placeholder="Observaciones sobre este atleta" style="width:100%;padding:9px 11px;border:1.5px solid var(--linea);border-radius:8px;background:var(--hoja)">${esc(a.notas || '')}</textarea></label><div class="botones" style="margin-top:8px"><button class="boton claro">Guardar notas</button></div></form>`;
@@ -507,75 +508,87 @@ p{margin:4px 0}
 
     // ---------- Generador ----------
 
-    function avisoDatos(a) {
-      if (!a) return '';
-      const faltan = [];
-      if (!a.fnac) faltan.push('fecha de nacimiento');
-      if (!a.peso) faltan.push('peso');
-      if (a.move_id && !a.lesiones) faltan.push('lesiones (MOVE no las trae; vacío se asume que no hay)');
-      if (!a.nivel) faltan.push('nivel (sin nivel, el plan se arma como Intermedio)');
-      if (!(a.metricas || []).some(m => M.wtotal(m) > 0)) faltan.push('registro de carga');
-      return `<span class="ent-pill ${nivelClase(a.nivel || 'Intermedio')}">El plan se adapta al nivel: ${esc(a.nivel || 'Intermedio')}</span>${faltan.length ? `<div class="ent-aviso">Falta cargar: ${esc(faltan.join(', '))}. Sin eso el plan se arma con supuestos.</div>` : ''}`;
+
+    // Lo que la biblioteca necesita además de lo que ya tiene el formulario (todo opcional: va dentro de «Más opciones»)
+    function condicionElegida(f) {
+      const B = raiz.PulsoBiblioteca;
+      if (!B) return '<p class="ent-aclara">Cargando las condiciones…</p>';
+      const cond = B.facetas().condiciones, ec = cond.find(x => x.id === f.condicion);
+      return `<label class="campo">Condición o lesión<select data-ent="condicion">${opcion('', 'Ninguna', f.condicion)}${cond.map(x => opcion(x.id, x.nombre, f.condicion)).join('')}</select></label>
+          ${ec ? `<label class="campo">Etapa<select data-ent="etapa">${ec.etapas.map(e => opcion(e.n, e.n + ' · ' + e.nombre, f.etapa)).join('')}</select></label>` : ''}`;
+    }
+    function campoEsfuerzo(f, a) {
+      return `<label class="campo">Cómo se cuenta el esfuerzo<select data-ent="medida">${opcion('', 'Solo con el habla (de corrido, entrecortado, palabras sueltas)', f.medida)}${opcion('rpe', 'Habla + esfuerzo de 0 a 10', f.medida)}${opcion('fc', 'Habla + esfuerzo + pulsaciones', f.medida)}</select></label>
+          ${f.medida === 'fc' ? `<label class="campo">Pulso máximo (opcional)<input type="number" min="100" max="230" data-ent="fcMax" value="${esc(f.fcMax)}" placeholder="${a && a.fnac ? 'Si no lo sabés: ' + Math.round(208 - 0.7 * M.edad(a.fnac)) + ' (por la edad)' : 'Si no lo sabés, se explica cómo estimarlo'}"></label>` : ''}`;
+    }
+    const checks = (lista, marcadas, tipo) => `<div class="ent-checks">${lista.map(x => `<label><input type="checkbox" data-ent-ctx="${tipo}" value="${esc(x)}"${marcadas.indexOf(x) >= 0 ? ' checked' : ''}> ${esc(x)}</label>`).join('')}</div>`;
+    function campoMezcla(f) {
+      return `<div class="campo ancho"><span>También hace (caminata + bici + trote suave, por ejemplo)</span>${checks(OTRAS, f.otras, 'otras')}</div>
+          <label class="campo">Meta de pasos por día (opcional)<input type="number" min="2000" max="30000" step="500" data-ent="pasos" value="${esc(f.pasos)}" placeholder="Ej: 8000"></label>`;
     }
 
-    // Lo que la biblioteca necesita además de lo que ya tiene el formulario
     function ajustesBib(f, a) {
       const B = raiz.PulsoBiblioteca;
       if (!B) return '<p class="ent-aclara">Cargando la biblioteca…</p>';
-      const cond = B.facetas().condiciones, ec = cond.find(x => x.id === f.condicion);
-      return `<h2 style="font-size:14px">Plan de la biblioteca <span class="ent-pill ok">sin IA · al instante</span></h2>
-        <div class="ent-grid">
-          <label class="campo">Fase<select data-ent="fase">${opcion('', 'Según el objetivo', f.fase)}${B.FASES.map(([v, t]) => opcion(v, t, f.fase)).join('')}</select></label>
+      return `<div class="ent-grid">
+          ${campoMezcla(f)}
+          ${condicionElegida(f)}
           <label class="campo">Nivel<select data-ent="nivelBib">${opcion('', a && a.nivel ? 'El del atleta (' + a.nivel + ')' : 'Principiante', f.nivelBib)}${B.NIVELES.map(n => opcion(n, n, f.nivelBib)).join('')}</select></label>
+          <label class="campo">Fase<select data-ent="fase">${opcion('', 'Según el objetivo', f.fase)}${B.FASES.map(([v, t]) => opcion(v, t, f.fase)).join('')}</select></label>
           <label class="campo">Intensidad<select data-ent="intensidad">${opcion('', 'Según el objetivo', f.intensidad)}${B.INTENSIDADES.map(([v, t]) => opcion(v, t, f.intensidad)).join('')}</select></label>
           <label class="campo">Desnivel<select data-ent="desnivel">${opcion('', 'Según el deporte', f.desnivel)}${B.DESNIVELES.map(([v, t]) => opcion(v, t, f.desnivel)).join('')}</select></label>
-          <label class="campo">Condición o lesión<select data-ent="condicion">${opcion('', 'Ninguna', f.condicion)}${cond.map(x => opcion(x.id, x.nombre, f.condicion)).join('')}</select></label>
-          ${ec ? `<label class="campo">Etapa<select data-ent="etapa">${ec.etapas.map(e => opcion(e.n, e.n + ' · ' + e.nombre, f.etapa)).join('')}</select></label>` : ''}
           <label class="campo">Versión<select data-ent="version">${[0, 1, 2, 3, 4, 5].map(n => opcion(n, 'Versión ' + (n + 1), f.version)).join('')}</select></label>
-          <label class="campo">Cómo se cuenta el esfuerzo (también para la IA)<select data-ent="medida">${opcion('', 'Solo con el habla (de corrido, entrecortado, palabras sueltas)', f.medida)}${opcion('rpe', 'Habla + esfuerzo de 0 a 10', f.medida)}${opcion('fc', 'Habla + esfuerzo + pulsaciones', f.medida)}</select></label>
-          ${f.medida === 'fc' ? `<label class="campo">Pulso máximo (opcional)<input type="number" min="100" max="230" data-ent="fcMax" value="${esc(f.fcMax)}" placeholder="${a && a.fnac ? 'Si no lo sabés: ' + Math.round(208 - 0.7 * M.edad(a.fnac)) + ' (por la edad)' : 'Si no lo sabés, se explica cómo estimarlo'}"></label>` : ''}
+          ${campoEsfuerzo(f, a)}
           <label class="campo">Pasos en las caminatas<select data-ent="pasosCam">${opcion('', 'No indicar', f.pasosCam)}${opcion('si', 'Indicar los pasos de cada caminata', f.pasosCam)}</select></label>
         </div>
-        <h2 style="font-size:13.5px;margin-top:14px">Qué hacés cada día <span class="ent-meta">(opcional: si lo dejás así, lo decide el algoritmo)</span></h2>
-        <div class="ent-grid">${Array.from({ length: Number(f.dias) || 4 }, (_, i) => `<label class="campo">Día ${String.fromCharCode(65 + i)}<select data-ent-ag="${i}">${opcion('', 'Lo decide el algoritmo', f.agenda[i] || '')}${B.AGENDA_OPCIONES.map(x => opcion(x, x === B.PASOS ? 'Día de pasos (meta de pasos)' : x, f.agenda[i] || '')).join('')}</select></label>`).join('')}</div>
-        <p class="ent-aclara">Podés alternar actividades (un día bici, otro caminata, otro trote suave…) y poner días de pasos: la meta de pasos se escribe arriba y la persona la controla con el contador de su celular o reloj. «Armar plan» usa la biblioteca cuando el deporte está resuelto (correr, trail, bici, natación, caminata, o caminata + bici + trote suave) y le pide a la IA solo lo que no. Con una condición, el plan evita lo que irrita y baja la carga; no reemplaza la evaluación de kinesiología.</p>`;
+        <h2 style="font-size:13.5px;margin-top:14px">Qué hace cada día <span class="ent-meta">(opcional)</span></h2>
+        <div class="ent-grid">${Array.from({ length: Number(f.dias) || 4 }, (_, i) => `<label class="campo">Día ${String.fromCharCode(65 + i)}<select data-ent-ag="${i}">${opcion('', 'Lo decide la plantilla', f.agenda[i] || '')}${B.AGENDA_OPCIONES.map(x => opcion(x, x === B.PASOS ? 'Día de pasos (meta de pasos)' : x, f.agenda[i] || '')).join('')}</select></label>`).join('')}</div>`;
     }
 
-    function vistaFormGen() {
-      const f = S.form, a = atl(f.atletaId), campo = M.isFieldSport(f.dep);
-      const ocupado = S.gen.estado === 'generando';
-      const checks = (lista, marcadas, tipo) => `<div class="ent-checks">${lista.map(x => `<label><input type="checkbox" data-ent-ctx="${tipo}" value="${esc(x)}"${marcadas.indexOf(x) >= 0 ? ' checked' : ''}> ${esc(x)}</label>`).join('')}</div>`;
-      return `<div class="ent-caja"><div class="ent-grid">
-          <label class="campo ancho">Atleta<select data-ent="atletaId"><option value="">— Sin atleta (plan genérico) —</option>${S.atletas.map(x => opcion(x.id, x.nombre + ' · ' + (x.dep || ''), f.atletaId)).join('')}</select></label>
-        </div>${avisoDatos(a)}
-        <div class="ent-grid" style="margin-top:10px">
-          <label class="campo">Deporte${selectDep('dep', f.dep, false)}</label>
+    function ajustesIA(f, a) {
+      const campo = M.isFieldSport(f.dep);
+      return `<div class="ent-grid">
           <label class="campo">Sumar un segundo deporte${selectDep('dep2', f.dep2, true)}</label>
-          <div class="campo ancho"><span>También hace (se suma al plan: caminata + bici + trote suave, por ejemplo)</span>${checks(OTRAS, f.otras, 'otras')}</div>
-          <label class="campo">Meta de pasos por día (opcional)<input type="number" min="2000" max="30000" step="500" data-ent="pasos" value="${esc(f.pasos)}" placeholder="Ej: 8000"></label>
-          <label class="campo">Objetivo<select data-ent="obj">${opcion('', '— Elegí un objetivo —', f.obj)}${OBJ.map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(o => opcion(o, o, f.obj)).join('')}</optgroup>`).join('')}</select></label>
-          <label class="campo">Días por semana<select data-ent="dias">${[2, 3, 4, 5, 6, 7].map(n => opcion(n, n, f.dias)).join('')}</select></label>
-          <label class="campo">Semanas<select data-ent="sem">${[4, 8, 12, 16, 20, 24].map(n => opcion(n, n, f.sem)).join('')}</select></label>
+          ${campoMezcla(f)}
+          ${condicionElegida(f)}
           ${campo ? `<label class="campo">Posición<input data-ent="posicion" maxlength="60" value="${esc(f.posicion)}" placeholder="Ej: Delantero, Medio, Arquero"></label>
           <label class="campo">Momento de la temporada<select data-ent="temporada">${TEMPORADA.map(([v, t]) => opcion(v, t, f.temporada)).join('')}</select></label>`
           : `<label class="campo">Día de fondo largo<select data-ent="fondoDia">${FONDO.map(d => opcion(d, d, f.fondoDia)).join('')}</select></label>`}
-          <label class="campo">Cómo se mide el trabajo<select data-ent="mon">${MEDICION.map(m => opcion(m, m, f.mon)).join('')}</select></label>
           <label class="campo">Fecha del evento (si hay)<input data-ent="fechaEvento" type="date" value="${esc(f.fechaEvento)}"></label>
-          <label class="campo ancho">Notas para la IA<textarea data-ent="notas" rows="2" maxlength="600" placeholder="Ej: molestia en la rodilla izquierda, entrena de mañana">${esc(f.notas)}</textarea></label>
+          ${campoEsfuerzo(f, a)}
+          <label class="campo">Cómo se mide el trabajo<select data-ent="mon">${MEDICION.map(m => opcion(m, m, f.mon)).join('')}</select></label>
         </div>
-        ${ajustesBib(f, a)}
         <h2 style="font-size:14px">Dónde entrena</h2>${checks(LUGARES, f.lugares, 'lugares')}
-        <h2 style="font-size:14px">Con qué cuenta</h2>${checks(MATERIAL, f.material, 'material')}
-        <div class="botones" style="margin-top:14px">
-          <button class="boton verde" data-accion="ent-gen" data-modo="nuevo"${ocupado ? ' disabled' : ''}>⚡ Armar plan</button>
-          <button class="boton claro" data-accion="ent-gen" data-modo="nuevo-ia"${ocupado ? ' disabled' : ''} title="Lo escribe la IA desde cero: tarda y usa la cuota">🤖 Plan nuevo con IA</button>
-          <button class="boton claro" data-accion="ent-gen" data-modo="evolucionar"${ocupado ? ' disabled' : ''} title="Sigue desde el último plan guardado del atleta">🔄 Seguir el plan</button>
-          <button class="boton claro" data-accion="ent-lesion-abrir"${ocupado ? ' disabled' : ''}>🩹 Adaptar por lesión</button>
-          <button class="boton claro" data-accion="ent-gen" data-modo="cambio"${ocupado ? ' disabled' : ''}>🎯 Cambio de objetivo</button></div>
-        ${S.lesionAbierta ? `<div class="ent-caja" style="background:var(--suave)"><div class="ent-alerta">Esto no reemplaza la evaluación de kinesiología. Si hay dolor en reposo o de noche, pérdida de fuerza o de sensibilidad, hinchazón marcada o un golpe fuerte reciente, derivá a evaluación médica antes de entrenar.</div>
+        <h2 style="font-size:14px">Con qué cuenta</h2>${checks(MATERIAL, f.material, 'material')}`;
+    }
+
+    // Dos caminos (Emanuel, 13/12/2026): la plantilla sale al instante y pide lo mínimo; con IA, lo que se quiera contar. El resto va en «Más opciones».
+    const TAREAS = [['nuevo', 'Plan nuevo'], ['evolucionar', 'Seguir el último plan'], ['lesion', 'Adaptar por lesión'], ['cambio', 'Cambiar de objetivo']];
+    function vistaFormGen() {
+      const f = S.form, a = atl(f.atletaId), ia = f.camino === 'ia', ocupado = S.gen.estado === 'generando' ? ' disabled' : '';
+      const tarea = ia ? f.tarea : 'nuevo';
+      const camino = (v, t, d) => `<button class="chip" aria-pressed="${(f.camino || 'plantilla') === v}" data-accion="ent-camino" data-p="${v}"><b>${t}</b> · ${d}</button>`;
+      const objetivo = `<label class="campo">Objetivo<select data-ent="obj">${opcion('', '— Elegí un objetivo —', f.obj)}${OBJ.map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(o => opcion(o, o, f.obj)).join('')}</optgroup>`).join('')}</select></label>`;
+      const dias = `<label class="campo">Días por semana<select data-ent="dias">${[2, 3, 4, 5, 6, 7].map(n => opcion(n, n, f.dias)).join('')}</select></label>`;
+      const semanas = `<label class="campo">Semanas<select data-ent="sem">${[4, 8, 12, 16, 20, 24].map(n => opcion(n, n, f.sem)).join('')}</select></label>`;
+      const lesion = tarea === 'lesion' ? `<div class="ent-alerta">Esto no reemplaza la evaluación de kinesiología. Si hay dolor en reposo o de noche, pérdida de fuerza o de sensibilidad, hinchazón marcada o un golpe fuerte reciente, derivá a evaluación médica antes de entrenar.</div>
           <div class="ent-grid"><label class="campo ancho">Qué le duele o qué lesión tiene<input data-ent="lesionDetalle" maxlength="300" value="${esc(f.lesionDetalle)}" placeholder="Ej: dolor en el tendón de Aquiles derecho al correr"></label>
-          <label class="campo">Intensidad del dolor<select data-ent="lesionNivel">${DOLOR.map(([v, t]) => opcion(v, v + ' · ' + t, f.lesionNivel)).join('')}</select></label></div>
-          <div class="botones" style="margin-top:10px"><button class="boton verde" data-accion="ent-gen" data-modo="lesion"${ocupado ? ' disabled' : ''}>Generar adaptación</button></div></div>` : ''}</div>`;
+          <label class="campo">Intensidad del dolor<select data-ent="lesionNivel">${DOLOR.map(([v, t]) => opcion(v, v + ' · ' + t, f.lesionNivel)).join('')}</select></label></div>` : '';
+      return `<div class="ent-fila" style="margin-bottom:10px">${camino('plantilla', '📋 Plantilla', 'al instante')}${camino('ia', '🤖 Con IA', 'a medida')}</div>
+        <div class="ent-caja"><div class="ent-grid">
+          <label class="campo ancho">Atleta<select data-ent="atletaId"><option value="">— Sin atleta (plan genérico) —</option>${S.atletas.map(x => opcion(x.id, x.nombre + ' · ' + (x.dep || ''), f.atletaId)).join('')}</select></label>
+        </div>${a ? `<p class="ent-meta">De su ficha: nivel ${esc(a.nivel || 'sin cargar (se usa ' + (ia ? 'Intermedio' : 'Principiante') + ')')}${a.lesiones ? ' · lesiones: ' + esc(a.lesiones) : ' · sin lesiones cargadas'}</p>` : ''}
+        ${ia ? `<div class="ent-grid"><label class="campo ancho">¿Qué necesitás?<select data-ent="tarea">${TAREAS.map(([v, t]) => opcion(v, t, f.tarea)).join('')}</select></label></div>` : ''}
+        ${lesion}
+        <div class="ent-grid" style="margin-top:10px">
+          <label class="campo">Deporte${selectDep('dep', f.dep, false)}</label>
+          ${tarea === 'lesion' ? '' : (tarea === 'evolucionar' ? '' : objetivo) + dias + semanas}
+          ${ia ? `<label class="campo ancho">Contale algo más (opcional)<textarea data-ent="notas" rows="2" maxlength="600" placeholder="Ej: molestia en la rodilla izquierda, entrena de mañana">${esc(f.notas)}</textarea></label>` : ''}
+        </div>
+        <div class="botones" style="margin-top:12px"><button class="boton verde" data-accion="ent-gen" data-modo="${ia ? 'ia' : 'plantilla'}"${ocupado}>${ia ? '🤖 Generar con IA' : '⚡ Armar plan'}</button>
+          <button class="chip" data-accion="ent-mas" aria-expanded="${!!f.mas}">${f.mas ? '▲ Menos opciones' : '▼ Más opciones'}</button>
+          ${ia ? '' : '<button class="chip" data-accion="ent-biblio">Ver otras plantillas (cancha, equipo, running del club)</button>'}</div>
+        ${f.mas ? (ia ? ajustesIA(f, a) : ajustesBib(f, a)) : ''}</div>`;
     }
 
     // idPlan: el plan guardado que se está mirando. compartir: se puede guardar como plantilla (cualquiera del equipo). editar: se puede corregir o borrar (quien lo hizo o coordinación).
@@ -882,9 +895,20 @@ p{margin:4px 0}
       return { medida: f.medida, niveles: B.escalaEsfuerzo(f.medida, o.fcMax).map(x => [x.nombre, x.texto]), monitoreo: f.medida === 'fc' ? 'esfuerzo percibido de 0 a 10, prueba del habla y pulsaciones' : 'esfuerzo percibido de 0 a 10 y prueba del habla' };
     }
 
+    // La condición o lesión elegida, dicha en palabras para la IA (antes solo la usaba la plantilla y la IA no se enteraba)
+    function condicionParaIA(f) {
+      const B = raiz.PulsoBiblioteca, c = B && f.condicion ? B.CONDICIONES[f.condicion] : null;
+      if (!c) return '';
+      const n = Math.max(1, Math.min(c.etapas.length, Number(f.etapa) || 1)), e = c.etapas[n - 1];
+      const corre = { no: 'no corre: camina o pedalea', 'caminata-trote': 'solo trote alternado con caminata', suave: 'solo trote suave' }[e.running];
+      const evitar = (e.evitar || []).map(t => B.ETIQUETAS[t] || t);
+      return [c.nombre + ', etapa ' + n + ' (' + e.nombre + ')', corre, evitar.length ? 'evitar: ' + evitar.join(', ') : '', (e.pautas || []).filter(x => !/fuerza|kinesiolog/i.test(x)).join('. ')].filter(Boolean).join('. ');
+    }
+
     function parametros(modo, planActual) {
-      const f = S.form, a = atl(f.atletaId);
-      return { atletaId: f.atletaId, atleta: a || null, dep: f.dep, dep2: f.dep2, otras: f.otras.slice(), pasos: f.pasos, esfuerzo: esfuerzoParaIA(f), obj: f.obj, dias: f.dias, sem: f.sem, mon: f.mon, notas: f.notas, fechaEvento: f.fechaEvento,
+      const f = S.form, guardado = atl(f.atletaId), obj = f.obj || (guardado && guardado.obj) || 'Mantener lo que venía haciendo';   // solo pasa al seguir o adaptar: en lo demás el objetivo es obligatorio
+      const a = guardado ? Object.assign({}, guardado, { obj: obj }) : null;   // un solo objetivo: el elegido en la pantalla manda sobre el de la ficha
+      return { condicion: condicionParaIA(f), atletaId: f.atletaId, atleta: a, dep: f.dep, dep2: f.dep2, otras: f.otras.slice(), pasos: f.pasos, esfuerzo: esfuerzoParaIA(f), obj: obj, dias: f.dias, sem: f.sem, mon: f.mon, notas: f.notas, fechaEvento: f.fechaEvento,
         posicion: f.posicion, temporada: f.temporada, fondoDia: f.fondoDia, ctx: { lugares: canon(LUGARES, f.lugares), material: canon(MATERIAL, f.material) },
         planActual: planActual || '', lesion: { detalle: f.lesionDetalle, nivel: f.lesionNivel }, kb: { plans: [], refs: [] } };
     }
@@ -913,30 +937,30 @@ p{margin:4px 0}
 
     async function generar(modo) {
       if (S.gen.estado === 'generando') return;
-      const forzarIA = modo === 'nuevo-ia';
-      if (forzarIA) modo = 'nuevo';
+      const plantilla = modo === 'plantilla';
+      modo = plantilla ? 'nuevo' : S.form.tarea || 'nuevo';
       const mio = verificarDueno();
       const fallo = m => { if (verificarDueno() === mio) fallaGen(m); };   // un error que llega cuando ya entró otra persona no se le muestra a ella
       const f = S.form;
-      if (!f.obj) { fallo('Elegí un objetivo antes de generar.'); return; }
+      if (!f.obj && (modo === 'nuevo' || modo === 'cambio')) { fallo('Elegí un objetivo antes de generar.'); return; }
       if (modo === 'lesion' && f.lesionDetalle.trim().length < 3) { fallo('Contá qué le duele o qué lesión tiene.'); return; }
-      if (modo === 'nuevo' && !forzarIA) {
+      if (plantilla) {
         const ruta = rutaDe(f);
         if (ruta === 'agenda-y-otras') { fallo('Elegí una sola forma de combinar: qué hacés cada día, o «También hace». Las dos juntas no.'); return; }
         if (ruta === 'agenda-deporte') { fallo('Para elegir qué hacer cada día, el deporte principal tiene que ser correr, trail, bici, natación o caminata.'); return; }
         if (ruta === 'condicion-varias') { fallo('Con una condición o lesión se arma un deporte por vez: sacá las actividades que se suman, o dejá la condición en «Ninguna».'); return; }
-        if (ruta === 'ia' && f.condicion) { fallo('Para una condición o lesión la biblioteca necesita un deporte de resistencia: correr, trail, bici, natación o caminata. Para otros deportes usá «Adaptar por lesión».'); return; }
-        if (ruta !== 'ia') { await armarSinIA(ruta); return; }
+        if (ruta === 'ia') { fallo('No hay una plantilla para lo que elegiste. Tocá «🤖 Con IA».'); return; }
+        await armarSinIA(ruta); return;
       }
       let planActual = '';
       if (modo === 'evolucionar' || modo === 'lesion') {
         if (!f.atletaId) { fallo('Elegí un atleta: el plan nuevo sigue desde su último plan guardado.'); return; }
         try { if (S.planes[f.atletaId] === undefined) await cargarPlanes(f.atletaId); } catch (e) { fallo(e.message); return; }
         const ult = (S.planes[f.atletaId] || [])[0];
-        if (!ult) { fallo('Este atleta todavía no tiene un plan guardado para seguir. Generá primero un plan nuevo.'); return; }
-        planActual = ult.txt;
+        if (!ult && modo === 'evolucionar') { fallo('Este atleta todavía no tiene un plan guardado para seguir. Generá primero un plan nuevo.'); return; }
+        planActual = ult ? ult.txt : '';
       }
-      if (f.medida) { try { await cargarBib(); } catch (e) { fallo(e.message); return; } }   // las referencias de esfuerzo salen de la biblioteca
+      if (f.medida || f.condicion) { try { await cargarBib(); } catch (e) { fallo(e.message); return; } }   // las referencias de esfuerzo salen de la biblioteca
       S.gen = { estado: 'generando', progreso: 'Preparando…' };
       c.recargar();
       M.usarCabecera(LOGO, nombre(), LOGO_TEXTO);
@@ -1043,12 +1067,14 @@ p{margin:4px 0}
         }
         else if (a === 'ent-ir-generar') {
           S.v = 'gen'; S.gen = S.gen.estado === 'generando' ? S.gen : { estado: 'libre' };
-          if ((id || '') !== S.form.atletaId) { S.form.otras = []; S.form.pasos = ''; S.form.agenda = []; S.form.pasosCam = ''; S.form.fcMax = ''; S.form.condicion = ''; S.form.etapa = '1'; }   // lo que se suma, los pasos, el día a día y la condición son de una persona: no se arrastran a otra
+          if ((id || '') !== S.form.atletaId) limpiarDelSocio();
+          if (el.dataset.p) { S.form.camino = el.dataset.p; S.form.tarea = 'nuevo'; S.form.mas = false; }
           if (id) prefill(id);
           c.recargar(); raiz.scrollTo(0, 0);
           cargarBib().then(() => c.recargar()).catch(() => {});
         }
-        else if (a === 'ent-lesion-abrir') { S.lesionAbierta = !S.lesionAbierta; c.recargar(); }
+        else if (a === 'ent-camino') { S.form.camino = el.dataset.p; S.form.mas = false; if (S.gen.estado !== 'generando') S.gen = { estado: 'libre' }; c.recargar(); }
+        else if (a === 'ent-mas') { S.form.mas = !S.form.mas; c.recargar(); }
         else if (a === 'ent-gen') await generar(el.dataset.modo);
         else if (a === 'ent-biblio') {
           S.v = 'biblio'; c.recargar(); raiz.scrollTo(0, 0);
@@ -1205,10 +1231,18 @@ p{margin:4px 0}
       setTimeout(() => { const n = raiz.document.getElementById('ent-plan'); if (n && n.scrollIntoView) n.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
     }
 
+    // Todo lo que es de una persona (lo que hace, sus notas, su lesión, su objetivo) no se arrastra a otra
+    function limpiarDelSocio() {
+      const v = formVacio();
+      ['dep2', 'otras', 'pasos', 'agenda', 'pasosCam', 'fcMax', 'condicion', 'etapa', 'obj', 'notas', 'lesionDetalle', 'lesionNivel', 'fechaEvento', 'posicion', 'nivelBib', 'fase', 'intensidad', 'desnivel', 'version'].forEach(k => { S.form[k] = v[k]; });
+    }
+
     function prefill(id) {
-      const x = atl(id); if (!x) return;
-      if (S.form.atletaId !== id) { S.form.otras = []; S.form.pasos = ''; S.form.agenda = []; S.form.pasosCam = ''; S.form.fcMax = ''; S.form.condicion = ''; S.form.etapa = '1'; }
+      if (S.form.atletaId !== id) limpiarDelSocio();
+      const x = atl(id); if (!x) { S.form.atletaId = id; return; }
       S.form.atletaId = id;
+      // el objetivo de la ficha, si es uno de los de la lista
+      if (!S.form.obj) S.form.obj = OBJ.reduce((l, [, ops]) => l.concat(ops), []).find(o => o === x.obj) || '';
       const lista = DEP_RES.concat(DEP_CAMPO);
       const d = lista.indexOf(x.dep) >= 0 ? x.dep : (lista.find(y => x.dep && y.indexOf(x.dep) === 0) || S.form.dep);   // «Spinning» de la ficha es «Spinning / Indoor» acá
       S.form.dep = d;
@@ -1281,9 +1315,10 @@ p{margin:4px 0}
         }
         const k = t.dataset && t.dataset.ent;
         if (!k || !(k in S.form)) return;
+        const antes = S.form[k];
         S.form[k] = t.value;
-        if (k === 'atletaId') prefill(t.value);
-        if (k === 'atletaId' || k === 'dep' || k === 'condicion' || k === 'dias' || k === 'medida') { if (k === 'condicion') S.form.etapa = '1'; c.recargar(); }   // cambian los campos que se muestran
+        if (k === 'atletaId') { if (antes !== t.value) limpiarDelSocio(); prefill(t.value); }   // se mira antes de pisarlo: si no, nunca se nota que cambió la persona
+        if (k === 'atletaId' || k === 'dep' || k === 'condicion' || k === 'dias' || k === 'medida' || k === 'tarea') { if (k === 'condicion') S.form.etapa = '1'; c.recargar(); }   // cambian los campos que se muestran
       });
     }
 

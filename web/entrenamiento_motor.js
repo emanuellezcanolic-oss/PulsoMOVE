@@ -878,7 +878,7 @@ async function generarPlan(modo,P,H){
   }
 
   // Get current plan text from editor if exists
-  const planActual=String(P.planActual||"").slice(0,800);
+  const planActual=String(P.planActual||"");
 
   // KB context - use fully to improve plan quality
   const kb=P.kb||{plans:[],refs:[]};
@@ -1042,13 +1042,13 @@ Terminá con Zonas Personalizadas y Progresión de Cargas.`;
 ${atlInfo}
 DÍA DE FONDO LARGO: ${fondoDia}
 
-RESUMEN DEL PLAN ANTERIOR:
-${planActual.slice(0,600)}...
+CÓMO TERMINÓ EL PLAN ANTERIOR (sus últimas semanas):
+...${planActual.slice(-1500)}
 
 INSTRUCCIONES:
 - Continuá desde donde terminó el plan anterior (no repetir semanas ya hechas)
 - Aplicá sobrecarga progresiva Bompa: +5-8% volumen si ACWR < 1.3, mantener si ACWR 1.3-1.5
-- Nuevo bloque de 4-8 semanas según el progreso
+- Nuevo bloque de ${sem} semanas, ${dias} días por semana
 - Aumentá la complejidad de las sesiones (más series, menor recuperación, mayor intensidad)
 - Mantené la estructura: Ajuste→Control→Carga→Descarga
 - ${isTrail?"Para trail: incrementá D+ gradualmente, introducir terrenos más técnicos":"Para running: introducir más trabajo Z3-Z4 en semanas de carga"}
@@ -1060,7 +1060,7 @@ INSTRUCCIONES:
     userPrompt=`[READAPTAR - Lesión]
 ${atlInfo}
 DOLOR/LESIÓN: ${dolor} | Nivel: ${nivelDolor}/10
-${planActual?"PLAN ACTUAL:\n"+planActual:""}
+${planActual?"PLAN ACTUAL:\n"+planActual.slice(0,800):""}
 
 Ajustá la carga según evidencia: ${soloCorrer?"menos volumen e intensidad si el dolor es moderado":"isométricos si dolor moderado"}, descanso activo si severo. Evitá impacto en zona afectada. Indicá cuándo retomar carga normal.`;
   }
@@ -1073,6 +1073,7 @@ ${notas?"Notas: "+notas:""}
 Rediseñá el plan desde el perfil actual del atleta hacia el nuevo objetivo. Mantené la base aeróbica construida.`;
   }
 
+  if(P.condicion) userPrompt+="\n\n⚠️ CONDICIÓN O LESIÓN (manda sobre el volumen y la intensidad): "+String(P.condicion).slice(0,900);
   H.progreso("Generando con IA científica... ⚡");
   const semN=parseInt(sem,10)||0;
   const prog=(acc,desde,hasta)=>{

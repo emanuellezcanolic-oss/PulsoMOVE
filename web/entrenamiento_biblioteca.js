@@ -45,13 +45,13 @@
 
   // Entrada en calor y vuelta a la calma de cada deporte: [minutos, texto]
   const BASE_DEP = {
-    'Running': { ec: [8, 'caminata y trote muy suave'], af: [5, 'caminando y estirar suave'], ecTxt: ["8' de caminata y trote muy suave", 'movilidad de tobillos, rodillas y cadera'], afTxt: ["5' caminando", 'estirar suave lo que se trabajó'],
+    'Running': { ec: [8, 'caminata y trote muy suave'], af: [5, 'caminando y estirar suave'], ecTxt: ["8' de caminata y trote muy suave"], afTxt: ["5' caminando", 'estirar suave lo que se trabajó'],
       alt: 'si hoy el cuerpo no da, hacé la mitad del tiempo, caminando o trotando muy suave' },
     'Ciclismo de Ruta': { ec: [10, 'pedaleo muy suave, subiendo de a poco'], af: [5, 'pedaleo muy suave y estirar'], ecTxt: ["10' de pedaleo muy suave", 'subí la cadencia de a poco'], afTxt: ["5' de pedaleo muy suave", 'estirar suave piernas y espalda'],
       alt: 'si hoy el cuerpo no da, hacé la mitad del tiempo pedaleando muy suave' },
     'Natación': { ec: [8, 'nado suave alternando estilos'], af: [5, 'nado muy suave y estirar'], ecTxt: ["8' de nado suave alternando estilos", 'movilidad de hombros'], afTxt: ["5' de nado muy suave", 'estirar hombros y espalda'],
       alt: 'si hoy el cuerpo no da, hacé la mitad del tiempo nadando muy suave' },
-    'Caminata / Trekking': { ec: [5, 'caminata lenta y movilidad'], af: [5, 'caminata lenta y estirar'], ecTxt: ["5' de caminata lenta", 'movilidad de tobillos y cadera'], afTxt: ["5' de caminata lenta", 'estirar suave lo que se trabajó'],
+    'Caminata / Trekking': { ec: [5, 'caminata lenta'], af: [5, 'caminata lenta y estirar'], ecTxt: ["5' de caminata lenta"], afTxt: ["5' de caminata lenta", 'estirar suave lo que se trabajó'],
       alt: 'si hoy no llegás con el tiempo, dividilo en dos caminatas cortas durante el día' },
   };
   BASE_DEP['Día de pasos'] = Object.assign({}, BASE_DEP['Caminata / Trekking'], { alt: 'si hoy no llegás a la meta, sumá lo que falte con caminatas cortas de 10 minutos durante el día' });
@@ -193,7 +193,7 @@
   def(RUN, 'tecnica', 'run-cuestas-suaves', 'Trote con cuestas cortas suaves', { tags: ['impacto', 'subida'], desn: ['ondulado', 'montana'], fases: ['base', 'construccion'] }, m => T(m, 'trote suave por un recorrido con subidas cortas: en las subidas, pasos cortos y el mismo esfuerzo, sin acelerar'));
   def(RUN, 'recup', 'run-recup', 'Trote de recuperación', { tags: ['impacto'] }, m => T(m, 'trote muy suave, más lento de lo que te sale; si querés caminar un tramo, caminás'));
   def(RUN, 'recup', 'run-recup-cam', 'Caminata de recuperación', {}, m => T(m, 'caminata suave y relajada, sin apuro'));
-  def(RUN, 'recup', 'run-recup-mov', 'Caminata y movilidad', {}, m => T(m, 'caminata tranquila parando cada 10 minutos a mover tobillos, rodillas y cadera'));
+  def(RUN, 'recup', 'run-recup-mov', 'Caminata de recuperación', {}, m => T(m, 'caminata tranquila, sin apuro'));
 
   // Bici (ruta y MTB)
   def(RUTA_MTB, 'suave', 'bici-rodaje', 'Rodaje suave', {}, m => T(m, `pedaleo cómodo y parejo, ${HABLA}`));
@@ -271,7 +271,7 @@
 
   // Caminata y trekking
   def(CAM, 'suave', 'cam-firme', 'Caminata a paso firme', {}, m => T(m, 'caminata a paso firme: podés hablar, pero no cantar'));
-  def(CAM, 'suave', 'cam-movilidad', 'Caminata y movilidad', {}, m => T(m, 'caminata cómoda, parando cada 10 minutos a mover cadera, hombros y espalda'));
+  def(CAM, 'suave', 'cam-movilidad', 'Caminata con pausas', {}, m => T(m, 'caminata cómoda, con una pausa corta cada 10 minutos si la necesitás'));
   def(CAM, 'suave', 'cam-paisaje', 'Caminata por un lugar lindo', {}, m => T(m, 'caminata cómoda por un lugar que te guste, sin mirar el reloj'));
   def(CAM, 'calidad', 'cam-tramos', 'Caminata con tramos más rápidos', { intens: 'media' }, m => reps(m, 3, 2, `a paso rápido (${FRASES})`, 'a paso normal'));
   def(CAM, 'calidad', 'cam-subidas', 'Caminata en subidas', { intens: 'media', tags: ['subida', 'bajada'], desn: ['ondulado', 'montana'] }, m => reps(m, 3, 3, 'subiendo a paso firme', 'bajando tranquilo o en plano'));
@@ -309,6 +309,9 @@
   const CARGA = n => n - Math.floor(n / 4);   // semanas de carga (sin contar descargas) que hubo hasta la semana n
   const horas = m => (m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : '') : m + "'");
 
+  // La distancia de la prueba cambia sobre todo la salida larga: más corta para 5 km, más larga para media maratón y maratón
+  const FONDO_DISTANCIA = { '5k': 0.75, '10k': 0.9, '21k': 1.2, '42k': 1.5 };
+
   function normalizar(o) {
     o = o || {};
     const dep = DEPORTES.indexOf(o.deporte) >= 0 ? o.deporte : 'Running';
@@ -328,6 +331,7 @@
       medida: ['habla', 'rpe', 'fc'].indexOf(o.medida) >= 0 ? o.medida : 'habla',
       fcMax: Number(o.fcMax) >= 100 && Number(o.fcMax) <= 230 ? Math.round(Number(o.fcMax)) : 0,
       pasos: (Number(o.pasos) >= 2000 && Number(o.pasos) <= 30000) ? Math.round(Number(o.pasos) / 500) * 500 : 0,
+      distancia: FONDO_DISTANCIA[o.distancia] ? o.distancia : '',
       condicion: condicion,
       etapa: condicion ? clamp(1, CONDICIONES[condicion].etapas.length, Math.round(Number(o.etapa) || 1)) : 0,
       seed: Math.abs(Math.round(Number(o.seed) || 0)) % 1000,
@@ -451,7 +455,7 @@
         }
         usos[v.id] = (usos[v.id] || 0) + 1;
         const tabla = TIEMPOS[d.trote ? d.dep0 : dep] || TIEMPOS['Caminata / Trekking'];
-        const ideal = tabla[rol][k] * f * (et ? et.factor : 1) + resto;
+        const ideal = tabla[rol][k] * f * (et ? et.factor : 1) * (rol === 'larga' && op.distancia && corre(dep) ? FONDO_DISTANCIA[op.distancia] : 1) + resto;
         let min = m5(ideal); resto = ideal - min;
         if (et && et.maxMin) min = Math.min(min, et.maxMin);
         const ecMin = d.trote ? BASE_DEP.Running.ec[0] : b.ec[0], afMin = d.trote ? BASE_DEP.Running.af[0] : b.af[0];

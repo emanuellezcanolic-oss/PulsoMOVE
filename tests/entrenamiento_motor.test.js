@@ -390,3 +390,12 @@ test('si igual la IA mete ejercicios en un plan de correr, la revisión lo avisa
   assert.match(r.revision, /solo correr/i);
 });
 
+test('la condición elegida le llega a la IA, y al seguir un plan recibe cómo terminó y las semanas pedidas', async () => {
+  const h = hooks();
+  await M.generar('nuevo', params({ condicion: 'Banda iliotibial, etapa 1' }), h);
+  assert.match(h.llamadas[0].cuerpo.messages[1].content, /CONDICIÓN O LESIÓN.*Banda iliotibial, etapa 1/);
+  const s = hooks();
+  await M.generar('evolucionar', params({ planActual: 'ARRANQUE ' + 'x'.repeat(3000) + ' FINAL DEL PLAN', sem: '6' }), s);
+  const pedido = s.llamadas[0].cuerpo.messages[1].content;
+  assert.ok(pedido.includes('FINAL DEL PLAN') && !pedido.includes('ARRANQUE') && pedido.includes('Nuevo bloque de 6 semanas'));
+});
