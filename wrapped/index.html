@@ -35,13 +35,13 @@
   .cartel b { display:block; font-size:26px; font-weight:800; color:var(--tinta); }
   .top { font-size:34px; font-weight:800; margin:0 0 8px; }
   #fondos { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; }
-  #fondos label { flex:0 0 auto; cursor:pointer; } #fondos input { position:absolute; opacity:0; width:1px; }
+  #fondos label { position:relative; flex:0 0 auto; cursor:pointer; } #fondos input { position:absolute; opacity:0; width:1px; }
   #fondos img, #fondos span { display:flex; align-items:center; justify-content:center; width:60px; height:90px; object-fit:cover; border-radius:8px; border:3px solid transparent; font-size:11px; text-align:center; }
   #fondos input:checked + img, #fondos input:checked + span { border-color:var(--verde); }
   #fondos input:focus-visible + img, #fondos input:focus-visible + span { outline:2px solid var(--tinta); }
   .cuadros { background:repeating-conic-gradient(#555 0 25%, #777 0 50%) 0 0 / 16px 16px; }
   #colores { display:flex; flex-wrap:wrap; gap:8px; }
-  #colores label { cursor:pointer; text-align:center; font-size:11px; color:var(--gris); width:52px; } #colores input { position:absolute; opacity:0; width:1px; }
+  #colores label { position:relative; cursor:pointer; text-align:center; font-size:11px; color:var(--gris); width:52px; } #colores input { position:absolute; opacity:0; width:1px; }
   #colores i { display:block; width:36px; height:36px; margin:0 auto 4px; border-radius:50%; border:1px solid var(--gris); }
   #colores input:checked + i { outline:3px solid var(--verde); outline-offset:2px; } #colores input:focus-visible + i { outline:2px solid var(--tinta); }
   #oscuro { display:block; width:100%; accent-color:var(--verde); }
@@ -82,9 +82,9 @@
     <div id="con-datos">
       <div id="logro" class="caja"></div>
       <div id="datos" class="grilla"></div>
-      <div class="caja"><h2>Tu calendario</h2><div id="calendario"></div></div>
-      <div class="caja"><h2>Asistencias por mes</h2><canvas id="grafico" height="190"></canvas></div>
-      <p class="chico">Contamos las veces que escaneaste el QR o te dieron el presente. Si viniste sin registrarte, no aparece.</p>
+      <div class="caja" id="caja-calendario"><h2>Tu calendario</h2><div id="calendario"></div></div>
+      <div class="caja" id="caja-grafico"><h2>Asistencias por mes</h2><canvas id="grafico" height="190"></canvas></div>
+      <p class="chico" id="nota">Contamos las veces que escaneaste el QR o te dieron el presente. Si viniste sin registrarte, no aparece.</p>
     </div>
     <div id="evals" class="caja" hidden><h2>Tus evaluaciones</h2><ul id="evals-lista"></ul></div>
     <div id="compartir" class="caja">
@@ -101,11 +101,13 @@
       <div id="ajustes" hidden>
         <p class="chico">Marcá lo que querés mostrar en tu foto.</p>
         <div id="opciones"></div>
+        <div id="caja-dibujo">
         <p class="chico">Tus días en la foto:</p>
         <div id="dibujo">
           <label><input type="radio" name="dibujo" value="calendario" checked> Calendario</label>
           <label><input type="radio" name="dibujo" value="grafico"> Gráfico por mes</label>
           <label><input type="radio" name="dibujo" value="nada"> Ninguno</label>
+        </div>
         </div>
         <p class="chico">Color de las letras:</p>
         <div id="colores"></div>
@@ -146,6 +148,9 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
   const NEGRO = '#1e1e1b', GRIS = '#bab8b6', CAMEL = '#ada5a1', OFF = '#f4f3f2', VERDE = '#798254';
   const tono = n => (n > 1 ? OFF : VERDE);
   const $ = id => document.getElementById(id);
+  const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const NOTA = 'Contamos las veces que escaneaste el QR o te dieron el presente. Si viniste sin registrarte, no aparece.';
+  const desdeCuando = iso => (iso ? `En MOVE desde ${MESES_LARGOS[Number(iso.slice(5)) - 1]} de ${iso.slice(0, 4)}` : '');
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fecha = iso => iso.split('-').reverse().join('/');
   let token = '';
@@ -205,6 +210,7 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
   // Lo que se puede poner en la foto. Solo aparece la casilla si ese dato existe.
   function opciones() {
     const m = datos.metricas, p = datos.puesto;
+    if (soloSocio()) return [['nombre', 'Mi nombre', datos.nombre], ['sede', 'Mi sede', m.sede], ['mensaje', 'Mensaje', datos.mensaje]].filter(x => x[2]);
     return [
       ['nombre', 'Mi nombre', datos.nombre],
       ['puesto', p.primeros ? 'Cartel top 50' : 'Mi lugar en el club', p.primeros || (p.club && p.club <= 50)],
@@ -214,7 +220,7 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
     ].filter(x => x[2]);
   }
   const marcado = clave => !!document.querySelector(`#opciones input[value="${clave}"]:checked`);
-  let formatoVisto = '';
+  let formatoVisto = '', listo = null;
   // Fondos: las fotos de cada sede (la primera es la del logo de MOVE, la principal) y las generales.
   const POR_SEDE = {
     'El Bolsón': ['bolson-1', 'bolson-2', 'bolson-3'],
@@ -268,7 +274,9 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
   }
   const guardadas = {};
   const foto = src => (guardadas[src] = guardadas[src] || cargarImagen(src));
-  const dibujoElegido = () => document.querySelector('#dibujo input:checked').value;
+  // «socio»: casi no hay presentes registrados, así que se muestra el tiempo en el club y no el calendario.
+  const soloSocio = () => datos.metricas.modo === 'socio';
+  const dibujoElegido = () => (soloSocio() ? 'nada' : document.querySelector('#dibujo input:checked').value);
   // Como viene de fábrica: todo marcado, con el calendario.
   function deFabrica() {
     document.querySelectorAll('#opciones input').forEach(i => { i.checked = true; });
@@ -281,10 +289,16 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
     datos = await pedir('metricas', {});
     const m = datos.metricas;
     $('saludo').textContent = `${datos.nombre}, este fue tu 2026`;
-    const hay = m.total > 0;
+    const hay = soloSocio() || m.total > 0;
+    ['caja-calendario', 'caja-grafico', 'caja-dibujo'].forEach(id => { $(id).hidden = soloSocio(); });
+    $('nota').textContent = soloSocio() ? 'Casi no tenemos presentes tuyos registrados, por eso te mostramos tu tiempo en MOVE. En 2027, escaneá el QR al llegar y vas a ver todo tu año.' : NOTA;
     $('sin-datos').hidden = hay;
     $('con-datos').hidden = !hay;
-    if (hay) {
+    if (soloSocio()) {
+      const n = m.membresia.meses;
+      $('logro').innerHTML = `<div class="cartel"><b>${n} ${n === 1 ? 'mes' : 'meses'} en MOVE</b>${esc(desdeCuando(m.membresia.desde))}</div><p class="frase"><b>${esc(datos.mensaje)}</b></p>`;
+      $('datos').innerHTML = tarjeta(m.sede, 'tu sede');
+    } else if (hay) {
       const p = datos.puesto;
       const lugar = p.primeros ? '<div class="cartel"><b>Top 50 MOVE 2026</b>Sos parte de las 50 personas que más vinieron en todas las sedes.</div>' : p.club && p.club <= 50 ? `<p class="top">Top ${p.club}%</p><p>Estás en el ${p.club}% que más fue al club este año.</p>` : '';
       const enSede = p.sede && p.sede <= 50 && m.sede ? `<p class="chico">En ${esc(m.sede)}: top ${p.sede}%.</p>` : '';
@@ -354,7 +368,10 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
     if (sello) bloque(k(250, 132), y => { const h = k(250, 132), w = h * sello.width / sello.height; g.drawImage(tenir(sello, tinta), 540 - w / 2, y, w, h); });
     bloque(k(60, 40), y => texto('Mi 2026 en The MOVE Club', 540, y + k(48, 32), k(50, 34)));
     if (marcado('nombre')) bloque(k(80, 52), y => texto(datos.nombre, 540, y + k(64, 42), k(64, 42), automatico ? CAMEL : tinta, 800));
-    bloque(k(290, 176), y => { texto(String(m.total), 540, y + k(230, 135), k(260, 150), null, 800); texto('asistencias', 540, y + k(284, 170), k(44, 27), gris, 500); });
+    const grande = soloSocio() ? m.membresia.meses : m.total;
+    const rotuloGrande = !soloSocio() ? 'asistencias' : grande === 1 ? 'mes en MOVE' : 'meses en MOVE';
+    bloque(k(290, 176), y => { texto(String(grande), 540, y + k(230, 135), k(260, 150), null, 800); texto(rotuloGrande, 540, y + k(284, 170), k(44, 27), gris, 500); });
+    if (soloSocio() && m.membresia.desde) bloque(k(70, 46), y => texto(desdeCuando(m.membresia.desde), 540, y + k(52, 34), k(46, 30)));
     if (especial) {
       bloque(k(190, 116), y => {
         const h = k(180, 108);
@@ -426,9 +443,15 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
     const c = await dibujar(formato);
     if (!soloRedibujar) await pedir('imagen', { formato: formato });
     formatoVisto = formato;
-    const url = c.toDataURL('image/png');
-    $('previa').innerHTML = `<img alt="Tu imagen para compartir" class="${fondoElegido() === 'transparente' ? 'cuadros' : ''}" src="${url}"><a class="boton" download="mi-2026-move-${formato}.png" href="${url}">Descargar</a>
-      <p>Subila a tus historias y etiquetanos. ¡Queremos ver tu año!</p><p class="chico">En el celular también podés mantener apretada la imagen y guardarla.</p>`;
+    // En el celular se guarda desde el menú de compartir («Guardar imagen» la deja en Fotos). Con fondo va en JPG, que pesa menos.
+    const transparente = fondoElegido() === 'transparente', tipo = transparente ? 'image/png' : 'image/jpeg';
+    const url = c.toDataURL(tipo, 0.92), nombre = `mi-2026-move-${formato}.${transparente ? 'png' : 'jpg'}`;
+    const blob = await new Promise(ok => c.toBlob(ok, tipo, 0.92));
+    listo = blob && window.File ? new File([blob], nombre, { type: tipo }) : null;
+    const alCelu = !!(listo && navigator.canShare && navigator.canShare({ files: [listo] }));
+    $('previa').innerHTML = `<img alt="Tu imagen para compartir" class="${transparente ? 'cuadros' : ''}" src="${url}">` +
+      (alCelu ? '<button type="button" id="guardar">Guardar en mi celular o compartir</button>' : `<a class="boton" download="${nombre}" href="${url}">Descargar</a>`) +
+      `<p>Subila a tus historias y etiquetanos. ¡Queremos ver tu año!</p><p class="chico">${alCelu ? 'En el menú elegí «Guardar imagen» para que quede en tus fotos, o mandala directo a Instagram.' : 'En el celular también podés mantener apretada la imagen y guardarla.'}</p>`;
     if (!soloRedibujar) $('previa').scrollIntoView({ behavior: 'smooth' });
   }
 
@@ -467,6 +490,9 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
       b.setAttribute('aria-expanded', String(!$('ajustes').hidden));
     }
     if (b.id === 'de-fabrica') { deFabrica(); if (formatoVisto) await compartir(formatoVisto, true); }
+    if (b.id === 'guardar' && listo) {
+      try { await navigator.share({ files: [listo] }); } catch (x) { /* cerró el menú sin elegir */ }
+    }
     if (b.id === 'salir') { token = ''; ver('ingreso'); }
     if (b.id === 'abrir-panel') await panel({});
     if (b.id === 'cerrar-panel') ver('ingreso');
