@@ -1068,12 +1068,14 @@ p{margin:4px 0}
         else if (a === 'ent-ir-generar') {
           S.v = 'gen'; S.gen = S.gen.estado === 'generando' ? S.gen : { estado: 'libre' };
           if ((id || '') !== S.form.atletaId) limpiarDelSocio();
+          if (el.dataset.p === 'plantilla') S.form.dep2 = '';
           if (el.dataset.p) { S.form.camino = el.dataset.p; S.form.tarea = 'nuevo'; S.form.mas = false; }
           if (id) prefill(id);
           c.recargar(); raiz.scrollTo(0, 0);
           cargarBib().then(() => c.recargar()).catch(() => {});
         }
-        else if (a === 'ent-camino') { S.form.camino = el.dataset.p; S.form.mas = false; if (S.gen.estado !== 'generando') S.gen = { estado: 'libre' }; c.recargar(); }
+        else if (a === 'ent-camino') { S.form.camino = el.dataset.p; S.form.mas = false; if (el.dataset.p === 'plantilla') S.form.dep2 = '';   // el segundo deporte solo se ve «Con IA»: no puede seguir pesando donde no se ve
+          if (S.gen.estado !== 'generando') S.gen = { estado: 'libre' }; c.recargar(); }
         else if (a === 'ent-mas') { S.form.mas = !S.form.mas; c.recargar(); }
         else if (a === 'ent-gen') await generar(el.dataset.modo);
         else if (a === 'ent-biblio') {
@@ -1234,7 +1236,7 @@ p{margin:4px 0}
     // Todo lo que es de una persona (lo que hace, sus notas, su lesión, su objetivo) no se arrastra a otra
     function limpiarDelSocio() {
       const v = formVacio();
-      ['dep2', 'otras', 'pasos', 'agenda', 'pasosCam', 'fcMax', 'condicion', 'etapa', 'obj', 'notas', 'lesionDetalle', 'lesionNivel', 'fechaEvento', 'posicion', 'nivelBib', 'fase', 'intensidad', 'desnivel', 'version'].forEach(k => { S.form[k] = v[k]; });
+      ['dep2', 'otras', 'pasos', 'agenda', 'pasosCam', 'fcMax', 'condicion', 'etapa', 'obj', 'notas', 'lesionDetalle', 'lesionNivel', 'fechaEvento', 'posicion', 'nivelBib', 'fase', 'intensidad', 'desnivel', 'version', 'dias', 'sem', 'lugares', 'material', 'temporada', 'fondoDia', 'mon', 'medida'].forEach(k => { S.form[k] = v[k]; });
     }
 
     function prefill(id) {
