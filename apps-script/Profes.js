@@ -361,7 +361,7 @@ function reevalYaPedida(tareas, c) {
 }
 
 function vistaReeval(c, p, pedida, usuarios, pospuesta, hoy) {
-  const r = p && usuarios ? recepcionistaPara(usuarios, c.sede, p.hora) : null;
+  const r = p && usuarios ? recepcionistaPara(usuarios, c.sede, p.hora || '09:00') : null;
   const vista = { motivo: pospuesta ? pospuesta.motivo : '', hasta: pospuesta ? pospuesta.hasta : '' };
   const vigente = !!pospuesta && String(pospuesta.hasta) > hoy;
   return {
@@ -403,6 +403,34 @@ function profeReevalQuitar(req, deps) {
   return {};
 }
 
+// Quién está de vacaciones y cuándo vuelve: lo último que cargó una persona, en la planilla o en el aviso del profe.
+// Lo que el sistema copió de la planilla vieja (dni 'planilla') no cuenta.
+function vacacionesDeSocios(deps, hoy) {
+  const ult = {};
+  const anotar = (id, ts, hasta) => { if (!ult[id] || String(ts) >= ult[id].ts) ult[id] = { ts: String(ts), hasta: String(hasta || '').slice(0, 10) }; };
+  deps.repo.leer('profe_planilla_edit').forEach(e => { if (e.campo === 'condicion' && e.dni !== 'planilla') anotar(e.socio_id, e.ts, e.valor === 'VACACIONES' ? e.hasta : ''); });
+  deps.repo.leer('aviso_condicion').forEach(a => anotar(a.socio_id, a.ts, /^vacaciones/.test(a.respuesta) ? a.hasta : ''));
+  const out = {};
+  Object.keys(ult).forEach(id => { if (ult[id].hasta > hoy) out[id] = ult[id].hasta; });
+  return out;
+}
+
+// La reevaluación de quien está de vacaciones se proyecta a la vuelta (Emanuel, 14/12/2026): con las reservas si ya están, si no con
+// sus hábitos, y si no se sabe la hora queda solo el día.
+function proyeccionVuelta(c, vuelve, ctx) {
+  const dias = habilesDespues(sumarDiasProfe(vuelve, -1), DIAS_PROPUESTA);
+  const conReservas = mejorPropuesta(c, dias, ctx);
+  if (conReservas) return conReservas;
+  const habitos = leerHabitos(c.habitos);
+  for (const d of dias) {
+    const suyas = habitos[String(diaSemanaIso(d))];
+    if (!suyas) continue;
+    const hora = Object.keys(suyas).sort((a, b) => suyas[b] - suyas[a] || (a < b ? -1 : 1))[0];
+    return { fecha: d, hora: hora, motivo: `Suele venir los ${NOMBRES_DIA[diaSemanaIso(d)]} a las ${hora}`, suya: true };
+  }
+  return { fecha: dias[0], hora: '', motivo: 'El horario se coordina cuando vuelva', suya: false };
+}
+
 function reevalDeProfe(usuario, deps, hoy, usuarios) {
   const filas = deps.repo.leer('profe_reeval').filter(c => c.profe_dni === usuario.dni);
   if (!filas.length) return null;
@@ -412,7 +440,13 @@ function reevalDeProfe(usuario, deps, hoy, usuarios) {
   const noEsMio = c => avisadoNoEsMio(tareas, c);
   const pospuestas = deps.repo.leer('reeval_pospuestas').filter(x => x.profe_dni === usuario.dni);
   const pospuesta = c => pospuestas.find(x => x.socio_id === c.socio_id && x.sede === c.sede) || null;
-  const dormida = c => { const p = pospuesta(c); return !!p && String(p.hasta) > hoy; };
+  const vacaciones = vacacionesDeSocios(deps, hoy);
+  const dormida = c => { const p = pospuesta(c); return !!vacaciones[c.socio_id] || (!!p && String(p.hasta) > hoy); };
+  const vistaVuelta = c => Object.assign(vistaReeval(c, pedida(c) ? null : proyeccionVuelta(c, vacaciones[c.socio_id], ctx), pedida(c), usuarios, null, hoy), { vacaciones: vacaciones[c.socio_id] });
+  // las que van a tocar para cuando vuelvan
+  const diasAlVolver = c => Number(c.dias) + Math.round((Date.parse(vacaciones[c.socio_id]) - Date.parse(hoy)) / 86400000);
+  const proyectadas = filas.filter(c => vacaciones[c.socio_id] && c.dias !== '' && diasAlVolver(c) >= DIAS_REEVAL && !noEsMio(c))
+    .sort((a, b) => (vacaciones[a.socio_id] < vacaciones[b.socio_id] ? -1 : 1)).map(vistaVuelta);
   const atrasados = filas.filter(c => c.dias !== '' && Number(c.dias) >= DIAS_REEVAL && !pedida(c) && !noEsMio(c) && !dormida(c));
   const usados = {};
   const recomendadas = [];
@@ -437,7 +471,8 @@ function reevalDeProfe(usuario, deps, hoy, usuarios) {
   return {
     meta_dias: DIAS_REEVAL,
     recomendadas: recomendadas,
-    socios: filas.filter(c => !noEsMio(c)).map(c => vistaReeval(c, pedida(c) || dormida(c) ? null : mejorPropuesta(c, dias, ctx), pedida(c), usuarios, pospuesta(c), hoy)),
+    proyectadas: proyectadas,
+    socios: filas.filter(c => !noEsMio(c)).map(c => vacaciones[c.socio_id] ? vistaVuelta(c) : vistaReeval(c, pedida(c) || dormida(c) ? null : mejorPropuesta(c, dias, ctx), pedida(c), usuarios, pospuesta(c), hoy)),
     recepcion: recepcion,
   };
 }
@@ -480,28 +515,33 @@ function profePedirReeval(req, deps) {
   const hoy = deps.hoy();
   const c = deps.repo.leer('profe_reeval').find(x => x.profe_dni === usuario.dni && x.socio_id === texto(req.socio_id));
   if (!c) falla('no_existe');
-  const fecha = texto(req.fecha), hora = texto(req.hora);
-  if (!fechaIsoValida(fecha) || fecha < hoy || !/^\d\d:\d\d$/.test(hora)) falla('datos_invalidos');
+  let fecha = texto(req.fecha);
+  const hora = texto(req.hora);
+  // de vacaciones: el pedido le aparece a recepción el día de la vuelta, y puede ir sin hora
+  const vuelve = vacacionesDeSocios(deps, hoy)[c.socio_id] || '';
+  if (!fechaIsoValida(fecha) || fecha < hoy || !(/^\d\d:\d\d$/.test(hora) || (vuelve && !hora))) falla('datos_invalidos');
+  const desde_dia = vuelve ? habilesDespues(sumarDiasProfe(vuelve, -1), 1)[0] : hoy;
+  if (fecha < desde_dia) fecha = desde_dia;
   const tareas = deps.repo.leer('tareas');
   if (reevalYaPedida(tareas, c)) falla('ya_pedida');
   // el profe elige a quién pedírsela; si no elige, quien está en la sede a esa hora
   const elegida = normalizarDni(req.dni);
-  const r = elegida ? usuarios.find(u => u.dni === elegida && u.sede === c.sede && esVerdad(u.activo) && tieneRol(u, 'recepcion')) : recepcionistaPara(usuarios, c.sede, hora);
+  const r = elegida ? usuarios.find(u => u.dni === elegida && u.sede === c.sede && esVerdad(u.activo) && tieneRol(u, 'recepcion')) : recepcionistaPara(usuarios, c.sede, hora || '09:00');
   if (elegida && !r) falla('datos_invalidos');
   if (!r) falla('sin_recepcion');
   const quien = String(usuario.nombre || c.profe).split(' ')[0];
   const dia = NOMBRES_DIA[diaSemanaIso(fecha)];
   const desde = c.ultima_eval ? `última evaluación el ${c.ultima_eval.slice(8, 10)}/${c.ultima_eval.slice(5, 7)} (hace ${c.dias} días)` : 'no tiene evaluación cargada';
   const fila = {
-    id: hoy + '-' + c.sede + '-reeval-' + c.socio_id, fecha: hoy, sede: c.sede, socio_id: 'reeval-' + c.socio_id, socio_nombre: c.socio_nombre,
+    id: hoy + '-' + c.sede + '-reeval-' + c.socio_id, fecha: desde_dia, sede: c.sede, socio_id: 'reeval-' + c.socio_id, socio_nombre: c.socio_nombre,
     profe: c.profe, tipo: TIPO_PEDIDO_REEVAL, prioridad: '1',
-    situacion: `${quien} te pidió que coordines una reevaluación con ${c.socio_nombre} · ${desde}`,
-    accion: `Mandale un mensaje a ${c.socio_nombre} para coordinarla: proponerle el ${dia} ${fecha.slice(8, 10)}/${fecha.slice(5, 7)} a las ${hora} con ${c.profe}. Si no puede, buscar otro horario con ${c.profe}`,
-    ultima_anotacion: '', asignado_dni: r.dni, pendiente_desde: hoy, estado: 'pendiente', hecha_en: '',
+    situacion: `${quien} te pidió que coordines una reevaluación con ${c.socio_nombre} · ${desde}${vuelve ? ` · estaba de vacaciones, volvía el ${ddmmAviso(vuelve)}` : ''}`,
+    accion: `Mandale un mensaje a ${c.socio_nombre} para coordinarla: proponerle el ${dia} ${fecha.slice(8, 10)}/${fecha.slice(5, 7)} ${hora ? `a las ${hora} ` : ''}con ${c.profe}. Si no puede, buscar otro horario con ${c.profe}`,
+    ultima_anotacion: '', asignado_dni: r.dni, pendiente_desde: desde_dia, estado: 'pendiente', hecha_en: '',
     intro: 'Marcala recién cuando quede agendada, con la fecha. Después de esa fecha miramos en MOVE que se haya cargado.',
   };
   deps.repo.agregar('tareas', fila);
-  return { recepcionista: r.nombre, fecha: fecha, hora: hora };
+  return { recepcionista: r.nombre, fecha: fecha, hora: hora, desde: desde_dia };
 }
 
 // ---------- Revisión del plan renovado (Emanuel, 10/11/2026) ----------

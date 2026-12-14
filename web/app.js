@@ -1156,11 +1156,11 @@ function bloqueIdeas(D, cuantas) {
     const pos = x.pospuesta, antes = x.estuvo_pospuesta;
     const estado = pos ? `<span class="estado adelanto">⏸ Pospuesta hasta el ${esc(ddmm(pos.hasta))} · ${esc(pos.motivo)}</span>` : (x.dias != null && x.dias >= (E.planes.mio.reeval.meta_dias || 56) ? '<span class="estado atrasada">Toca reevaluar</span>' : '');
     return `<article class="tarjeta${x.pedida ? ' hecha' : ''}" style="--i:${i}"><div class="cabeza">
-        <span class="socio">${nomSocio(x, 'routines')}</span>${estado}
+        <span class="socio">${nomSocio(x, 'routines')}</span>${x.vacaciones ? `<span class="estado adelanto">🏖 De vacaciones, vuelve el ${esc(ddmm(x.vacaciones))}</span>` : estado}
         <span class="situacion">${esc(haceCuanto(x))}</span>
         ${antes && !x.pedida ? `<span class="nota">Se había pospuesto por: ${esc(antes.motivo)} (hasta el ${esc(ddmm(antes.hasta))}).</span>` : ''}
-        ${p ? `<span class="accion">${esc(tituloDia(p.fecha))} a las ${esc(p.hora)}</span><span class="nota">${esc(p.motivo)}</span>` : ''}
-      </div><div class="fila-accion">${pos ? `<button class="boton claro" data-accion="reeval-quitar" data-s="${esc(x.socio_id)}">Volver a mostrarla ya</button>` : botonPedir(x)}</div>${x.pedida || pos ? '' : posponerSocio(x) + noEsMioSocio(x)}</article>`;
+        ${p ? `<span class="accion">${x.vacaciones ? 'Proyectada: ' : ''}${esc(tituloDia(p.fecha))}${p.hora ? ' a las ' + esc(p.hora) : ''}</span><span class="nota">${esc(p.motivo)}${x.vacaciones ? ' · a recepción le aparece cuando vuelva' : ''}</span>` : ''}
+      </div><div class="fila-accion">${pos ? `<button class="boton claro" data-accion="reeval-quitar" data-s="${esc(x.socio_id)}">Volver a mostrarla ya</button>` : botonPedir(x)}</div>${x.pedida || pos || x.vacaciones ? '' : posponerSocio(x) + noEsMioSocio(x)}</article>`;
   }
 
   function bloqueReeval(M) {
@@ -1172,6 +1172,7 @@ function bloqueIdeas(D, cuantas) {
     return `<section class="grupo"><h2>🩺 Reevaluaciones recomendadas <span class="cuenta">${R.recomendadas.length}</span></h2>
       <p class="intro-grupo">Es solo una recomendación: una por día, empezando por quien hace más tiempo que no se evalúa, en un horario en que ya viene, con menos gente y con vos. Si te sirve, pedísela a recepción y ellos la coordinan con el socio.</p>
       ${R.recomendadas.length ? R.recomendadas.map(x => tarjetaReeval(x, i++)).join('') : '<div class="vacio">Esta semana no hay reevaluaciones para recomendarte.</div>'}
+      ${(R.proyectadas || []).length ? `<h3>🏖 Para cuando vuelvan de vacaciones <span class="cuenta">${R.proyectadas.length}</span></h3>${R.proyectadas.map(x => tarjetaReeval(x, i++)).join('')}` : ''}
       <details class="catalogo"${E.reevalAbierto ? ' open' : ''}><summary data-accion="reeval-abrir">Elegir otro socio (${R.socios.length} activos, de la evaluación más vieja a la más reciente)</summary>
         <input class="buscador" type="search" placeholder="Buscar por nombre" data-accion="reeval-buscar" value="${esc(E.reevalBusca || '')}" aria-label="Buscar socio">
         ${otros.slice(0, 60).map(x => tarjetaReeval(x, i++)).join('')}
@@ -5518,9 +5519,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         const sel = [...app.querySelectorAll('select[data-reeval-a]')].find(s => s.dataset.reevalA === el.dataset.s && s.closest('article') === el.closest('article'));
         const r = await cliente.llamar('profe_pedir_reeval', Object.assign({ socio_id: el.dataset.s, fecha: el.dataset.f, hora: el.dataset.h }, sel ? { dni: sel.value } : {}));
         const R = E.planes && E.planes.mio && E.planes.mio.reeval;
-        if (R) [].concat(R.recomendadas, R.socios).forEach(x => { if (x.socio_id === el.dataset.s) x.pedida = true; });
+        if (R) [].concat(R.recomendadas, R.proyectadas || [], R.socios).forEach(x => { if (x.socio_id === el.dataset.s) x.pedida = true; });
         render();
-        aviso(`✅ Listo: se lo pediste a ${r.recepcionista}. Le aparece como tarea importante.`);
+        aviso(`✅ Listo: se lo pediste a ${r.recepcionista}. Le aparece como tarea importante${r.desde && r.desde > E.planes.hoy ? ' el ' + ddmm(r.desde) + ', cuando vuelva' : ''}.`);
       } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
     }
     else if (a === 'reeval-posponer' || a === 'reeval-quitar') {

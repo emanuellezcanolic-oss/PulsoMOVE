@@ -73,3 +73,21 @@ test('vacaciones: no tapa un plan que después se hizo de verdad', () => {
     filas: [{ socio_id: '1', socio_nombre: 'Socio 1', sede: 'bolson', profe: 'Belu Prueba', profe_dni: '20111222', fecha: '2026-11-14', ts: '2026-11-14T15:00:00Z' }] });
   assert.equal(r.data.anotados, 1, JSON.stringify(r));
 });
+
+test('reevaluación de quien está de vacaciones: no se saca, se proyecta a la vuelta', () => {
+  const d = entorno();
+  const fila = { id: 're-1', sede: 'bolson', profe: 'Belu Prueba', profe_dni: '20111222', socio_id: '1', socio_nombre: 'Socio 1', ultima_eval: '2026-08-01', dias: 101, habitos: '0-18:00:4' };
+  assert.ok(pedir(d, { accion: 'cargar_profe_reeval', clave: PROPS.CLAVE_CARGA, hoy: HOY, filas: [fila] }).ok);
+  const tk = entrar(d, '20111222');
+  d.repo.hojas.aviso_condicion = [{ id: 'a', socio_id: '1', respuesta: 'vacaciones_pedida', hasta: '2026-11-20', ts: '2026-11-09T10:00:00Z' }];
+  const R = pedir(d, { accion: 'profe_tareas', token: tk }).data.mio.reeval;
+  assert.equal(R.recomendadas.length, 0);
+  assert.equal(R.proyectadas.length, 1);
+  const p = R.proyectadas[0].propuesta;
+  assert.deepEqual([R.proyectadas[0].vacaciones, p.fecha, p.hora], ['2026-11-20', '2026-11-23', '18:00']);
+  const r = pedir(d, { accion: 'profe_pedir_reeval', token: tk, socio_id: '1', fecha: p.fecha, hora: p.hora });
+  assert.ok(r.ok, JSON.stringify(r));
+  const t = d.repo.hojas.tareas[0];
+  assert.deepEqual([t.fecha, t.pendiente_desde], ['2026-11-20', '2026-11-20']);
+  assert.match(t.situacion, /volvía el 20\/11/);
+});
