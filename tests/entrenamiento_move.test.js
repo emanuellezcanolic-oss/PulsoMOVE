@@ -49,6 +49,13 @@ test('los datos de más se acotan y un extra enorme no se guarda', () => {
   assert.equal(d.repo.hojas.socios_move[1].datos, '');
 });
 
+test('entran los socios de cualquier sede: también MOVE Online y los que no tienen sede', () => {
+  const d = entorno();
+  const r = cargarPC(d, [{ ...SOCIO, socio_id: '1575', sede: 'online', nombre: 'Sebastián Leiva' }, { ...SOCIO, socio_id: '7', sede: 'sin_sede', nombre: 'Sin Sede' }]);
+  assert.deepEqual(r.data, { filas: 2, descartadas: 0 });
+  assert.equal(pedir(d, BELEN, { accion: 'entr_socios_move', q: 'leiva' }).data.socios[0].sede, 'online');
+});
+
 // ---------- Buscar al socio ----------
 
 test('se busca por nombre sin importar tildes ni mayúsculas, y cada palabra por separado', () => {

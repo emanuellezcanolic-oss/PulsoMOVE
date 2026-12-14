@@ -345,12 +345,14 @@ function cargarSociosMove(req, deps) {
   exigirClave(req, deps);
   if (!Array.isArray(req.filas) || req.filas.length > ENTR_MOVE_MAX) falla('datos_invalidos');
   const ahora = new Date(deps.ahora()).toISOString();
+  // Acá entra cualquier socio registrado en MOVE, también los de MOVE Online (Emanuel, 13/12/2026)
+  const sedes = AGENDA_SEDES.concat(['online', 'sin_sede']);
   const vistos = {};
   const filas = [];
   let descartadas = 0;
   req.filas.forEach(x => {
     const id = texto(x && x.socio_id), nombre = texto(x && x.nombre).replace(/\s+/g, ' ').slice(0, 120), sede = texto(x && x.sede);
-    if (!id || nombre.length < 2 || AGENDA_SEDES.indexOf(sede) < 0 || vistos[id]) { descartadas++; return; }
+    if (!id || nombre.length < 2 || sedes.indexOf(sede) < 0 || vistos[id]) { descartadas++; return; }
     vistos[id] = true;
     const extra = x.extra && typeof x.extra === 'object' && !Array.isArray(x.extra) ? JSON.stringify(x.extra) : '';
     filas.push({ socio_id: id, sede: sede, nombre: nombre, fnac: texto(x.fnac).slice(0, 20), sexo: texto(x.sexo).slice(0, 20), peso: texto(x.peso).slice(0, 10), altura: texto(x.altura).slice(0, 10),

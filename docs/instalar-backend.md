@@ -91,7 +91,7 @@ un POST a la URL de la Apps Script con la clave de carga (`%USERPROFILE%\.move\p
                "email": "a@b.com", "extra": { "cualquier otro dato útil": "…" } } ] }
 ```
 
-- Obligatorios: `socio_id`, `nombre` y `sede` (`bolson`, `bariloche` o `puelo`). Todo lo demás puede faltar o venir vacío.
+- Obligatorios: `socio_id`, `nombre` y `sede` (`bolson`, `bariloche`, `puelo`, `online` o `sin_sede`). Todo lo demás puede faltar o venir vacío.
 - Una fila mal armada se descarta y se cuenta (la respuesta trae `filas` y `descartadas`); no frena a las demás. Hasta 5000 filas.
 - `fnac` acepta `1985-03-14` o `14/03/1985`; `sexo`, M/F o masculino/femenino; `altura` en cm o en metros.
 - **`nivel`:** mandalo **tal cual está en MOVE**, sin traducir. La app lo traduce al traer la ficha:

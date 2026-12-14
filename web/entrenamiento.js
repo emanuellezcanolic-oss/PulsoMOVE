@@ -359,7 +359,7 @@ p{margin:4px 0}
       const q = m.q.trim();
       if (q.length < 2) return '<p class="ent-aclara">Escribí al menos dos letras del nombre.</p>';
       if (!m.socios.length) return '<p class="ent-aclara">No hay ningún socio con ese nombre en MOVE.</p>';
-      const sedes = { bolson: 'El Bolsón', bariloche: 'Bariloche', puelo: 'Lago Puelo' };
+      const sedes = { bolson: 'El Bolsón', bariloche: 'Bariloche', puelo: 'Lago Puelo', online: 'MOVE Online', sin_sede: 'Sin sede' };
       return m.socios.map(x => `<div class="ent-plan-item"><span><b>${esc(x.nombre)}</b> <span class="ent-meta">· ${esc(sedes[x.sede] || x.sede)}</span><br>
         <span class="ent-meta">${x.objetivo ? 'Objetivo: ' + esc(x.objetivo.length > 90 ? x.objetivo.slice(0, 90) + '…' : x.objetivo) : 'Sin objetivo en MOVE'}${x.nivel ? ' · Nivel en MOVE: ' + esc(x.nivel) : ''}</span></span>
         ${x.atleta_id ? `<button class="boton claro" data-accion="ent-abrir" data-id="${esc(x.atleta_id)}">Ya tiene ficha: abrir</button>` : `<button class="boton verde" data-accion="ent-importar" data-id="${esc(x.socio_id)}">Traer ficha</button>`}</div>`).join('');
