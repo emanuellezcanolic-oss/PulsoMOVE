@@ -634,3 +634,32 @@ test('la escala de esfuerzo ya armada coincide con la de los planes y no cambia 
   assert.equal(textoDe({}), textoDe({}), 'sin rastro de la escala en el estado');
   assert.ok(!/pulsaciones/.test(textoDe({})));
 });
+
+// Emanuel 13/12/2026: planes modelo dinámicos, y contar los pasos (con la sobrezancada explicada) en lo que arranca y en la rodilla
+test('rodilla: enseña a medir los pasos y la zancada, y trae un juego de pasos todas las semanas', () => {
+  require('../web/entrenamiento_condiciones.js');
+  const B = require('../web/entrenamiento_biblioteca.js');
+  const r = B.armar({ deporte: 'Running', nivel: 'Intermedio', condicion: 'sfp', etapa: 2, dias: 3, semanas: 8 });
+  const sem = r.txt.split('# SEMANA ').slice(1);
+  assert.match(sem[0], /multiplicá por 4/);
+  assert.match(sem[0], /sobrezancada/);
+  sem.forEach((s, i) => assert.match(s, /NOTA \| (PASOS|JUEGO DE PASOS)/, 'semana ' + (i + 1)));
+  assert.ok(r.diseno.some(e => e.id === 'pasos'));
+});
+
+test('quien arranca caminando también mide sus pasos; la bici no habla de pasos de carrera', () => {
+  const B = require('../web/entrenamiento_biblioteca.js');
+  assert.match(B.armar({ deporte: 'Caminata / Trekking', nivel: 'Principiante', semanas: 4 }).txt, /NOTA \| PASOS[^\n]*100 pasos por minuto/);
+  const bici = B.armar({ deporte: 'Ciclismo de Ruta', nivel: 'Principiante', semanas: 4 });
+  assert.doesNotMatch(bici.txt, /sobrezancada|JUEGO DE PASOS/);
+  assert.ok(!bici.diseno.some(e => e.id === 'pasos'));
+});
+
+test('los planes de correr son variados y siguen siendo solo correr', () => {
+  const B = require('../web/entrenamiento_biblioteca.js');
+  for (const nivel of ['Principiante', 'Intermedio', 'Avanzado']) {
+    const r = B.armar({ deporte: 'Running', nivel, objetivo: 'competencia', fase: 'construccion', dias: 4, semanas: 8 });
+    assert.ok(new Set(r.sesiones.map(s => s.id)).size >= (nivel === 'Principiante' ? 5 : 10), nivel + ': ' + new Set(r.sesiones.map(s => s.id)).size);
+    assert.doesNotMatch(r.txt, /sentadilla|plancha|puente|estocada|zona media|saltos/i);
+  }
+});

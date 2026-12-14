@@ -182,6 +182,17 @@
       if (despues >= 3) L.push([despues, 'trote muy suave para terminar']);
       return L;
     });
+  // Sesiones con juego (Emanuel, 13/12/2026): la variedad de la planilla del club, sin salirse de correr o caminar
+  def(RUN, 'suave', 'run-explorador', 'Rodaje explorador', { tags: ['impacto'] }, m => T(m, `trote suave por un recorrido nuevo, o el de siempre al revés, ${HABLA}`));
+  def(RUN, 'suave', 'run-vueltas', 'Vueltas cambiando el sentido', { tags: ['impacto'] }, m => T(m, `trote suave en una plaza o circuito corto, cambiando el sentido cada 5 minutos, ${HABLA}`));
+  def(RUN, 'calidad', 'run-semaforo', 'El semáforo', { nivelMin: 1, intens: 'media', tags: ['impacto', 'intervalos'], fases: ['base', 'construccion', 'puesta_a_punto'] },
+    m => ciclos(m, 6, 5, `verde 3' suave, amarillo 2' sostenido (${FRASES}) y rojo 1' fuerte (${DURO})`, 'trote suave, entrando de a poco en ritmo'));
+  def(RUN, 'calidad', 'run-postes', 'Fartlek de postes', { nivelMin: 1, intens: 'media', tags: ['impacto', 'intervalos'], fases: ['base', 'construccion'] },
+    m => bloque(m, 12, `acelerá hasta el próximo poste, árbol o esquina y aflojá hasta el siguiente, sin mirar el reloj (${FRASES} en lo rápido)`, 'trote suave', 'trote suave y parejo'));
+  def(RUN, 'calidad', 'run-escalera-tiempo', 'Escalera de minutos', { nivelMin: 1, intens: 'media', tags: ['impacto', 'intervalos'], fases: ['base', 'construccion', 'puesta_a_punto'] },
+    m => bloque(m, 17, `1, 2, 3, 2 y 1 minutos a ritmo sostenido (${FRASES}), con 2 minutos de trote suave entre cada uno`, 'trote suave', 'trote suave y parejo'));
+  def(RUN, 'calidad', 'run-dado', 'El dado manda', { nivelMin: 1, intens: 'media', tags: ['impacto', 'intervalos'], fases: ['base', 'construccion'] },
+    m => ciclos(m, 6, 5, `tirá un dado (o una app de dado): ese número son los minutos a ritmo sostenido (${FRASES}) y el resto hasta 6 minutos, trote suave`, 'trote suave, entrando de a poco en ritmo'));
   def(RUN, 'larga', 'run-fondo', 'Fondo continuo', { tags: ['impacto'] }, m => T(m, 'trote suave y parejo; si hace falta, caminás 1 minuto cada 20 y seguís'));
   def(RUN, 'larga', 'run-fondo-pausas', 'Fondo con pausas caminando', { tags: ['impacto'] }, m => T(m, 'trote suave; cada 15 minutos caminás 1 minuto y seguís, para llegar entero al final'));
   def(RUN, 'larga', 'run-fondo-prog', 'Fondo progresivo', { nivelMin: 1, intens: 'media', tags: ['impacto'] }, m => m >= 30 ? [[m - 10, 'trote suave y parejo'], [10, `últimos 10 minutos un poco más rápido (${FRASES})`]] : T(m, 'trote suave y parejo'));
@@ -273,6 +284,9 @@
   def(CAM, 'suave', 'cam-firme', 'Caminata a paso firme', {}, m => T(m, 'caminata a paso firme: podés hablar, pero no cantar'));
   def(CAM, 'suave', 'cam-movilidad', 'Caminata con pausas', {}, m => T(m, 'caminata cómoda, con una pausa corta cada 10 minutos si la necesitás'));
   def(CAM, 'suave', 'cam-paisaje', 'Caminata por un lugar lindo', {}, m => T(m, 'caminata cómoda por un lugar que te guste, sin mirar el reloj'));
+  def(CAM, 'suave', 'cam-postes', 'Caminata de postes', {}, m => T(m, 'caminata cómoda: elegí un poste o un árbol, llegá a paso vivo, aflojá hasta el siguiente y volvé a elegir'));
+  def(CAM, 'suave', 'cam-vueltas', 'Vueltas cambiando el sentido', {}, m => T(m, 'caminata a paso firme en una plaza o circuito corto, cambiando el sentido cada 5 minutos'));
+  def(CAM, 'calidad', 'cam-semaforo', 'El semáforo caminando', { intens: 'media' }, m => ciclos(m, 6, 6, `verde 3' tranquilo, amarillo 2' a paso firme y rojo 1' a paso muy rápido (${DURO})`, 'caminata tranquila, entrando en ritmo'));
   def(CAM, 'calidad', 'cam-tramos', 'Caminata con tramos más rápidos', { intens: 'media' }, m => reps(m, 3, 2, `a paso rápido (${FRASES})`, 'a paso normal'));
   def(CAM, 'calidad', 'cam-subidas', 'Caminata en subidas', { intens: 'media', tags: ['subida', 'bajada'], desn: ['ondulado', 'montana'] }, m => reps(m, 3, 3, 'subiendo a paso firme', 'bajando tranquilo o en plano'));
   def(CAM, 'calidad', 'cam-intervalos', 'Caminata con intervalos', { nivelMin: 1, intens: 'media', tags: ['intervalos'] }, m => reps(m, 5, 2, `a paso muy rápido (${DURO})`, 'a paso suave'));
@@ -286,9 +300,35 @@
   def(CAM, 'recup', 'cam-recup-resp', 'Caminata y respiración', {}, m => T(m, 'caminata suave llevando el aire profundo hacia la panza, con los hombros sueltos'));
   def(CAM, 'recup', 'cam-recup-2', 'Caminata muy tranquila', {}, m => T(m, 'caminata muy tranquila, a un paso más lento que el habitual'));
 
+  // ---------- Contar los pasos ----------
+  // Se mide lo propio y se sube de a poco (5%, nunca más de 10%) a la misma velocidad: no hay un número ideal para todos.
+  const MEDIR = {
+    correr: 'PASOS · medí los tuyos: trotando suave como siempre, contá cuántas veces toca el piso tu pie derecho en 30 segundos y multiplicá por 4; hacelo 2 veces y anotá el número. Tu meta es un 5% más (por ejemplo, de 150 a 158 pasos por minuto) a la misma velocidad: pasos más cortos, no más rápido. No hace falta llegar a 180',
+    caminar: 'PASOS · medí los tuyos: caminando como siempre, contá cuántas veces toca el piso tu pie derecho en 30 segundos y multiplicá por 4. Alrededor de 100 pasos por minuto ya es caminar a intensidad moderada; si estás más abajo, sumá de a 5, con pasos cortos y sin correr',
+  };
+  const ZANCADA = 'ZANCADA · pedí que te filmen de costado unos 10 segundos y pausá cuando el pie toca el piso: si cae bien adelante de la cadera y con la pierna estirada, la zancada es demasiado larga (sobrezancada). Buscá que el pie caiga casi debajo tuyo, con la rodilla un poco doblada';
+  const JUEGOS = {
+    correr: [
+      'con el clic: poné tu número nuevo en una app de ritmo y hacé 5 veces 1 minuto siguiendo el clic y 1 minuto sin escucharlo',
+      'pisadas silenciosas: en 5 tramos de 1 minuto intentá que no se escuchen tus pies; los pasos salen solos más cortos',
+      'con música: armá una lista con canciones de tu ritmo (buscá «running» y tu número) y pisá al compás en los estribillos',
+      'adiviná tu número: sin ayuda, tratá de correr a tu número nuevo, contá 30 segundos y fijate cuánto te acercaste',
+      'pisá debajo: en 5 tramos de 1 minuto pensá que el pie cae debajo de la cadera y no adelante',
+    ],
+    caminar: [
+      'con música: elegí dos o tres canciones movidas y caminá marcando el compás',
+      'pasos cortos: en 5 tramos de 1 minuto dá pasos un poco más cortos y seguidos, sin apurar la velocidad',
+      'adiviná tu número: caminá 1 minuto tratando de repetirlo sin mirar nada, contá 30 segundos y compará',
+      'sin ruido: en 5 tramos de 1 minuto apoyá los pies sin que se escuchen',
+    ],
+  };
+  const PARA_QUE = { suave: 'Para qué: es el día que arma la base; si no podés conversar, vas muy rápido', calidad: 'Para qué: el día de los cambios de ritmo; que la última vez salga como la primera', larga: 'Para qué: aguantar más tiempo en movimiento; el tiempo importa más que la velocidad', tecnica: 'Para qué: moverte mejor gastando menos; atención a cómo pisás, no al reloj' };
+
   // En qué se apoyan las decisiones de diseño. Es para el profe (la biblioteca lo muestra); nunca va dentro del plan del socio.
   // Las citas están escritas de memoria: confirmalas antes de usarlas como referencia.
   const EVIDENCIA = [
+    { id: 'pasos', tema: 'Pasos por minuto y sobrezancada', texto: 'Subir de 5 a 10% la propia cadencia a la misma velocidad baja la carga en la rodilla y la cadera. En dolor patelofemoral hay mejoras en series de casos y estudios chicos, pero el reentrenamiento no mostró ser mejor que manejar bien la carga: es una herramienta que se suma, no la reemplaza. No hay un número ideal para todos. Puede cargar más la pantorrilla y el tendón de Aquiles: si molesta, se vuelve al paso de siempre. Caminando, unos 100 pasos por minuto es intensidad moderada en adultos.',
+      base: ['Heiderscheit BC et al. Effects of step rate manipulation on joint mechanics during running. Med Sci Sports Exerc 2011;43:296-302.', 'Bramah C et al. A 10% increase in step rate improves running kinematics and clinical outcomes in runners with patellofemoral pain at 4 weeks and 3 months. Am J Sports Med 2019.', 'Anderson LM et al. What is the effect of changing running step rate on injury, performance and biomechanics? A systematic review and meta-analysis. Sports Med Open 2022.', 'Esculier JF et al. Is combining gait retraining or an exercise programme with education better than education alone in treating runners with patellofemoral pain? Br J Sports Med 2018.', 'Tudor-Locke C et al. How fast is fast enough? Walking cadence as a practical estimate of intensity in adults. Br J Sports Med 2018.'] },
     { id: 'taper', tema: 'Puesta a punto (tapering)', texto: 'Bajar el volumen un 40-60% durante 1 a 3 semanas, de forma progresiva, manteniendo la intensidad y la frecuencia, mejora el rendimiento alrededor de un 2-3%.',
       base: ['Mujika I, Padilla S. Scientific bases for precompetition tapering strategies. Med Sci Sports Exerc 2003;35:1182-1187.', 'Bosquet L et al. Effects of tapering on performance: a meta-analysis. Med Sci Sports Exerc 2007;39:1358-1365.', 'Mujika I (ed.). Tapering and Peaking for Optimal Performance. Human Kinetics, 2009.'] },
     { id: 'fases', tema: 'Fases del plan (preparación general, específica, puesta a punto y transición)', texto: 'Organización clásica de la periodización: de lo general a lo específico, la competencia y un período de descanso activo.',
@@ -430,6 +470,9 @@
     const pasosBase = op.pasos || [6000, 8000, 10000][k];
     const pasosDe = w => Math.min(Math.max(pasosBase, Math.round(pasosBase * 1.5 / 500) * 500), Math.round((pasosBase + 500 * Math.floor((w - 1) / 2)) / 500) * 500);
     let escPrev = -1;
+    const rodilla = !!cond && cond.zona === 'Rodilla';
+    const medido = {};   // cada forma (corriendo o caminando) se mide la primera vez que aparece
+    let juego = op.seed, hablaDePasos = false;
     for (let w = 1; w <= op.semanas; w++) {
       const f = factorSemana(op.fase, w, op.semanas), descarga = esDescarga(op.fase, w);
       let esc = Math.min(ESCALERA.length - 1, Math.floor(CARGA(w - 1) * 0.75));
@@ -468,26 +511,43 @@
         }
         total += min;
         const nota = (et && et.cadencia && v.tags.indexOf('impacto') >= 0) ? 'usá el metrónomo o la app: tu cantidad de pasos por minuto subida de 5 a 10%, con pasos cortos y livianos' : '';
-        return { rol, v, min, ecMin, afMin, bd, partes, nota, dep: d.trote ? d.dep0 : dep };
+        return { rol, v, min, ecMin, afMin, bd, partes, nota, trote: d.trote, dep: d.trote ? d.dep0 : dep };
       });
       const etiqueta = op.fase === 'transicion' ? 'volvemos con calma, sin apuro'
         : op.fase === 'puesta_a_punto' ? (w <= op.semanas - semanasDeTaper(op.semanas) ? 'trabajo específico, con todo el ritmo' : w === op.semanas ? 'última semana: poco volumen y buenas piernas para la prueba' : 'bajamos el volumen y mantenemos el ritmo')
           : descarga ? 'aflojamos para asimilar' : w === 1 ? (et ? 'arrancamos con cuidado' : 'arrancamos: acomodamos el cuerpo') : (w - 1) % 4 === 2 ? 'la semana más fuerte del mes' : 'sumamos de a poco';
       L.push('');
       L.push('# SEMANA ' + w + ' | ' + horas(total) + ' | ' + etiqueta);
+      let juegoDeLaSemana = false;
+      const explicado = {};
       dias.forEach((s, i) => {
         const letra = String.fromCharCode(65 + i);
         L.push('DIA | ' + letra + ' | ' + s.min + "' | " + s.v.nombre);
         L.push('EC | ' + s.ecMin + "' | " + s.bd.ec[1]);
         s.partes.forEach(p => L.push('PR | ' + p[0] + "' | " + p[1]));
         if (s.nota) L.push('NOTA | ' + s.nota);
+        if (w === 1 && !explicado[s.rol] && PARA_QUE[s.rol]) { L.push('NOTA | ' + PARA_QUE[s.rol]); explicado[s.rol] = true; }
+        // contar los pasos: al que arranca, en la rodilla y en las etapas que lo piden, sobre todo al principio
+        const forma = s.trote || corre(s.dep) ? 'correr' : s.dep === 'Caminata / Trekking' ? 'caminar' : '';
+        if (forma && (rodilla || k === 0 || (et && et.cadencia))) {
+          hablaDePasos = true;
+          if (!medido[forma] || (!juegoDeLaSemana && w > 1 && (w - 1) % 4 === 0)) {
+            L.push('NOTA | ' + MEDIR[forma]);
+            if (forma === 'correr') L.push('NOTA | ' + ZANCADA);
+            medido[forma] = true; juegoDeLaSemana = true;
+          } else if (!juegoDeLaSemana || (rodilla && op.etapa <= 2)) {
+            const lista = JUEGOS[forma];
+            L.push('NOTA | JUEGO DE PASOS · ' + lista[juego++ % lista.length]);
+            juegoDeLaSemana = true;
+          }
+        }
         L.push('ALT | ' + s.bd.alt);
         L.push('AF | ' + s.afMin + "' | " + s.bd.af[1]);
         sesiones.push({ semana: w, indice: i, letra, rol: s.rol, id: s.v.id, nombre: s.v.nombre, dep: s.dep, min: s.min, tags: s.v.tags.slice(), intens: s.v.intens });
       });
       semanas.push({ n: w, total: total, sesiones: dias.length, descarga: descarga });
     }
-    return { txt: L.join('\n'), titulo: titulo(op), opciones: op, semanas: semanas, sesiones: sesiones, etiquetas: etiquetasDe(op), profe: profeDe(op), diseno: disenoDe(op) };
+    return { txt: L.join('\n'), titulo: titulo(op), opciones: op, semanas: semanas, sesiones: sesiones, etiquetas: etiquetasDe(op), profe: profeDe(op), diseno: disenoDe(op).filter(e => e.id !== 'pasos' || hablaDePasos) };
   }
 
   // Las cuatro referencias de esfuerzo ya armadas (con las pulsaciones de esta persona), para usarlas fuera de la biblioteca, por ejemplo en el pedido a la IA

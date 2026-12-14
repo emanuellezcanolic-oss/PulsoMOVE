@@ -368,7 +368,7 @@ function parsearFicha(txt){
     if(tag==="AF"){ dia?dia.af={min:c[1]||"",txt:c.slice(2).join(" · ")}:out.bases.af=c.slice(1).filter(esItemReal); return; }
     if(tag==="OJO"&&!dia){ out.bases.ojo=c.slice(1).filter(esItemReal); return; }
     if(tag==="PR"&&dia){ dia.pr.push({min:c[1]||"",txt:c.slice(2).join(" · ")}); return; }
-    if(tag==="NOTA"&&dia){ dia.nota=c.slice(1).join(" "); return; }
+    if(tag==="NOTA"&&dia){ dia.nota=(dia.nota?dia.nota+" ◆ ":"")+c.slice(1).join(" "); return; }   // una sesión puede traer varias: se muestran una debajo de otra
     if(tag==="ALT"&&dia){ dia.alt=c.slice(1).join(" "); return; }
   });
   const dias=out.semanas.reduce((n,s)=>n+s.dias.length,0);
@@ -509,7 +509,7 @@ function renderFicha(f){
       const et=[], co=[];
       if(d.ec){et.push("Entrada en calor "+esc(d.ec.min));co.push(esc(d.ec.txt))}
       d.pr.forEach(x=>{et.push("Principal "+esc(x.min));co.push("<b>"+esc(x.txt)+"</b>")});
-      if(d.nota)co[co.length-1]=(co[co.length-1]||"")+' <span class="fnota">— '+esc(d.nota)+"</span>";
+      if(d.nota)co[co.length-1]=(co[co.length-1]||"")+d.nota.split(" ◆ ").map(n=>' <span class="fnota">— '+esc(n)+"</span>").join("<br>");
       if(d.alt){et.push("Si no se puede");co.push('<span class="falt">'+esc(d.alt)+"</span>")}
       if(d.af){et.push("Vuelta a la calma "+esc(d.af.min));co.push(esc(d.af.txt))}
       return `<tr><th>Día ${esc(d.letra)}<i>${esc(d.total)}</i></th>
