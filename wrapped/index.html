@@ -40,6 +40,10 @@
   #fondos input:checked + img, #fondos input:checked + span { border-color:var(--verde); }
   #fondos input:focus-visible + img, #fondos input:focus-visible + span { outline:2px solid var(--tinta); }
   .cuadros { background:repeating-conic-gradient(#555 0 25%, #777 0 50%) 0 0 / 16px 16px; }
+  #colores { display:flex; flex-wrap:wrap; gap:8px; }
+  #colores label { cursor:pointer; text-align:center; font-size:11px; color:var(--gris); width:52px; } #colores input { position:absolute; opacity:0; width:1px; }
+  #colores i { display:block; width:36px; height:36px; margin:0 auto 4px; border-radius:50%; border:1px solid var(--gris); }
+  #colores input:checked + i { outline:3px solid var(--verde); outline-offset:2px; } #colores input:focus-visible + i { outline:2px solid var(--tinta); }
   #oscuro { display:block; width:100%; accent-color:var(--verde); }
   .chico { font-size:12px; color:var(--gris); }
   #previa img { width:100%; border:1px solid var(--linea); border-radius:8px; margin:12px 0 4px; }
@@ -102,7 +106,9 @@
         <div id="fondos"></div>
         <label class="boton secundario subir">Subir mi foto<input type="file" id="mi-foto" accept="image/*" hidden></label>
         <p class="chico">Tu foto no se sube a ningún lado: se arma en tu teléfono.</p>
-        <label class="campo" id="caja-oscuro">Oscurecer el fondo <input type="range" id="oscuro" min="0" max="90" step="5"></label>
+        <p class="chico">Color de las letras:</p>
+        <div id="colores"></div>
+        <label class="campo" id="caja-oscuro"><span id="rotulo-oscuro">Oscurecer el fondo</span> <input type="range" id="oscuro" min="0" max="90" step="5"></label>
         <button type="button" id="otra-frase" class="secundario">Cambiar la frase</button>
         <button type="button" id="de-fabrica" class="secundario">Volver a como viene</button>
       </div>
@@ -240,6 +246,27 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
     pintarFondos(listaFondos(datos.metricas.sede)[0]);
     ajustarOscuro();
   }
+  // Colores de letra: solo los de la paleta de MOVE. Con letra negra el fondo se aclara en vez de oscurecerse.
+  const COLORES = [['auto', 'Auto', `linear-gradient(135deg, ${OFF} 50%, ${NEGRO} 50%)`], [OFF, 'Blanco'], [NEGRO, 'Negro'], [VERDE, 'Verde'], [GRIS, 'Gris'], [CAMEL, 'Camel'], ['#ac9f98', 'Tostado']];
+  const colorElegido = () => { const i = document.querySelector('#colores input:checked'); return i ? i.value : 'auto'; };
+  function pintarColores() {
+    $('colores').innerHTML = COLORES.map(([v, nombre, muestra]) => `<label><input type="radio" name="color" value="${v}"${v === 'auto' ? ' checked' : ''}><i style="background:${muestra || v}"></i>${nombre}</label>`).join('');
+    $('rotulo-oscuro').textContent = 'Oscurecer el fondo';
+  }
+  // Qué tan clara es la foto ya armada, de 0 (negra) a 1 (blanca).
+  function claridad(g, ancho, alto) {
+    const d = g.getImageData(0, 0, ancho, alto).data;
+    let suma = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4 * 997) { suma += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; n++; }
+    return suma / n / 255;
+  }
+  function tenir(img, color) {
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
   const guardadas = {};
   const foto = src => (guardadas[src] = guardadas[src] || cargarImagen(src));
   const dibujoElegido = () => document.querySelector('#dibujo input:checked').value;
@@ -248,6 +275,7 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
     document.querySelectorAll('#opciones input').forEach(i => { i.checked = true; });
     document.querySelector('#dibujo input[value="calendario"]').checked = true;
     fondoDeFabrica();
+    pintarColores();
   }
 
   async function mostrar() {
@@ -301,10 +329,11 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
     const g = c.getContext('2d');
     const especial = p.primeros && marcado('puesto');
     const letra = (px, peso) => { g.font = `${peso || 700} ${px}px Montserrat, Arial, sans-serif`; };
-    const texto = (v, x, y, px, color, peso, ancho) => { letra(px, peso); g.fillStyle = color || '#f4f3f2'; g.textAlign = 'center'; g.fillText(v, x, y, ancho || 1000); };
+    let tinta = OFF;
+    const texto = (v, x, y, px, color, peso, ancho) => { letra(px, peso); g.fillStyle = color || tinta; g.textAlign = 'center'; g.fillText(v, x, y, ancho || 1000); };
     const renglones = (v, px, ancho) => { letra(px); return String(v).split(' ').reduce((l, w) => { const u = l[l.length - 1], junto = u ? u + ' ' + w : w; if (u && g.measureText(junto).width > ancho) l.push(w); else l[l.length - 1] = junto; return l; }, ['']); };
     const k = (h, q) => (chica ? q : h);   // medida de historia o de cuadrada
-    const gris = OFF;
+    
 
     // Detrás va la foto elegida (o nada, para pegarla encima de otra cosa como en Strava).
     const elegido = fondoElegido(), sinFondo = elegido === 'transparente';
@@ -312,16 +341,22 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
       g.fillStyle = NEGRO; g.fillRect(0, 0, 1080, alto);
       const fondo = await foto(elegido === 'propia' ? miFoto : `fondos/${elegido}.jpg`);
       if (fondo) { const e = Math.max(1080 / fondo.width, alto / fondo.height); g.drawImage(fondo, (1080 - fondo.width * e) / 2, (alto - fondo.height * e) / 2, fondo.width * e, fondo.height * e); }
-      g.fillStyle = `rgba(30,30,27,${$('oscuro').value / 100})`; g.fillRect(0, 0, 1080, alto);
-      g.strokeStyle = especial ? VERDE : 'rgba(244,243,242,0.35)'; g.lineWidth = especial ? 16 : 4; g.strokeRect(22, 22, 1036, alto - 44);
+      g.fillStyle = colorElegido() === NEGRO ? `rgba(244,243,242,${$('oscuro').value / 100})` : `rgba(30,30,27,${$('oscuro').value / 100})`;
+      g.fillRect(0, 0, 1080, alto);
     }
+    // En «Auto» la letra es negra si el fondo quedó claro y blanca si quedó oscuro.
+    tinta = colorElegido() !== 'auto' ? colorElegido() : !sinFondo && claridad(g, 1080, alto) > 0.55 ? NEGRO : OFF;
+    const letraOscura = tinta === NEGRO, automatico = colorElegido() === 'auto' && !letraOscura;
+    const gris = tinta, suave = letraOscura ? 'rgba(30,30,27,0.18)' : 'rgba(244,243,242,0.16)';
+    const marca = n => (n > 1 ? tinta : tinta === VERDE ? GRIS : VERDE);
+    if (!sinFondo) { g.strokeStyle = especial ? VERDE : suave; g.lineWidth = especial ? 16 : 4; g.strokeRect(22, 22, 1036, alto - 44); }
     const sello = await cargarImagen(window.SELLO);
     const bloques = [];
     const bloque = (h, pintar) => bloques.push({ h: h, pintar: pintar });
 
-    if (sello) bloque(k(250, 132), y => { const h = k(250, 132), w = h * sello.width / sello.height; g.drawImage(sello, 540 - w / 2, y, w, h); });
+    if (sello) bloque(k(250, 132), y => { const h = k(250, 132), w = h * sello.width / sello.height; g.drawImage(tenir(sello, tinta), 540 - w / 2, y, w, h); });
     bloque(k(60, 40), y => texto('Mi 2026 en The MOVE Club', 540, y + k(48, 32), k(50, 34)));
-    if (marcado('nombre')) bloque(k(80, 52), y => texto(datos.nombre, 540, y + k(64, 42), k(64, 42), CAMEL, 800));
+    if (marcado('nombre')) bloque(k(80, 52), y => texto(datos.nombre, 540, y + k(64, 42), k(64, 42), automatico ? CAMEL : tinta, 800));
     bloque(k(290, 176), y => { texto(String(m.total), 540, y + k(230, 135), k(260, 150), null, 800); texto('asistencias', 540, y + k(284, 170), k(44, 27), gris, 500); });
     if (especial) {
       bloque(k(190, 116), y => {
@@ -332,7 +367,7 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
       });
     }
     const lugares = [!especial && marcado('puesto') ? `Top ${p.club}% del club` : '', marcado('lugarSede') ? `Top ${p.sede}% en ${m.sede}` : ''].filter(Boolean).join(' · ');
-    if (lugares) bloque(k(80, 54), y => texto(lugares, 540, y + k(62, 42), k(56, 38), GRIS, 800));
+    if (lugares) bloque(k(80, 54), y => texto(lugares, 540, y + k(62, 42), k(56, 38), gris, 800));
     const cajas = [
       marcado('adherencia') && [Math.round(100 * m.total / m.reservas) + '%', 'adherencia'],
       marcado('racha') && [m.racha + (m.racha === 1 ? ' semana' : ' semanas'), 'racha más larga'],
@@ -358,7 +393,7 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
       const altoG = k(400, 250), base = altoG - k(44, 30), maximo = Math.max(1, ...m.meses), mejor = m.meses.indexOf(maximo);
       bloque(altoG, y => m.meses.forEach((n, i) => {
         const x = 90 + i * 75 + 10, h = (base - k(46, 32)) * n / maximo;
-        g.fillStyle = i === mejor && n ? OFF : n ? VERDE : 'rgba(244,243,242,0.14)';
+        g.fillStyle = n ? marca(i === mejor ? 2 : 1) : suave;
         g.fillRect(x, y + base - Math.max(h, 4), 55, Math.max(h, 4));
         if (n) texto(String(n), x + 27, y + base - h - 10, k(30, 22), null, 800, 70);
         texto(MESES[i], x + 27, y + base + k(36, 25), k(26, 19), gris, 500, 70);
@@ -371,7 +406,7 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
         const largo = new Date(Date.UTC(2026, i + 1, 0)).getUTCDate();
         for (let d = 1; d <= largo; d++) {
           const n = m.dias[`2026-${String(i + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`] || 0;
-          g.fillStyle = n ? tono(n) : 'rgba(244,243,242,0.14)';
+          g.fillStyle = n ? marca(n) : suave;
           g.fillRect(x0 + (d - 1) * paso, y + i * pasoY, lado, ladoY);
         }
       }));
@@ -382,7 +417,7 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
     const escala = Math.min(1, util / (suma + minimo));
     const aire = Math.min(k(70, 30), (util / escala - suma) / (bloques.length - 1));
     g.save();
-    g.shadowColor = 'rgba(0,0,0,0.75)'; g.shadowBlur = 14; g.shadowOffsetY = 2;
+    g.shadowColor = letraOscura ? 'rgba(244,243,242,0.85)' : 'rgba(0,0,0,0.75)'; g.shadowBlur = 14; g.shadowOffsetY = 2;
     g.translate(540, margen); g.scale(escala, escala); g.translate(-540, 0);
     let y = Math.max(0, (util / escala - suma - aire * (bloques.length - 1)) / 2);
     bloques.forEach(b => { b.pintar(y); y += b.h + aire; });
@@ -460,6 +495,7 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
       return;
     }
     if (e.target.name === 'fondo') ajustarOscuro();
+    if (e.target.name === 'color') $('rotulo-oscuro').textContent = e.target.value === NEGRO ? 'Aclarar el fondo' : 'Oscurecer el fondo';
     if (formatoVisto) await compartir(formatoVisto, true);
   });
   if (window.WRAPPED_DEMO) window.WRAPPED_DEMO.barra($('barra-prueba'));
