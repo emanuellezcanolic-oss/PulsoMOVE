@@ -276,6 +276,22 @@ const REGLA_DINAMISMO=`
 8. En la sesión más dura y en la más larga, dejá la versión alternativa.`;
 
 
+/* Regla del club (Emanuel): un plan de correr es solo correr. Antes la IA recibía «un día fijo de fuerza por semana»
+   y armaba circuitos para hacer en casa. Acá se sacan esos pedidos y se dice lo contrario. */
+const REGLA_SOLO_CORRER=`
+🏃 PLAN DE CORRER = SOLO CORRER (regla del club, manda sobre todo lo anterior):
+- Cada sesión es: entrada en calor caminando o con trote suave, bloque principal (correr, trotar o caminar; en combinado, también la otra actividad aeróbica elegida) y vuelta suave.
+- PROHIBIDO incluir fuerza, circuitos, planchas, zona media, puentes, sentadillas, estocadas, bandas, saltos, técnica con ejercicios o cualquier ejercicio para hacer en casa. Ni como día aparte, ni dentro de una sesión, ni como alternativa.
+- La fuerza y la rehabilitación van por el plan de gimnasio o de kinesiología: no las menciones.
+- No pidas apto médico ni controles cardiovasculares.`;
+const esDeCorrer=dep=>/running|trail|caminata/i.test(dep||"");
+function sinFuerza(txt){
+  return txt.split("\n").filter(l=>!/Un día fijo de fuerza|Circuito de fuerza, zona media|^FUERZA —/.test(l)).join("\n")
+    .replace(/fuerza 2×\/sem \([^)]*\); ?/g,"")
+    .replace("**Entrada en calor (10-15 min):** ejercicios de técnica específicos + activación + rodaje suave","**Entrada en calor (10-15 min):** caminata o trote muy suave")
+    .replace("**Vuelta a la calma:** 1-2 km de trote muy suave + estiramientos 8-10 min","**Vuelta a la calma:** trote muy suave o caminata");
+}
+
 /* Lo que sale de la app se lo entrega el profe AL SOCIO. Toda la
    nomenclatura de planificación (microciclos, ACWR, mesociclos, zonas) es
    andamiaje del entrenador: sirve para construir el plan, no va adentro. */
@@ -525,7 +541,7 @@ Antes de escribir cada ejercicio preguntate: ¿esta persona puede hacerlo hoy, e
 - ENTRENA SOLO. Todo lo que necesite rivales o compañeros queda afuera: nada de juego reducido, partidos de práctica, pases en parejas ni ejercicios de a dos. El mismo estímulo se logra en forma individual: ida y vuelta entre dos marcas, cambios de dirección y frenadas contra referencias del lugar, piques en cuesta, bloques intermitentes por tiempo (por ejemplo 15 segundos fuerte / 15 suave).`;
   if(sinCancha)t+=`
 - NO HAY CANCHA NI GIMNASIO. El plan se hace con lo que ofrece la calle o el parque: distancias entre árboles o postes, bancos, escaleras, cuestas, el borde del cordón. Nombrá esas referencias concretas en los ejercicios.`;
-  if(sinMaterial)t+=`
+  if(sinMaterial&&!ctx.soloCorrer)t+=`
 - SIN MATERIAL. La fuerza va a peso del cuerpo y aprovechando el lugar: sentadillas, estocadas, apoyos en banco, subidas de escalón, trabajo en cuesta, isométricos. Nada que necesite pesas, máquinas, conos, pelotas ni bandas.`;
   if(donde("Casa (poco espacio)"))t+=`
 - ESPACIO CHICO EN CASA. Lo que se haga adentro tiene que entrar en pocos metros cuadrados y sin saltos ruidosos.`;
@@ -894,7 +910,8 @@ async function generarPlan(modo,P,H){
   const runLib=esPrinc?RUN_LIB_BASICO:RUN_LIB, cicLib=esPrinc?CIC_LIB_BASICO:CIC_LIB;
   const libBlock=isField?"":(isTri?(runLib+"\n\n"+cicLib):(isCicl?cicLib:runLib));
 
-  const systemPrompt = isField ? `Sos el preparador físico del club The Move Club (Argentina). Generás planes para DEPORTES DE CAMPO (fútbol, básquet, hockey, etc.). Solo el plan, sin introducciones.
+  const soloCorrer=!isField&&esDeCorrer(dep_clean);
+  let systemPrompt = isField ? `Sos el preparador físico del club The Move Club (Argentina). Generás planes para DEPORTES DE CAMPO (fútbol, básquet, hockey, etc.). Solo el plan, sin introducciones.
 
 ${REGLA_DESTINATARIO}
 ${bloqueEpoca()}
@@ -958,7 +975,7 @@ ${isTrail?"TRAIL: incluir D+ estimado, tipo terreno, técnica subida (cadencia c
 ${FORMATO_FICHA}
 ${bloqueNivel(nivelAtl)}
 ${bloqueMix(dep_clean,dep2,otras)}${bloquePasos(pasos)}${bloqueEsfuerzo(P.esfuerzo)}
-${bloqueContexto(ctx)}
+${bloqueContexto(Object.assign({soloCorrer},ctx))}
 ${isCicl?MTB_BLOCK:""}
 ${ADHERENCIA_LIB}
 ${esPrinc?"":REPERTORIO}
@@ -967,6 +984,7 @@ ${REGLA_DINAMISMO}
 ${reglaEspanol(isCicl,isField,dep_clean)}
 ${REGLA_COHERENCIA}
 ${REGLA_COMPLETITUD}`;
+  if(soloCorrer) systemPrompt=sinFuerza(systemPrompt)+"\n"+REGLA_SOLO_CORRER;
 
     // ── USER PROMPT BY MODE ──
   let userPrompt="";
@@ -1044,7 +1062,7 @@ ${atlInfo}
 DOLOR/LESIÓN: ${dolor} | Nivel: ${nivelDolor}/10
 ${planActual?"PLAN ACTUAL:\n"+planActual:""}
 
-Ajustá la carga según evidencia: isométricos si dolor moderado, descanso activo si severo. Evitá impacto en zona afectada. Indicá cuándo retomar carga normal.`;
+Ajustá la carga según evidencia: ${soloCorrer?"menos volumen e intensidad si el dolor es moderado":"isométricos si dolor moderado"}, descanso activo si severo. Evitá impacto en zona afectada. Indicá cuándo retomar carga normal.`;
   }
   else if(modo==="cambio"){
     userPrompt=`[CAMBIO DE OBJETIVO]
@@ -1073,7 +1091,7 @@ Rediseñá el plan desde el perfil actual del atleta hacia el nuevo objetivo. Ma
   const terminar=(crudo,parcial)=>{
     const fix=corregirAnglicismos(crudo);
     const t=fix.texto;
-    const avisos=auditarPlan(t,{semanas:semN,dias:+dias,nivel:nivelAtl,lugares:ctx.lugares,material:ctx.material,medida:P.esfuerzo&&P.esfuerzo.medida});
+    const avisos=auditarPlan(t,{soloCorrer,semanas:semN,dias:+dias,nivel:nivelAtl,lugares:ctx.lugares,material:ctx.material,medida:P.esfuerzo&&P.esfuerzo.medida});
     const ficha=parsearFicha(t);
     return {txt:t,html:ficha?renderFicha(ficha):mdToHtml(t),revision:panelRevision(avisos,fix.cambios),a,dep,obj,aid,parcial:!!parcial,semanas:contarSemanas(t)};
   };
@@ -1232,6 +1250,10 @@ function auditarRecursos(txt,ctx){
   if(!tiene("Pelota")){
     const g=halla(/pelota|balón|pases de fútbol/gi);
     if(g.length)av.push(`No tiene pelota y el plan pide: ${g.join(", ")}.`);
+  }
+  if(ctx&&ctx.soloCorrer){
+    const g=halla(/sentadilla\w*|estocada\w*|plancha\w*|puente de gl[uú]teos|zona media|circuito de fuerza|pliometr\w+|saltos\b/gi);
+    if(g.length)av.push(`Es un plan de correr (solo correr) y pide ejercicios: ${g.join(", ")}. Sacalos antes de entregarlo.`);
   }
   if(!tiene("Bandas elásticas")&&/banda\s+elástica/i.test(txt))av.push("El plan usa bandas elásticas y no están disponibles.");
   if(!donde("Pileta")&&/\bpileta\b|\bnatación\b/i.test(txt))av.push("El plan incluye natación y no hay pileta disponible.");

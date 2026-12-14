@@ -367,3 +367,26 @@ test('el plan que escribe la IA se revisa: si se pidió contar el esfuerzo y cas
   assert.doesNotMatch(nada.revision, /contar el esfuerzo/, 'sin pedirlo no se revisa');
   assert.deepEqual(M.auditarPlan(con, { semanas: 4, dias: 3, nivel: 'Intermedio', medida: 'rpe' }).filter(x => /esfuerzo/.test(x)), []);
 });
+
+// Regla de Emanuel: un plan de correr es solo correr (13/12/2026: la IA seguía metiendo circuitos de fuerza en casa)
+test('a la IA no se le pide fuerza ni ejercicios en un plan de correr o caminar', async () => {
+  for (const dep of ['Running', 'Trail Running', 'Caminata / Trekking']) {
+    for (const modo of ['nuevo', 'cambio']) {
+      const h = hooks();
+      await M.generar(modo, params({ dep }), h);
+      const pedido = h.llamadas[0].cuerpo.messages.map(x => x.content).join('\n');
+      assert.match(pedido, /PLAN DE CORRER = SOLO CORRER/, dep);
+      assert.doesNotMatch(pedido, /día fijo de fuerza|Circuito de fuerza|La fuerza va a peso del cuerpo|fuerza 2×|isométricos si dolor/i, dep + ' ' + modo);
+    }
+  }
+  const h = hooks();
+  await M.generar('nuevo', params({ dep: 'Ciclismo de Ruta' }), h);
+  assert.doesNotMatch(h.llamadas[0].cuerpo.messages[0].content, /PLAN DE CORRER = SOLO CORRER/);
+});
+
+test('si igual la IA mete ejercicios en un plan de correr, la revisión lo avisa', async () => {
+  const malo = CANNED + '\nDIA | B | 30\' | Circuito\nPR | 20\' | sentadillas, plancha lateral y puente de glúteos';
+  const r = await M.generar('nuevo', params({ sem: '4', dias: '3' }), hooks(() => ok(malo)));
+  assert.match(r.revision, /solo correr/i);
+});
+
