@@ -120,7 +120,7 @@ function agendaDia(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   if (!agendaReserva(usuario)) falla('prohibido');
   const p = agendaPedido(req, deps);
-  return agendaDisponibles(deps, usuarios, p.fecha, p.sede, p.tipo);
+  return agendaDisponibles(deps, usuarios, p.fecha, p.sede, p.tipo, texto(req.reprograma));      // al reprogramar, el turno que se mueve no ocupa su propia hora
 }
 
 function agendaSocios(req, deps) {
@@ -164,6 +164,39 @@ function agendaGuardar(req, deps) {
   filas.push(fila);
   deps.repo.escribir('agenda', filas);
   return { id: fila.id };
+}
+
+// Reprogramar (Emanuel, 14/12/2026): otro día, hora o profesional sin volver a escribir los datos. En un solo guardado:
+// el turno nuevo se crea y el viejo queda cancelado (si ya estaba como «no vino», queda así, para no perder que faltó).
+function agendaReprogramar(req, deps) {
+  const { usuario, usuarios } = sesion(req, deps);
+  if (!agendaReserva(usuario)) falla('prohibido');
+  const filas = deps.repo.leer('agenda');
+  const viejo = filas.find(x => x.id === texto(req.id));
+  if (!viejo) falla('no_encontrado');
+  if (viejo.estado !== 'agendado' && viejo.estado !== 'no_vino') falla('datos_invalidos');
+  const p = agendaPedido({ fecha: req.fecha, sede: viejo.sede, tipo: viejo.tipo }, deps);
+  const hora = texto(req.hora), dni = normalizarDni(req.profe_dni);
+  const externo = AGENDA_EXTERNOS.find(x => x.dni === dni);
+  if (!(externo ? externoHoras(externo, agendaDiaSemana(p.fecha)).indexOf(hora) >= 0 : horaEntera(hora)) || !dni) falla('datos_invalidos');
+  if (p.fecha === viejo.fecha && hora === viejo.hora && dni === viejo.profe_dni) falla('datos_invalidos');      // no cambió nada
+  const profe = agendaDisponibles(deps, usuarios, p.fecha, p.sede, p.tipo, viejo.id).profes.find(x => x.dni === dni);
+  if (!profe || !profe.horas.some(h => h.hora === hora)) falla('sin_lugar');
+  const mismo = t => (viejo.socio_id ? t.socio_id === viejo.socio_id : !t.socio_id && normNombre(t.socio_nombre) === normNombre(viejo.socio_nombre));
+  // mover un turno agendado no suma ninguno; desde un «no vino» sí se crea otro, así que ahí se controla que no tenga ya uno
+  if (viejo.estado === 'no_vino' && filas.some(t => t.estado === 'agendado' && t.tipo === p.tipo && t.fecha >= deps.hoy() && mismo(t))) falla('turno_repetido');
+  const ts = new Date(deps.ahora()).toISOString();
+  const nuevo = { id: 'ag-' + deps.aleatorio(8), tipo: p.tipo, sede: p.sede, fecha: p.fecha, hora: hora, profe: profe.nombre, profe_dni: dni,
+    socio_id: viejo.socio_id, socio_nombre: viejo.socio_nombre, estado: 'agendado', nota: viejo.nota, creado_por: usuario.dni, creado: ts, actualizado: ts,
+    google_estado: externo && !agendaCalendarioDe({ sede: p.sede, profe: externo.nombre }) ? '' : agendaGoogleMarca(p.sede), telefono: viejo.telefono };
+  if (viejo.estado === 'agendado') {
+    viejo.estado = 'cancelado';
+    viejo.actualizado = ts;
+    if (viejo.google_evento) viejo.google_estado = 'pendiente';      // se borra del calendario de Google
+  }
+  filas.push(nuevo);
+  deps.repo.escribir('agenda', filas);
+  return { id: nuevo.id, fecha: nuevo.fecha, hora: nuevo.hora, profe: nuevo.profe };
 }
 
 // Cancelar lo hace quien reserva; «hecho» y «no vino» también el profe del turno

@@ -3825,6 +3825,62 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     };
   }
 
+  // Reprogramar un turno: solo se elige día, profesional y horario libre; el nombre, el celular y la nota pasan solos
+  function dialogoReprogramar(id) {
+    const t = E.cal && (E.cal.turnos || []).find(x => x.id === id);
+    if (!t) return;
+    const hoy = E.cal.hoy, finde = f => new Date(f + 'T12:00:00Z').getUTCDay() % 6 === 0;
+    let inicial = t.fecha > hoy ? t.fecha : hoy;
+    while (finde(inicial)) inicial = PulsoCalendario.sumar(inicial, 1);
+    dialogo(`<h3>Reprogramar</h3><p><b>${esc(t.socio)}</b><br><span class="aclara">Ahora: ${ddmm(t.fecha)} a las ${esc(t.hora)} con ${esc(t.profe)} · ${esc(SEDES[t.sede] || t.sede)}</span></p>
+      <form class="ag-form">
+        <label class="campo">Día<input name="fecha" type="date" required min="${hoy}" value="${inicial}"></label>
+        <label class="campo">Profesional<select name="profe" required></select></label>
+        <label class="campo">Horario libre<select name="hora" required></select></label>
+        <p class="aclara" data-motivo></p>
+        <div class="botones"><button class="boton verde">Guardar</button><button type="button" class="boton claro" data-cerrar>Cancelar</button></div>
+      </form>`, d => {
+      const form = d.querySelector('form'), dia = form.querySelector('[name=fecha]'), prof = form.querySelector('[name=profe]'), hora = form.querySelector('[name=hora]');
+      const boton = form.querySelector('button.verde');
+      let profes = [], quiero = t.profe, pedido = 0;
+      const PREF = { p1: '★ preferida', p2: 'segunda opción', turno: 'en su turno' };
+      d.querySelector('[data-cerrar]').onclick = () => d.close();
+      const horas = () => {
+        const p = profes.find(x => x.dni === prof.value);
+        // el mismo día, hora y profesional no es reprogramar
+        const libres = p ? p.horas.filter(h => !(dia.value === t.fecha && p.nombre === t.profe && h.hora === t.hora)) : [];
+        hora.innerHTML = libres.length ? '<option value="">Elegí…</option>' + libres.map(h => `<option value="${h.hora}">${h.hora} · ${PREF[h.pref]}${h.evitar ? ' · ⚠️ mejor no' : ''}</option>`).join('') : '<option value="">No hay horas libres</option>';
+      };
+      const cargar = async () => {
+        const este = ++pedido;
+        profes = []; prof.innerHTML = '<option value="">Cargando…</option>'; hora.innerHTML = ''; boton.disabled = true;
+        d.querySelector('[data-motivo]').textContent = '';
+        try {
+          const r = await cliente.llamar('agenda_dia', { fecha: dia.value, sede: t.sede, tipo: t.tipo, reprograma: t.id });
+          if (este !== pedido) return;      // cambiaron el día mientras cargaba
+          profes = r.profes.filter(p => p.horas.length);
+          prof.innerHTML = profes.length ? profes.map(p => `<option value="${esc(p.dni)}"${p.nombre === quiero ? ' selected' : ''}>${esc(p.nombre)}${p.lleno ? ' · ⚠️ cupo completo' : ''}</option>`).join('') : '<option value="">Nadie con horas libres</option>';
+          d.querySelector('[data-motivo]').textContent = profes.length ? '' : (r.motivo || 'No quedan horas libres ese día. Probá otro día.');
+          horas(); boton.disabled = !profes.length;
+        } catch (e) { if (este === pedido) { prof.innerHTML = ''; falla(e); } }
+      };
+      dia.onchange = () => { if (dia.value) cargar(); };
+      prof.onchange = () => { const p = profes.find(x => x.dni === prof.value); if (p) quiero = p.nombre; horas(); };
+      form.onsubmit = async ev => {
+        ev.preventDefault();
+        if (!hora.value || !prof.value) { aviso('Elegí un horario.', true); return; }
+        boton.disabled = true;
+        try {
+          const r = await cliente.llamar('agenda_reprogramar', { id: t.id, fecha: dia.value, hora: hora.value, profe_dni: prof.value });
+          d.close();
+          aviso(`✅ Reprogramado: ${t.socio}, ${ddmm(r.fecha)} a las ${r.hora} con ${r.profe.split(' ')[0]}.`);
+          cargarVista();
+        } catch (e) { boton.disabled = false; falla(e); cargar(); }
+      };
+      cargar();
+    });
+  }
+
   // La grilla de horas para evaluar: cada toque cambia la marca. El profe marca preferencias; coordinación, bloqueos.
   async function dialogoFranjas(dni, origen, sedeElegida) {
     let r;
@@ -5077,6 +5133,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     if (a === 'cal-profe-fuera') { dialogoProfeFuera(el.dataset.f, el.dataset.s, el.dataset.ss); return; }
     if (a === 'cal-reservar') { dialogoTurno(el.dataset.f, el.dataset.s, el.dataset.ss); return; }
     if (a === 'cal-franjas') { dialogoFranjas(); return; }
+    if (a === 'cal-reprogramar') { const dlg = el.closest('dialog'); if (dlg) dlg.close(); dialogoReprogramar(el.dataset.id); return; }
     if (a === 'cal-estado') {
       if (el.dataset.e === 'cancelado' && !confirm(`¿Cancelar la evaluación de ${el.dataset.socio}?`)) return;
       const dlg = el.closest('dialog'); if (dlg) dlg.close();
@@ -5110,6 +5167,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
           const b = ev2.target.closest('[data-accion]');
           if (!b) return;
           if (b.dataset.accion === 'cerrar-dialogo') { d.close(); return; }
+          if (b.dataset.accion === 'cal-reprogramar') { d.close(); dialogoReprogramar(b.dataset.id); return; }
           if (b.dataset.accion !== 'cal-estado') return;
           if (b.dataset.e === 'cancelado' && !confirm(`¿Cancelar la evaluación de ${b.dataset.socio}?`)) return;
           b.disabled = true;
