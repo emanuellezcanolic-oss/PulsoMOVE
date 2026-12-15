@@ -157,7 +157,7 @@
   }
 
   function crear(ctx) {
-    const { cliente, E, esc, aviso, falla, render, dialogo } = ctx;
+    const { cliente, E, esc, aviso, falla, render, dialogo, tiene } = ctx;
 
     const datos = () => E.tal || null;
     const soloCarga = () => !!(E.tal && E.tal.solo_carga);
@@ -256,7 +256,11 @@
         <button class="boton verde" data-accion="tal-nuevo">➕ Cargar un candidato</button>
         ${filtros()}
         ${lista.length ? `<div class="tal-lista">${lista.map(tarjeta).join('')}</div>`
-          : '<p class="vacio">No hay candidatos con esos filtros.</p>'}`;
+          : '<p class="vacio">No hay candidatos con esos filtros.</p>'}
+        ${tiene && tiene('admin') ? `<details class="tal-traer"><summary>Traer los candidatos de la app vieja</summary>
+          <p class="aclara">Una sola vez. En la app de reclutamiento tocá «Bajar los candidatos», te va a dar un archivo, y elegilo acá.
+          A quien ya esté cargado no se lo repite.</p>
+          <button class="boton claro" data-accion="tal-traer">📥 Elegir el archivo</button></details>` : ''}`;
     }
 
     function vista() {
@@ -414,7 +418,7 @@
         : bloqueCV(c);
       return dialogo(`<div class="tal-ficha">
         <div class="tal-fila"><h3 class="sin-mayus">${esc(c.nombre)}</h3><span class="tal-etapa ${esc(c.etapa)}">${e[0]} ${e[1]}</span></div>
-        <small>${esc(c.especialidad || '')} · ${esc(SEDES[c.sede] || c.sede || '')}${c.telefono ? ' · ' + esc(c.telefono) : ''}${c.email ? ' · ' + esc(c.email) : ''}</small>
+        <small>${esc(c.especialidad || '')}${c.titulo && c.titulo !== c.especialidad ? ' · ' + esc(c.titulo) : ''} · ${esc(SEDES[c.sede] || c.sede || '')}${c.telefono ? ' · ' + esc(c.telefono) : ''}${c.email ? ' · ' + esc(c.email) : ''}</small>
         ${c.descarte ? `<p class="tal-descarte"><b>Descartado:</b> ${esc(c.descarte)}</p>` : ''}
         ${c.puntaje != null ? `<p class="tal-puntaje">Puntaje de la entrevista: <b>${c.puntaje}%</b></p>` : ''}
         <nav class="pestanas" role="tablist">
@@ -544,6 +548,7 @@
     async function accion(a, el) {
       const id = el && el.dataset ? el.dataset.id : '';
       if (a === 'tal-nuevo') { dialogoCargar(); return; }
+      if (a === 'tal-traer') { traerDeLaAppVieja(); return; }
       if (a === 'tal-ficha') { E.talPestana = 'cv'; abrirFicha(id); return; }
       if (a === 'tal-pestana') { E.talPestana = el.dataset.p; abrirFicha(id); return; }
       if (a === 'tal-cerrar') { if (abierta) { try { abierta.close(); } catch (e) { /* ya cerrada */ } abierta = null; } return; }
@@ -602,6 +607,37 @@
           } catch (e) { falla(e); }
         });
       });
+    }
+
+    // Trae de una vez los candidatos que quedaron en la app de reclutamiento. El archivo lo baja esa app;
+    // acá solo se lee y se manda por tandas, porque un pedido de Apps Script no aguanta cientos de CV juntos.
+    function traerDeLaAppVieja() {
+      const elegir = document.createElement('input');
+      elegir.type = 'file';
+      elegir.accept = '.json,application/json';
+      elegir.addEventListener('change', async () => {
+        const archivo = elegir.files[0];
+        if (!archivo) return;
+        try {
+          const lista = JSON.parse(await archivo.text());
+          const candidatos = Array.isArray(lista) ? lista : (lista && Array.isArray(lista.candidatos) ? lista.candidatos : null);
+          if (!candidatos || !candidatos.length) { aviso('Ese archivo no tiene candidatos adentro.', true); return; }
+          let traidos = 0, salteados = 0, sinNombre = 0;
+          for (let i = 0; i < candidatos.length; i += 200) {
+            aviso('Trayendo… ' + Math.min(i + 200, candidatos.length) + ' de ' + candidatos.length);
+            const r = await cliente.llamar('tal_importar', { candidatos: candidatos.slice(i, i + 200) });
+            traidos += r.importados; salteados += r.salteados; sinNombre += r.sin_nombre;
+            E.tal = r;
+          }
+          render();
+          aviso('✅ ' + traidos + (traidos === 1 ? ' candidato traído' : ' candidatos traídos')
+            + (salteados ? ' · ' + salteados + ' ya estaban' : '')
+            + (sinNombre ? ' · ' + sinNombre + ' sin apellido, quedaron afuera' : ''));
+        } catch (e) {
+          falla(e.codigo ? e : { message: 'No se pudo leer el archivo: ' + (e.message || 'no parece un .json') });
+        }
+      });
+      elegir.click();
     }
 
     // La búsqueda se escribe sin volver a dibujar toda la pantalla: así no se pierde el cursor

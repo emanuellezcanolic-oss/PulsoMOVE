@@ -1394,3 +1394,7 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .tal-etapas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-top: 1px dashed var(--linea); padding-top: 10px; }
 .tal-dos { display: flex; flex-wrap: wrap; gap: 8px; }
 .tal-dos .campo { flex: 1 1 140px; }
+
+.tal-traer { margin-top: 18px; font-size: 13px; color: var(--gris); border-top: 1px dashed var(--linea); padding-top: 10px; }
+.tal-traer summary { cursor: pointer; font-weight: 700; }
+.tal-traer .aclara { margin: 6px 0 8px; }

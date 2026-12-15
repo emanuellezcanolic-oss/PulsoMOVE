@@ -236,6 +236,65 @@ function talBorrar(req, deps) {
   return talVer(req, deps);
 }
 
+// ---------- Traer los candidatos de la app vieja (una sola vez) ----------
+// La app de reclutamiento guardaba los candidatos en Firebase. Se bajan desde ahí a un archivo y se suben acá.
+// Solo administración, porque trae etapas y puntajes ya puestos, y no se repite a nadie que ya esté cargado.
+
+const TAL_IMPORTA_MAX = 300;                 // por tanda: más que eso no entra en un pedido de Apps Script
+const TAL_ETAPA_VIEJA = { pendiente: 'nuevo', entrevistado: 'entrevista', contratado: 'contratado', descartado: 'descartado' };
+const TAL_SEDE_VIEJA = { 'El Bolsón': 'bolson', 'Lago Puelo': 'puelo', 'Bariloche': 'bariloche', 'Cualquier sede': 'cualquiera' };
+
+// Dos veces el mismo nombre es la misma persona: así una importación repetida no duplica a nadie
+function talClaveNombre(n) {
+  return texto(n).toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function talImportar(req, deps) {
+  const { usuario } = sesion(req, deps);
+  if (!tieneRol(usuario, 'admin')) falla('prohibido');
+  const lista = req.candidatos;
+  if (!Array.isArray(lista) || !lista.length || lista.length > TAL_IMPORTA_MAX) falla('datos_invalidos');
+  const todas = deps.repo.leer('talentos');
+  const yaEstan = {};
+  todas.forEach(f => { if (f.borrado !== '1') yaEstan[talClaveNombre(f.nombre)] = true; });
+  const ahora = new Date(deps.ahora()).toISOString();
+  const hoy = deps.hoy();
+  let importados = 0, salteados = 0, sinNombre = 0;
+  lista.forEach(c => {
+    if (!c || typeof c !== 'object') { salteados++; return; }
+    const nombre = talTxt(c.nombre, 120).replace(/\s+/g, ' ').trim();
+    if (nombre.split(' ').filter(Boolean).length < 2) { sinNombre++; return; }
+    const clave = talClaveNombre(nombre);
+    if (yaEstan[clave]) { salteados++; return; }
+    yaEstan[clave] = true;
+    const etapa = TAL_ETAPAS.indexOf(texto(c.etapa)) >= 0 ? texto(c.etapa) : (TAL_ETAPA_VIEJA[texto(c.etapa)] || 'nuevo');
+    const sede = TAL_SEDES.indexOf(texto(c.sede)) >= 0 ? texto(c.sede) : (TAL_SEDE_VIEJA[texto(c.sede)] || 'cualquiera');
+    const puntaje = Number(c.puntaje);
+    const guardarJson = (v, max) => {
+      if (v == null) return '';
+      const t = JSON.stringify(v);
+      return t.length > max ? '' : t;   // lo que no entra en una celda se deja afuera en vez de romper la importación
+    };
+    const fecha = /^\d{4}-\d{2}-\d{2}$/.test(texto(c.fecha)) ? texto(c.fecha) : hoy;
+    deps.repo.agregar('talentos', {
+      id: 'tal-' + deps.aleatorio(6), ts: ahora, fecha: fecha, nombre: nombre, sede: sede,
+      localidad: talTxt(c.localidad, 80), especialidad: talDeLista(c.especialidad, TAL_ESPECIALIDADES),
+      titulo: talTxt(c.titulo, 120), email: talTxt(c.email, 120), telefono: talTxt(c.telefono, 40),
+      matricula: talTxt(c.matricula, 40), matricula_prov: '', matricula_vence: '',
+      disponible: talDeLista(c.disponible, TAL_DISPONIBLE), pretension: '', origen: talTxt(c.origen, 80),
+      etapa: etapa, etapa_ts: ahora, descarte: talTxt(c.descarte, 300),
+      cv_url: talUrl(c.cv_url), video_url: talUrl(c.video_url), cv_texto: talTxt(c.cv_texto, TAL_MAX_TEXTO),
+      analisis: guardarJson(c.analisis, TAL_MAX_JSON), entrevista: guardarJson(c.entrevista, TAL_MAX_JSON),
+      puntaje: isFinite(puntaje) && puntaje > 0 ? String(Math.max(0, Math.min(100, Math.round(puntaje)))) : '',
+      notas: talTxt(c.notas, 1500), referencias: '',
+      alta_dni: usuario.dni, alta_nombre: usuario.nombre + ' (traído de la app vieja)',
+      actualizado: ahora, act_dni: usuario.dni, act_nombre: usuario.nombre, borrado: '',
+    });
+    importados++;
+  });
+  return Object.assign(talVer(req, deps), { importados: importados, salteados: salteados, sin_nombre: sinNombre });
+}
+
 // ---------- La IA ----------
 // El navegador manda el texto del CV y este servidor llama a Groq con la clave del club (la misma de Entrenamiento).
 // Solo pasan las dos rutas y los campos que usa la pantalla, con tope de tamaño: la clave no sale de acá ni se gasta de un golpe.

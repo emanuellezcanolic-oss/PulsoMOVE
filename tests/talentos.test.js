@@ -174,3 +174,51 @@ test('talentos: se puede ocultar la pestaña a una persona desde el panel de Equ
   assert.equal(ver(d, '20555666').error, 'prohibido');
   assert.equal(ver(d, '20777888').ok, true);   // a los demás no les cambió nada
 });
+
+test('talentos: traer los candidatos de la app vieja (solo admin, sin repetir a nadie)', () => {
+  const d = entorno();
+  const viejos = [
+    { nombre: 'Ana Gómez', sede: 'El Bolsón', especialidad: 'Kinesiólogo', etapa: 'entrevistado', puntaje: 78,
+      cv_texto: 'texto del cv', video_url: VIDEO_URL, fecha: '2026-11-02', localidad: 'El Bolsón',
+      analisis: { perfil: 'Kinesióloga', habilidades: ['Punción seca'] }, entrevista: { respuestas: { tecnica: 4 } } },
+    { nombre: 'Juan Pérez', sede: 'Cualquier sede', especialidad: 'Entrenador', etapa: 'descartado', descarte: 'No le servía el horario' },
+    { nombre: 'Sinapellido', sede: 'Bariloche' },
+  ];
+  // recepción y coordinación no pueden traerlos: viene con etapas y puntajes ya puestos
+  assert.equal(como(d, '20999000', { accion: 'tal_importar', candidatos: viejos }).error, 'prohibido');
+  assert.equal(como(d, '20555666', { accion: 'tal_importar', candidatos: viejos }).error, 'prohibido');
+  const r = como(d, '20111000', { accion: 'tal_importar', candidatos: viejos });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.importados, 2);
+  assert.equal(r.data.sin_nombre, 1);          // el que no tiene apellido no entra
+  const ana = r.data.candidatos.find(c => c.nombre === 'Ana Gómez');
+  assert.equal(ana.sede, 'bolson');            // la sede vieja se traduce
+  assert.equal(ana.etapa, 'entrevista');       // y el estado viejo también
+  assert.equal(ana.puntaje, 78);
+  assert.equal(ana.video_url, VIDEO_URL);
+  assert.equal(ana.fecha, '2026-11-02');       // se respeta la fecha original
+  assert.deepEqual(ana.analisis.habilidades, ['Punción seca']);
+  assert.deepEqual(ana.entrevista.respuestas, { tecnica: 4 });
+  const juan = r.data.candidatos.find(c => c.nombre === 'Juan Pérez');
+  assert.equal(juan.sede, 'cualquiera');
+  assert.equal(juan.etapa, 'descartado');
+  assert.equal(juan.descarte, 'No le servía el horario');
+  // traerlos de nuevo no duplica a nadie
+  const otraVez = como(d, '20111000', { accion: 'tal_importar', candidatos: viejos });
+  assert.equal(otraVez.data.importados, 0);
+  assert.equal(otraVez.data.salteados, 2);
+  assert.equal(otraVez.data.total, 2);
+  // ni aunque cambien las mayúsculas o los espacios
+  assert.equal(como(d, '20111000', { accion: 'tal_importar', candidatos: [{ nombre: '  ANA   GÓMEZ ' }] }).data.importados, 0);
+  assert.equal(como(d, '20111000', { accion: 'tal_importar', candidatos: [] }).error, 'datos_invalidos');
+});
+
+test('talentos: al traerlos, lo que no entra en una celda se deja afuera y no rompe', () => {
+  const d = entorno();
+  const enorme = { perfil: 'x'.repeat(60000) };
+  const r = como(d, '20111000', { accion: 'tal_importar', candidatos: [{ nombre: 'Ana Gómez', analisis: enorme, cv_texto: 'y'.repeat(60000) }] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.importados, 1);
+  assert.equal(r.data.candidatos[0].analisis, null);           // la lectura gigante se deja afuera
+  assert.equal(r.data.candidatos[0].cv_texto.length, 45000);   // el texto del CV se recorta a lo que entra
+});

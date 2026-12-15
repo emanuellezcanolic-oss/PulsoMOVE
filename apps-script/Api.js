@@ -1803,6 +1803,7 @@ const ACCIONES = {
   tal_entrevista: (r, d) => talEntrevista(r, d),
   tal_borrar: (r, d) => talBorrar(r, d),
   tal_ia: (r, d) => talIa(r, d),
+  tal_importar: (r, d) => talImportar(r, d),
   aviso_dueno_responder: (r, d) => avisoDuenoResponder(r, d),
   contacto_extra_socios: contactoExtraSocios,
   cargar_tareas: cargarTareas,
