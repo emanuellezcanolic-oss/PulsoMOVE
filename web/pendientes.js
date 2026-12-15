@@ -29,6 +29,10 @@
     return socios.map(s => Object.assign({}, s, { etiqueta: n[s.nombre] > 1 ? `${s.nombre} (n.° ${s.socio_id})` : s.nombre }));
   }
 
+  // Las mismas categorías que valida el servidor (PS_CATEGORIAS)
+  const CATEGORIAS = [['mensaje', 'Mandarle un mensaje a un socio', 'si'], ['turno', 'Coordinar un turno o una evaluación', 'si'], ['cobro', 'Cobro o renovación', 'si'],
+    ['sede', 'Materiales, limpieza o algo de la sede', 'no'], ['otro', 'Otra cosa', 'opcional']];
+
   function crear(c) {
     const { cliente, E, esc, aviso, falla, dialogo, tiene, recargar } = c;
 
@@ -47,7 +51,7 @@
     // Lo que le pedí a otro: para no perderlo de vista (30/11/2026)
     function pedidosAOtros(lista) {
       const como = p => (p.estado === 'pendiente' ? '⏳ pendiente' : p.estado === 'hecho' ? '✅ hecho el ' + dmy(p.resuelto) : '🚫 no corresponde: ' + p.motivo);
-      return `<ul class="pl-contactos">${lista.map(p => `<li><b>${esc(p.socio_nombre)}</b>${esc(p.que)} <small>→ ${esc(String(p.profe_nombre).split(' ')[0])} · ${esc(como(p))}</small></li>`).join('')}</ul>`;
+      return `<ul class="pl-contactos">${lista.map(p => `<li><b>${esc(p.socio_nombre || p.categoria_nombre)}</b>${esc(p.que)} <small>→ ${esc(String(p.profe_nombre).split(' ')[0])} · ${esc(como(p))}</small></li>`).join('')}</ul>`;
     }
 
     function bloqueProfe(M, hoy) {
@@ -63,7 +67,7 @@
         ${(P.pedidos || []).length ? `<details class="catalogo" open><summary>Lo que pediste a otros (${P.pedidos.length})</summary>${pedidosAOtros(P.pedidos)}</details>` : ''}
         ${hechos.length ? `<details class="catalogo"><summary>Resueltos hoy (${hechos.length})</summary>${hechos.map(p => `<div class="hecha-fila"><span><b>${esc(p.socio_nombre)}</b> · ${p.estado === 'hecho' ? '✅ Hecho' : '🚫 No corresponde: ' + esc(p.motivo)} · “${esc(p.que)}”</span>
           <button class="boton claro" data-accion="pds-deshacer" data-id="${esc(p.id)}">Deshacer</button></div>`).join('')}</details>` : ''}
-        <div class="fila-accion"><button class="boton claro" data-accion="pds-anotar">➕ Anotar un pedido</button>${P.hechos_mes ? `<span class="aclara">Este mes resolviste ${plural(P.hechos_mes, 'pedido', 'pedidos')}.</span>` : ''}</div></section>`;
+        <div class="fila-accion"><button class="boton claro" data-accion="pds-anotar">➕ Anotar un pedido</button><button class="boton claro" data-accion="pds-recepcion">📨 Pedirle algo a recepción</button>${P.hechos_mes ? `<span class="aclara">Este mes resolviste ${plural(P.hechos_mes, 'pedido', 'pedidos')}.</span>` : ''}</div></section>`;
     }
 
     // Panel lateral del profe: quién pidió qué, y anotar uno nuevo sin bajar hasta el final (Emanuel, 26/11/2026)
@@ -71,10 +75,67 @@
       const P = M && M.pendientes_socio;
       if (!P) return '';
       const abiertos = P.abiertos || [];
-      return `<div class="persona pds-lado"><b>📌 Pedidos de socios</b>
+      return `<div class="persona pds-lado"><b>📌 Pedidos</b>
         ${abiertos.length ? `<ul class="pl-contactos">${abiertos.map(p => `<li><b>${esc(p.socio_nombre)}</b>${esc(p.que)}${p.limite ? ` <small>(para el ${esc(dmy(p.limite))})</small>` : ''}</li>`).join('')}</ul>` : '<span class="turno">¿Un socio te pidió algo? Anotalo con su nombre y para cuándo.</span>'}
         ${(P.pedidos || []).length ? `<span class="turno">Pediste a otros:</span>${pedidosAOtros(P.pedidos)}` : ''}
-        <button class="boton verde ancho" data-accion="pds-anotar">➕ Anotar un pedido</button></div>`;
+        <button class="boton verde ancho" data-accion="pds-recepcion">📨 Pedirle algo a recepción</button>
+        <button class="boton claro ancho" data-accion="pds-anotar">➕ Anotar un pedido de un socio</button></div>`;
+    }
+
+    // ---------- Recepción: lo que le pidieron los profes (14/12/2026) ----------
+    function bloqueRecepcion(R) {
+      if (!R || !((R.abiertos || []).length || (R.resueltos_hoy || []).length)) return '';
+      const abiertos = R.abiertos || [], hechos = R.resueltos_hoy || [];
+      const tarjetaRec = p => `<article class="pds-item${p.atrasado ? ' pds-atrasado' : ''}${p.vence_hoy ? ' pds-hoy' : ''}"><div class="pds-cab"><b>Pedido de ${esc(String(p.creado_nombre).split(' ')[0])}</b><span class="aclara">${esc(p.categoria_nombre)} · ${esc(dmy(p.desde))}${p.limite ? ' · para el ' + esc(dmy(p.limite)) : ''}</span></div>
+        ${p.socio_nombre ? `<p class="pds-que"><b>${esc(p.socio_nombre)}</b></p>` : ''}<p class="pds-que">“${esc(p.que)}”</p>
+        <div class="botones"><button class="boton verde" data-accion="pds-hecho" data-id="${esc(p.id)}">✅ Hecho</button>
+          <button class="boton claro" data-accion="pds-no" data-id="${esc(p.id)}">No se pudo</button></div></article>`;
+      return `<section class="grupo pds pds-recepcion"><h2>📨 Pedidos de los profes <span class="cuenta">${abiertos.length || 'al día'}</span></h2>
+        ${abiertos.map(tarjetaRec).join('')}
+        ${hechos.length ? `<details class="catalogo"><summary>Resueltos hoy (${hechos.length})</summary>${hechos.map(p => `<div class="hecha-fila"><span><b>${esc(p.socio_nombre || p.categoria_nombre)}</b> · ${p.estado === 'hecho' ? '✅ Hecho' : '🚫 No se pudo: ' + esc(p.motivo)} · “${esc(p.que)}”</span>
+          <button class="boton claro" data-accion="pds-deshacer" data-id="${esc(p.id)}">Deshacer</button></div>`).join('')}</details>` : ''}</section>`;
+    }
+
+    // ---------- El profe le pide algo a recepción ----------
+    async function dialogoRecepcion() {
+      const d = dialogo(`<h3>📨 Pedirle algo a recepción</h3>
+        <p class="bajada" style="margin:0">Le aparece como tarea, a tu nombre, a la recepción de tu turno. Vos ves cuándo lo hacen.</p>
+        <form class="marca-form" style="border:0;padding:0">
+          <label class="campo">¿Qué tipo de pedido es?<select name="categoria" required><option value="">Elegí una opción</option>${CATEGORIAS.map(x => `<option value="${x[0]}">${esc(x[1])}</option>`).join('')}</select></label>
+          <label class="campo" data-socio hidden>Socio <span class="opcional" data-opcional hidden>(si corresponde)</span><input class="buscador" name="socio" list="socios-pds" autocomplete="off" placeholder="Escribí el nombre"><span class="aclara" data-carga>Cargando los socios…</span></label>
+          <datalist id="socios-pds"></datalist>
+          <label class="campo">¿Qué hay que hacer?<textarea name="que" maxlength="200" required placeholder="Ej.: avisarle que cambia el horario del jueves"></textarea></label>
+          <label class="campo">Para cuándo <span class="opcional">(opcional)</span><input type="date" name="limite" min="${esc(E.hoy || '')}"></label>
+          <div class="botones"><button class="boton verde">Enviar</button><button type="button" class="boton claro" data-cerrar>Cancelar</button></div>
+        </form>`);
+      d.querySelector('[data-cerrar]').onclick = () => d.close();
+      const form = d.querySelector('form');
+      const tipo = () => (CATEGORIAS.find(x => x[0] === form.categoria.value) || [])[2] || 'no';
+      form.categoria.onchange = () => {
+        d.querySelector('[data-socio]').hidden = tipo() === 'no';
+        d.querySelector('[data-opcional]').hidden = tipo() !== 'opcional';
+      };
+      let socios = [];
+      try {
+        socios = conEtiquetas((await cliente.llamar('socio_pendiente_socios', {})).socios);
+        d.querySelector('#socios-pds').innerHTML = socios.map(s => `<option value="${esc(s.etiqueta)}"></option>`).join('');
+        d.querySelector('[data-carga]').textContent = '';
+      } catch (e) { d.querySelector('[data-carga]').textContent = 'No pudimos cargar los socios. Cerrá y probá de nuevo.'; }
+      form.onsubmit = async ev => {
+        ev.preventDefault();
+        const escrito = form.socio.value.trim();
+        const s = tipo() === 'no' ? null : elegirSocio(socios, escrito);
+        if (!s && (tipo() === 'si' || (tipo() === 'opcional' && escrito))) { aviso('Elegí el socio de la lista: escribí su nombre y tocá la sugerencia.', true); return; }
+        if (form.que.value.trim().length < 3) { aviso('Contá en pocas palabras qué hay que hacer.', true); return; }
+        const btn = form.querySelector('button.verde');
+        btn.disabled = true;
+        try {
+          await cliente.llamar('socio_pendiente_anotar', { para: 'recepcion', categoria: form.categoria.value, socio_id: s ? s.socio_id : '', que: form.que.value.trim(), limite: form.limite.value || '' });
+          d.close();
+          if (recargar) await recargar();
+          aviso('📨 Enviado a recepción. Le aparece como tarea hasta que la resuelvan.');
+        } catch (e) { btn.disabled = false; falla(e); }
+      };
     }
 
     // ---------- Coordinación: lo que lleva más de 3 días hábiles ----------
@@ -186,6 +247,7 @@
       const id = el && el.dataset.id;
       try {
         if (a === 'pds-anotar') await dialogoAnotar();
+        else if (a === 'pds-recepcion') await dialogoRecepcion();
         else if (a === 'pds-hecho') { el.disabled = true; await resolver(id, 'hecho'); }
         else if (a === 'pds-deshacer') { el.disabled = true; await resolver(id, 'pendiente'); }
         else if (a === 'pds-no') dialogoNo(id);
@@ -198,7 +260,7 @@
       } catch (e) { if (el) el.disabled = false; falla(e); }
     }
 
-    return { bloqueProfe, bloqueLado, bloqueCoord, dialogoAnotar, accion };
+    return { bloqueProfe, bloqueLado, bloqueRecepcion, bloqueCoord, dialogoAnotar, accion };
   }
 
   raiz.PulsoPendientes = { crear: crear, elegirSocio: elegirSocio, conEtiquetas: conEtiquetas, SEDES: SEDES };

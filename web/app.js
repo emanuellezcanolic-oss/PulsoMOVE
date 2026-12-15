@@ -990,6 +990,7 @@ function bloqueIdeas(D, cuantas) {
     let i = 0;
     // «Lista de espera de hoy» va justo después del bloque que trae el checklist de apertura (la tarea principal); si no hay apertura pendiente, al final
     let esperaPendiente = true;
+    const trasApertura = () => PDS.bloqueRecepcion(E.dia && E.dia.pedidos_profes) + bandaTurnos() + ESP.bandaHoy();
     // el beneficio por avisar va en primer lugar, solo detrás del checklist de apertura
     const avisar = bandaAvisarBeneficio();
     const conApertura = porNivel.some(([, grupos]) => grupos.some(g => /^Apertura/.test(g[0])));
@@ -1017,8 +1018,8 @@ function bloqueIdeas(D, cuantas) {
       ${bloqueAvisosCondicion(E.dia && E.dia.avisos_condicion, 'dia')}
       ${primera ? `<button class="empeza" data-accion="abrir" data-id="${esc(primera.id)}"><b>👉 Empezá por acá</b><span>${esc(primera.socio_nombre)} · ${esc(primera.tipo)}</span></button>` : ''}
       ${conApertura ? '' : avisar}
-      ${porNivel.length ? porNivel.map(([n, grupos]) => `<section class="nivel nivel-${n.n}">${n.titulo ? `<h2 class="nivel-titulo">${n.emoji} ${esc(n.titulo)}<small>${esc(n.ayuda)}</small></h2>` : ''}${grupos.map(g => grupoHtml(g) + conAvisar(g[0])).join('')}</section>` + (listaDespuesDeApertura(n, grupos) ? bandaTurnos() + ESP.bandaHoy() : '')).join('') + (esperaPendiente ? bandaTurnos() + ESP.bandaHoy() : '')
-        : bandaTurnos() + ESP.bandaHoy() + (E.filtro === 'pendientes' ? vacioFelicitaciones() : '<div class="vacio">No hay tareas para mostrar.</div>')}
+      ${porNivel.length ? porNivel.map(([n, grupos]) => `<section class="nivel nivel-${n.n}">${n.titulo ? `<h2 class="nivel-titulo">${n.emoji} ${esc(n.titulo)}<small>${esc(n.ayuda)}</small></h2>` : ''}${grupos.map(g => grupoHtml(g) + conAvisar(g[0])).join('')}</section>` + (listaDespuesDeApertura(n, grupos) ? trasApertura() : '')).join('') + (esperaPendiente ? trasApertura() : '')
+        : trasApertura() + (E.filtro === 'pendientes' ? vacioFelicitaciones() : '<div class="vacio">No hay tareas para mostrar.</div>')}
       ${bloqueEspera(enEspera)}
       ${E.dia && !E.dia.hoy.pendientes && E.filtro === 'pendientes' ? bloqueIdeas(E.dia, 3) : ''}
     </div></div>`;

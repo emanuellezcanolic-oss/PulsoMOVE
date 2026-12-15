@@ -178,3 +178,24 @@ test('un profe puede pedírselo a cualquier profesional, de cualquier sede, y le
   m = mios(d, SOL);
   assert.deepEqual([m.abiertos.length, m.pedidos.length], [1, 0], 'lo que es para uno mismo no figura como pedido a otro');
 });
+
+test('el profe le pide algo a recepción: con categoría, socio solo si corresponde, y lo ve la recepción de su turno', () => {
+  const d = entorno();
+  const TARDE = usuario({ dni: '30100009', nombre: 'Tati Prueba', roles: 'recepcion', sede: 'bolson' });
+  const usuarios = d.repo.leer('usuarios');
+  usuarios.forEach(u => { u.turno = 'manana'; });
+  d.repo.escribir('usuarios', usuarios.concat([Object.assign(TARDE, { turno: 'tarde' })]));
+  const como = (u, accion, datos) => pedir(d, u, Object.assign({ accion }, datos));
+  assert.equal(como(SOL, 'socio_pendiente_anotar', { para: 'recepcion', categoria: 'mensaje', que: 'avisarle' }).ok, false, 'mensaje a un socio pide el socio');
+  assert.equal(como(REC, 'socio_pendiente_anotar', { para: 'recepcion', categoria: 'sede', que: 'trapos' }).ok, false, 'solo profes');
+  assert.ok(como(SOL, 'socio_pendiente_anotar', { para: 'recepcion', categoria: 'sede', que: 'faltan trapos' }).ok);
+  assert.ok(como(SOL, 'socio_pendiente_anotar', { para: 'recepcion', categoria: 'mensaje', socio_id: '1', que: 'avisarle el cambio' }).ok);
+  const lista = u => como(u, 'mi_dia', {}).data.pedidos_profes;
+  assert.equal(lista(REC).abiertos.length, 2);
+  assert.equal(lista(TARDE).abiertos.length, 0, 'es del otro turno');
+  const id = lista(REC).abiertos[0].id;
+  assert.equal(como(TARDE, 'socio_pendiente_resolver', { id, resultado: 'hecho' }).ok, false);
+  assert.ok(como(REC, 'socio_pendiente_resolver', { id, resultado: 'hecho' }).ok);
+  assert.equal(lista(REC).abiertos.length, 1);
+  assert.equal(como(SOL, 'mi_dia', {}).data.pedidos_profes, null);
+});

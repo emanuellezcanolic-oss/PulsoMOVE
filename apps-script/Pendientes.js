@@ -14,6 +14,35 @@ const PS_ESTADOS = ['pendiente', 'hecho', 'no_corresponde'];
 // Si lo que se pidió es un plan, recordar que existe «Plan extra» (así le cuenta a quien lo hizo)
 const PS_ES_PLAN = /\bplan(es|ificaci[oó]n)?\b|\brutina/i;
 
+// Lo que un profe le pide a recepción (Emanuel, 14/12/2026). socio: 'si' (obligatorio) | 'no' | 'opcional'.
+const PS_CATEGORIAS = {
+  mensaje: { nombre: 'Mandarle un mensaje a un socio', socio: 'si' },
+  turno: { nombre: 'Coordinar un turno o una evaluación', socio: 'si' },
+  cobro: { nombre: 'Cobro o renovación', socio: 'si' },
+  sede: { nombre: 'Materiales, limpieza o algo de la sede', socio: 'no' },
+  otro: { nombre: 'Otra cosa', socio: 'opcional' },
+};
+
+const psHayRecepcion = (usuarios, sede, turno) => usuarios.some(u => esVerdad(u.activo) && tieneRol(u, 'recepcion') && u.sede === sede && (!turno || u.turno === turno));
+
+// Le toca a la recepción de la sede que está en el turno del profe (si no hay nadie de ese turno, a toda la sede). Quien cubre hoy a alguien, ve lo de esa persona.
+function psVeRecepcion(u, p, usuarios, hoy) {
+  if (p.para !== 'recepcion' || !tieneRol(u, 'recepcion')) return false;
+  const dia = new Date(hoy + 'T12:00:00Z').getUTCDay();
+  const puestos = [{ sede: u.sede, turno: u.turno }].concat(coberturasRecepcion(usuarios)
+    .filter(c => hoy >= c.desde && hoy <= c.hasta && c.dias[dia] && c.dias[dia].dni === u.dni).map(c => ({ sede: c.sede, turno: c.titular.turno })));
+  return puestos.some(x => x.sede === p.sede && (x.turno === p.turno || !psHayRecepcion(usuarios, p.sede, p.turno)));
+}
+
+// Lo de recepción: lo abierto y lo resuelto hoy. Solo lee.
+function psDeRecepcion(usuario, usuarios, deps, hoy) {
+  const mias = deps.repo.leer('socio_pendientes').filter(p => psVeRecepcion(usuario, p, usuarios, hoy));
+  return {
+    abiertos: mias.filter(p => p.estado === 'pendiente').sort(psOrden).map(p => psVista(p, hoy)),
+    resueltos_hoy: mias.filter(p => p.resuelto_ts && fechaArgentina(p.resuelto_ts) === hoy).map(p => psVista(p, hoy)),
+  };
+}
+
 function psCoordina(u) {
   return tieneRol(u, 'admin') || tieneRol(u, 'coordinador');
 }
@@ -59,7 +88,7 @@ function psVista(p, hoy) {
     limite: p.limite, vence_hoy: !!(p.limite && p.limite <= hoy && p.estado === 'pendiente'), estado: p.estado, motivo: p.motivo, desde: desde,
     dias_habiles: dias, atrasado: p.estado === 'pendiente' && dias > PS_DIAS_AVISO, creado_nombre: p.creado_nombre, creado_rol: p.creado_rol,
     derivado_de_nombre: p.derivado_de_nombre, resuelto: p.resuelto_ts ? fechaArgentina(p.resuelto_ts) : '', resuelto_nombre: p.resuelto_nombre,
-    es_plan: PS_ES_PLAN.test(p.que),
+    es_plan: PS_ES_PLAN.test(p.que), para: p.para || '', categoria: p.categoria || '', categoria_nombre: (PS_CATEGORIAS[p.categoria] || {}).nombre || '',
   };
 }
 
@@ -117,8 +146,26 @@ function socioPendienteAnotar(req, deps) {
   if (que.length < 3 || que.length > PS_QUE_MAX) falla('datos_invalidos');
   const limite = texto(req.limite);
   if (limite && (!fechaIsoValida(limite) || limite < hoy)) falla('datos_invalidos');
-  const s = psSociosDe(usuario, deps).find(x => x.socio_id === texto(req.socio_id));
+  // Pedido de un profe a recepción: con categoría, y el socio solo si corresponde
+  const aRecepcion = texto(req.para) === 'recepcion';
+  const categoria = aRecepcion ? texto(req.categoria) : '';
+  const cat = PS_CATEGORIAS[categoria];
+  if (aRecepcion && (!esProfe(usuario) || !cat)) falla('datos_invalidos');
+  const sinSocio = aRecepcion && (cat.socio === 'no' || (cat.socio === 'opcional' && !texto(req.socio_id)));
+  const s = sinSocio ? { socio_id: '', nombre: '', sede: usuario.sede } : psSociosDe(usuario, deps).find(x => x.socio_id === texto(req.socio_id));
   if (!s) falla('no_existe');
+  if (aRecepcion) {
+    const sede = psHayRecepcion(usuarios, s.sede) ? s.sede : usuario.sede;
+    if (!psHayRecepcion(usuarios, sede)) falla('pendiente_sin_recepcion');
+    const fila = {
+      id: 'ps-' + deps.aleatorio(5), sede: sede, socio_id: s.socio_id, socio_nombre: s.nombre, profe_dni: '', profe_nombre: 'Recepción',
+      que: que, limite: limite, estado: 'pendiente', motivo: '', creado_ts: new Date(deps.ahora()).toISOString(), creado_dni: usuario.dni, creado_nombre: usuario.nombre,
+      creado_rol: 'profe', derivado_de_dni: '', derivado_de_nombre: '', resuelto_ts: '', resuelto_dni: '', resuelto_nombre: '',
+      categoria: categoria, para: 'recepcion', turno: usuario.turno || '',
+    };
+    deps.repo.agregar('socio_pendientes', fila);
+    return { pendiente: psVista(fila, hoy), para_nombre: 'recepción' };
+  }
   const dueno = duenoActualDeSocio(deps, hoy, usuarios, { socio_id: s.socio_id, profe_dni: s.profe_dni, profe: s.profe });
   const duenoU = psProfeActivo(usuarios, dueno.dni);
   let para = null, derivadoDe = null;
@@ -142,7 +189,7 @@ function socioPendienteAnotar(req, deps) {
     id: 'ps-' + deps.aleatorio(5), sede: s.sede, socio_id: s.socio_id, socio_nombre: s.nombre, profe_dni: para.dni, profe_nombre: para.nombre,
     que: que, limite: limite, estado: 'pendiente', motivo: '', creado_ts: ts, creado_dni: usuario.dni, creado_nombre: usuario.nombre,
     creado_rol: esProfe(usuario) ? 'profe' : 'recepcion', derivado_de_dni: derivadoDe ? derivadoDe.dni : '', derivado_de_nombre: derivadoDe ? derivadoDe.nombre : '',
-    resuelto_ts: '', resuelto_dni: '', resuelto_nombre: '',
+    resuelto_ts: '', resuelto_dni: '', resuelto_nombre: '', categoria: '', para: '', turno: '',
   };
   deps.repo.agregar('socio_pendientes', fila);
   const deOtro = !!(duenoU && duenoU.dni !== para.dni);
@@ -152,11 +199,11 @@ function socioPendienteAnotar(req, deps) {
 
 // Hecho / No corresponde (con motivo) / volver a pendiente (deshacer, el mismo día). Lo resuelve el profe que lo tiene, o admin.
 function socioPendienteResolver(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
   const filas = deps.repo.leer('socio_pendientes');
   const p = filas.find(x => x.id === texto(req.id));
   if (!p) falla('no_existe');
-  if (p.profe_dni !== usuario.dni && !tieneRol(usuario, 'admin')) falla('prohibido');
+  if (p.profe_dni !== usuario.dni && !tieneRol(usuario, 'admin') && !psVeRecepcion(usuario, p, usuarios, deps.hoy())) falla('prohibido');
   const resultado = texto(req.resultado);
   if (PS_ESTADOS.indexOf(resultado) < 0) falla('datos_invalidos');
   const hoy = deps.hoy();

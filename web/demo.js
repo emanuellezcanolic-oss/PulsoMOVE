@@ -278,6 +278,7 @@
       ps(2, 'R3', 'Rosa Medina', B, PM, 'Marcarle la planificación de la semana', new Date().toISOString(), { limite: diaHabilDespues(hoy, 2) }),
       ps(3, 'R5', 'Carla Benítez', B, PM, 'Pasarle la rutina para hacer en casa', tsAntes(1), { estado: 'hecho', resuelto_ts: new Date().toISOString(), resuelto_dni: B, resuelto_nombre: PM }),
       ps(4, 'V1', 'Iván Molina', Z, 'Profe Tarde (práctica)', 'Ajustarle un ejercicio que le molesta en la rodilla', tsAntes(6), { creado_dni: T, creado_nombre: 'Tomás (práctica)', creado_rol: 'recepcion' }),
+      ps(5, 'R5', 'Carla Benítez', '', 'Recepción', 'Avisarle que el jueves cambia el horario', new Date().toISOString(), { para: 'recepcion', categoria: 'mensaje', turno: 'manana', creado_dni: B, creado_nombre: PM }),
     ];
     const proximasProfe = [];
     for (let i = 1; i < 8; i++) {

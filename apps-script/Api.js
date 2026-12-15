@@ -1342,6 +1342,7 @@ function miDia(req, deps) {
   const racha = rachaDe(usuario.dni, tareas, hoy);
   const hora = Number(new Date(deps.ahora() - 3 * 3600 * 1000).toISOString().slice(11, 13));
   const ordenadas = pendientes.slice().sort(ordenTareas);
+  const pedidosProfes = tieneRol(usuario, 'recepcion') ? psDeRecepcion(usuario, usuarios, deps, hoy) : null;
   const anterior = (() => {
     for (let i = 1, d = hoy; i < 8; i++) {
       d = sumarDias(d, -1);
@@ -1360,6 +1361,7 @@ function miDia(req, deps) {
   });
   const deMiSede = tareas.filter(t => t.sede === usuario.sede && !esRecordatorio(t.tipo) && !seVerificaEnMove(t.tipo) && t.estado !== 'cerrada');
   return {
+    pedidos_profes: pedidosProfes,
     medallas: medallas, volvieron: Number(valores.reenganches) || 0, prioritarias: pendientes.filter(t => nivelDeTarea(t) === 1).length,
     equipo: { hechas: deMiSede.filter(t => t.estado === 'hecha' && fechaArgentina(t.hecha_en) === hoy).length, faltan: deMiSede.filter(t => t.estado === 'pendiente' && String(t.fecha) <= hoy).length },
     roles: rolesDe(usuario), ocultas: ocultasDe(usuario, deps),

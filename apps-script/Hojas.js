@@ -126,7 +126,8 @@ const COLUMNAS = {
   espera_config: ['clave', 'valor'],
   // Pendientes con socios (Pendientes.js, 25/11/2026): lo que un socio le pidió al profe. estado: pendiente | hecho | no_corresponde.
   socio_pendientes: ['id', 'sede', 'socio_id', 'socio_nombre', 'profe_dni', 'profe_nombre', 'que', 'limite', 'estado', 'motivo', 'creado_ts', 'creado_dni', 'creado_nombre',
-                     'creado_rol', 'derivado_de_dni', 'derivado_de_nombre', 'resuelto_ts', 'resuelto_dni', 'resuelto_nombre'],
+                     'creado_rol', 'derivado_de_dni', 'derivado_de_nombre', 'resuelto_ts', 'resuelto_dni', 'resuelto_nombre',
+                     'categoria', 'para', 'turno'],
   // Liquidación de profes y kinesiología (LiqProfes.js, 25/11/2026). tipo: config (dni '*': valores del mes) | persona (lo de cada profe en el mes) |
   // estado (dni '*': liquidada) | cierre (cuentas congeladas) | reclamo (id) | entreno (id = mes de plan marcado «sí entrenó», con historial). Los valores reales los carga admin; el repositorio no trae ninguno.
   liqpro: ['mes', 'dni', 'tipo', 'id', 'datos', 'actualizado'],
