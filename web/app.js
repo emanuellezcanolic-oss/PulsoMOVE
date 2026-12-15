@@ -225,7 +225,16 @@
   // La organización nueva (Mi día / Operación / Estadísticas / Gestión) es solo para administración: Lucía, Emanuel y Daniel (dueño, sin tareas operativas).
   // Profes, recepción y coordinación de sede siguen como antes (Emanuel, 05/12/2026: "los cambios van a quedar para los admin").
   function pestanasDeRol(roles) {
-    return sumarTalentos(sumarEntrenamiento(roles.indexOf('admin') >= 0 ? pestanasAdmin(roles) : pestanasClasicas(roles), roles), roles);
+    // Talentos va último de los tres: se agrega al final de todo, después de que el informe kinésico se haya puesto en su lugar
+    return sumarTalentos(sumarInformeKine(sumarEntrenamiento(roles.indexOf('admin') >= 0 ? pestanasAdmin(roles) : pestanasClasicas(roles), roles), roles), roles);
+  }
+
+  // Informe kinésico (15/12/2026, web/informe_kine.js): para profes (kinesiología incluida), coordinación y administración. Va junto a Entrenamiento.
+  function sumarInformeKine(p, roles) {
+    if (!IK || !(roles.indexOf('profe') >= 0 || roles.indexOf('coordinador') >= 0 || roles.indexOf('admin') >= 0 || roles.indexOf('supervision') >= 0)) return p;
+    const i = p.findIndex(x => x[0] === 'entre' || x[0] === 'pmes');
+    p.splice(i < 0 ? p.length : i + 1, 0, ['infkine', '🩺 Informe kinésico', 'Mi día']);
+    return p;
   }
 
   // Talentos (15/12/2026): recepción solo carga los CV que le dejan; coordinación, supervisión y administración los trabajan.
@@ -757,6 +766,9 @@ function bloqueIdeas(D, cuantas) {
   // sin la llave, o si el módulo no cargó, PulsoMOVE queda exactamente como estaba. En la copia de prueba está siempre encendido.
   const ENT = ((DEMO || window.PULSO_ENTRENAMIENTO === true) && typeof PulsoEntrenamiento !== 'undefined' && typeof PulsoMotor !== 'undefined')
     ? PulsoEntrenamiento.crear({ cliente, esc, aviso, falla, tiene, recargar: () => render() }) : null;
+  // Informe kinésico: todo se arma en el dispositivo, no toca el servidor. Apagado en producción hasta PULSO_INFORME_KINE = true en config.js.
+  const IK = ((DEMO || window.PULSO_INFORME_KINE === true) && typeof PulsoInformeKine !== 'undefined')
+    ? PulsoInformeKine.crear({ esc, aviso, recargar: () => render(), persona: () => ((cliente.sesion() || {}).nombre || '') }) : null;
   const PDS = PulsoPendientes.crear({ cliente, E, esc, aviso, falla, dialogo: (h, f) => dialogo(h, f), tiene, recargar: () => cargarVista() });
 
   function cargarPedidosMios() {
@@ -4520,6 +4532,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'liq' ? vistaLiquidacion()
       : E.vista === 'tal' && TAL ? TAL.vista()
       : E.vista === 'entre' && ENT ? ENT.vista()
+      : E.vista === 'infkine' && IK ? IK.vista()
       : E.vista === 'liqpro' ? PLP.vista()
       : E.vista === 'resumen' ? vistaResumen()
       : E.vista === 'consultas' ? vistaConsultas()
@@ -5233,6 +5246,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     else if (a.indexOf('pds-') === 0) await PDS.accion(a, el);
     else if (a.indexOf('lp-') === 0) await PLP.accion(a, el);
     else if (ENT && a.indexOf('ent-') === 0) await ENT.accion(a, el);
+    else if (IK && a.indexOf('ik-') === 0) IK.accion(a, el);
     else if (a === 'fichaje') {
       el.disabled = true;
       try {
