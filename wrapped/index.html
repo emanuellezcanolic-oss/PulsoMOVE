@@ -57,10 +57,9 @@
 
   <section id="ingreso">
     <h1>Tu 2026 en MOVE</h1>
-    <p>Ingresá tus datos para ver tu año.</p>
+    <p>Ingresá tu DNI para ver tu año.</p>
     <form id="form" class="caja" autocomplete="off">
       <label class="campo">DNI <input id="dni" type="text" inputmode="numeric" required></label>
-      <label class="campo">Fecha de nacimiento <input id="fnac" type="date" required></label>
       <button type="submit">Ver mi año</button>
       <p id="error" role="alert"></p>
     </form>
@@ -186,11 +185,11 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
   async function ingresar(ev) {
     ev.preventDefault();
     $('error').textContent = 'Buscando tu año…';
-    const r = await llamar('ingresar', { dni: $('dni').value, fnac: $('fnac').value });
+    const r = await llamar('ingresar', { dni: $('dni').value });
     if (!r.ok) { $('error').textContent = r.mensaje; return; }
     token = r.data.token;
     $('error').textContent = '';
-    $('dni').value = ''; $('fnac').value = '';
+    $('dni').value = '';
     if (r.data.consentimiento) await mostrar(); else ver('aviso');
   }
 
@@ -497,7 +496,7 @@ window.WRAPPED_URL='https://script.google.com/macros/s/AKfycbzACFq-WoY5sS1SSyeoS
     if (b.id === 'abrir-panel') await panel({});
     if (b.id === 'cerrar-panel') ver('ingreso');
     if (b.id === 'hacer-qr') qr();
-    if (b.dataset.prueba) { const [dni, fnac] = b.dataset.prueba.split('|'); $('dni').value = dni; $('fnac').value = fnac; }
+    if (b.dataset.prueba) { $('dni').value = b.dataset.prueba.split('|')[0]; }
   });
   $('compartir').addEventListener('change', async e => {
     if (e.target.id === 'mi-foto') {
