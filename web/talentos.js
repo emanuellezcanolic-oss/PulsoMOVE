@@ -163,10 +163,24 @@
     const soloCarga = () => !!(E.tal && E.tal.solo_carga);
     const cargado = () => !!E.tal;
 
+    // La web y el servidor se publican por separado: si la web salió primero, el servidor todavía no conoce las acciones
+    // de Talentos y contesta «datos_invalidos». En vez de un error suelto, la pantalla lo explica.
+    function sinServidor(e) {
+      if (!e || e.codigo !== 'datos_invalidos') return false;
+      E.talSinServidor = true;
+      E.tal = { candidatos: [], mios: [], total: 0, nuevos: 0, solo_carga: !!E.talSoloCarga };
+      return true;
+    }
+
     async function cargar() {
       // Recepción pide solo lo suyo; quien ve todo pide la lista entera. El servidor decide igual, esto es para no pedir de más.
-      E.tal = await cliente.llamar(E.talSoloCarga ? 'tal_mios' : 'tal_ver');
-      if (E.tal && E.tal.solo_carga) E.talSoloCarga = true;
+      try {
+        E.tal = await cliente.llamar(E.talSoloCarga ? 'tal_mios' : 'tal_ver');
+        E.talSinServidor = false;
+        if (E.tal && E.tal.solo_carga) E.talSoloCarga = true;
+      } catch (e) {
+        if (!sinServidor(e)) throw e;
+      }
     }
 
     // La primera vez no se sabe de qué lado está la persona: se prueba la lista y, si está prohibida, se pide lo suyo.
@@ -174,10 +188,17 @@
       try {
         E.tal = await cliente.llamar('tal_ver');
         E.talSoloCarga = false;
+        E.talSinServidor = false;
       } catch (e) {
+        if (sinServidor(e)) return;
         if (e.codigo !== 'prohibido') throw e;
-        E.tal = await cliente.llamar('tal_mios');
-        E.talSoloCarga = true;
+        try {
+          E.tal = await cliente.llamar('tal_mios');
+          E.talSoloCarga = true;
+          E.talSinServidor = false;
+        } catch (e2) {
+          if (!sinServidor(e2)) throw e2;
+        }
       }
     }
 
@@ -264,6 +285,15 @@
     }
 
     function vista() {
+      if (E.talSinServidor) {
+        return `<h1 class="titulo">🧲 Talentos</h1>
+          <div class="vacio" style="margin-top:18px">
+            <p><b>Falta un paso para que esto ande.</b></p>
+            <p>La pantalla ya está, pero el servidor de PulsoMOVE todavía no tiene la parte de Talentos.</p>
+            <p>Avisale a Emanuel: tiene que subir el backend desde su computadora. Mientras tanto, el resto de PulsoMOVE funciona normal.</p>
+            <button class="boton" data-accion="reintentar">Probar de nuevo</button>
+          </div>`;
+      }
       if (!datos()) return '<div class="cargando">Cargando…</div>';
       return soloCarga() ? vistaCarga() : vistaLista();
     }
