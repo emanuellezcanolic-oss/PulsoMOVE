@@ -3570,8 +3570,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     ? `<button class="boton verde" data-accion="beneficio" data-id="${esc(b.id)}" data-estado="aprobada">Autorizar</button><button class="boton claro" data-accion="beneficio" data-id="${esc(b.id)}" data-estado="rechazada">Rechazar</button>`
     : `<button class="boton verde" data-accion="beneficio" data-id="${esc(b.id)}" data-estado="aplicada">Cupón creado en MOVE</button>`}</div></article>`;
     const grupo = (titulo, filas) => filas.length ? `<section class="grupo"><h2>${titulo} <span class="cuenta">${filas.length}</span></h2>${filas.map(fila).join('')}</section>` : '';
-    return grupo('🎁 Reconocimientos para autorizar', lista.filter(b => b.estado === 'pendiente'))
-      + grupo('🎟 Autorizados: falta crear el cupón en MOVE', lista.filter(b => b.estado === 'aprobada'));
+    // Solo los dudosos (pendientes). Los ya autorizados no se muestran más (Emanuel, 15/12/2026).
+    return grupo('🎁 Reconocimientos para autorizar', lista.filter(b => b.estado === 'pendiente'));
   }
 
   // Coberturas y cambios de turno: son eventuales. Lo que se carga acá ajusta solo las horas de la liquidación del mes.
