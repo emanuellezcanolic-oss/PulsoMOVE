@@ -1031,7 +1031,7 @@ function valoresEnApp(dni, mes, tareas, registro, actividad, hoy) {
     mensajes: contactos.length + cuenta('mensaje') + cuenta('encuesta') + cuenta('aviso_turno'), consultas: cuenta('consulta'),
     dias_prueba: cuenta('prueba'), resenas: cuenta('resena'), referidos: cuenta('referido'),
     avisos_turno: cuenta('aviso_turno'), ingresos: cuenta('ingreso_cargado'),      // turnos de evaluación (03/12/2026)
-    tareas_total: suyas.length, tareas_hechas: hechas.length + extras.length, tareas_extra: extras.length, adelantadas: marcas.filter(r => r.adelantada === '1').length,
+    tareas_total: suyas.length, tareas_hechas: hechas.length + extras.length, tareas_extra: extras.length, pedidos_profes: extras.filter(t => String(t.tipo).indexOf('Pedido de profe') >= 0).length, adelantadas: marcas.filter(r => r.adelantada === '1').length,
     audios: marcas.filter(r => r.canal === 'AU').length,
   };
   if (suyas.length) v.tareas_pct = hechas.length / suyas.length;

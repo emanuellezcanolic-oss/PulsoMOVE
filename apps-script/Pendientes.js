@@ -23,6 +23,27 @@ const PS_CATEGORIAS = {
   otro: { nombre: 'Otra cosa', socio: 'opcional' },
 };
 
+// Lo que recepción resuelve cuenta como tarea hecha suya (Emanuel, 14/12/2026). Entra como «Contacto extra»: suma en las hechas
+// (mi mes, puntos, racha, ranking) sin tocar el total ni el % de cumplimiento. «No se pudo» no suma; «Deshacer» la saca.
+const PS_TIPO_HECHO = TIPO_CONTACTO_EXTRA + ' · Pedido de profe';
+
+function psContarEnRecepcion(deps, usuario, p, hoy) {
+  const id = 'pp-' + p.id;
+  const tareas = deps.repo.leer('tareas');
+  const resto = tareas.filter(t => t.id !== id);
+  if (p.estado !== 'hecho' || !tieneRol(usuario, 'recepcion')) {
+    if (resto.length < tareas.length) deps.repo.escribir('tareas', resto);
+    return;
+  }
+  if (resto.length < tareas.length) return;
+  const nombre = (PS_CATEGORIAS[p.categoria] || {}).nombre || '';
+  deps.repo.agregar('tareas', {
+    id: id, fecha: hoy, sede: p.sede, socio_id: 'extra-' + (p.socio_id || 'pedido'), socio_nombre: p.socio_nombre || nombre, profe: p.creado_nombre,
+    tipo: PS_TIPO_HECHO, prioridad: '3', situacion: 'Pedido de ' + String(p.creado_nombre).split(' ')[0] + ': ' + p.que, accion: nombre,
+    ultima_anotacion: '', asignado_dni: usuario.dni, pendiente_desde: hoy, estado: 'hecha', hecha_en: p.resuelto_ts, intro: '',
+  });
+}
+
 const psHayRecepcion = (usuarios, sede, turno) => usuarios.some(u => esVerdad(u.activo) && tieneRol(u, 'recepcion') && u.sede === sede && (!turno || u.turno === turno));
 
 // Le toca a la recepción de la sede que está en el turno del profe (si no hay nadie de ese turno, a toda la sede). Quien cubre hoy a alguien, ve lo de esa persona.
@@ -217,6 +238,7 @@ function socioPendienteResolver(req, deps) {
     Object.assign(p, { estado: resultado, motivo: motivo, resuelto_ts: new Date(deps.ahora()).toISOString(), resuelto_dni: usuario.dni, resuelto_nombre: usuario.nombre });
   }
   deps.repo.escribir('socio_pendientes', filas);
+  if (p.para === 'recepcion') psContarEnRecepcion(deps, usuario, p, hoy);
   return { pendiente: psVista(p, hoy), mios: esProfe(usuario) ? psDeProfe(usuario, deps, hoy) : null };
 }
 

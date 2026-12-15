@@ -592,7 +592,7 @@
   const marcaCobertura = t => (t.cubre ? `<span class="de-cobertura">🔁 ${E.dia && E.dia.cobertura ? 'De ' + esc(E.dia.cobertura.titular) : 'Del reemplazo'}</span>` : '');
   function tarjeta(t, i) {
     if (esContactoExtra(t)) {
-      return `<article class="tarjeta hecha" style="--i:${i}"><div class="cabeza"><span class="socio">${esc(t.socio_nombre)}</span><span class="estado hecha">✓ Contacto extra</span>
+      return `<article class="tarjeta hecha" style="--i:${i}"><div class="cabeza"><span class="socio">${esc(t.socio_nombre)}</span><span class="estado hecha">✓ ${String(t.tipo).indexOf('Pedido de profe') >= 0 ? 'Pedido de profe' : 'Contacto extra'}</span>
         <span class="situacion">${esc(t.situacion)}</span><span class="accion">${esc(t.accion)}</span></div></article>`;
     }
     if (seVerificaEnMove(t.tipo)) return tarjetaVerificada(t, i);
@@ -2789,7 +2789,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
   }
 
   const DETALLE = {
-    tareas_pct: v => v.tareas_total ? `${v.tareas_hechas - (v.tareas_extra || 0)} de ${v.tareas_total}${v.tareas_extra ? ` (+${v.tareas_extra} extra)` : ''}` : '',
+    tareas_pct: v => v.tareas_total ? `${v.tareas_hechas - (v.tareas_extra || 0)} de ${v.tareas_total}${v.tareas_extra ? ` (+${v.tareas_extra} extra${v.pedidos_profes ? `, ${v.pedidos_profes} de profes` : ''})` : ''}` : '',
     apertura_pct: v => v.aperturas ? `${v.aperturas_bien} de ${v.aperturas} días` : '',
     retencion_pct: v => v.retencion_total ? `${v.retencion_logradas} de ${v.retencion_total}` : '',
     promesas_pct: v => v.promesas_total ? `${v.promesas_cumplidas} de ${v.promesas_total}` : '',

@@ -197,5 +197,14 @@ test('el profe le pide algo a recepción: con categoría, socio solo si correspo
   assert.equal(como(TARDE, 'socio_pendiente_resolver', { id, resultado: 'hecho' }).ok, false);
   assert.ok(como(REC, 'socio_pendiente_resolver', { id, resultado: 'hecho' }).ok);
   assert.equal(lista(REC).abiertos.length, 1);
+  // cuenta como tarea hecha de quien lo resolvió, sin sumar al total; «Deshacer» la saca
+  const hechas = () => d.repo.leer('tareas').filter(t => t.asignado_dni === REC.dni && t.estado === 'hecha');
+  assert.equal(hechas().length, 1);
+  const v = L.valoresEnApp(REC.dni, HOY.slice(0, 7), d.repo.leer('tareas'), [], [], HOY);
+  assert.deepEqual([v.tareas_hechas, v.tareas_total, v.pedidos_profes], [1, 0, 1]);
+  assert.ok(como(REC, 'socio_pendiente_resolver', { id, resultado: 'pendiente' }).ok);
+  assert.equal(hechas().length, 0);
+  assert.ok(como(REC, 'socio_pendiente_resolver', { id, resultado: 'no_corresponde', motivo: 'no hay stock' }).ok);
+  assert.equal(hechas().length, 0, 'no se pudo no suma');
   assert.equal(como(SOL, 'mi_dia', {}).data.pedidos_profes, null);
 });
