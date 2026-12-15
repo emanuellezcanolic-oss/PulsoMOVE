@@ -41,6 +41,16 @@ test('el profe ve solo lo suyo: hoy, atrasado y los próximos días', () => {
   assert.equal(r.data.equipo, undefined);
 });
 
+test('orden para cambiar planes: un vencido va antes que uno por vencer aunque se haya usado menos (15/12/2026)', () => {
+  const d = entorno();
+  cargar(d, [
+    tarea(1, { vence: '2026-11-20', vino_plan: '30' }),
+    tarea(2, { tipo: 'Plan vencido', vence: '2026-10-01', vino_plan: '0' }),
+  ]);
+  const r = pedir(d, { accion: 'profe_tareas', token: entrar(d, '20111222') });
+  assert.deepEqual(r.data.mio.hoy.map(t => t.socio_id), ['2', '1']);
+});
+
 test('orden para cambiar planes: nuevo, después el plan más usado, después el que vence antes (06/12/2026)', () => {
   const d = entorno();
   cargar(d, [

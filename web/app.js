@@ -1727,7 +1727,7 @@ function bloqueIdeas(D, cuantas) {
       ${avisoAusencia(M)}
       ${avisoTareasMes(M)}
       ${M.pendientes_socio && M.pendientes_socio.abiertos.length ? PDS.bloqueProfe(M, E.planes.hoy) : ''}
-      <p class="bajada">Primero el socio nuevo; después los planes vencidos de quien ya pagó (antes los que más vino con ese plan) y después lo que está por vencer. El plan se cambia todos los meses.</p>
+      <p class="bajada">Primero el socio nuevo, después los planes vencidos y después lo que está por vencer (en cada grupo, antes los que más vino con ese plan). Al repartir los días, los vencidos de quien ya pagó van adelante. El plan se cambia todos los meses.</p>
       ${bandaConcentrado(M)}
       ${nuevos.length ? `<section class="grupo"><h2>🆕 Plan nuevo, hoy <span class="cuenta">${nuevos.length}</span></h2>${nuevos.map(t => tarjetaPlan(t, i++, true)).join('')}</section>` : ''}
       ${resto.length ? `<section class="grupo"><h2>Para renovar hoy <span class="cuenta">${resto.length}</span></h2>${resto.map(t => tarjetaPlan(t, i++, true)).join('')}</section>`

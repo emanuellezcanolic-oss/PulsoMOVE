@@ -123,12 +123,14 @@ function numeroProfe(v) {
 }
 
 // Orden para cambiar planes (Emanuel, 06/12/2026): el plan se cambia todos los meses.
-//   1º el socio nuevo · 2º el plan que más veces se hizo desde que se armó (más viejo y más usado) · 3º el que vence antes · 4º el tipo de tarea y el día
+//   1º el socio nuevo · 2º los vencidos o sin plan (Emanuel, 15/12/2026) · dentro de cada grupo: el plan que más veces se
+//   hizo desde que se armó (más viejo y más usado), el que vence antes, el tipo de tarea y el día
 function ordenProfe(a, b) {
   const nuevo = t => (t.tipo === 'Plan nuevo' ? 0 : 1);
+  const alDia = t => (ORDEN_TIPO_PROFE[t.tipo] >= ORDEN_TIPO_PROFE['Renovar plan'] ? 1 : 0);
   const usos = t => Number(t.vino_plan) || 0;
   const vence = t => String(t.vence || '9999-12-31');
-  return (nuevo(a) - nuevo(b)) || (usos(b) - usos(a)) || (vence(a) < vence(b) ? -1 : vence(a) > vence(b) ? 1 : 0)
+  return (nuevo(a) - nuevo(b)) || (alDia(a) - alDia(b)) || (usos(b) - usos(a)) || (vence(a) < vence(b) ? -1 : vence(a) > vence(b) ? 1 : 0)
     || (ORDEN_TIPO_PROFE[a.tipo] - ORDEN_TIPO_PROFE[b.tipo]) || (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
 }
 
