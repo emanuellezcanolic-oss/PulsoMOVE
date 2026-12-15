@@ -50,8 +50,8 @@
 
     // Lo que le pedí a otro: para no perderlo de vista (30/11/2026)
     function pedidosAOtros(lista) {
-      const como = p => (p.estado === 'pendiente' ? '⏳ pendiente' : p.estado === 'hecho' ? '✅ hecho el ' + dmy(p.resuelto) : '🚫 no corresponde: ' + p.motivo);
-      return `<ul class="pl-contactos">${lista.map(p => `<li><b>${esc(p.socio_nombre || p.categoria_nombre)}</b>${esc(p.que)} <small>→ ${esc(String(p.profe_nombre).split(' ')[0])} · ${esc(como(p))}</small></li>`).join('')}</ul>`;
+      const como = p => (p.estado === 'pendiente' ? '⏳ pendiente' : p.estado === 'hecho' ? '✅ hecho el ' + dmy(p.resuelto) : (p.para === 'recepcion' ? '🚫 no se pudo: ' : '🚫 no corresponde: ') + p.motivo);
+      return `<ul class="pl-contactos">${lista.map(p => `<li><b>${esc(p.socio_nombre || p.categoria_nombre)}</b> ${esc(p.que)} <small>→ ${esc(String(p.profe_nombre).split(' ')[0])} · ${esc(como(p))}</small></li>`).join('')}</ul>`;
     }
 
     function bloqueProfe(M, hoy) {
@@ -76,7 +76,7 @@
       if (!P) return '';
       const abiertos = P.abiertos || [];
       return `<div class="persona pds-lado"><b>📌 Pedidos</b>
-        ${abiertos.length ? `<ul class="pl-contactos">${abiertos.map(p => `<li><b>${esc(p.socio_nombre)}</b>${esc(p.que)}${p.limite ? ` <small>(para el ${esc(dmy(p.limite))})</small>` : ''}</li>`).join('')}</ul>` : '<span class="turno">¿Un socio te pidió algo? Anotalo con su nombre y para cuándo.</span>'}
+        ${abiertos.length ? `<ul class="pl-contactos">${abiertos.map(p => `<li><b>${esc(p.socio_nombre)}</b> ${esc(p.que)}${p.limite ? ` <small>(para el ${esc(dmy(p.limite))})</small>` : ''}</li>`).join('')}</ul>` : '<span class="turno">¿Un socio te pidió algo? Anotalo con su nombre y para cuándo.</span>'}
         ${(P.pedidos || []).length ? `<span class="turno">Pediste a otros:</span>${pedidosAOtros(P.pedidos)}` : ''}
         <button class="boton verde ancho" data-accion="pds-recepcion">📨 Pedirle algo a recepción</button>
         <button class="boton claro ancho" data-accion="pds-anotar">➕ Anotar un pedido de un socio</button></div>`;
@@ -141,10 +141,10 @@
     // ---------- Coordinación: lo que lleva más de 3 días hábiles ----------
     function bloqueCoord(lista) {
       if (!lista || !lista.length) return '';
-      return `<section class="grupo pds pds-coord"><h2>📌 Pedidos de socios esperando <span class="cuenta">${lista.length}</span></h2>
-        <p class="intro-grupo">Estos pedidos llevan más de 3 días hábiles sin resolver. Quizás el profe está a full: un recordatorio amable o una mano suele alcanzar.</p>
-        <div class="envoltura-tabla"><table class="tabla compacta"><thead><tr><th>Profe</th><th>Socio</th><th>Qué pidió</th><th>Desde</th><th>Días hábiles</th><th>Lo anotó</th></tr></thead><tbody>
-        ${lista.map(p => `<tr><td>${esc(p.profe_nombre)}</td><td>${esc(p.socio_nombre)}</td><td>${esc(p.que)}${p.limite ? ` <small>(para el ${esc(dmy(p.limite))})</small>` : ''}</td><td>${esc(dmy(p.desde))}</td><td class="num"><b>${p.dias_habiles}</b></td><td>${esc(p.creado_nombre)}</td></tr>`).join('')}
+      return `<section class="grupo pds pds-coord"><h2>📌 Pedidos esperando <span class="cuenta">${lista.length}</span></h2>
+        <p class="intro-grupo">Estos pedidos llevan más de 3 días hábiles sin resolver. Quizás a quien le toca está a full: un recordatorio amable o una mano suele alcanzar.</p>
+        <div class="envoltura-tabla"><table class="tabla compacta"><thead><tr><th>Le toca a</th><th>Socio</th><th>Qué pidió</th><th>Desde</th><th>Días hábiles</th><th>Lo anotó</th></tr></thead><tbody>
+        ${lista.map(p => `<tr><td>${esc(p.profe_nombre)}</td><td>${esc(p.socio_nombre || p.categoria_nombre)}</td><td>${esc(p.que)}${p.limite ? ` <small>(para el ${esc(dmy(p.limite))})</small>` : ''}</td><td>${esc(dmy(p.desde))}</td><td class="num"><b>${p.dias_habiles}</b></td><td>${esc(p.creado_nombre)}</td></tr>`).join('')}
         </tbody></table></div></section>`;
     }
 
@@ -222,10 +222,10 @@
       };
     }
 
-    function dialogoNo(id) {
-      const d = dialogo(`<form class="marca-form" style="border:0;padding:0"><h3 class="sin-mayus">🚫 No corresponde</h3>
-        <p class="bajada" style="margin:0">Contanos en pocas palabras por qué, así queda claro para el socio y para coordinación.</p>
-        <label class="campo">Motivo<textarea name="motivo" maxlength="200" required placeholder="Ej.: ya lo resolvió recepción, el socio cambió de idea…"></textarea></label>
+    function dialogoNo(id, deRecepcion) {
+      const d = dialogo(`<form class="marca-form" style="border:0;padding:0"><h3 class="sin-mayus">🚫 ${deRecepcion ? 'No se pudo' : 'No corresponde'}</h3>
+        <p class="bajada" style="margin:0">Contanos en pocas palabras por qué, así queda claro para ${deRecepcion ? 'el profe' : 'el socio'} y para coordinación.</p>
+        <label class="campo">Motivo<textarea name="motivo" maxlength="200" required placeholder="${deRecepcion ? 'Ej.: no contesta, no hay stock…' : 'Ej.: ya lo resolvió recepción, el socio cambió de idea…'}"></textarea></label>
         <div class="botones"><button class="boton verde">Guardar</button><button type="button" class="boton claro" data-cerrar>Cancelar</button></div></form>`);
       d.querySelector('[data-cerrar]').onclick = () => d.close();
       const form = d.querySelector('form');
@@ -250,7 +250,7 @@
         else if (a === 'pds-recepcion') await dialogoRecepcion();
         else if (a === 'pds-hecho') { el.disabled = true; await resolver(id, 'hecho'); }
         else if (a === 'pds-deshacer') { el.disabled = true; await resolver(id, 'pendiente'); }
-        else if (a === 'pds-no') dialogoNo(id);
+        else if (a === 'pds-no') dialogoNo(id, !!(el.closest && el.closest('.pds-recepcion')));
         else if (a === 'pds-derivar') {
           el.disabled = true;
           const r = await cliente.llamar('socio_pendiente_derivar', { id: id });
