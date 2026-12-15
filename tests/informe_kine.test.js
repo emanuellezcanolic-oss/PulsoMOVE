@@ -163,3 +163,49 @@ test('carga: si la última salida quedó más de una semana antes de la evaluaci
   assert.ok(html.includes('2 al 8/12'));
   assert.ok(!html.includes('9 al 15/12'));
 });
+
+const TS = require('../web/informe_kine_tests.js');
+
+test('pruebas por zona: están las 9 zonas y cada prueba trae su referencia', () => {
+  assert.deepStrictEqual(Object.keys(TS), ['hombro', 'codo', 'cervical', 'lumbar', 'cadera', 'rodilla', 'tobillo', 'mano', 'pie']);
+  const tests = z => TS[z].secs.reduce((a, s) => a + s.items.filter(i => i.k === 'test').length, 0);
+  Object.keys(TS).forEach(z => assert.ok(tests(z) >= 10, z + ' tiene ' + tests(z)));
+  const total = Object.keys(TS).reduce((a, z) => a + tests(z), 0);
+  assert.ok(total >= 200, 'total ' + total);
+  const lachman = TS.rodilla.secs.find(s => s.etq === 'LCA').items.find(i => /Lachman/.test(i.n));
+  assert.match(lachman.s, /Sn 0\.85/);
+});
+
+test('pruebas por zona: solo salen en el informe las que se marcaron, con sus lados', () => {
+  const f = base();
+  const sec = TS.rodilla.secs.find(s => s.etq === 'LCA'), lach = sec.items.find(i => /Lachman/.test(i.n)), cajon = sec.items.find(i => /Cajón anterior/.test(i.n));
+  f.res[K.claveRes('rodilla', 'LCA', lach.n)] = { d: 'pos', i: 'neg', c: {} };
+  f.res[K.claveRes('rodilla', 'LCA', cajon.n)] = { d: '', i: '', c: {} };    // sin marcar: no sale
+  const { html } = K.htmlInforme(f, {});
+  assert.ok(html.includes('Pruebas de rodilla'));
+  assert.ok(html.includes('Lachman'));
+  assert.ok(!html.includes('Cajón anterior'));
+  assert.ok(html.includes('positivo') && html.includes('negativo'));
+  assert.ok(html.includes('Sn 0.85'));
+  assert.ok(!html.includes('Pruebas de hombro'));
+});
+
+test('pruebas por zona: campos, ROM y escalas; lo escrito va escapado', () => {
+  const f = base();
+  const rom = TS.cadera.secs.find(s => s.etq === 'ROM').items[0];
+  f.res[K.claveRes('cadera', 'ROM', rom.n)] = { c: { 0: '110', 1: '<b>3</b>' } };
+  const esc1 = TS.codo.secs.find(s => s.etq === 'Escalas').items[0];
+  f.res[K.claveRes('codo', 'Escalas', esc1.n)] = { v: '45/100' };
+  const { html } = K.htmlInforme(f, {});
+  assert.ok(html.includes('Pruebas de cadera') && html.includes('110'));
+  assert.ok(!html.includes('<b>3</b>') && html.includes('&lt;b&gt;3&lt;/b&gt;'));
+  assert.ok(html.includes('45/100'));
+});
+
+test('pruebas por zona: los emojis de las planillas no pasan al informe impreso', () => {
+  const f = base();
+  const sec = TS.rodilla.secs.find(s => s.etq === 'LCA'), lach = sec.items.find(i => /Lachman/.test(i.n));
+  assert.ok(/\p{Extended_Pictographic}/u.test(lach.n));
+  f.res[K.claveRes('rodilla', 'LCA', lach.n)] = { d: 'pos', i: '', c: {} };
+  assert.ok(!/\p{Extended_Pictographic}/u.test(K.htmlInforme(f, {}).html));
+});

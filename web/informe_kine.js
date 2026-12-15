@@ -8,6 +8,7 @@
 // La parte de cuentas (asimetrías, carga, geometría de las fotos) es pura y se prueba con Node; la pantalla vive en crear().
 (function (raiz) {
   const EV = (typeof module !== 'undefined' && module.exports) ? require('./informe_kine_evidencia.js') : raiz.PulsoKineEvidencia;
+  const TS = (typeof module !== 'undefined' && module.exports) ? require('./informe_kine_tests.js') : raiz.PulsoKineTests;
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   // Criterios operativos de cribado de MOVE para leer las fotos (no son umbrales diagnósticos).
   const CRIT = { visibilidadMin: 0.5, profundidadProfunda: 0.15, profundidadParcial: -0.40, troncoInclinado: 20, valgoUmbral: 5 };
@@ -215,6 +216,64 @@
     return m.colapso.length ? '**Frente.** Rodilla ' + m.colapso.join(' y ') + ' por dentro de la línea del pie.' : '**Frente.** Rodillas sobre la línea de los pies, sin colapso hacia adentro.';
   }
 
+  // ---------- Pruebas por zona (catálogo de las planillas de MoveMetrics) ----------
+
+  const claveRes = (z, etq, n) => z + '|' + etq + '|' + n;
+  const vacioRes = v => !v || (!v.d && !v.i && !Object.keys(v.c || {}).some(k => String(v.c[k]).trim() && v.c[k] !== false) && !String(v.v || '').trim());
+  const ESTADO = { pos: ['positivo', 'rojo'], neg: ['negativo', 'verde'] };
+
+  // Devuelve [{zona, secciones: [{etq, tests, campos, escalas}]}] con solo lo que se cargó
+  function resultadosZonas(res) {
+    res = res || {};
+    const out = [];
+    Object.keys(TS).forEach(z => {
+      const secs = [];
+      TS[z].secs.forEach(sec => {
+        const tests = [], campos = [], escalas = [];
+        sec.items.forEach(it => {
+          const v = res[claveRes(z, sec.etq, it.n)];
+          if (vacioRes(v)) return;
+          if (sec.k === 'escalas') { if (String(v.v || '').trim()) escalas.push({ n: it.n, v: String(v.v).trim() }); return; }
+          const extra = (it.c || []).map((c, i) => [c.l, v.c ? v.c[i] : '', c.t]).filter(x => String(x[1] == null ? '' : x[1]).trim() && x[1] !== false);
+          if (it.k === 'test') { if (v.d || v.i || extra.length) tests.push({ n: it.n, s: it.s, r: it.r, d: v.d, i: v.i, extra: extra }); }
+          else if (extra.length) campos.push({ n: it.n, s: it.s, extra: extra });
+        });
+        if (tests.length || campos.length || escalas.length) secs.push({ etq: sec.etq, tests, campos, escalas });
+      });
+      if (secs.length) out.push({ zona: TS[z].n, secciones: secs });
+    });
+    return out;
+  }
+
+  const sinEmoji = t => String(t || '').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\u2B50\uFE0F]/gu, '').replace(/\s+/g, ' ').trim();
+  const valorExtra = x => (x[1] === true ? 'sí' : esc(x[1]));
+
+  function htmlZonas(res) {
+    let h = '';
+    resultadosZonas(res).forEach(z => {
+      h += '<div class="sec">' + cabeza('Examen kinésico · ' + z.zona, 'Pruebas de ' + z.zona.toLowerCase());
+      z.secciones.forEach(sec => {
+        if (sec.tests.length) {
+          h += '<h3 class="t2 titulo">' + esc(sec.etq) + '</h3><table class="tb"><thead><tr><th>Prueba</th><th style="width:15%">Derecha</th><th style="width:15%">Izquierda</th><th>Referencia</th></tr></thead><tbody>' +
+            sec.tests.map(t => {
+              const cel = k => (t[k] ? pill(ESTADO[t[k]][0], ESTADO[t[k]][1]) : '—');
+              const ex = t.extra.length ? '<div style="color:#566059;font-size:6.6pt;margin-top:2pt">' + t.extra.map(x => esc(x[0]) + ': ' + valorExtra(x)).join(' · ') + '</div>' : '';
+              return '<tr><td>' + esc(sinEmoji(t.n)) + ex + '</td><td>' + cel('d') + '</td><td>' + cel('i') + '</td><td style="color:#566059;font-size:6.8pt">' + esc(sinEmoji([t.s, t.r].filter(Boolean).join(' — '))) + '</td></tr>';
+            }).join('') + '</tbody></table>';
+        }
+        if (sec.campos.length) {
+          h += '<h3 class="t2 titulo">' + esc(sec.etq) + '</h3><table class="tb"><thead><tr><th style="width:30%">Medición</th><th>Dato</th></tr></thead><tbody>' +
+            sec.campos.map(c => '<tr><td>' + esc(sinEmoji(c.n)) + (c.s ? '<div style="color:#566059;font-size:6.6pt">' + esc(sinEmoji(c.s)) + '</div>' : '') + '</td><td>' + c.extra.map(x => '<span style="margin-right:8pt"><span style="color:#566059">' + esc(x[0]) + ':</span> <b>' + valorExtra(x) + '</b></span>').join('') + '</td></tr>').join('') + '</tbody></table>';
+        }
+        if (sec.escalas.length) {
+          h += '<h3 class="t2 titulo">Escalas</h3><table class="tb"><thead><tr><th>Escala</th><th class="num">Puntaje</th></tr></thead><tbody>' + sec.escalas.map(e => '<tr><td>' + esc(e.n) + '</td><td class="res">' + esc(e.v) + '</td></tr>').join('') + '</tbody></table>';
+        }
+      });
+      h += '</div>';
+    });
+    return h;
+  }
+
   // ---------- Informe (HTML) ----------
 
   const LOGO = '<svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 377.519"><g fill="#1e1e1b"><path transform="matrix(1,0,0,-1,162.5839,306.2398)" d="M0 0-29.815-47.207H-133.021C-136.217-47.207-138.159-43.686-136.455-40.984L66.13 280.274C67.723 282.802 71.409 282.799 72.999 280.269L124.229 198.767 95.657 151.56 68.326 193.798-52.176 1.242Z"/><path transform="matrix(1,0,0,-1,437.416,306.2398)" d="M0 0 29.815-47.207H133.021C136.217-47.207 138.159-43.686 136.455-40.984L-66.13 280.274C-67.723 282.802-71.409 282.799-72.999 280.269L-124.229 198.767-95.657 151.56-68.326 193.798 52.176 1.242Z"/><path transform="matrix(1,0,0,-1,300.3007,215.62941)" d="M0 0 57.838-92.956H-58.742ZM-2.807 81.566-141.444-137.818H140.557L4.07 81.542C2.488 84.084-1.207 84.097-2.807 81.566"/></g></svg>';
@@ -317,6 +376,9 @@
       if (String(f.pruebasNota || '').trim()) partes.push(f.pruebasNota.trim());
       h += '<div class="sec">' + cabeza(f.pruebasEtq, f.pruebasTit || 'Pruebas y dolor') + '<table class="tb"><thead><tr><th>Prueba</th><th class="num">Resultado</th><th>Lectura</th></tr></thead><tbody>' + filas + '</tbody></table>' + nota(partes.join(' ')) + '</div>';
     }
+
+    // Pruebas por zona (planillas)
+    h += htmlZonas(f.res);
 
     // Movilidad
     const mov = (f.movilidad || []).filter(x => String(x.nombre || '').trim());
@@ -450,6 +512,24 @@
 .ik-foto .ik-meta{font-size:12.5px;color:var(--gris);margin:6px 0}
 .ik-barra{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
 .ik-hoja{background:#fff;color:#111312;border:1px solid var(--linea);border-radius:6px;padding:18px 20px;margin:12px 0;max-width:794px;overflow-x:auto}
+.ik-zonas{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.ik-zonas button{padding:7px 12px;border-radius:99px;border:1.5px solid var(--linea);background:var(--hoja);color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.ik-zonas button.on{background:var(--verde-claro);border-color:var(--verde);color:var(--verde-texto);font-weight:700}
+.ik-zonas button i{font-style:normal;font-size:11px;opacity:.75;margin-left:4px}
+.ik-test{border:1px solid var(--linea);border-radius:var(--radio);padding:10px 12px;margin:8px 0;background:var(--hoja)}
+.ik-test.hecho{border-color:var(--verde)}
+.ik-test h4{margin:0;font:700 13.5px var(--texto)}
+.ik-test .ik-sub{font-size:12px;color:var(--gris);margin:2px 0 6px}
+.ik-lados{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ik-lado b{font-size:11px;letter-spacing:.05em;color:var(--gris)}
+.ik-pn{display:flex;gap:6px;margin:4px 0}
+.ik-pn button{flex:1;padding:7px 4px;border-radius:8px;border:1.5px solid var(--linea);background:var(--hoja);color:inherit;font:inherit;font-size:12.5px;cursor:pointer}
+.ik-pn button.on-pos{background:var(--rojo-claro);border-color:var(--rojo);color:var(--rojo);font-weight:700}
+.ik-pn button.on-neg{background:var(--verde-claro);border-color:var(--verde);color:var(--verde-texto);font-weight:700}
+.ik-extra{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:6px}
+.ik-extra label{font-size:12px}
+.ik-extra label.chk{display:flex;gap:8px;align-items:flex-start;font-weight:400}
+.ik-extra label.chk input{width:auto;margin-top:3px}
 .ik-pie{position:sticky;bottom:0;background:var(--papel);padding:10px 0;margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--linea)}
 `;
 
@@ -471,7 +551,8 @@
       nombre: '', edad: '', fecha: hoyIso(), region: '', evalua: persona || '',
       antecedentes: [{ aspecto: 'Contexto', dato: '' }, { aspecto: 'Síntoma', dato: '' }, { aspecto: 'Momento de la evaluación', dato: '' }, { aspecto: 'Diagnóstico kinésico', dato: '' }],
       resumen: [''],
-      pruebasEtq: 'Examen kinésico', pruebasTit: 'Pruebas y dolor', pruebas: [FILAS_VACIAS.pruebas()], pruebasNota: '', evPruebas: false,
+      res: {},
+      pruebasEtq: 'Examen kinésico', pruebasTit: 'Otras pruebas', pruebas: [FILAS_VACIAS.pruebas()], pruebasNota: '', evPruebas: false,
       movTit: 'Rango de movimiento y asimetrías', movilidad: [FILAS_VACIAS.movilidad()], movNota: '',
       fotosTit: 'Sentadilla', hallazgos: [],
       cargaTxt: '', cargaDestacar: '', cargaEvid: true, evCarga: false,
@@ -483,7 +564,7 @@
     const doc = raiz.document;
     const CLAVE = 'pulso_ik_borrador';
     const persona = () => (c.persona ? c.persona() : '') || '';
-    const S = { v: 'form', f: null, fotos: { perfil: null, frente: null, extra: [] }, msg: '', leyendo: '', errores: [] };
+    const S = { v: 'form', zona: '', sec: 0, f: null, fotos: { perfil: null, frente: null, extra: [] }, msg: '', leyendo: '', errores: [] };
     let pose = null, reloj = null;
 
     try { const g = raiz.sessionStorage && raiz.sessionStorage.getItem(CLAVE); if (g) S.f = Object.assign(borradorVacio(persona()), JSON.parse(g)); } catch (e) { S.f = null; }
@@ -613,7 +694,7 @@
     }
 
     function cajaPruebas(f) {
-      return '<div class="ik-caja"><h2>3. Pruebas</h2><div class="ik-grid"><label>Rótulo de la sección' + inp('pruebasEtq', f.pruebasEtq, 'maxlength="60"') + '</label><label>Título' + inp('pruebasTit', f.pruebasTit, 'maxlength="60"') + '</label></div>' +
+      return '<div class="ik-caja"><h2>5. Otras pruebas</h2><div class="ik-grid"><label>Rótulo de la sección' + inp('pruebasEtq', f.pruebasEtq, 'maxlength="60"') + '</label><label>Título' + inp('pruebasTit', f.pruebasTit, 'maxlength="60"') + '</label></div>' +
         '<p class="ik-aclara">Si el resultado es «positivo» o «negativo», la lectura y el color se completan solos.</p>' +
         f.pruebas.map((x, i) => '<div class="ik-fila"><div class="ik-campos"><label>Prueba' + inp('pruebas.' + i + '.prueba', x.prueba, 'maxlength="120"') + '</label><label>Resultado' + inp('pruebas.' + i + '.resultado', x.resultado, 'maxlength="40" list="ik-res"') + '</label><label>Lectura (opcional)' + inp('pruebas.' + i + '.lectura', x.lectura, 'maxlength="60"') + '</label><label>Color' + sel('pruebas.' + i + '.tono', x.tono || '', TONOS) + '</label></div>' + quitar('pruebas', i) + '</div>').join('') +
         '<datalist id="ik-res"><option value="positivo"><option value="negativo"></datalist>' +
@@ -622,8 +703,43 @@
         '<div class="ik-checks">' + evidencia('nota_pruebas', 'ev', f.evPruebas ? ['cintilla_diagnostico'] : [], 'data-ik-ev-pruebas') + '</div></div>';
     }
 
+    const nHechos = (z) => { let n = 0; const res = S.f.res || {}; TS[z].secs.forEach(sec => sec.items.forEach(it => { if (!vacioRes(res[claveRes(z, sec.etq, it.n)])) n++; })); return n; };
+
+    function controlHtml(key, c, i, v) {
+      const val = v && v.c ? v.c[i] : '';
+      const at = 'data-ikr="' + esc(key) + '" data-ikc="' + i + '" data-ikt="' + c.t + '"';
+      if (c.t === 'chk') return '<label class="chk"><input type="checkbox" ' + at + (val === true ? ' checked' : '') + '><span>' + esc(c.l) + '</span></label>';
+      if (c.t === 'sel') return '<label>' + esc(c.l) + '<select ' + at + '>' + (c.o || []).map(o => '<option value="' + esc(o) + '"' + (o === val ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select></label>';
+      return '<label>' + esc(c.l) + '<input ' + at + ' value="' + esc(val) + '"' + (c.t === 'num' ? ' inputmode="decimal" maxlength="8"' : ' maxlength="200"') + '></label>';
+    }
+
+    function itemZona(z, sec, it) {
+      const key = claveRes(z, sec.etq, it.n);
+      const v = (S.f.res || {})[key] || {};
+      const hecho = !vacioRes(v);
+      const cab = '<h4>' + esc(it.n) + '</h4>' + ((it.s || it.r) ? '<div class="ik-sub">' + esc([it.s, it.r].filter(Boolean).join(' — ')) + '</div>' : '');
+      if (sec.k === 'escalas') return '<div class="ik-test' + (hecho ? ' hecho' : '') + '">' + cab + '<label>Puntaje / resultado<input data-ikr="' + esc(key) + '" data-ikt="esc" value="' + esc(v.v || '') + '" maxlength="60"></label></div>';
+      const extra = (it.c || []).length ? '<div class="ik-extra">' + it.c.map((c, i) => controlHtml(key, c, i, v)).join('') + '</div>' : '';
+      if (it.k === 'test') {
+        const lado = (k, t) => '<div class="ik-lado"><b>' + t + '</b><div class="ik-pn" data-pn="' + esc(key) + '|' + k + '"><button type="button" data-accion="ik-res" data-key="' + esc(key) + '" data-lado="' + k + '" data-v="pos" class="' + (v[k] === 'pos' ? 'on-pos' : '') + '">+ POS</button><button type="button" data-accion="ik-res" data-key="' + esc(key) + '" data-lado="' + k + '" data-v="neg" class="' + (v[k] === 'neg' ? 'on-neg' : '') + '">– NEG</button></div></div>';
+        return '<div class="ik-test' + (hecho ? ' hecho' : '') + '" id="ikt-' + esc(key) + '">' + cab + '<div class="ik-lados">' + lado('d', 'DERECHA / BILATERAL') + lado('i', 'IZQUIERDA') + '</div>' + extra + '</div>';
+      }
+      return '<div class="ik-test' + (hecho ? ' hecho' : '') + '">' + cab + extra + '</div>';
+    }
+
+    function cajaZonas(f) {
+      const zs = Object.keys(TS);
+      const botones = '<div class="ik-zonas">' + zs.map(z => '<button type="button" data-accion="ik-zona" data-z="' + z + '" class="' + (S.zona === z ? 'on' : '') + '">' + TS[z].n + (nHechos(z) ? '<i>' + nHechos(z) + '</i>' : '') + '</button>').join('') + '</div>';
+      let cuerpo = '<p class="ik-aclara">Elegí la zona: están las pruebas de cada planilla, con su sensibilidad/especificidad y cita. Marcá solo las que hiciste: lo que no marques no aparece en el informe.</p>';
+      if (S.zona && TS[S.zona]) {
+        const Z = TS[S.zona], sec = Z.secs[Math.min(S.sec, Z.secs.length - 1)];
+        cuerpo += '<div class="ik-zonas">' + Z.secs.map((x, i) => '<button type="button" data-accion="ik-sec" data-i="' + i + '" class="' + (x === sec ? 'on' : '') + '">' + esc(x.etq) + '</button>').join('') + '</div>' + sec.items.map(it => itemZona(S.zona, sec, it)).join('');
+      }
+      return '<div class="ik-caja"><h2>4. Pruebas por zona</h2>' + botones + cuerpo + '</div>';
+    }
+
     function cajaMovilidad(f) {
-      return '<div class="ik-caja"><h2>4. Movilidad</h2><p class="ik-aclara">Cargá derecha e izquierda: la asimetría y la lectura se calculan solas (criterios de MOVE: asimetría menor al 10 %, tobillo mayor a 40°, rotación total de cadera mayor a 90°).</p>' +
+      return '<div class="ik-caja"><h2>6. Movilidad</h2><p class="ik-aclara">Cargá derecha e izquierda: la asimetría y la lectura se calculan solas (criterios de MOVE: asimetría menor al 10 %, tobillo mayor a 40°, rotación total de cadera mayor a 90°).</p>' +
         f.movilidad.map((x, i) => '<div class="ik-fila"><div class="ik-campos"><label class="ancho">Medición' + inp('movilidad.' + i + '.nombre', x.nombre, 'maxlength="120"') + '</label><label>Tipo' + sel('movilidad.' + i + '.tipo', x.tipo, TIPOS_MOV) + '</label>' +
           (x.tipo === 'rotacion_total' ? '' : '<label>Derecha (°)' + inp('movilidad.' + i + '.d', x.d, 'inputmode="decimal" maxlength="6"') + '</label><label>Izquierda (°)' + inp('movilidad.' + i + '.i', x.i, 'inputmode="decimal" maxlength="6"') + '</label>') +
           '<label>Lectura propia (opcional)' + inp('movilidad.' + i + '.lectura', x.lectura, 'maxlength="40" placeholder="Ej: limitada"') + '</label></div>' + quitar('movilidad', i) + '</div>').join('') +
@@ -646,7 +762,7 @@
     }
 
     function cajaFotos(f) {
-      return '<div class="ik-caja"><h2>5. Calidad de movimiento</h2><p class="ik-aclara">Subí las fotos de la sentadilla: se leen en este dispositivo (no se suben a ningún lado) y dibujan el esqueleto con los ángulos. Son medidas aproximadas, con unos 10° de error en la rodilla: mirá la foto y corregí el número si hace falta.</p>' +
+      return '<div class="ik-caja"><h2>7. Calidad de movimiento</h2><p class="ik-aclara">Subí las fotos de la sentadilla: se leen en este dispositivo (no se suben a ningún lado) y dibujan el esqueleto con los ángulos. Son medidas aproximadas, con unos 10° de error en la rodilla: mirá la foto y corregí el número si hace falta.</p>' +
         '<label>Nombre de la prueba' + inp('fotosTit', f.fotosTit, 'maxlength="60" placeholder="Sentadilla overhead"') + '</label>' +
         '<div class="ik-fotos" style="margin-top:10px">' + tarjetaFoto('perfil', 'Perfil') + tarjetaFoto('frente', 'Frente') + '</div>' +
         (S.fotos.extra.length ? '<h2>Otras fotos</h2>' + S.fotos.extra.map((e, i) => '<div class="ik-fila"><div class="ik-campos"><img src="' + e.dataUrl + '" alt="" style="max-width:160px;border-radius:8px"><label>Título<input data-ik-extra="titulo" data-i="' + i + '" value="' + esc(e.titulo) + '" maxlength="80" placeholder="Rotación interna de cadera."></label><label>Pie de foto<input data-ik-extra="pie" data-i="' + i + '" value="' + esc(e.pie) + '" maxlength="200" placeholder="En prono: derecha 32° e izquierda 28° (goniómetro)."></label></div><button type="button" class="ik-x" title="Quitar" aria-label="Quitar" data-accion="ik-extra-quitar" data-i="' + i + '">✕</button></div>').join('') : '') +
@@ -658,7 +774,7 @@
 
     function cajaCarga(f) {
       const cg = leerCarga(f.cargaTxt, f.fecha || hoyIso());
-      return '<div class="ik-caja"><h2>6. Carga de carrera (opcional)</h2><p class="ik-aclara">Para lesiones de corredores: una salida por línea, con fecha y kilómetros (ej: «13/11 4,3»). Con eso se arma el gráfico, las semanas y la razón de carga aguda:crónica.</p>' +
+      return '<div class="ik-caja"><h2>8. Carga de carrera (opcional)</h2><p class="ik-aclara">Para lesiones de corredores: una salida por línea, con fecha y kilómetros (ej: «13/11 4,3»). Con eso se arma el gráfico, las semanas y la razón de carga aguda:crónica.</p>' +
         '<label>Salidas' + area('cargaTxt', f.cargaTxt, 6, '13/11 4,3\n16/11 15,2') + '</label>' +
         (cg.errores.length ? '<div class="ik-aviso">' + cg.errores.map(esc).join('<br>') + '</div>' : (f.cargaTxt.trim() && cg.regs.length < 2 ? '<div class="ik-aviso">Hacen falta al menos 2 salidas.</div>' : '')) +
         '<label>Marcar como pico desde el día (opcional)' + inp('cargaDestacar', f.cargaDestacar, 'maxlength="12" placeholder="7/12"') + '</label>' +
@@ -667,9 +783,9 @@
 
     function cajaCierre(f) {
       const bibPlan = Object.keys(EV.bloques).filter(id => EV.bloques[id].lugar === 'plan');
-      return '<div class="ik-caja"><h2>7. Conclusión</h2><label>Lectura de la evaluación' + area('conclusion', f.conclusion, 5, 'Interpretación con los datos de este informe. Los párrafos se separan con una línea en blanco.') + '</label></div>' +
-        '<div class="ik-caja"><h2>8. Guías clínicas (opcional)</h2><p class="ik-aclara">Son textos con cita ya revisados. Las referencias se agregan solas.</p><div class="ik-checks">' + evidencia('guias', 'ev', f.guias, 'data-ik-guia') + '</div></div>' +
-        '<div class="ik-caja"><h2>9. Plan</h2><p class="ik-aclara">Escribí el plan o sumá bloques con cita. Todo lo que afirme una guía necesita su cita.</p>' +
+      return '<div class="ik-caja"><h2>9. Conclusión</h2><label>Lectura de la evaluación' + area('conclusion', f.conclusion, 5, 'Interpretación con los datos de este informe. Los párrafos se separan con una línea en blanco.') + '</label></div>' +
+        '<div class="ik-caja"><h2>10. Guías clínicas (opcional)</h2><p class="ik-aclara">Son textos con cita ya revisados. Las referencias se agregan solas.</p><div class="ik-checks">' + evidencia('guias', 'ev', f.guias, 'data-ik-guia') + '</div></div>' +
+        '<div class="ik-caja"><h2>11. Plan</h2><p class="ik-aclara">Escribí el plan o sumá bloques con cita. Todo lo que afirme una guía necesita su cita.</p>' +
         f.plan.map((x, i) => '<div class="ik-fila"><div class="ik-campos">' + (x.t === 'bib' ? '<p class="ik-aclara ancho"><b>Con cita:</b> ' + esc(EV.bloques[x.id] ? EV.bloques[x.id].nombre : x.id) + '</p>' : '<label class="ancho">Paso del plan' + area('plan.' + i + '.texto', x.texto, 2, '**Mantenerse activo:** …') + '</label>') + '</div>' + quitar('plan', i) + '</div>').join('') +
         '<div class="ik-barra">' + agregar('plan', 'Agregar paso') + '<select id="ik-plan-bib">' + '<option value="">Agregar bloque con cita…</option>' + bibPlan.map(id => '<option value="' + id + '">' + esc(EV.bloques[id].nombre) + '</option>').join('') + '</select><button type="button" class="boton claro" data-accion="ik-plan-bib">Agregar</button></div></div>';
     }
@@ -679,7 +795,7 @@
       return '<h1 class="titulo">Informe kinésico</h1>' +
         '<div class="ik-priv">🔒 Todo se arma en este dispositivo: lo que escribas y las fotos no se envían ni se guardan en el servidor. El borrador se borra al cerrar esta pestaña.</div>' +
         '<p class="ik-aclara">Informe de evaluación solo de kinesiología (sin muñeco anatómico), para pasar a los kinesiólogos. Completá lo que tengas: lo vacío no aparece.</p>' +
-        cajaDatos(f) + cajaAntecedentes(f) + cajaPruebas(f) + cajaMovilidad(f) + cajaFotos(f) + cajaCarga(f) + cajaCierre(f) +
+        cajaDatos(f) + cajaAntecedentes(f) + cajaZonas(f) + cajaPruebas(f) + cajaMovilidad(f) + cajaFotos(f) + cajaCarga(f) + cajaCierre(f) +
         '<div class="ik-pie"><button type="button" class="boton verde" data-accion="ik-previa">Ver el informe</button><button type="button" class="boton claro" data-accion="ik-borrar">Borrar todo</button></div>';
     }
 
@@ -717,6 +833,8 @@
       }, 200));
     }
 
+    function conScroll() { const y = raiz.scrollY; c.recargar(); raiz.scrollTo(0, y); }
+
     function accion(a, el) {
       const lista = el.dataset.lista, i = Number(el.dataset.i);
       if (a === 'ik-agregar') { S.f[lista].push(FILAS_VACIAS[lista]()); c.recargar(); }
@@ -736,6 +854,16 @@
         const vacio = S.f.plan.length === 1 && S.f.plan[0].t === 'libre' && !String(S.f.plan[0].texto).trim();
         if (vacio) S.f.plan = [];
         S.f.plan.push({ t: 'bib', id: s.value }); guardar(); c.recargar();
+      }
+      else if (a === 'ik-zona') { S.zona = S.zona === el.dataset.z ? '' : el.dataset.z; S.sec = 0; conScroll(); }
+      else if (a === 'ik-sec') { S.sec = i; conScroll(); }
+      else if (a === 'ik-res') {
+        const key = el.dataset.key, k = el.dataset.lado, v = el.dataset.v;
+        const r = S.f.res[key] = S.f.res[key] || { c: {} };
+        r[k] = r[k] === v ? '' : v; guardar();
+        const caja = el.closest('.ik-pn');
+        caja.querySelectorAll('button').forEach(b => { b.className = r[k] === b.dataset.v ? 'on-' + b.dataset.v : ''; });
+        const t = el.closest('.ik-test'); if (t) t.classList.toggle('hecho', !vacioRes(r));
       }
       else if (a === 'ik-foto-quitar') { S.fotos[el.dataset.vista] = null; c.recargar(); }
       else if (a === 'ik-extra-quitar') { S.fotos.extra.splice(i, 1); c.recargar(); }
@@ -760,11 +888,21 @@
       o[p[p.length - 1]] = valor;
     }
 
+    function setCampo(t) {
+      const d = t.dataset, key = d.ikr;
+      const r = S.f.res[key] = S.f.res[key] || { c: {} };
+      if (d.ikt === 'esc') r.v = t.value;
+      else r.c[d.ikc] = d.ikt === 'chk' ? t.checked : (d.ikt === 'sel' && /^[—-]/.test(t.value) ? '' : t.value);
+      guardar();
+      const caja = t.closest('.ik-test'); if (caja) caja.classList.toggle('hecho', !vacioRes(r));
+    }
+
     const app = doc && doc.getElementById('app');
     if (app) {
       app.addEventListener('input', ev => {
         const t = ev.target, d = t.dataset || {};
         if (d.ik) { setRuta(d.ik, t.value); guardar(); }
+        else if (d.ikr !== undefined) { setCampo(t); }
         else if (d.ikExtra) { S.fotos.extra[Number(d.i)][d.ikExtra] = t.value; }
         else if (d.ikMed) {
           const foto = S.fotos[d.vista], n = aNum(t.value);
@@ -773,6 +911,7 @@
       });
       app.addEventListener('change', ev => {
         const t = ev.target, d = t.dataset || {};
+        if (d.ikr !== undefined) { setCampo(t); return; }
         if (d.ik === undefined && !d.ikFoto && !d.ikExtraNueva && d.ikIncluir === undefined && d.ikFlag === undefined && d.ikGuia === undefined && d.ikEvPruebas === undefined && d.ikEvCarga === undefined) return;
         if (d.ik && /\.tipo$/.test(d.ik)) { setRuta(d.ik, t.value); guardar(); c.recargar(); }
         else if (d.ikFoto) { if (t.files && t.files[0]) leerFoto(d.ikFoto, t.files[0]); }
@@ -792,7 +931,7 @@
     return { vista, accion, cargado: () => true, cargar: async () => {}, estado: S };
   }
 
-  const exportar = { crear, htmlInforme, asimetria, lecturaMovilidad, leerCarga, semanasCarga, leerPerfil, leerFrente, puntos, hallazgosDeFoto, pieDeFoto, borradorVacio, CRIT };
+  const exportar = { crear, htmlInforme, resultadosZonas, claveRes, asimetria, lecturaMovilidad, leerCarga, semanasCarga, leerPerfil, leerFrente, puntos, hallazgosDeFoto, pieDeFoto, borradorVacio, CRIT };
   if (typeof module !== 'undefined' && module.exports) module.exports = exportar;
   else raiz.PulsoInformeKine = exportar;
 })(typeof window !== 'undefined' ? window : globalThis);
