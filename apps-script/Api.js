@@ -53,7 +53,7 @@ function exigirClave(req, deps) {
 
 // ---------- Qué ve cada persona (Emanuel, 26/11/2026) ----------
 // Por defecto cada una ve lo que le da su rol; acá se guarda solo lo que se le ocultó. A un admin no se le oculta nada.
-const PESTANAS_OCULTABLES = ['control', 'planes', 'pmes', 'ppl', 'mes', 'sede', 'rend', 'consultas', 'pase', 'espera', 'reservas', 'liq', 'liqpro', 'pres', 'profes', 'phor', 'pliq', 'ped', 'chat', 'cal', 'entre'];
+const PESTANAS_OCULTABLES = ['control', 'planes', 'pmes', 'ppl', 'mes', 'sede', 'rend', 'consultas', 'pase', 'espera', 'reservas', 'liq', 'liqpro', 'pres', 'profes', 'phor', 'pliq', 'ped', 'chat', 'cal', 'entre', 'tal'];
 
 function ocultasDe(u, deps) {
   if (tieneRol(u, 'admin')) return [];
@@ -1794,6 +1794,15 @@ const ACCIONES = {
   mejoras_mias: (r, d) => mejorasMias(r, d),
   mejoras_ver: (r, d) => mejorasVer(r, d),
   mejora_resolver: (r, d) => mejoraResolver(r, d),
+  // Talentos (Talentos.js, 15/12/2026): recepción solo carga; coordinación, supervisión y administración ven todo
+  tal_cargar: (r, d) => talCargar(r, d),
+  tal_mios: (r, d) => talMios(r, d),
+  tal_ver: (r, d) => talVer(r, d),
+  tal_guardar: (r, d) => talGuardar(r, d),
+  tal_etapa: (r, d) => talEtapa(r, d),
+  tal_entrevista: (r, d) => talEntrevista(r, d),
+  tal_borrar: (r, d) => talBorrar(r, d),
+  tal_ia: (r, d) => talIa(r, d),
   aviso_dueno_responder: (r, d) => avisoDuenoResponder(r, d),
   contacto_extra_socios: contactoExtraSocios,
   cargar_tareas: cargarTareas,

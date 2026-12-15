@@ -225,7 +225,17 @@
   // La organización nueva (Mi día / Operación / Estadísticas / Gestión) es solo para administración: Lucía, Emanuel y Daniel (dueño, sin tareas operativas).
   // Profes, recepción y coordinación de sede siguen como antes (Emanuel, 05/12/2026: "los cambios van a quedar para los admin").
   function pestanasDeRol(roles) {
-    return sumarEntrenamiento(roles.indexOf('admin') >= 0 ? pestanasAdmin(roles) : pestanasClasicas(roles), roles);
+    return sumarTalentos(sumarEntrenamiento(roles.indexOf('admin') >= 0 ? pestanasAdmin(roles) : pestanasClasicas(roles), roles), roles);
+  }
+
+  // Talentos (15/12/2026): recepción solo carga los CV que le dejan; coordinación, supervisión y administración los trabajan.
+  // Va al final por lo mismo que Entrenamiento: la app abre en la primera pestaña y agregar una no tiene que cambiarle
+  // la pantalla de arranque a nadie.
+  function sumarTalentos(p, roles) {
+    const tieneR = r => roles.indexOf(r) >= 0;
+    if (!TAL || !(tieneR('recepcion') || tieneR('coordinador') || tieneR('admin') || tieneR('supervision'))) return p;
+    p.push(['tal', '🧲 Talentos', tieneR('coordinador') || tieneR('admin') ? 'Gestión' : 'Mi día']);
+    return p;
   }
 
   // La pestaña de Entrenamiento va después de «Mi mes» si la persona es profe, o al final. Nunca primera: la app abre en la primera pestaña,
@@ -739,6 +749,9 @@ function bloqueIdeas(D, cuantas) {
   const bandaPedidos = () => PulsoPedidos.bandaMios(E.pedMios, esc);
   // Pendientes con socios (web/pendientes.js, apps-script/Pendientes.js)
   // Liquidación de profes y kinesiología (web/liqpro.js, apps-script/LiqProfes.js)
+  const TAL = typeof PulsoTalentos !== 'undefined'
+    ? PulsoTalentos.crear({ cliente, E, esc, aviso, falla, render: () => render(), dialogo: (h, f) => dialogo(h, f), tiene })
+    : null;
   const PLP = PulsoLiqPro.crear({ cliente, E, esc, aviso, falla, dialogo: (h, f) => dialogo(h, f), tiene, recargar: () => render(), nombreMes: m => nombreMes(m) });
   // Entrenamiento (07/12/2026, web/entrenamiento.js). Apagado en producción hasta que se encienda en config.js (PULSO_ENTRENAMIENTO = true):
   // sin la llave, o si el módulo no cargó, PulsoMOVE queda exactamente como estaba. En la copia de prueba está siempre encendido.
@@ -4139,6 +4152,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         await PLP.cargar();
       } else if (E.vista === 'entre') {
         if (ENT) await ENT.cargar();
+      } else if (E.vista === 'tal') {
+        // La primera vez no se sabe de qué lado está la persona: se prueba la lista y, si está prohibida, se pide solo lo suyo
+        if (TAL) await (E.tal ? TAL.cargar() : TAL.cargarPrimera());
       } else if (E.vista === 'chat') {
         await cargarChat();
         render();
@@ -4502,6 +4518,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'reservas' ? vistaReservas()
       : E.vista === 'control' ? PulsoPanel.vista(E.panel, { sede: E.panelSede, abierto: E.panelAbierto }, esc)
       : E.vista === 'liq' ? vistaLiquidacion()
+      : E.vista === 'tal' && TAL ? TAL.vista()
       : E.vista === 'entre' && ENT ? ENT.vista()
       : E.vista === 'liqpro' ? PLP.vista()
       : E.vista === 'resumen' ? vistaResumen()
@@ -4520,7 +4537,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'phor' || E.vista === 'psab' || E.vista === 'paus' ? (E.planes ? vistaAgendaEquipo(true, E.vista === 'psab' ? 'sabados' : E.vista === 'paus' ? 'ausencias' : 'horarios') : '<div class="cargando">Cargando…</div>')
       : E.vista === 'pliq' ? (E.planes ? `<h1 class="titulo">${tiene('admin') ? 'Comisiones y tareas del mes' : 'Tareas del mes'} <span>·</span> profes</h1>${vistaTareasMesCoord()}${tablaComisiones()}` : '<div class="cargando">Cargando…</div>')
       : '<div class="vacio">Tu usuario no tiene ninguna vista asignada. Avisale a Emanuel.</div>';
-    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), entre: ENT ? !ENT.cargado() : false, resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, precios: !E.precios, combos: !E.combos, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
+    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), entre: ENT ? !ENT.cargado() : false, tal: TAL ? !TAL.cargado() : false, resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, precios: !E.precios, combos: !E.combos, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
     const mostrar = E.errorCarga && sinDatos ? `<div class="vacio" style="margin-top:18px"><p>${esc(E.errorCarga)}</p><p>La pantalla vuelve a intentarlo sola. Tus marcas no se pierden.</p><button class="boton" data-accion="reintentar">Reintentar ahora</button></div>` : cuerpo;
     const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() + bandaReservas() : E.vista === 'planes' ? bandaPedidos() : '';
     const sc0 = app.querySelector('.cal-scroll'); if (sc0) E.calScroll = sc0.scrollTop;
@@ -4814,6 +4831,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   app.addEventListener('input', ev => {
     const t = ev.target;
     if (t.matches && t.matches('[data-esp-busca]')) { ESP.alEscribir(t); return; }
+    if (t.matches && t.matches('[data-tal-busca]')) { if (TAL) TAL.alEscribir(t); return; }
     if (t.matches && t.matches('[data-pl-buscar]')) {
       E.plBusca = t.value;
       const c = document.getElementById('pl-cuerpo');
@@ -5110,6 +5128,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   app.addEventListener('change', ev => {
     const el = ev.target;
     if (el.dataset.accion === 'esp-franja') { ESP.alEscribir(el); return; }
+    if (TAL && String(el.dataset.accion || '').indexOf('tal-') === 0) { TAL.accion(el.dataset.accion, el); return; }
     if (el.dataset.accion === 'tipo') { E.tipo = el.value; render(); }
     if (el.dataset.accion === 'servicio') { E.servicio = el.value; render(); }
     if (el.dataset.tmes) { marcarTareaMes(el.dataset.tmes, el.checked); }
@@ -5210,6 +5229,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     else if (a.indexOf('ped-') === 0) await accionPedido(a, el);
     else if (a.indexOf('mej-') === 0) await accionMejora(a, el);
     else if (a.indexOf('esp-') === 0) await ESP.accion(a, el);
+    else if (a.indexOf('tal-') === 0) { if (TAL) await TAL.accion(a, el); }
     else if (a.indexOf('pds-') === 0) await PDS.accion(a, el);
     else if (a.indexOf('lp-') === 0) await PLP.accion(a, el);
     else if (ENT && a.indexOf('ent-') === 0) await ENT.accion(a, el);

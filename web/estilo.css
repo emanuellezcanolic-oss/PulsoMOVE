@@ -1345,3 +1345,52 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .otra-situacion .porque summary { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--naranja); color: #fff; font-weight: 800; list-style: none; }
 .otra-situacion .porque summary::-webkit-details-marker { display: none; }
 .porque p { margin: 6px 0 0; max-width: 46ch; color: var(--tinta); }
+
+/* Talentos (15/12/2026): candidatos para trabajar en MOVE. Recepción solo carga; coordinación trabaja la lista.
+   Todo con las variables de color, así el modo oscuro sale solo. */
+.tal-sub { font: 800 12px/1 var(--display); letter-spacing: .05em; text-transform: uppercase; color: var(--gris); }
+.tal-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tal-fila small { color: var(--gris); margin-left: auto; }
+.tal-mios { display: grid; gap: 8px; border-top: 1px dashed var(--linea); padding-top: 10px; margin-top: 14px; }
+.tal-mio, .tal-cand { border: 1px solid var(--linea); border-radius: var(--radio); padding: 10px 12px; background: var(--hoja); display: grid; gap: 6px; }
+.tal-mio small, .tal-cand small { color: var(--gris); }
+.tal-cand { cursor: pointer; text-align: left; }
+.tal-cand:hover, .tal-cand:focus-visible { box-shadow: var(--sombra); }
+.tal-cand.gris { border-left: 4px solid var(--suave); }
+.tal-cand.celeste { border-left: 4px solid var(--gris); }
+.tal-cand.amarillo, .tal-cand.violeta { border-left: 4px solid var(--naranja); }
+.tal-cand.verde { border-left: 4px solid var(--verde); }
+.tal-cand.rojo { border-left: 4px solid var(--rojo); opacity: .75; }
+.tal-pie { font-size: 12px; }
+.tal-etapa { font: 700 12px/1 var(--display); padding: 4px 8px; border-radius: 999px; background: var(--suave); color: var(--tinta); white-space: nowrap; }
+.tal-etapa.entrevista, .tal-etapa.prueba { background: var(--naranja-claro); color: var(--naranja); }
+.tal-etapa.contratado { background: var(--verde-claro); color: var(--verde-texto); }
+.tal-etapa.descartado { background: var(--rojo-claro); color: var(--rojo); }
+.tal-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tal-chip { font: 700 12px/1 var(--display); padding: 4px 8px; border-radius: 999px; background: var(--suave); color: var(--tinta); }
+.tal-chip.falta { background: var(--rojo-claro); color: var(--rojo); }
+.tal-chip.puntaje { background: var(--verde-claro); color: var(--verde-texto); }
+.tal-filtros { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.tal-filtros input, .tal-filtros select { flex: 1 1 150px; padding: 8px 10px; border: 1px solid var(--linea); border-radius: 8px; background: var(--hoja); color: var(--tinta); font: inherit; }
+.tal-lista { display: grid; gap: 8px; }
+.tal-estado { font-size: 13.5px; color: var(--gris); min-height: 19px; }
+.tal-ficha { display: grid; gap: 10px; }
+.tal-ficha h3 { margin: 0; }
+.tal-cuerpo { max-height: 55vh; overflow: auto; }
+.tal-descarte { background: var(--rojo-claro); color: var(--rojo); border-radius: 8px; padding: 6px 8px; font-size: 13.5px; margin: 0; }
+.tal-puntaje { margin: 0; font-size: 14px; }
+.tal-lectura ul { margin: 4px 0 10px; padding-left: 18px; }
+.tal-lectura li { margin-bottom: 6px; }
+.tal-lectura p { margin: 0 0 8px; }
+.tal-crudo { font-size: 13px; color: var(--gris); margin-top: 10px; }
+.tal-crudo summary { cursor: pointer; font-weight: 700; }
+.tal-crudo pre { white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; background: var(--suave); border-radius: 8px; padding: 8px; }
+.tal-comp { border: 1px solid var(--linea); border-radius: 10px; padding: 8px 12px; margin: 0 0 10px; display: grid; gap: 4px; }
+.tal-comp legend { font-weight: 700; font-size: 14px; padding: 0 4px; }
+.tal-comp legend small { color: var(--gris); font-weight: 500; }
+.tal-comp .aclara { margin: 0; }
+.tal-notas { display: flex; flex-wrap: wrap; gap: 10px; }
+.tal-notas label { display: flex; align-items: center; gap: 4px; font-weight: 700; }
+.tal-etapas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-top: 1px dashed var(--linea); padding-top: 10px; }
+.tal-dos { display: flex; flex-wrap: wrap; gap: 8px; }
+.tal-dos .campo { flex: 1 1 140px; }

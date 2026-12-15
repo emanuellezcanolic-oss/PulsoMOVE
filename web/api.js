@@ -3,7 +3,7 @@
   const CLAVE_SESION = 'pulso_sesion';
   const CLAVE_COLA = 'pulso_cola';
   // Errores que no se arreglan reintentando: la marca se descarta y se avisa
-  const DEFINITIVOS = ['prohibido', 'no_existe', 'datos_invalidos', 'ya_pedida', 'sin_recepcion', 'ya_avisado', 'ya_anotado', 'sin_lugar', 'turno_repetido', 'vac_solo_recepcion', 'vac_sin_vuelta', 'vac_vencida', 'vac_larga', 'aviso_sin_fecha', 'aviso_fecha_lejos', 'aviso_sin_kine', 'celular_invalido', 'espera_semana', 'espera_baja_pedida', 'espera_oferta_activa', 'espera_tope_beneficio', 'espera_sin_lugar', 'espera_nombre_incompleto', 'espera_sin_franja', 'pendiente_sin_profe', 'pendiente_sin_motivo', 'pendiente_sin_recepcion', 'liquidada', 'periodo_abierto', 'mejora_corta', 'mejora_tope'];
+  const DEFINITIVOS = ['prohibido', 'no_existe', 'datos_invalidos', 'ya_pedida', 'sin_recepcion', 'ya_avisado', 'ya_anotado', 'sin_lugar', 'turno_repetido', 'vac_solo_recepcion', 'vac_sin_vuelta', 'vac_vencida', 'vac_larga', 'aviso_sin_fecha', 'aviso_fecha_lejos', 'aviso_sin_kine', 'celular_invalido', 'espera_semana', 'espera_baja_pedida', 'espera_oferta_activa', 'espera_tope_beneficio', 'espera_sin_lugar', 'espera_nombre_incompleto', 'espera_sin_franja', 'pendiente_sin_profe', 'pendiente_sin_motivo', 'pendiente_sin_recepcion', 'liquidada', 'periodo_abierto', 'mejora_corta', 'mejora_tope', 'tal_tope', 'tal_lleno', 'tal_sin_motivo'];
   // "ocupado" garantiza que el pedido no se hizo, así que repetirlo es seguro aunque guarde datos.
   const ESPERAS_OCUPADO = [3000, 8000];
   const LIMITE_MS = 90000;   // el servidor espera su turno hasta 20 s; más que esto ya es un pedido colgado
@@ -49,6 +49,9 @@
     entr_conflicto: 'Otra persona cambió esta ficha mientras la tenías abierta. Ya se actualizó: revisá y volvé a hacer el cambio.',
     entr_plan_largo: 'Ese plan es demasiado largo para guardarlo. Generá menos semanas o dividilo en dos.',
     ia_clave_invalida: 'Esa clave no tiene el formato de una clave de Groq: empieza con gsk_ y no lleva espacios. Copiala de nuevo desde console.groq.com/keys.',
+    tal_tope: 'Ya cargaste muchos candidatos hoy. Seguimos mañana.',
+    tal_lleno: 'La lista de candidatos llegó al tope. Avisale a Emanuel para archivar los viejos.',
+    tal_sin_motivo: 'Contanos en pocas palabras por qué se descarta, así la próxima búsqueda arranca sabiendo más.',
     ia_sin_clave: 'La IA todavía no está activada: falta cargar la clave en el servidor. Avisale a Emanuel.',
     ia_sin_conexion: 'No se pudo llegar a la IA. Probá de nuevo en un momento.',
     red: 'No hay conexión. Lo que marques se guarda en este equipo y se envía solo.',
