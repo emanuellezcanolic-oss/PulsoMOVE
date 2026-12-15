@@ -3565,11 +3565,13 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const fila = b => `<article class="tarjeta"><div class="cabeza" style="display:grid;gap:2px;padding:12px 14px">
         <span class="socio">${nomSocio(b)}</span>
         <span class="profe">${b.tipo === 'referido' ? `Trajo a ${esc(b.nuevo_socio)}: en su próxima renovación de 3 meses paga 2` : `Constancia: ${esc(b.detalle)}`} · ${esc(SEDES[b.sede] || b.sede)}${b.detalle && b.tipo === 'referido' ? ' · ' + esc(b.detalle) : ''}</span>
-        ${b.estado === 'aprobada' ? '<span class="situacion">Autorizado: falta crear el cupón en MOVE</span>' : ''}</div>
+        </div>
         <div class="fila-accion">${b.estado === 'pendiente'
     ? `<button class="boton verde" data-accion="beneficio" data-id="${esc(b.id)}" data-estado="aprobada">Autorizar</button><button class="boton claro" data-accion="beneficio" data-id="${esc(b.id)}" data-estado="rechazada">Rechazar</button>`
     : `<button class="boton verde" data-accion="beneficio" data-id="${esc(b.id)}" data-estado="aplicada">Cupón creado en MOVE</button>`}</div></article>`;
-    return `<section class="grupo"><h2>🎁 Reconocimientos para autorizar <span class="cuenta">${lista.length}</span></h2>${lista.map(fila).join('')}</section>`;
+    const grupo = (titulo, filas) => filas.length ? `<section class="grupo"><h2>${titulo} <span class="cuenta">${filas.length}</span></h2>${filas.map(fila).join('')}</section>` : '';
+    return grupo('🎁 Reconocimientos para autorizar', lista.filter(b => b.estado === 'pendiente'))
+      + grupo('🎟 Autorizados: falta crear el cupón en MOVE', lista.filter(b => b.estado === 'aprobada'));
   }
 
   // Coberturas y cambios de turno: son eventuales. Lo que se carga acá ajusta solo las horas de la liquidación del mes.
