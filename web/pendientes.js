@@ -189,8 +189,8 @@
           return;
         }
         if (!s) { caja.innerHTML = ''; return; }
-        const otros = D.profes.filter(p => p.sede === s.sede || !s.sede);
-        caja.innerHTML = `<label class="campo">¿Para qué profe?<select name="profe_dni"><option value="">${s.profe ? esc(s.profe) + ' (su profe)' : 'Su profe'}</option>${otros.filter(p => p.dni !== s.profe_dni).map(p => `<option value="${esc(p.dni)}">${esc(p.nombre)}</option>`).join('')}</select></label>`;
+        const otros = D.profes.filter(p => p.sede === s.sede || !s.sede || !s.profe);
+        caja.innerHTML = `<label class="campo">¿Para qué profe?<select name="profe_dni"><option value="">${s.profe ? esc(s.profe) + ' (su profe)' : 'Elegí un profe'}</option>${otros.filter(p => p.dni !== s.profe_dni).map(p => `<option value="${esc(p.dni)}">${esc(p.nombre)}</option>`).join('')}</select></label>`;
       };
       const pintarPlan = () => {
         const s = elegirSocio(D.socios, form.socio.value);

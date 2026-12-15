@@ -77,12 +77,13 @@ function psProfeActivo(usuarios, dni) {
 }
 
 // Socios que puede elegir quien anota. Profe: los mismos que Plan extra (los suyos y los de sus sedes). Recepción: los de la planilla de su sede.
-function psSociosDe(usuario, deps) {
+function psSociosDe(usuario, deps, sinTodos) {
+  const cierre = lista => (sinTodos ? lista : psConTodosLosSocios(lista, usuario, deps));
   if (esProfe(usuario)) {
     const reeval = deps.repo.leer('profe_reeval');
     const dniDe = {};
     reeval.forEach(c => { if (!dniDe[c.socio_id]) dniDe[c.socio_id] = c.profe_dni; });
-    return sociosPlanExtra(usuario, deps).map(s => ({ socio_id: s.socio_id, nombre: s.socio_nombre, sede: s.sede, profe: s.profe, profe_dni: s.profe ? (dniDe[s.socio_id] || '') : usuario.dni }));
+    return cierre(sociosPlanExtra(usuario, deps).map(s => ({ socio_id: s.socio_id, nombre: s.socio_nombre, sede: s.sede, profe: s.profe, profe_dni: s.profe ? (dniDe[s.socio_id] || '') : usuario.dni })));
   }
   const vistos = {}, out = [];
   const sedeOk = s => tieneRol(usuario, 'admin') && !tieneRol(usuario, 'recepcion') ? true : s === usuario.sede;
@@ -98,7 +99,21 @@ function psSociosDe(usuario, deps) {
     vistos[id] = true;
     out.push({ socio_id: id, nombre: texto(c.socio_nombre), sede: c.sede, profe: texto(c.profe), profe_dni: texto(c.profe_dni) });
   });
-  return out.sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+  return cierre(out);
+}
+
+// Cualquier socio registrado en MOVE (alta, penalizado o de baja, de cualquier sede) se puede elegir: Emanuel, 15/12/2026.
+// Los que no están en una planilla de profe no tienen profe: quien anota elige a quién se lo pide.
+function psConTodosLosSocios(lista, usuario, deps) {
+  const vistos = {};
+  lista.forEach(s => { vistos[s.socio_id] = true; });
+  deps.repo.leer('socios_move').forEach(f => {
+    const id = texto(f.socio_id);
+    if (!id || vistos[id] || !texto(f.nombre)) return;
+    vistos[id] = true;
+    lista.push({ socio_id: id, nombre: texto(f.nombre), sede: f.sede === 'sin_sede' ? (usuario.sede || '') : texto(f.sede), profe: '', profe_dni: '' });
+  });
+  return lista.sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
 }
 
 function psVista(p, hoy) {
@@ -150,7 +165,7 @@ function socioPendienteSocios(req, deps) {
   const anotados = deps.repo.leer('socio_pendientes').filter(p => p.creado_dni === usuario.dni && fechaArgentina(p.creado_ts) >= desde)
     .sort((a, b) => (String(a.creado_ts) < String(b.creado_ts) ? 1 : -1)).slice(0, 15).map(p => psVista(p, hoy));
   const sedes = {};   // recepción elige entre los profes de sus sedes; un profe puede pedírselo a cualquiera
-  psSociosDe(usuario, deps).forEach(s => { sedes[s.sede] = true; });
+  psSociosDe(usuario, deps, true).forEach(s => { sedes[s.sede] = true; });   // las sedes salen de las planillas, no de todos los socios de MOVE
   if (usuario.sede) sedes[usuario.sede] = true;
   const profes = usuarios.filter(u => esVerdad(u.activo) && esProfe(u) && (esProfe(usuario) || sedes[u.sede] || psCoordina(usuario))).map(u => ({ dni: u.dni, nombre: u.nombre, sede: u.sede }))
     .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));

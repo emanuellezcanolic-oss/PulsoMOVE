@@ -208,3 +208,22 @@ test('el profe le pide algo a recepción: con categoría, socio solo si correspo
   assert.equal(hechas().length, 0, 'no se pudo no suma');
   assert.equal(como(SOL, 'mi_dia', {}).data.pedidos_profes, null);
 });
+
+test('cualquier socio de MOVE se puede elegir, también de baja o de otra sede (15/12/2026)', () => {
+  const d = entorno();
+  d.repo.escribir('socios_move', [
+    { socio_id: '900', sede: 'bolson', nombre: 'Baja Reciente', actualizado: HOY },
+    { socio_id: '901', sede: 'bariloche', nombre: 'Otra Sede', actualizado: HOY },
+    { socio_id: '902', sede: 'sin_sede', nombre: 'Sin Sede', actualizado: HOY },
+    { socio_id: '1', sede: 'bolson', nombre: 'Socio 1', actualizado: HOY }]);
+  const r = pedir(d, REC, { accion: 'socio_pendiente_socios' });
+  assert.ok(r.ok, JSON.stringify(r));
+  const ids = r.data.socios.map(s => s.socio_id);
+  ['900', '901', '902', '1'].forEach(id => assert.ok(ids.includes(id), 'falta ' + id));
+  assert.equal(ids.filter(id => id === '1').length, 1, 'no se repite quien ya está en la planilla');
+  assert.ok(!r.data.profes.some(p => p.sede === 'bariloche'), 'recepción sigue viendo solo los profes de su sede');
+  // sin profe: pide elegir uno; con profe elegido, queda anotado
+  assert.equal(pedir(d, REC, { accion: 'socio_pendiente_anotar', socio_id: '900', que: 'Llamarlo' }).error, 'pendiente_sin_profe');
+  const ok = pedir(d, REC, { accion: 'socio_pendiente_anotar', socio_id: '900', que: 'Llamarlo', profe_dni: SOL.dni });
+  assert.ok(ok.ok, JSON.stringify(ok));
+});
