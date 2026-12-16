@@ -170,3 +170,18 @@ test('plan extra: anoto un socio mío que no estaba en la lista de hoy', () => {
   cargar(d, []);
   assert.ok(d.repo.hojas.profe_tareas.some(t => t.id === 'px-7-' + HOY));
 });
+
+test('plan extra: también se puede anotar cualquier socio de MOVE, de baja o de otra sede (15/12/2026)', () => {
+  const d = entorno();
+  d.repo.hojas.profe_reeval = [{ id: 're-7', sede: 'bolson', profe: 'Belu Prueba', profe_dni: '20111222', socio_id: '7', socio_nombre: 'Socio 7', ultima_eval: '', dias: '', habitos: '' }];
+  d.repo.hojas.socios_move = [{ socio_id: '7', sede: 'bolson', nombre: 'Socio 7' }, { socio_id: '500', sede: 'puelo', nombre: 'Baja Lejana' }, { socio_id: '501', sede: 'sin_sede', nombre: 'Sin Sede' }];
+  cargar(d, []);
+  const tk = entrar(d, '20111222');
+  const todos = pedir(d, { accion: 'profe_plan_extra_todos', token: tk });
+  assert.ok(todos.ok, JSON.stringify(todos));
+  assert.deepEqual(todos.data.socios.map(x => x.socio_id).sort(), ['500', '501'], 'no repite al que ya está en su lista');
+  const r = pedir(d, { accion: 'profe_plan_extra', token: tk, socio_id: '500' });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(d.repo.hojas.profe_tareas.find(t => t.id === 'px-500-' + HOY).socio_nombre, 'Baja Lejana');
+  assert.equal(pedir(d, { accion: 'profe_plan_extra', token: tk, socio_id: '99999' }).error, 'no_existe');
+});

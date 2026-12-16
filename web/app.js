@@ -1315,11 +1315,22 @@ function bloqueIdeas(D, cuantas) {
 
   function bloquePlanExtra(M) {
     const socios = sociosDeOtros(M);
-    if (!socios.length) return '';
-    return `<div class="persona plan-extra"><b>➕ Hice el plan de un socio de otro profe</b><span class="turno">Los de tus socios se anotan solos en la carga de la mañana. Si le hiciste el plan a un socio de otro profe, anotalo acá y te cuenta a vos.</span>
+    // Se muestra siempre: además de los socios de otros profes de tu sede, se puede anotar cualquier socio de MOVE (se cargan al tocar el campo)
+    return `<div class="persona plan-extra"><b>➕ Hice el plan de un socio de otro profe</b><span class="turno">Los de tus socios se anotan solos en la carga de la mañana. Si le hiciste el plan a un socio de otro profe, o a alguien que no figura en tu lista (de baja, de otra sede), anotalo acá y te cuenta a vos.</span>
       <input class="buscador" list="socios-extra" data-extra-busca placeholder="Nombre del socio" aria-label="Socio de otro profe al que le hiciste el plan">
       <datalist id="socios-extra">${socios.map(x => `<option value="${esc(x.socio_nombre)}">${esc('Socio de ' + x.profe)}</option>`).join('')}</datalist>
       <button class="boton verde ancho" data-accion="plan-extra">Anotar que lo hice yo</button></div>`;
+  }
+
+  // Los demás socios de MOVE, que no vienen con la pantalla: se piden la primera vez que se toca el campo
+  async function traerTodosPlanExtra(campo) {
+    if (E.planExtraTodos || E.planExtraTodosPidiendo) return;
+    E.planExtraTodosPidiendo = true;
+    try {
+      E.planExtraTodos = (await cliente.llamar('profe_plan_extra_todos', {})).socios || [];
+      const lista = document.getElementById('socios-extra');
+      if (lista) lista.insertAdjacentHTML('beforeend', E.planExtraTodos.map(x => `<option value="${esc(x.socio_nombre)}"></option>`).join(''));
+    } catch (e) { /* si falla, quedan los de la lista de siempre */ } finally { E.planExtraTodosPidiendo = false; }
   }
 
   // ---------- Aviso de condición del socio (Emanuel, 24/11/2026, Avisos.js) ----------
@@ -4841,6 +4852,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     if (tr && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); plFicha(tr.dataset.id); }
   });
 
+  app.addEventListener('focusin', ev => { if (ev.target.matches && ev.target.matches('[data-extra-busca]')) traerTodosPlanExtra(ev.target); });
+
   app.addEventListener('input', ev => {
     const t = ev.target;
     if (t.matches && t.matches('[data-esp-busca]')) { ESP.alEscribir(t); return; }
@@ -5490,7 +5503,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     }
     else if (a === 'plan-extra') {
       const campo = app.querySelector('[data-extra-busca]');
-      const socios = sociosDeOtros((E.planes && E.planes.mio) || {});
+      const socios = sociosDeOtros((E.planes && E.planes.mio) || {}).concat(E.planExtraTodos || []);
       const nombre = (campo && campo.value || '').trim().toLowerCase();
       const s = socios.find(x => x.socio_nombre.toLowerCase() === nombre) || (nombre.length > 2 && socios.filter(x => x.socio_nombre.toLowerCase().indexOf(nombre) >= 0).length === 1 ? socios.find(x => x.socio_nombre.toLowerCase().indexOf(nombre) >= 0) : null);
       if (!s) { aviso('Elegí el socio de la lista: escribí su nombre y tocá la sugerencia.', true); return; }

@@ -878,6 +878,17 @@ function sociosPlanExtra(usuario, deps) {
   return out;
 }
 
+// Todos los socios de MOVE que no están en la lista de «Plan extra» del profe, para elegirlos al escribir (se pide recién al tocar el campo: son muchos)
+function profePlanExtraTodos(req, deps) {
+  const { usuario } = sesion(req, deps);
+  if (!esProfe(usuario)) falla('prohibido');
+  const ya = {};
+  sociosPlanExtra(usuario, deps).forEach(s => { ya[s.socio_id] = true; });
+  return { socios: deps.repo.leer('socios_move').filter(m => m.socio_id && texto(m.nombre) && !ya[m.socio_id])
+    .map(m => ({ socio_id: texto(m.socio_id), socio_nombre: texto(m.nombre), sede: m.sede === 'sin_sede' ? '' : texto(m.sede) }))
+    .sort((a, b) => String(a.socio_nombre).localeCompare(String(b.socio_nombre))) };
+}
+
 function profePlanExtra(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   if (!esProfe(usuario)) falla('prohibido');
@@ -885,7 +896,9 @@ function profePlanExtra(req, deps) {
   const id = texto(req.socio_id);
   const sedes = sedesDeProfe(usuario, reeval);
   const mia = reeval.find(x => x.profe_dni === usuario.dni && x.socio_id === id);
-  const c = mia || reeval.find(x => x.socio_id === id && sedes[x.sede]);
+  // Cualquier socio registrado en MOVE (baja, penalizado, otra sede, online) también se puede anotar (Emanuel, 15/12/2026)
+  const deMove = () => { const m = deps.repo.leer('socios_move').find(x => x.socio_id === id); return m ? { socio_id: id, socio_nombre: m.nombre, sede: m.sede === 'sin_sede' ? (usuario.sede || '') : m.sede, profe: '', profe_dni: '' } : null; };
+  const c = mia || reeval.find(x => x.socio_id === id && sedes[x.sede]) || deMove();
   if (!c) falla('no_existe');
   const nombreProfe = mia ? mia.profe : ((reeval.find(x => x.profe_dni === usuario.dni) || {}).profe || usuario.nombre);
   const hoy = deps.hoy();
