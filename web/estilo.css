@@ -1418,3 +1418,10 @@ dialog:has(.tal-visor) .dentro { padding: 0; gap: 0; height: 100%; }
 /* Sin esto, las cinco pestañas de la ficha estiran toda la grilla en un celular en vez de desplazarse por dentro */
 .tal-ficha > * { min-width: 0; }
 .tal-ficha .pestanas { padding: 0; max-width: 100%; }
+
+/* Talentos: páginas del documento que todavía se están pidiendo a Drive */
+.tal-pag.cargando img, .tal-pag.error img { display: none; }
+.tal-pag-espera { padding: 70px 12px; text-align: center; color: var(--gris); background: #f1f0ee; font-size: 14px; }
+.tal-pag.error .tal-pag-espera { color: var(--rojo); background: var(--rojo-claro); }
+.tal-visor-espera { padding: 80px 12px; text-align: center; color: var(--gris); font-size: 15px; }
+.aviso-mal { background: var(--rojo-claro); color: var(--rojo); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; }

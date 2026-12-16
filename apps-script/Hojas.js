@@ -248,6 +248,33 @@ function aleatorioHex(n) {
   return s.slice(0, 2 * n);
 }
 
+// La carpeta privada de Drive donde viven los documentos de los candidatos. Se crea sola la primera vez y se recuerda su id.
+// Es privada: solo la cuenta dueña del script la ve. Los CV tienen datos personales y no tienen que quedar en links públicos.
+function carpetaTalentos(p) {
+  const id = p.getProperty('CARPETA_TALENTOS');
+  if (id) {
+    try { return DriveApp.getFolderById(id); } catch (e) { /* la borraron: se crea otra */ }
+  }
+  const carpeta = DriveApp.createFolder('PulsoMOVE · Talentos (documentos de CV, privada)');
+  p.setProperty('CARPETA_TALENTOS', carpeta.getId());
+  return carpeta;
+}
+
+function archivoEnCarpetaTalentos(p, archivo) {
+  const id = p.getProperty('CARPETA_TALENTOS');
+  if (!id) return false;
+  const padres = archivo.getParents();
+  while (padres.hasNext()) if (padres.next().getId() === id) return true;
+  return false;
+}
+
+// Correr UNA vez a mano desde el editor de Apps Script: Google pide permiso para usar Drive y la carpeta queda creada.
+// Hasta que se autorice, subir y ver documentos de Talentos falla con un error de permisos.
+function autorizarDrive() {
+  const carpeta = carpetaTalentos(propiedades());
+  Logger.log('Listo. Carpeta privada de documentos: ' + carpeta.getUrl());
+}
+
 function depsGoogle() {
   const p = propiedades();
   return {
@@ -269,6 +296,20 @@ function depsGoogle() {
     guardarPropiedad: (k, v) => {
       if (['GROQ_KEY', 'GROQ_KEY_POR', 'GROQ_KEY_TS'].indexOf(k) < 0) throw new Error('Propiedad no permitida');
       if (v == null || v === '') p.deleteProperty(k); else p.setProperty(k, String(v));
+    },
+    // Documentos de los candidatos (Talentos.js): se guardan en una carpeta privada de Drive de la cuenta dueña del script.
+    // Nunca se sirve un archivo que no esté en esa carpeta, aunque alguien conozca otro id.
+    archivos: {
+      guardar: (nombre, mime, base64) => carpetaTalentos(p).createFile(Utilities.newBlob(Utilities.base64Decode(base64), mime, nombre)).getId(),
+      leer: id => {
+        const f = DriveApp.getFileById(id);
+        if (!archivoEnCarpetaTalentos(p, f)) throw new Error('Archivo fuera de la carpeta de Talentos');
+        return { mime: f.getBlob().getContentType(), base64: Utilities.base64Encode(f.getBlob().getBytes()) };
+      },
+      borrar: id => {
+        const f = DriveApp.getFileById(id);
+        if (archivoEnCarpetaTalentos(p, f)) f.setTrashed(true);
+      },
     },
     // Salida a internet, solo para la IA. Devuelve el estado y el cuerpo tal cual, también en los errores (un 429 trae cuánto esperar).
     http: (url, o) => {

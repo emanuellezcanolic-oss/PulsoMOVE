@@ -128,21 +128,97 @@
     });
   }
 
-  // Texto de un PDF. El workerSrc hay que ponerlo sí o sí: sin eso, el primer PDF roto deja a pdf.js inservible por el resto de la sesión.
-  async function textoDePdf(file) {
+  // Cada página que se guarda: ancho suficiente para leer la letra chica sin que pese de más
+  const ANCHO_PAGINA = 1400;
+  const MAX_PAGINAS_DOC = 12;               // lo que guarda el servidor por candidato
+  const MAX_LETRAS_PAGINA = 1400000;        // un poco menos que el tope del servidor, para que nunca la rechace
+  // Igual que el servidor: dos veces el mismo nombre, sin mayúsculas ni espacios de más, es la misma persona
+  const nombreClave = n => String(n == null ? '' : n).toLowerCase().replace(/\s+/g, ' ').trim();
+
+  // Pasa lo dibujado a un JPEG que entre en lo que acepta el servidor: primero baja la calidad y, si no alcanza, el tamaño
+  function aJpegChico(lienzo) {
+    let l = lienzo;
+    for (let vuelta = 0; vuelta < 6; vuelta++) {
+      for (const q of [0.8, 0.68, 0.55, 0.42]) {
+        const url = l.toDataURL('image/jpeg', q);
+        if (url.length <= MAX_LETRAS_PAGINA) return url;
+      }
+      const chico = document.createElement('canvas');
+      chico.width = Math.round(l.width * 0.8);
+      chico.height = Math.round(l.height * 0.8);
+      chico.getContext('2d').drawImage(l, 0, 0, chico.width, chico.height);
+      l = chico;
+    }
+    throw new Error('La página pesa demasiado');
+  }
+
+  async function paginaDePdfAJpeg(pag) {
+    const base = pag.getViewport({ scale: 1 });
+    const vp = pag.getViewport({ scale: Math.min(3, ANCHO_PAGINA / base.width) });
+    const lienzo = document.createElement('canvas');
+    lienzo.width = Math.round(vp.width);
+    lienzo.height = Math.round(vp.height);
+    const c = lienzo.getContext('2d');
+    c.fillStyle = '#fff';                   // un PDF sin fondo salía negro al pasarlo a JPEG
+    c.fillRect(0, 0, lienzo.width, lienzo.height);
+    await pag.render({ canvasContext: c, viewport: vp }).promise;
+    return aJpegChico(lienzo);
+  }
+
+  // El texto de un PDF y sus páginas como imágenes. El workerSrc hay que ponerlo sí o sí: sin eso, el primer PDF roto
+  // deja a pdf.js inservible por el resto de la sesión. Si una página no se puede dibujar, el resto sigue.
+  async function analizarPdf(file) {
     await cargarScript(PDFJS);
     const pdfjs = raiz.pdfjsLib;
     if (!pdfjs) throw new Error('pdf.js no cargó');
     pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
     const buf = await file.arrayBuffer();
     const doc = await pdfjs.getDocument({ data: buf }).promise;
-    const partes = [];
+    const partes = [], paginas = [];
     for (let i = 1; i <= Math.min(doc.numPages, 12); i++) {
       const pag = await doc.getPage(i);
-      const t = await pag.getTextContent();
-      partes.push(t.items.map(x => x.str).join(' '));
+      try {
+        const t = await pag.getTextContent();
+        partes.push(t.items.map(x => x.str).join(' '));
+      } catch (e) { /* una página sin texto no frena a las demás */ }
+      if (i <= MAX_PAGINAS_DOC) {
+        try { paginas.push(await paginaDePdfAJpeg(pag)); } catch (e) { console.error('No se pudo dibujar la página ' + i, e); }
+      }
     }
-    return partes.join('\n').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXTO);
+    return { texto: partes.join('\n').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXTO), paginas: paginas };
+  }
+
+  // Una foto de CV como una página: se achica si es enorme (una foto de celular pesa varios MB) y se pasa a JPEG
+  async function fotoAPagina(file) {
+    let fuente = null, ancho = 0, alto = 0;
+    if (raiz.createImageBitmap) {
+      try { fuente = await raiz.createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) {
+        try { fuente = await raiz.createImageBitmap(file); } catch (e2) { fuente = null; }
+      }
+      if (fuente) { ancho = fuente.width; alto = fuente.height; }
+    }
+    if (!fuente) {
+      const url = URL.createObjectURL(file);
+      try {
+        fuente = await new Promise((ok, mal) => {
+          const i = new Image();
+          i.onload = () => ok(i);
+          i.onerror = () => mal(new Error('No se pudo abrir la imagen'));
+          i.src = url;
+        });
+      } finally { URL.revokeObjectURL(url); }
+      ancho = fuente.naturalWidth; alto = fuente.naturalHeight;
+    }
+    if (!ancho || !alto) throw new Error('La imagen está vacía');
+    const escala = Math.min(1, ANCHO_PAGINA / ancho);
+    const lienzo = document.createElement('canvas');
+    lienzo.width = Math.round(ancho * escala);
+    lienzo.height = Math.round(alto * escala);
+    const c = lienzo.getContext('2d');
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, lienzo.width, lienzo.height);
+    c.drawImage(fuente, 0, 0, lienzo.width, lienzo.height);
+    return aJpegChico(lienzo);
   }
 
   // Texto de una foto del CV: el reconocimiento se hace acá, en el navegador, y no gasta nada de la IA.
@@ -159,9 +235,74 @@
   function crear(ctx) {
     const { cliente, E, esc, aviso, falla, render, dialogo, tiene } = ctx;
 
-    const datos = () => E.tal || null;
-    const soloCarga = () => !!(E.tal && E.tal.solo_carga);
-    const cargado = () => !!E.tal;
+    // Las imágenes de los documentos se piden de a una y se recuerdan un rato, así volver a abrir un candidato es instantáneo.
+    // Un documento son varias páginas de cientos de KB: nada de esto viaja con la lista, solo se pide al abrir la pestaña Documento.
+    const docs = {};            // 'idCandidato:n' → imagen lista para mostrar
+    const docsOrden = [];       // para soltar las más viejas y que la pantalla no engorde sin límite
+    const docsEnVuelo = {};     // lo que se está pidiendo ahora mismo, para no pedirlo dos veces
+    function pedirPagina(id, n) {
+      const k = id + ':' + n;
+      if (docs[k]) return Promise.resolve(docs[k]);
+      if (!docsEnVuelo[k]) {
+        docsEnVuelo[k] = cliente.llamar('tal_doc_ver', { id: id, n: n })
+          .then(r => {
+            docs[k] = r.datos;
+            docsOrden.push(k);
+            while (docsOrden.length > 24) delete docs[docsOrden.shift()];
+            return r.datos;
+          })
+          .finally(() => { delete docsEnVuelo[k]; });
+      }
+      return docsEnVuelo[k];
+    }
+
+    // Sube las páginas de un candidato, de a una y en orden, con un reintento por página. Devuelve cuántas subió y, si
+    // alguna falló dos veces seguidas, el error (se corta ahí: lo que ya subió queda y se puede seguir después).
+    async function subirPaginas(id, paginas, desde, alAvanzar) {
+      let subidas = 0;
+      for (let i = desde; i < paginas.length; i++) {
+        let ultimo = null;
+        for (let intento = 0; intento < 2; intento++) {
+          try {
+            await cliente.llamar('tal_doc_subir', { id: id, n: i, datos: paginas[i] });
+            ultimo = null;
+            break;
+          } catch (e) { ultimo = e; }
+        }
+        if (ultimo) return { subidas: subidas, fallo: ultimo };
+        subidas++;
+        delete docs[id + ':' + i];          // si había una versión en memoria, ya no vale
+        if (alAvanzar) alAvanzar(i + 1, paginas.length);
+      }
+      return { subidas: subidas, fallo: null };
+    }
+
+    // Dice qué pasó con palabras que sirvan: el error técnico no le dice nada a quien está cargando un CV
+    function motivoDeFallo(e) {
+      const c = e && e.codigo;
+      if (c === 'prohibido') return 'No tenés permiso para subir este documento.';
+      if (c === 'datos_invalidos') return 'El servidor no aceptó la página. Si pasa con todos los documentos, falta actualizar el backend de Google.';
+      if (c === 'interno') return 'Falló el servidor al guardar en Drive. Si pasa siempre, falta autorizar Drive en Google (la función autorizarDrive, una sola vez).';
+      return (e && e.message) || 'No se pudo subir.';
+    }
+
+    // En una PC compartida, recepción sale y coordinación entra SIN recargar la página: lo que quedó en memoria es de la
+    // otra persona (otra lista, otro permiso, y sus documentos). Se reconoce por el token, que cambia en cada ingreso.
+    const sesionActual = () => ((cliente.sesion() || {}).token || '');
+    function sinRastrosDeOtraSesion() {
+      if (E.talSesion === sesionActual()) return;
+      E.talSesion = sesionActual();
+      E.tal = null;
+      E.talSoloCarga = undefined;
+      E.talSinServidor = false;
+      E.talFiltro = undefined;
+      E.talPestana = undefined;
+      Object.keys(docs).forEach(k => delete docs[k]);
+      docsOrden.length = 0;
+    }
+    const datos = () => (E.tal && E.talSesion === sesionActual() ? E.tal : null);
+    const soloCarga = () => !!(datos() && datos().solo_carga);
+    const cargado = () => !!datos();
 
     // La web y el servidor se publican por separado: si la web salió primero, el servidor todavía no conoce las acciones
     // de Talentos y contesta «datos_invalidos». En vez de un error suelto, la pantalla lo explica.
@@ -173,6 +314,8 @@
     }
 
     async function cargar() {
+      sinRastrosDeOtraSesion();
+      if (!E.tal || E.talSoloCarga === undefined) return cargarPrimera();
       // Recepción pide solo lo suyo; quien ve todo pide la lista entera. El servidor decide igual, esto es para no pedir de más.
       try {
         E.tal = await cliente.llamar(E.talSoloCarga ? 'tal_mios' : 'tal_ver');
@@ -185,6 +328,7 @@
 
     // La primera vez no se sabe de qué lado está la persona: se prueba la lista y, si está prohibida, se pide lo suyo.
     async function cargarPrimera() {
+      sinRastrosDeOtraSesion();
       try {
         E.tal = await cliente.llamar('tal_ver');
         E.talSoloCarga = false;
@@ -314,12 +458,13 @@
         <label class="campo">CV <span class="opcional">(PDF o foto)</span><input name="cv" type="file" accept=".pdf,image/*"></label>
         <label class="campo">Video de presentación <span class="opcional">(opcional)</span><input name="video" type="file" accept="video/*"></label>
         <div class="tal-estado" data-tal-estado></div>
-        <div class="botones"><button class="boton claro" value="cancel" formmethod="dialog">Cancelar</button><button class="boton verde" data-tal-guardar>Guardar</button></div>`;
+        <div class="botones"><button type="button" class="boton claro" data-tal-cancelar>Cancelar</button><button class="boton verde" data-tal-guardar>Guardar</button></div>`;
     }
 
     function dialogoCargar() {
       const d = dialogo(`<form data-tal-form>${formularioCarga()}</form>`, caja => {
         const form = caja.querySelector('[data-tal-form]');
+        caja.querySelector('[data-tal-cancelar]').addEventListener('click', () => caja.close());
         const estado = caja.querySelector('[data-tal-estado]');
         const boton = caja.querySelector('[data-tal-guardar]');
         const decir = t => { estado.textContent = t; };
@@ -333,31 +478,60 @@
           if (archivoVideo && archivoVideo.size > MAX_ARCHIVO) { decir('El video pesa más de 25 MB. Mandá uno más corto.'); return; }
           boton.disabled = true;
           try {
-            let cvUrl = '', cvTexto = '', videoUrl = '';
+            let cvTexto = '', paginas = [], videoUrl = '', avisoVideo = '';
             if (archivoCv) {
               const tipo = tipoDeArchivo(archivoCv);
-              decir('Subiendo el CV…');
-              cvUrl = await subirACloudinary(archivoCv, 'auto', p => decir('Subiendo el CV… ' + p + '%'));
-              // Si el texto no sale, el candidato se guarda igual: el archivo ya está y el texto se puede sacar después
+              if (tipo !== 'pdf' && tipo !== 'imagen') {
+                boton.disabled = false;
+                decir('Ese archivo no se puede leer. Subí el CV como PDF o como foto.');
+                return;
+              }
+              // Si algo de esto falla el candidato se guarda igual: el texto o el documento se pueden subir después desde la ficha
               try {
-                if (tipo === 'pdf') { decir('Leyendo el CV…'); cvTexto = await textoDePdf(archivoCv); }
-                else if (tipo === 'imagen') { decir('Leyendo la foto del CV…'); cvTexto = await textoDeImagen(archivoCv, p => decir('Leyendo la foto del CV… ' + p + '%')); }
+                if (tipo === 'pdf') {
+                  decir('Leyendo el CV…');
+                  const r = await analizarPdf(archivoCv);
+                  cvTexto = r.texto;
+                  paginas = r.paginas;
+                } else {
+                  decir('Preparando el documento…');
+                  paginas = [await fotoAPagina(archivoCv)];
+                  decir('Leyendo la foto del CV…');
+                  try { cvTexto = await textoDeImagen(archivoCv, p => decir('Leyendo la foto del CV… ' + p + '%')); } catch (e) { /* sin texto: igual se guarda con su documento */ }
+                }
               } catch (e) {
-                decir('El archivo quedó guardado, pero no se pudo leer el texto.');
+                console.error('No se pudo preparar el CV', e);
               }
             }
             if (archivoVideo) {
-              decir('Subiendo el video…');
-              videoUrl = await subirACloudinary(archivoVideo, 'video', p => decir('Subiendo el video… ' + p + '%'));
+              // El video sigue yendo a Cloudinary (es demasiado grande para Drive a través del servidor). Si falla, no se pierde el resto.
+              try {
+                decir('Subiendo el video…');
+                videoUrl = await subirACloudinary(archivoVideo, 'video', p => decir('Subiendo el video… ' + p + '%'));
+              } catch (e) {
+                avisoVideo = ' · el video no se pudo subir (' + (e.message || 'error') + '): se puede agregar después';
+              }
             }
             decir('Guardando…');
-            E.tal = await cliente.llamar('tal_cargar', {
+            const r = await cliente.llamar('tal_cargar', {
               nombre: nombre, sede: form.sede.value, especialidad: form.especialidad.value,
               telefono: form.telefono.value, email: form.email.value, origen: form.origen.value,
-              cv_url: cvUrl, video_url: videoUrl, cv_texto: cvTexto,
+              video_url: videoUrl, cv_texto: cvTexto,
             });
+            // Recepción recibe solo lo suyo; quien ve todo necesita la lista entera, que esta respuesta no trae
+            if (r.solo_carga) E.tal = r; else await cargar();
+            let avisoDoc = '';
+            if (paginas.length) {
+              decir('Subiendo el documento…');
+              const sub = await subirPaginas(r.id, paginas, 0, (n, t) => decir('Subiendo el documento… ' + n + ' de ' + t));
+              if (sub.fallo) avisoDoc = ' · el documento no se pudo subir (' + motivoDeFallo(sub.fallo) + ') y coordinación lo puede subir desde la ficha';
+              else avisoDoc = ' con su documento';
+              if (!r.solo_carga) await cargar();
+            } else if (archivoCv) {
+              avisoDoc = ' · el CV no se pudo leer; coordinación lo puede subir desde la ficha';
+            }
             d.close();
-            aviso('✅ ' + nombre + ' quedó cargado' + (cvTexto ? '' : cvUrl ? ' (el CV se subió, falta leerlo)' : ' (sin CV)'));
+            aviso('✅ ' + nombre + ' quedó cargado' + avisoDoc + avisoVideo + (archivoCv ? '' : ' (sin CV)'), !!(avisoVideo || (avisoDoc && avisoDoc.indexOf('no se pudo') >= 0)));
             render();
           } catch (e) {
             boton.disabled = false;
@@ -384,19 +558,49 @@
     }
 
     // El documento a todo el ancho de la ficha. Tocar una página la abre a pantalla completa.
+    // Las páginas que viven en Drive ('drive') no vienen con la lista: se piden de a una, la primera enseguida, y aparecen mientras se lee.
     function bloqueDocumento(c) {
       const pag = paginasDe(c);
       if (!pag.length) {
         return `<p class="aclara">No hay un documento guardado para ver acá.</p>
-          ${c.cv_url ? `<p><a class="boton" href="${esc(c.cv_url)}" target="_blank" rel="noopener">📄 Abrir el CV original</a></p>` : ''}`;
+          ${c.cv_url ? `<p><a class="boton" href="${esc(c.cv_url)}" target="_blank" rel="noopener">📄 Abrir el CV original</a></p>` : ''}
+          <p><button class="boton ${c.cv_url ? 'claro' : ''}" data-accion="tal-subir-doc" data-id="${esc(c.id)}">📎 Subir el documento (PDF o foto)</button></p>`;
       }
       return `<div class="tal-doc">
         <div class="tal-doc-barra"><b>${pag.length} ${pag.length === 1 ? 'página' : 'páginas'}</b><span>Tocá una página para verla a pantalla completa.</span></div>
-        ${pag.map((src, i) => `<figure class="tal-pag">
-          <img src="${esc(src)}" alt="Página ${i + 1} del CV" loading="lazy" data-accion="tal-zoom" data-id="${esc(c.id)}" data-i="${i}">
-          <figcaption>Página ${i + 1} de ${pag.length} · <a href="${esc(src)}" target="_blank" rel="noopener">Abrir en otra pestaña</a></figcaption>
-        </figure>`).join('')}
+        ${pag.map((entrada, i) => {
+          const enDrive = entrada === 'drive';
+          return `<figure class="tal-pag${enDrive ? ' cargando' : ''}" data-i="${i}">
+            <img ${enDrive ? '' : `src="${esc(entrada)}" loading="lazy"`} alt="Página ${i + 1} del CV" data-accion="tal-zoom" data-id="${esc(c.id)}" data-i="${i}">
+            ${enDrive ? '<div class="tal-pag-espera">Cargando la página…</div>' : ''}
+            <figcaption>Página ${i + 1} de ${pag.length}${enDrive ? '' : ` · <a href="${esc(entrada)}" target="_blank" rel="noopener">Abrir en otra pestaña</a>`}</figcaption>
+          </figure>`;
+        }).join('')}
       </div>`;
+    }
+
+    // Pide las páginas de Drive una tras otra y las va poniendo en su lugar. Si se cierra la ficha se deja de pedir.
+    function cargarPaginasDrive(c, caja) {
+      const pag = paginasDe(c);
+      (async () => {
+        for (let i = 0; i < pag.length; i++) {
+          if (pag[i] !== 'drive') continue;
+          if (!caja.isConnected) return;
+          const figura = () => caja.querySelector('.tal-pag[data-i="' + i + '"]');
+          try {
+            const src = await pedirPagina(c.id, i);
+            const f = figura();
+            if (f) { f.querySelector('img').src = src; f.classList.remove('cargando'); }
+          } catch (e) {
+            const f = figura();
+            if (f) {
+              f.classList.remove('cargando');
+              f.classList.add('error');
+              f.querySelector('.tal-pag-espera').textContent = 'No se pudo cargar esta página. Probá de nuevo en un momento.';
+            }
+          }
+        }
+      })();
     }
 
     function bloqueCV(c) {
@@ -499,6 +703,7 @@
           ev.preventDefault();
           await accion(a, b);
         });
+        if (pestana === 'doc') cargarPaginasDrive(c, caja);
         const entrevista = caja.querySelector('[data-tal-entrevista]');
         if (entrevista) entrevista.addEventListener('submit', ev => { ev.preventDefault(); guardarEntrevista(c, entrevista, caja); });
         const datosForm = caja.querySelector('[data-tal-datos]');
@@ -512,6 +717,7 @@
       const pag = paginasDe(c);
       if (!c || !pag.length) return;
       i = Math.max(0, Math.min(pag.length - 1, i));
+      const enDrive = pag[i] === 'drive';
       dialogo(`<div class="tal-visor">
         <div class="tal-visor-barra">
           <span><b>${esc(c.nombre)}</b> · página ${i + 1} de ${pag.length}</span>
@@ -522,7 +728,10 @@
             <button class="boton" data-v="cerrar">Cerrar</button>
           </span>
         </div>
-        <div class="tal-visor-cuerpo"><img src="${esc(pag[i])}" alt="Página ${i + 1} del CV"></div>
+        <div class="tal-visor-cuerpo">
+          <img ${enDrive ? 'hidden' : `src="${esc(pag[i])}"`} alt="Página ${i + 1} del CV">
+          ${enDrive ? '<div class="tal-visor-espera">Cargando la página…</div>' : ''}
+        </div>
       </div>`, caja => {
         const raiz_ = caja.querySelector('.tal-visor');
         const ir = n => { caja.close(); abrirVisor(id, n); };
@@ -531,6 +740,21 @@
           const b = caja.querySelector('[data-v="zoom"]');
           if (b) b.textContent = raiz_.classList.contains('grande') ? '🔍 Más chico' : '🔍 Más grande';
         };
+        if (enDrive) {
+          pedirPagina(id, i).then(src => {
+            if (!caja.isConnected) return;
+            const img = caja.querySelector('.tal-visor-cuerpo img');
+            img.src = src;
+            img.hidden = false;
+            const e = caja.querySelector('.tal-visor-espera');
+            if (e) e.remove();
+          }).catch(() => {
+            const e = caja.querySelector('.tal-visor-espera');
+            if (e) e.textContent = 'No se pudo cargar esta página. Probá de nuevo en un momento.';
+          });
+        }
+        // la que sigue se pide por adelantado: pasar de página es instantáneo
+        if (i + 1 < pag.length && pag[i + 1] === 'drive') pedirPagina(id, i + 1).catch(() => {});
         caja.addEventListener('click', ev => {
           if (ev.target === caja) { caja.close(); return; }
           if (ev.target.tagName === 'IMG') { alternarZoom(); return; }
@@ -644,6 +868,7 @@
     async function accion(a, el) {
       const id = el && el.dataset ? el.dataset.id : '';
       if (a === 'tal-nuevo') { dialogoCargar(); return; }
+      if (a === 'tal-subir-doc') { subirDocumentoDeFicha(id); return; }
       if (a === 'tal-traer') { traerDeLaAppVieja(); return; }
       if (a === 'tal-ficha') { E.talPestana = paginasDe(fichaDe(id) || {}).length ? 'doc' : 'cv'; abrirFicha(id); return; }
       if (a === 'tal-zoom') { abrirVisor(id, Number(el.dataset.i) || 0); return; }
@@ -670,8 +895,9 @@
         const c = fichaDe(id);
         dialogo(`<h3 class="sin-mayus">¿Quitar a ${esc(c ? c.nombre : 'este candidato')} de la lista?</h3>
           <p>No se pierde: queda guardado y fuera de la vista. Si lo necesitás de vuelta, avisale a Emanuel.</p>
-          <div class="botones"><button class="boton claro" value="cancel" formmethod="dialog">No</button>
+          <div class="botones"><button type="button" class="boton claro" data-tal-cancelar>No</button>
           <button class="boton peligro" data-tal-confirma>Sí, quitarlo</button></div>`, caja => {
+          caja.querySelector('[data-tal-cancelar]').addEventListener('click', () => caja.close());
           caja.querySelector('[data-tal-confirma]').addEventListener('click', async () => {
             try {
               E.tal = await cliente.llamar('tal_borrar', { id: id });
@@ -690,8 +916,9 @@
       dialogo(`<h3 class="sin-mayus">Descartar a ${esc(c ? c.nombre : '')}</h3>
         <p class="bajada" style="margin:0">¿Por qué no sigue? Queda anotado: la próxima búsqueda arranca sabiendo más.</p>
         <label class="campo">Motivo<textarea data-tal-motivo maxlength="300" rows="3" placeholder="No tiene matrícula al día, pidió más de lo que podemos, no le sirve el horario…"></textarea></label>
-        <div class="botones"><button class="boton claro" value="cancel" formmethod="dialog">Cancelar</button>
+        <div class="botones"><button type="button" class="boton claro" data-tal-cancelar>Cancelar</button>
         <button class="boton peligro" data-tal-confirma>Descartar</button></div>`, caja => {
+        caja.querySelector('[data-tal-cancelar]').addEventListener('click', () => caja.close());
         caja.querySelector('[data-tal-confirma]').addEventListener('click', async () => {
           const motivo = caja.querySelector('[data-tal-motivo]').value.trim();
           if (motivo.length < 5) { aviso('Contanos en pocas palabras por qué se descarta.'); return; }
@@ -706,8 +933,47 @@
       });
     }
 
-    // Trae de una vez los candidatos que quedaron en la app de reclutamiento. El archivo lo baja esa app;
-    // acá solo se lee y se manda por tandas, porque un pedido de Apps Script no aguanta cientos de CV juntos.
+    // Sube el documento de un candidato desde su ficha (cuando no se pudo al cargarlo, o nunca tuvo): PDF o foto → páginas.
+    // También saca el texto si la ficha no lo tenía, así queda lista para «Leer el CV con la IA».
+    function subirDocumentoDeFicha(id) {
+      const c = fichaDe(id);
+      if (!c) return;
+      const elegir = document.createElement('input');
+      elegir.type = 'file';
+      elegir.accept = '.pdf,image/*';
+      elegir.addEventListener('change', async () => {
+        const archivo = elegir.files[0];
+        if (!archivo) return;
+        if (archivo.size > MAX_ARCHIVO) { aviso('Ese archivo pesa más de 25 MB. Mandá uno más liviano.', true); return; }
+        try {
+          const tipo = tipoDeArchivo(archivo);
+          if (tipo !== 'pdf' && tipo !== 'imagen') { aviso('Ese archivo no se puede leer. Subí un PDF o una foto.', true); return; }
+          aviso('Preparando el documento…');
+          let paginas = [], texto = '';
+          if (tipo === 'pdf') { const r = await analizarPdf(archivo); paginas = r.paginas; texto = r.texto; }
+          else { paginas = [await fotoAPagina(archivo)]; }
+          if (!paginas.length) { aviso('No se pudo armar el documento de ese archivo.', true); return; }
+          const r = await subirPaginas(id, paginas, 0, (n, t) => aviso('Subiendo el documento… ' + n + ' de ' + t));
+          if (r.fallo) aviso('El documento no se pudo subir: ' + motivoDeFallo(r.fallo), true);
+          else {
+            if (texto && !c.cv_texto) await cliente.llamar('tal_guardar', { id: id, candidato: { cv_texto: texto } });
+            aviso('✅ Documento subido');
+          }
+          await cargar();
+          E.talPestana = 'doc';
+          render();
+          abrirFicha(id);
+        } catch (e) {
+          falla(e && e.codigo ? e : { message: 'No se pudo subir el documento: ' + ((e && e.message) || 'error') });
+        }
+      });
+      elegir.click();
+    }
+
+    // Trae de una vez los candidatos que quedaron en la app de reclutamiento. El archivo lo baja esa app: trae los datos y las
+    // páginas del documento como imágenes. Los datos van por tandas (un pedido de Apps Script no aguanta cientos de CV juntos) y
+    // las páginas de a una, a la carpeta privada de Drive. Se puede repetir: a quien ya está no se lo duplica, y a quien tiene
+    // el documento a medias se le completa lo que falta.
     function traerDeLaAppVieja() {
       const elegir = document.createElement('input');
       elegir.type = 'file';
@@ -715,23 +981,80 @@
       elegir.addEventListener('change', async () => {
         const archivo = elegir.files[0];
         if (!archivo) return;
+        let panel = null;
+        const decir = t => { const e = panel && panel.querySelector('[data-tal-progreso]'); if (e) e.innerHTML = t; };
         try {
           const lista = JSON.parse(await archivo.text());
           const candidatos = Array.isArray(lista) ? lista : (lista && Array.isArray(lista.candidatos) ? lista.candidatos : null);
           if (!candidatos || !candidatos.length) { aviso('Ese archivo no tiene candidatos adentro.', true); return; }
+          panel = dialogo(`<h3 class="sin-mayus">Trayendo los candidatos</h3>
+            <p class="bajada" style="margin:0" data-tal-progreso>Empezando…</p>
+            <p class="aclara" style="margin:0">No cierres esta pestaña hasta que termine. Con documentos puede tardar varios minutos.</p>`);
+
+          // Las imágenes no van con los datos: se guardan aparte, por nombre, para subirlas después de que el candidato exista
+          const imagenes = {};
+          const sinImagenes = candidatos.map(c => {
+            const { cv_paginas_datos: datosPaginas, ...resto } = c || {};
+            if (Array.isArray(datosPaginas) && datosPaginas.length) {
+              imagenes[nombreClave(resto.nombre)] = datosPaginas.filter(x => typeof x === 'string').slice(0, MAX_PAGINAS_DOC);
+            }
+            return resto;
+          });
+
           let traidos = 0, salteados = 0, sinNombre = 0;
-          for (let i = 0; i < candidatos.length; i += 200) {
-            aviso('Trayendo… ' + Math.min(i + 200, candidatos.length) + ' de ' + candidatos.length);
-            const r = await cliente.llamar('tal_importar', { candidatos: candidatos.slice(i, i + 200) });
+          for (let i = 0; i < sinImagenes.length; i += 100) {
+            decir('Trayendo los datos… ' + Math.min(i + 100, sinImagenes.length) + ' de ' + sinImagenes.length);
+            const r = await cliente.llamar('tal_importar', { candidatos: sinImagenes.slice(i, i + 100) });
             traidos += r.importados; salteados += r.salteados; sinNombre += r.sin_nombre;
             E.tal = r;
           }
+
+          // Los documentos. Solo se le sube a quien tiene un nombre único en la lista: con dos personas iguales no hay forma de saber
+          // a cuál corresponde, y es preferible avisar que ponerle el documento a la equivocada.
+          const todos = (E.tal && E.tal.candidatos) || [];
+          const cuantos = {};
+          todos.forEach(c => { const k = nombreClave(c.nombre); cuantos[k] = (cuantos[k] || 0) + 1; });
+          const pendientes = [], repetidos = [];
+          let yaTenian = 0;
+          todos.forEach(c => {
+            const k = nombreClave(c.nombre);
+            const pag = imagenes[k];
+            if (!pag || !pag.length) return;
+            if (cuantos[k] > 1) { if (repetidos.indexOf(c.nombre) < 0) repetidos.push(c.nombre); return; }
+            if ((c.cv_paginas || []).length >= pag.length) { yaTenian++; return; }
+            pendientes.push({ c: c, pag: pag });
+          });
+          const total = pendientes.reduce((n, x) => n + x.pag.length - (x.c.cv_paginas || []).length, 0);
+          let hechas = 0, paginasSubidas = 0;
+          const fallidos = [];
+          let motivo = '';
+          for (const { c, pag } of pendientes) {
+            const desde = (c.cv_paginas || []).length;
+            const r = await subirPaginas(c.id, pag, desde, () => {
+              hechas++;
+              decir('Subiendo los documentos… ' + hechas + ' de ' + total + '<br><small>' + esc(c.nombre) + '</small>');
+            });
+            paginasSubidas += r.subidas;
+            if (r.fallo) { fallidos.push(c.nombre); motivo = motivoDeFallo(r.fallo); hechas += pag.length - desde - r.subidas; }
+          }
+
+          panel.close();
+          panel = null;
+          await cargar();
           render();
-          aviso('✅ ' + traidos + (traidos === 1 ? ' candidato traído' : ' candidatos traídos')
-            + (salteados ? ' · ' + salteados + ' ya estaban' : '')
-            + (sinNombre ? ' · ' + sinNombre + ' sin apellido, quedaron afuera' : ''));
+          const linea = (n, txt) => (n ? `<p style="margin:0">${txt}</p>` : '');
+          dialogo(`<h3 class="sin-mayus">${fallidos.length ? '⚠️ Quedó a medias' : '✅ Listo'}</h3>
+            <p style="margin:0"><b>${traidos}</b> ${traidos === 1 ? 'candidato traído' : 'candidatos traídos'}${salteados ? ' · ' + salteados + ' ya estaban' : ''}</p>
+            ${linea(sinNombre, `${sinNombre} sin apellido, quedaron afuera (cargalos a mano).`)}
+            ${total || yaTenian ? `<p style="margin:0">📄 <b>${paginasSubidas}</b> ${paginasSubidas === 1 ? 'página de documento subida' : 'páginas de documentos subidas'}${yaTenian ? ' · ' + yaTenian + (yaTenian === 1 ? ' candidato ya tenía el suyo' : ' candidatos ya tenían el suyo') : ''}</p>` : ''}
+            ${linea(repetidos.length, `🔁 Hay más de una persona llamada ${repetidos.map(esc).join(', ')}: no se les subió el documento para no ponerlo en la equivocada. Se puede subir desde la ficha.`)}
+            ${fallidos.length ? `<p class="aviso-mal" style="margin:0"><b>Falló el documento de ${fallidos.length}:</b> ${fallidos.slice(0, 8).map(esc).join(', ')}${fallidos.length > 8 ? ' y ' + (fallidos.length - 8) + ' más' : ''}.<br>${esc(motivo)}<br>Volvé a traer el mismo archivo: se retoma desde donde quedó, sin repetir nada.</p>` : ''}
+            <div class="botones"><button class="boton" data-tal-listo>Listo</button></div>`, caja => {
+            caja.querySelector('[data-tal-listo]').addEventListener('click', () => caja.close());
+          });
         } catch (e) {
-          falla(e.codigo ? e : { message: 'No se pudo leer el archivo: ' + (e.message || 'no parece un .json') });
+          if (panel) panel.close();
+          falla(e && e.codigo ? e : { message: 'No se pudo leer el archivo: ' + ((e && e.message) || 'no parece un .json') });
         }
       });
       elegir.click();

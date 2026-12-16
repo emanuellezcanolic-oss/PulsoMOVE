@@ -278,11 +278,116 @@ test('talentos: volver a traer el archivo completa el documento de quien ya esta
   assert.equal(otra.data.total, 3);
 });
 
-test('talentos: las páginas del documento se pueden cambiar desde la ficha', () => {
+test('talentos: la ficha no puede pisar las páginas del documento', () => {
   const d = entorno();
   const id = cargar(d, '20999000').data.id;
-  como(d, '20555666', { accion: 'tal_guardar', id, candidato: { cv_paginas: [PAG(1), 'https://evil.example/p.jpg'] } });
-  assert.deepEqual(ver(d, '20555666').data.candidatos[0].cv_paginas, [PAG(1)]);
-  como(d, '20555666', { accion: 'tal_guardar', id, candidato: { notas: 'otra cosa' } });
-  assert.deepEqual(ver(d, '20555666').data.candidatos[0].cv_paginas, [PAG(1)]);   // guardar otro campo no las toca
+  como(d, '20555666', { accion: 'tal_guardar', id, candidato: { cv_paginas: [PAG(1)], notas: 'otra cosa' } });
+  const c = ver(d, '20555666').data.candidatos[0];
+  assert.equal(c.notas, 'otra cosa');
+  assert.deepEqual(c.cv_paginas, []);      // lo demás se guarda; las páginas no se tocan desde acá
+});
+
+// ---------- documentos guardados en Drive ----------
+const FOTO = (txt, mime) => (mime || 'image/jpeg').replace(/^/, 'data:') + ';base64,' + Buffer.from(txt).toString('base64');
+const subir = (d, dni, id, n, datos) => como(d, dni, { accion: 'tal_doc_subir', id, n, datos: datos === undefined ? FOTO('pagina ' + n) : datos });
+
+test('documentos: se suben en orden, se ven con el contenido exacto y el id de Drive nunca sale', () => {
+  const d = entorno();
+  const id = cargar(d, '20999000').data.id;
+  assert.equal(subir(d, '20999000', id, 0).data.paginas, 1);      // la recepcionista que lo cargó puede subir
+  assert.equal(subir(d, '20555666', id, 1).data.paginas, 2);      // y coordinación también
+  const lista = ver(d, '20555666').data;
+  assert.deepEqual(lista.candidatos[0].cv_paginas, ['drive', 'drive']);
+  assert.equal(JSON.stringify(lista).indexOf('ARCHIVO'), -1);    // el id del archivo no viaja a la pantalla
+  const p0 = como(d, '20555666', { accion: 'tal_doc_ver', id, n: 0 });
+  assert.equal(p0.ok, true, JSON.stringify(p0));
+  assert.equal(p0.data.datos, FOTO('pagina 0'));                 // vuelve exactamente lo que se subió
+  assert.equal(como(d, '20555666', { accion: 'tal_doc_ver', id, n: 1 }).data.datos, FOTO('pagina 1'));
+  assert.equal(Object.keys(d.archivos.guardados).length, 2);
+  // los tres formatos de imagen sirven
+  assert.equal(subir(d, '20555666', id, 2, FOTO('x', 'image/png')).ok, true);
+  assert.equal(subir(d, '20555666', id, 3, FOTO('x', 'image/webp')).ok, true);
+  // recepción cuenta al candidato como «con CV» aunque solo tenga páginas, sin ver nada más
+  assert.equal(como(d, '20999000', { accion: 'tal_mios' }).data.mios[0].con_cv, true);
+});
+
+test('documentos: subir una página que ya existe la reemplaza y borra el archivo viejo', () => {
+  const d = entorno();
+  const id = cargar(d, '20999000').data.id;
+  subir(d, '20555666', id, 0, FOTO('version vieja'));
+  subir(d, '20555666', id, 0, FOTO('version nueva'));
+  assert.equal(como(d, '20555666', { accion: 'tal_doc_ver', id, n: 0 }).data.datos, FOTO('version nueva'));
+  assert.equal(Object.keys(d.archivos.guardados).length, 1);     // no quedan archivos huérfanos en Drive
+  assert.equal(ver(d, '20555666').data.candidatos[0].cv_paginas.length, 1);
+});
+
+test('documentos: quién puede subir y quién puede ver', () => {
+  const d = entorno();
+  const mio = cargar(d, '20999000', { nombre: 'Ana Gómez' }).data.id;
+  const ajeno = cargar(d, '20999002', { nombre: 'Juan Pérez' }).data.id;
+  assert.equal(subir(d, '20999000', ajeno, 0).error, 'prohibido');   // una recepcionista no toca lo que cargó otra
+  assert.equal(subir(d, '20222000', mio, 0).error, 'prohibido');     // un profe no entra
+  assert.equal(subir(d, '20999000', mio, 0).ok, true);
+  // ver el documento: solo quien ve todo. Recepción solo carga.
+  assert.equal(como(d, '20999000', { accion: 'tal_doc_ver', id: mio, n: 0 }).error, 'prohibido');
+  assert.equal(como(d, '20222000', { accion: 'tal_doc_ver', id: mio, n: 0 }).error, 'prohibido');
+  ['20555666', '20777888', '20111000'].forEach(dni => assert.equal(como(d, dni, { accion: 'tal_doc_ver', id: mio, n: 0 }).ok, true, dni));
+  // y si se le oculta la pestaña a alguien, tampoco ve los documentos por la puerta de atrás
+  como(d, '20111000', { accion: 'usuario_permisos', dni: '20555666', ocultas: ['tal'] });
+  assert.equal(como(d, '20555666', { accion: 'tal_doc_ver', id: mio, n: 0 }).error, 'prohibido');
+});
+
+test('documentos: solo entran imágenes bien formadas y de tamaño razonable', () => {
+  const d = entorno();
+  const id = cargar(d, '20999000').data.id;
+  const malo = datos => subir(d, '20999000', id, 0, datos).error;
+  assert.equal(malo(FOTO('x', 'image/gif')), 'datos_invalidos');
+  assert.equal(malo(FOTO('x', 'application/pdf')), 'datos_invalidos');
+  assert.equal(malo(FOTO('x', 'image/svg+xml')), 'datos_invalidos');         // un SVG puede llevar scripts
+  assert.equal(malo('data:image/jpeg;base64,esto no es base64!!'), 'datos_invalidos');
+  assert.equal(malo('https://evil.example/x.jpg'), 'datos_invalidos');
+  assert.equal(malo(''), 'datos_invalidos');
+  assert.equal(malo(null), 'datos_invalidos');
+  assert.equal(malo({ no: 'texto' }), 'datos_invalidos');
+  assert.equal(malo('data:image/jpeg;base64,' + 'A'.repeat(1500004)), 'datos_invalidos');   // pasa el tope
+  assert.equal(Object.keys(d.archivos.guardados).length, 0);                 // nada de eso llegó a Drive
+  // número de página inválido, o con huecos
+  [-1, 1.5, 'x', 12, 99, null].forEach(n => assert.equal(subir(d, '20999000', id, n).error, 'datos_invalidos', String(n)));
+  assert.equal(subir(d, '20999000', id, 1).error, 'datos_invalidos');         // la 2 sin la 1: no quedan huecos
+  assert.equal(subir(d, '20999000', 'tal-noexiste', 0).error, 'no_existe');
+});
+
+test('documentos: nadie puede pedir un archivo que no sea de ese candidato', () => {
+  const d = entorno();
+  const a = cargar(d, '20999000', { nombre: 'Ana Gómez' }).data.id;
+  const b = cargar(d, '20999002', { nombre: 'Juan Pérez' }).data.id;
+  subir(d, '20555666', a, 0, FOTO('doc de Ana'));
+  // Juan no tiene páginas: por más que se pida, no aparece el archivo de Ana
+  assert.equal(como(d, '20555666', { accion: 'tal_doc_ver', id: b, n: 0 }).error, 'no_existe');
+  assert.equal(como(d, '20555666', { accion: 'tal_doc_ver', id: a, n: 5 }).error, 'no_existe');
+  assert.equal(como(d, '20555666', { accion: 'tal_doc_ver', id: a, n: -1 }).error, 'no_existe');
+  // un id de Drive escrito a mano, desde cualquier puerta, no entra: ni al importar ni al guardar
+  const idDrive = Object.keys(d.archivos.guardados)[0];
+  como(d, '20111000', { accion: 'tal_importar', candidatos: [{ nombre: 'Rosa Medina', cv_paginas: ['drive:' + idDrive, 'drive:ARCHIVOAJENO123456'] }] });
+  como(d, '20555666', { accion: 'tal_guardar', id: b, candidato: { cv_paginas: ['drive:' + idDrive] } });
+  const todos = ver(d, '20555666').data.candidatos;
+  assert.deepEqual(todos.find(c => c.nombre === 'Rosa Medina').cv_paginas, []);
+  assert.deepEqual(todos.find(c => c.id === b).cv_paginas, []);
+  assert.equal(como(d, '20555666', { accion: 'tal_doc_ver', id: todos.find(c => c.nombre === 'Rosa Medina').id, n: 0 }).error, 'no_existe');
+});
+
+test('documentos: una página que es un link de Cloudinary no se pide a Drive, y un archivo borrado a mano no rompe nada', () => {
+  const d = entorno();
+  const id = como(d, '20111000', { accion: 'tal_importar', candidatos: [{ nombre: 'Mariano Nieto', cv_paginas: [PAG(1)] }] }).data.candidatos[0].id;
+  assert.equal(como(d, '20555666', { accion: 'tal_doc_ver', id, n: 0 }).error, 'no_existe');   // ese se muestra directo con su link
+  const id2 = cargar(d, '20999000').data.id;
+  subir(d, '20999000', id2, 0);
+  // se simula que alguien lo borró de Drive a mano
+  const real = d.archivos.leer; d.archivos.leer = () => { throw new Error('File not found'); };
+  assert.equal(como(d, '20555666', { accion: 'tal_doc_ver', id: id2, n: 0 }).error, 'no_existe');
+  d.archivos.leer = real;
+  // y sin Drive configurado el servidor lo dice como error interno, no como «datos inválidos»
+  const sin = entorno(); sin.archivos = undefined;
+  const id3 = cargar(sin, '20999000').data.id;
+  assert.equal(subir(sin, '20999000', id3, 0).error, 'interno');
 });

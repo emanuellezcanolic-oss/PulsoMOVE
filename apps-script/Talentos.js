@@ -25,6 +25,12 @@ const TAL_IA_MAX_TOKENS = 3000;
 const TAL_IA_MAX_LETRAS = 30000;
 const TAL_IA_MAX_MENSAJES = 6;
 const TAL_PAGINAS_MAX = 12;               // páginas del CV escaneado que se guardan por candidato
+// Documentos guardados en Drive: en la hoja queda 'drive:<id del archivo>'. Ese id NUNCA sale hacia la pantalla ni entra desde ella:
+// la pantalla pide «la página N de este candidato» y el servidor busca el archivo por su cuenta.
+const TAL_DRIVE = /^drive:([A-Za-z0-9_-]{10,100})$/;
+const TAL_DOC_FORMATO = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/]+={0,2})$/;
+const TAL_DOC_MAX = 1500000;              // letras de base64 por página (≈ 1,1 MB de imagen)
+const TAL_DOC_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const TAL_URL_OK = /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]{1,40}\//;   // solo la cuenta de Cloudinary, y nada de javascript:
 
 // Quién ve todo: coordinación, supervisión y administración. Recepción sola, no.
@@ -66,6 +72,12 @@ function talUrl(v) {
   return u && TAL_URL_OK.test(u) ? u.slice(0, 500) : '';
 }
 
+// Lo que la pantalla ve de las páginas: los links de Cloudinary tal cual y los archivos de Drive como la marca 'drive'.
+function talPaginasVista(v) {
+  const lista = talJson(v, []);
+  return Array.isArray(lista) ? lista.map(e => (TAL_DRIVE.test(e) ? 'drive' : e)) : [];
+}
+
 // Las páginas del CV escaneado: una lista de links de Cloudinary. Lo que no sea de la cuenta del club se descarta,
 // y se corta en TAL_PAGINAS_MAX para que la celda no crezca sin límite. Devuelve el texto listo para guardar.
 function talPaginas(v) {
@@ -94,7 +106,7 @@ function talVista(f) {
     matricula: f.matricula, matricula_prov: f.matricula_prov, matricula_vence: f.matricula_vence,
     disponible: f.disponible, pretension: f.pretension, origen: f.origen,
     etapa: f.etapa || 'nuevo', etapa_ts: f.etapa_ts, descarte: f.descarte,
-    cv_url: f.cv_url, video_url: f.video_url, cv_texto: f.cv_texto, cv_paginas: talJson(f.cv_paginas, []),
+    cv_url: f.cv_url, video_url: f.video_url, cv_texto: f.cv_texto, cv_paginas: talPaginasVista(f.cv_paginas),
     analisis: talJson(f.analisis, null), entrevista: talJson(f.entrevista, null),
     puntaje: f.puntaje === '' || f.puntaje == null ? null : Number(f.puntaje),
     notas: f.notas, referencias: f.referencias,
@@ -186,7 +198,6 @@ function talGuardar(req, deps) {
   if (tiene('cv_url')) f.cv_url = talUrl(c.cv_url);
   if (tiene('video_url')) f.video_url = talUrl(c.video_url);
   if (tiene('cv_texto')) f.cv_texto = talTxt(c.cv_texto, TAL_MAX_TEXTO);
-  if (tiene('cv_paginas')) f.cv_paginas = talPaginas(c.cv_paginas);
   if (tiene('analisis')) {
     const a = c.analisis == null ? '' : JSON.stringify(c.analisis);
     if (a.length > TAL_MAX_JSON) falla('datos_invalidos');
@@ -317,6 +328,64 @@ function talImportar(req, deps) {
   if (completados) deps.repo.escribir('talentos', todas.concat(nuevos));
   else nuevos.forEach(f => deps.repo.agregar('talentos', f));
   return Object.assign(talVer(req, deps), { importados: importados, salteados: salteados, sin_nombre: sinNombre, completados: completados });
+}
+
+// ---------- Documentos del CV (guardados en Drive) ----------
+
+// Sube UNA página del documento de un candidato. Las páginas se suben en orden (no quedan huecos) y subir una que ya
+// existe la reemplaza. Pueden subirla quien ve todo y la recepcionista que cargó a ese candidato, nadie más.
+function talDocSubir(req, deps) {
+  const { usuario } = talSesionCargar(req, deps);
+  if (!deps.archivos || typeof deps.archivos.guardar !== 'function') falla('interno');
+  // Solo un número entero de verdad: Number(null) y Number('') dan 0 y colarían un pedido sin página como «la primera»
+  const n = req.n;
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n >= TAL_PAGINAS_MAX) falla('datos_invalidos');
+  const datos = typeof req.datos === 'string' ? req.datos : '';
+  if (datos.length > TAL_DOC_MAX + 64) falla('datos_invalidos');
+  const m = TAL_DOC_FORMATO.exec(datos);
+  if (!m || m[2].length > TAL_DOC_MAX) falla('datos_invalidos');
+  const todas = deps.repo.leer('talentos');
+  const indice = todas.findIndex(x => x.id === texto(req.id) && x.borrado !== '1');
+  if (indice < 0) falla('no_existe');
+  const f = todas[indice];
+  if (!talEsCoord(usuario) && f.alta_dni !== usuario.dni) falla('prohibido');
+  const lista = talJson(f.cv_paginas, []);
+  const paginas = Array.isArray(lista) ? lista : [];
+  if (n > paginas.length) falla('datos_invalidos');
+  const anterior = paginas[n];
+  const archivo = deps.archivos.guardar('talento-' + f.id + '-pagina-' + (n + 1) + '.' + TAL_DOC_EXT[m[1]], m[1], m[2]);
+  paginas[n] = 'drive:' + archivo;
+  f.cv_paginas = JSON.stringify(paginas);
+  f.actualizado = new Date(deps.ahora()).toISOString();
+  f.act_dni = usuario.dni;
+  f.act_nombre = usuario.nombre;
+  deps.repo.actualizar('talentos', indice, f);
+  // la página reemplazada ya no hace falta; si no se puede borrar no pasa nada, la hoja ya apunta a la nueva
+  if (typeof anterior === 'string' && TAL_DRIVE.test(anterior)) {
+    try { deps.archivos.borrar(anterior.slice(6)); } catch (e) { /* ya no estaba */ }
+  }
+  return { id: f.id, paginas: paginas.length };
+}
+
+// Devuelve UNA página como imagen lista para mostrar. Solo quien ve todo. El archivo sale de lo que la hoja tiene
+// guardado para ese candidato, no de nada que mande la pantalla: no hay forma de pedir un archivo ajeno.
+function talDocVer(req, deps) {
+  talSesionVer(req, deps);
+  if (!deps.archivos || typeof deps.archivos.leer !== 'function') falla('interno');
+  const { f } = talBuscar(deps, req.id);
+  const n = req.n;
+  const lista = talJson(f.cv_paginas, []);
+  const entrada = Array.isArray(lista) && typeof n === 'number' && Number.isInteger(n) && n >= 0 ? lista[n] : null;
+  const marca = typeof entrada === 'string' ? TAL_DRIVE.exec(entrada) : null;
+  if (!marca) falla('no_existe');
+  let a;
+  try {
+    a = deps.archivos.leer(marca[1]);
+  } catch (e) {
+    falla('no_existe');   // el archivo ya no está en la carpeta (lo borraron a mano): la pantalla lo muestra como faltante
+  }
+  if (!a || !TAL_DOC_EXT[a.mime] || typeof a.base64 !== 'string') falla('interno');
+  return { datos: 'data:' + a.mime + ';base64,' + a.base64, n: n };
 }
 
 // ---------- La IA ----------

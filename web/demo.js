@@ -578,6 +578,15 @@
       aleatorio: n => { let s = ''; while (s.length < 2 * n) s += Math.random().toString(16).slice(2); return s.slice(0, 2 * n); },
       props: { CLAVE_CARGA: '', SECRETO_TOKEN: 'demo', PIMIENTA: PIMIENTA, GROQ_KEY: 'demo' },
       http: iaDeJuguete,
+      // Drive de mentira para los documentos de Talentos: queda en memoria y se pierde al recargar, como todo lo de la práctica
+      archivos: (() => {
+        const guardados = {}; let n = 0;
+        return {
+          guardar: (nombre, mime, base64) => { const id = 'DEMO' + String(++n).padStart(8, '0') + 'abc'; guardados[id] = { mime, base64 }; return id; },
+          leer: id => { if (!guardados[id]) throw new Error('No existe'); return { mime: guardados[id].mime, base64: guardados[id].base64 }; },
+          borrar: id => { delete guardados[id]; },
+        };
+      })(),
       avisoDesde: '2000-01-01',   // en la práctica el aviso se ve desde hoy, no desde el 30/11
 
     };

@@ -16,6 +16,18 @@ function repoFalso(semilla = {}) {
   };
 }
 
+// Imita deps.archivos de Hojas.js: guardar(nombre, mime, base64) → id, leer(id) → {mime, base64}, borrar(id).
+function archivosFalsos() {
+  const guardados = {};
+  let n = 0;
+  return {
+    guardados,
+    guardar: (nombre, mime, base64) => { const id = 'ARCHIVO' + String(++n).padStart(8, '0') + 'xyz'; guardados[id] = { nombre, mime, base64 }; return id; },
+    leer: id => { if (!guardados[id]) throw new Error('No existe'); return { mime: guardados[id].mime, base64: guardados[id].base64 }; },
+    borrar: id => { delete guardados[id]; },
+  };
+}
+
 function depsFalsas({ repo, ahora = 1_800_000_000_000, hoy = '2026-11-09' } = {}) {
   const deps = {
     repo: repo || repoFalso(),
@@ -27,6 +39,8 @@ function depsFalsas({ repo, ahora = 1_800_000_000_000, hoy = '2026-11-09' } = {}
     hmac: (s, k) => crypto.createHmac('sha256', k).update(s).digest('base64url'),
     aleatorio: n => crypto.randomBytes(n).toString('hex'),
     props: { ...PROPS },
+    // Drive de mentira: lo guardado queda en un objeto para poder mirarlo (y se borra de verdad al «borrar»)
+    archivos: archivosFalsos(),
   };
   return deps;
 }
