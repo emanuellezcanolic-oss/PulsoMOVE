@@ -6,6 +6,9 @@
 const CONTROL_TIPO = 'Revisar turno de la agenda';
 const CONTROL_MAX_POR_VUELTA = 15;       // la primera vez puede haber muchos: se van dando de a poco, lo más cercano primero
 const CONTROL_DIAS_ADELANTE = 45;
+// Desde que recepción tiene el cartel «agendá en PulsoMOVE, no en Google» (Emanuel, 16/12/2026). Lo cargado antes, en Google o importado, no se pide.
+const CONTROL_DESDE = '2026-12-11';
+const ctlViejo = creado => !!creado && String(creado).slice(0, 10) < CONTROL_DESDE;
 const CONTROL_NO_PACIENTE = /cerrado|no agendar|no poner|no viene|cumple|hyrox|almuerzo|readaptaci|plantilla|reuni|feriado|libre|vacaciones|capacitaci/i;
 const CONTROL_SEDES_TXT = { puelo: /puelo/i, bolson: /bols[oó]n/i, bariloche: /bariloche/i };
 
@@ -28,17 +31,17 @@ function agendaControlHallazgos(deps, eventos) {
   const cuando = t => ctlFecha(t.fecha) + ' a las ' + t.hora;
   const agregar = (clave, sede, fecha, hora, profe, socio, situacion, accion) => out.push({ clave: clave, sede: sede, fecha: fecha, hora: hora, profe: profe, socio: socio, situacion: situacion, accion: accion });
 
-  turnos.forEach(t => {
+  const nuevos = turnos.filter(t => t.creado_por !== 'importado' && !ctlViejo(t.creado));
+  nuevos.forEach(t => {
     // 1. reevaluación que no coincide con ningún socio de la sede (puede estar mal escrito el nombre)
     const hayLista = socios.some(s => s.sede === t.sede);
-    const esImportado = t.creado_por === 'importado';
-    if (t.tipo === 'reevaluacion' && !texto(t.socio_id) && hayLista && !porNombre[t.sede + '|' + normNombre(t.socio_nombre)] && (!esImportado || t.fecha <= sumarDiasProfe(hoy, 14))) {
+    if (t.tipo === 'reevaluacion' && !texto(t.socio_id) && hayLista && !porNombre[t.sede + '|' + normNombre(t.socio_nombre)]) {
       agregar('sin_socio|' + t.id, t.sede, t.fecha, t.hora, t.profe, t.socio_nombre,
         '«' + t.socio_nombre + '» tiene una reevaluación el ' + cuando(t) + ' con ' + t.profe + ', pero el nombre no coincide con ningún socio de la sede.',
         'Fijate si el nombre está bien escrito. Si está mal: cancelá ese turno en la Agenda de PulsoMOVE y cargalo de nuevo con el nombre correcto (en Google se corrige solo). Si todavía no es socio y está bien así, marcá esta tarea como hecha.');
     }
-    // 2. evaluación de ingreso sin celular (los importados de Google no lo traen: solo se piden los cargados en PulsoMOVE)
-    if (t.tipo === 'ingreso' && !texto(t.telefono) && !esImportado) {
+    // 2. evaluación de ingreso sin celular
+    if (t.tipo === 'ingreso' && !texto(t.telefono)) {
       agregar('sin_celular|' + t.id, t.sede, t.fecha, t.hora, t.profe, t.socio_nombre,
         'La evaluación de ingreso de «' + t.socio_nombre + '» (' + cuando(t) + ' con ' + t.profe + ') no tiene celular.',
         'Conseguí el celular de ' + t.socio_nombre + '. Después cancelá ese turno en la Agenda de PulsoMOVE y cargalo de nuevo con el celular.');
@@ -57,6 +60,8 @@ function agendaControlHallazgos(deps, eventos) {
       const fila = deps.repo.leer('agenda').find(t => ctlSinId(t.google_evento) === ctlSinId(e.id))
         || deps.repo.leer('agenda').find(t => t.sede === c.sede && t.fecha === e.fecha && t.hora === e.hora && t.estado !== 'cancelado' && mismoProfe(t.profe, c.profe));
       const otraSede = Object.keys(CONTROL_SEDES_TXT).find(s => s !== c.sede && CONTROL_SEDES_TXT[s].test(e.titulo));
+      // un evento creado en Google antes del cartel no se pide (salvo que sea un turno de la app que cambió de horario)
+      if (ctlViejo(e.creado) && (otraSede || !fila)) return;
       if (otraSede) {
         agregar('otra_sede|' + ctlSinId(e.id) + '|' + e.fecha + e.hora, c.sede, e.fecha, e.hora, c.profe, e.titulo,
           'El turno «' + e.titulo + '» (' + ctlFecha(e.fecha) + ' a las ' + e.hora + ') está en el calendario de ' + c.profe + ' de ' + (GOOGLE_SEDES[c.sede] || c.sede) + ', pero el título nombra otra sede.',
@@ -67,14 +72,14 @@ function agendaControlHallazgos(deps, eventos) {
         agregar('falta|' + ctlSinId(e.id) + '|' + e.fecha + e.hora, c.sede, e.fecha, e.hora, c.profe, e.titulo,
           'En el calendario de Google de ' + c.profe + ' hay un turno («' + e.titulo + '», ' + ctlFecha(e.fecha) + ' a las ' + e.hora + ') que no está en la Agenda de PulsoMOVE.',
           'Cargalo desde la Agenda de PulsoMOVE y borrá el de Google (PulsoMOVE lo vuelve a crear solo). Si no es un turno de evaluación, marcá esta tarea como hecha.');
-      } else if (texto(fila.google_evento) && ctlSinId(fila.google_evento) === ctlSinId(e.id) && (fila.fecha !== e.fecha || fila.hora !== e.hora)) {
+      } else if (nuevos.some(t => t.id === fila.id) && texto(fila.google_evento) && ctlSinId(fila.google_evento) === ctlSinId(e.id) && (fila.fecha !== e.fecha || fila.hora !== e.hora)) {
         agregar('cambio|' + fila.id + '|' + e.fecha + e.hora, fila.sede, e.fecha, e.hora, fila.profe, fila.socio_nombre,
           '«' + fila.socio_nombre + '» cambió de horario en Google: PulsoMOVE dice ' + cuando(fila) + ' y Google dice ' + ctlFecha(e.fecha) + ' a las ' + e.hora + '.',
           'Dejalo igual en los dos lados: confirmá con el socio cuál es el horario correcto, cancelá el turno en la Agenda de PulsoMOVE y cargalo de nuevo con el horario bueno.');
       }
     });
     // 6. turno de PulsoMOVE que ya no está en Google (lo borraron o lo movieron a otro día)
-    turnos.filter(t => t.google_calendario === c.calId && texto(t.google_evento) && t.google_estado === 'ok' && t.fecha <= finRango && !ids[ctlSinId(t.google_evento)]).forEach(t => {
+    nuevos.filter(t => t.google_calendario === c.calId && texto(t.google_evento) && t.google_estado === 'ok' && t.fecha <= finRango && !ids[ctlSinId(t.google_evento)]).forEach(t => {
       agregar('borrado|' + t.id, t.sede, t.fecha, t.hora, t.profe, t.socio_nombre,
         'El turno de «' + t.socio_nombre + '» (' + cuando(t) + ' con ' + t.profe + ') figura en PulsoMOVE pero ya no está en el calendario de Google.',
         'Fijate si el socio sigue viniendo. Si cambió de día u horario, cancelá este turno en la Agenda de PulsoMOVE y cargalo de nuevo. Si ya no viene, cancelalo y marcá esta tarea como hecha.');
@@ -167,14 +172,14 @@ function agendaTraerDeGoogleAplicar(deps, armado) {
   return { importados: armado.nuevos.length, tareas_cerradas: tareas.length - quedan.length };
 }
 
-// Las tareas «Revisar turno de la agenda» que ya no tienen nada que corregir (porque recepción lo cargó o se importó) quedan hechas.
+// Las tareas «Revisar turno de la agenda» que ya no tienen nada que corregir (porque recepción lo cargó o se importó) se cierran solas (no cuentan como hechas por nadie).
 function agendaCerrarResueltas(deps, eventos) {
   const vigentes = {};
   agendaControlHallazgos(deps, eventos).forEach(h => { vigentes['agctl-' + ctlHash(h.clave)] = true; });
   const tareas = deps.repo.leer('tareas');
   const ts = new Date(deps.ahora()).toISOString();
   let n = 0;
-  tareas.forEach(t => { if (t.tipo === CONTROL_TIPO && t.estado === 'pendiente' && !vigentes[t.id]) { t.estado = 'hecha'; t.hecha_en = ts; n++; } });
+  tareas.forEach(t => { if (t.tipo === CONTROL_TIPO && t.estado === 'pendiente' && !vigentes[t.id]) { t.estado = 'cerrada'; t.hecha_en = ts; n++; } });
   if (n) deps.repo.escribir('tareas', tareas);
   return n;
 }

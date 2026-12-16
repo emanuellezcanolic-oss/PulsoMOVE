@@ -111,3 +111,18 @@ test('traer de Google: carga lo que falta como turno importado, con el celular y
   assert.equal(L.agendaTraerDeGoogleArmar(d, eventos).nuevos.length, 0);
   assert.equal(L.agendaControlar(d, eventos).hallazgos, 0);
 });
+
+test('lo cargado antes del cartel (11/12) no se pide: ni eventos viejos de Google ni turnos viejos o importados', () => {
+  const d = entorno([turno({ id: 'viejo', creado: '2026-12-04T10:00:00Z', google_evento: 'borrado@google.com' }),
+    turno({ id: 'imp', creado_por: 'importado', creado: '2026-12-11', hora: '10:00', google_evento: 'otro@google.com' })]);
+  assert.equal(L.agendaControlar(d, cal({}, [ev({ creado: '2026-12-02' })])).hallazgos, 0);
+  const r = L.agendaControlar(d, cal({}, [ev({ creado: '2026-12-11' })]));      // cargado en Google después del cartel: sí
+  assert.equal(r.nuevas, 1);
+});
+
+test('la tarea que ya no tiene nada que corregir se cierra sola, sin contar como hecha', () => {
+  const d = entorno([turno()]);
+  L.agendaControlar(d, cal({}, [propio(), ev()]));
+  assert.equal(L.agendaCerrarResueltas(d, cal({}, [propio()])), 1);
+  assert.equal(d.repo.leer('tareas')[0].estado, 'cerrada');
+});

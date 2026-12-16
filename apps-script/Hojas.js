@@ -424,7 +424,7 @@ function calendarioGoogle() {
     // los eventos de un rango de días (para el control de la Agenda): solo lo que hace falta para compararlos
     listar: (calId, desde, hasta) => buscarCal(calId).getEvents(new Date(desde + 'T00:00:00-03:00'), new Date(hasta + 'T23:59:59-03:00')).map(e => ({
       id: e.getId(), titulo: e.getTitle(), fecha: Utilities.formatDate(e.getStartTime(), ZONA, 'yyyy-MM-dd'), hora: Utilities.formatDate(e.getStartTime(), ZONA, 'HH:mm'),
-      diaCompleto: e.isAllDayEvent(), recurrente: e.isRecurringEvent(),
+      diaCompleto: e.isAllDayEvent(), recurrente: e.isRecurringEvent(), creado: Utilities.formatDate(e.getDateCreated(), ZONA, 'yyyy-MM-dd'),
     })),
     borrar: (calId, eventoId) => {
       const cal = buscarCal(calId);
@@ -446,7 +446,7 @@ function controlAgendaSiToca() {
   const ahora = new Date();
   const hora = Number(Utilities.formatDate(ahora, ZONA, 'H'));
   const ventana = hora < 7 || hora >= 21 ? '' : hora < 13 ? 'm' : hora < 18 ? 't' : 'n';
-  const marca = Utilities.formatDate(ahora, ZONA, 'yyyy-MM-dd') + ventana;
+  const marca = Utilities.formatDate(ahora, ZONA, 'yyyy-MM-dd') + ventana + '2';   // el «2» hace que corra una vez apenas se publica la regla del 16/12
   if (!ventana || p.getProperty('AGENDA_CONTROL') === marca) return;
   p.setProperty('AGENDA_CONTROL', marca);
   controlAgenda();
@@ -456,19 +456,22 @@ function controlAgendaSiToca() {
 function controlAgenda() {
   const deps = depsGoogle(), cal = calendarioGoogle(), hoy = deps.hoy();
   const leidos = [];
+  let sinLeer = 0;
   Object.keys(AGENDA_CALENDARIOS).forEach(sede => AGENDA_CALENDARIOS[sede].forEach(def => {
     try {
       const calId = cal.resolver(def.calendario, def.descripcion || '');
       leidos.push({ sede: sede, profe: def.profe[0], calId: calId, eventos: cal.listar(calId, hoy, sumarDiasProfe(hoy, CONTROL_DIAS_ADELANTE)) });
-    } catch (e) { console.warn('PulsoMOVE control_agenda: no se pudo leer ' + def.calendario + ' · ' + String((e && e.message) || e).slice(0, 120)); }
+    } catch (e) { sinLeer++; console.warn('PulsoMOVE control_agenda: no se pudo leer ' + def.calendario + ' · ' + String((e && e.message) || e).slice(0, 120)); }
   }));
   const am = ambienteGoogle();
   if (!am.tomarTurno()) { console.warn('PulsoMOVE control_agenda sin turno'); return; }
   try {
     am.marcarDueno('control_agenda');
     const r = agendaControlar(depsGoogle(), leidos);
+    // lo que ya está resuelto se cierra solo; si algún calendario no se pudo leer no se cierra nada
+    const cerradas = sinLeer ? 0 : agendaCerrarResueltas(depsGoogle(), leidos);
     am.guardar();
-    Logger.log('Control de la Agenda: ' + r.hallazgos + ' cosas para mirar, ' + r.nuevas + ' tareas nuevas' + (r.sin_recepcion ? ', ' + r.sin_recepcion + ' sin recepcionista' : ''));
+    Logger.log('Control de la Agenda: ' + r.hallazgos + ' cosas para mirar, ' + r.nuevas + ' tareas nuevas' + (r.sin_recepcion ? ', ' + r.sin_recepcion + ' sin recepcionista' : '') + ', ' + cerradas + ' cerradas solas');
   } finally {
     am.soltarTurno();
   }
