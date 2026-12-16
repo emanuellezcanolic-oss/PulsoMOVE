@@ -19,12 +19,27 @@ El código de `apps-script/` se sube a Google con [clasp](https://github.com/goo
 
 ## Cada vez que cambia el código
 
+Un solo comando, en la carpeta de PulsoMOVE (en Windows, doble clic en `desplegar-backend.bat`):
+
+```bash
+node desplegar-backend.js
+```
+
+Trae lo último del repositorio, comprueba que estén los archivos nuevos, sube el backend con clasp, actualiza **el mismo despliegue**
+que usa la web (su id es el tramo de la URL de `web/config.js`) y le pregunta al servidor si ya conoce las acciones nuevas. Se puede
+repetir: si el servidor ya está al día, no toca nada. Necesita el `.clasp.json` que deja la instalación.
+
+Lo que hace por dentro, por si hace falta a mano:
+
 ```bash
 npx @google/clasp@3.4.1 push --force
 npx @google/clasp@3.4.1 update-deployment <id> --description "PulsoMOVE vN"
 ```
 
-Así la URL no cambia.
+Así la URL no cambia. Nunca usar `create-deployment`: crea otra URL y la web deja de funcionar.
+
+Cuando el cambio agrega algo que usa un permiso nuevo de Google (por ejemplo Drive para los documentos de Talentos), además hay que ejecutar
+una vez, a mano, desde el editor de Apps Script, la función que lo pide (`autorizarDrive`) y tocar «Permitir».
 
 ## Frenos de entrada
 
