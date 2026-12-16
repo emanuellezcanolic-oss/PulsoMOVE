@@ -21,6 +21,8 @@ const AGENDA_CALENDARIOS = {
     { profe: ['Hugo Bogado', 'Hugo'], calendario: 'Hugo' },
     { profe: ['Estefanía Eberstein', 'Estefi', 'Estefania'], calendario: 'Estefi' },
     { profe: ['Juana'], calendario: 'Juana', descripcion: 'Nutricionista' },      // 09/12/2026: nutri, sin usuario en la app
+    // FALTA (16/12/2026): Santiago (kine, sin usuario en la app) todavía no tiene calendario acá, así que sus turnos no se escriben en Google (google_estado vacío).
+    // Cuando se confirme el nombre EXACTO de su calendario (y que la cuenta personal lo pueda editar), agregar: { profe: ['Santiago'], calendario: '<nombre exacto>' },
   ],
   // El Bolsón (02/12/2026). «Turnero Ema» existe dos veces (la de Puelo lleva LAGOPUELO): la de Bolsón es la que no tiene descripción ('-').
   // Daniel El Khazen: su calendario sería «Pacientes Nutri»; todavía no recibe turnos porque no tiene horario en la sede (ver docs).

@@ -3776,6 +3776,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         <label class="campo">Sede<select name="sede">${sedes.map(s => `<option value="${esc(s)}" ${s === sede ? 'selected' : ''}>${esc(SEDES[s] || s)}</option>`).join('')}</select></label>
         <label class="campo">Qué es<select name="tipo"><option value="reevaluacion">Reevaluación (30 min · 1 punto)</option><option value="ingreso">Evaluación de ingreso (60 min · 2 puntos)</option></select></label>
         <label class="campo">Profe y hora<select name="hueco" required><option value="">Cargando…</option></select><span class="aclara" data-cupo></span></label>
+        <label class="campo" data-otra-hora hidden>Hora exacta <span class="opcional">(Santiago y la nutricionista pueden a cualquier hora)</span><input name="hora_libre" type="time" step="60"></label>
         <div class="ag-aviso" data-aviso-cupo role="alert" hidden></div>
         <label class="campo">Socio<input name="socio" list="ag-socios" autocomplete="off" required placeholder="Escribí el nombre"><span class="aclara" data-ayuda-socio></span></label>
         <div class="ag-sugs" data-sugs hidden></div>
@@ -3790,7 +3791,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     let delDia = [];
     const recomendacion = () => {
       const p = delDia.find(x => x.dni === String(hueco.value).split('|')[0]);
-      if (!p || !(p.lleno || (p.turnos || []).length >= 3)) return '';
+      if (!p || p.libre || !(p.lleno || (p.turnos || []).length >= 3)) return '';      // quienes tienen hora libre se arreglan solos: sin recomendación de cupo
       const horas = p.turnos.map(t => t.hora + (t.sede ? ' en ' + (SEDES[t.sede] || t.sede) : '')).join(', ');
       return `${p.nombre.split(' ')[0]} ya tiene ${p.turnos.length} ${p.turnos.length === 1 ? 'evaluación' : 'evaluaciones'} ese día (${horas})${p.lleno ? ' y llegó a su cupo recomendado' : ''}. Podés reservar igual; si se puede, ofrecé ${delDia.some(x => x.dni !== p.dni && (x.horas || []).length) ? 'otro profe u otro día' : 'otro día'}, o hablá con el profe para ver si puede tomar la evaluación.`;
     };
@@ -3799,7 +3800,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       caja.textContent = t ? '⚠️ ' + t : '';
       caja.hidden = !t;
     };
-    hueco.addEventListener('change', avisarCupo);
+    // quienes tienen hora libre (Santiago, la nutricionista): además de las horas de la lista, se puede escribir cualquier otra
+    const otraHora = () => { d.querySelector('[data-otra-hora]').hidden = String(hueco.value).split('|')[1] !== 'otra'; };
+    hueco.addEventListener('change', () => { avisarCupo(); otraHora(); });
     const cargarHuecos = async () => {
       hueco.innerHTML = '<option value="">Cargando…</option>';
       delDia = []; avisarCupo();
@@ -3807,8 +3810,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         const r = await cliente.llamar('agenda_dia', { fecha: fecha, sede: sede, tipo: form.querySelector('[name=tipo]').value });
         const PREF = { p1: '★ preferida', p2: 'segunda opción', turno: 'en su turno' };
         delDia = r.profes;
-        const grupos = r.profes.filter(p => p.horas.length).map(p => `<optgroup label="${esc(p.nombre)}${p.tope ? ` · ${p.usados} de ${p.tope} puntos` : ''}${p.lleno ? ' · ⚠️ cupo completo' : ''}">${p.horas.map(h => `<option value="${esc(p.dni)}|${h.hora}">${h.hora} · ${esc(p.nombre.split(' ')[0])} · ${PREF[h.pref]}${h.evitar ? ' · ⚠️ mejor no' : ''}</option>`).join('')}</optgroup>`).join('');
+        const grupos = r.profes.filter(p => p.horas.length).map(p => `<optgroup label="${esc(p.nombre)}${p.tope ? ` · ${p.usados} de ${p.tope} puntos` : ''}${p.lleno ? ' · ⚠️ cupo completo' : ''}${p.libre ? ' · cualquier hora' : ''}">${p.horas.map(h => `<option value="${esc(p.dni)}|${h.hora}">${h.hora} · ${esc(p.nombre.split(' ')[0])} · ${p.libre ? 'hora libre' : PREF[h.pref]}${h.evitar ? ' · ⚠️ mejor no' : ''}</option>`).join('')}${p.libre ? `<option value="${esc(p.dni)}|otra">Otra hora (la escribo) · ${esc(p.nombre.split(' ')[0])}</option>` : ''}</optgroup>`).join('');
         hueco.innerHTML = grupos ? '<option value="">Elegí…</option>' + grupos : '<option value="">No hay horas libres</option>';
+        otraHora();
         d.querySelector('[data-cupo]').textContent = grupos ? '' : (r.motivo || 'No quedan horas libres ese día. Probá otro día.');
       } catch (e) { falla(e); }
     };
@@ -3863,7 +3867,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     form.onsubmit = async ev => {
       ev.preventDefault();
       const f = new FormData(form), escrito = String(f.get('socio')).trim(), s = porNombre[escrito.toLowerCase()];
-      const [profe, hora] = String(f.get('hueco')).split('|');
+      const [profe, horaElegida] = String(f.get('hueco')).split('|');
+      const hora = horaElegida === 'otra' ? String(f.get('hora_libre') || '') : horaElegida;
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) { aviso('Elegí la hora.', true); return; }
       if (esIngreso()) {
         if (escrito.split(/\s+/).length < 2) { aviso('Hace falta nombre y apellido.', true); return; }
         if (String(f.get('telefono') || '').replace(/\D/g, '').length < 8) { aviso('El celular es obligatorio en una evaluación de ingreso.', true); return; }
@@ -3891,6 +3897,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         <label class="campo">Día<input name="fecha" type="date" required min="${hoy}" value="${inicial}"></label>
         <label class="campo">Profesional<select name="profe" required></select></label>
         <label class="campo">Horario libre<select name="hora" required></select></label>
+        <label class="campo" data-otra-hora hidden>Hora exacta <span class="opcional">(cualquier hora)</span><input name="hora_libre" type="time" step="60"></label>
         <p class="aclara" data-motivo></p>
         <div class="botones"><button class="boton verde">Guardar</button><button type="button" class="boton claro" data-cerrar>Cancelar</button></div>
       </form>`, d => {
@@ -3903,8 +3910,11 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         const p = profes.find(x => x.dni === prof.value);
         // el mismo día, hora y profesional no es reprogramar
         const libres = p ? p.horas.filter(h => !(dia.value === t.fecha && p.nombre === t.profe && h.hora === t.hora)) : [];
-        hora.innerHTML = libres.length ? '<option value="">Elegí…</option>' + libres.map(h => `<option value="${h.hora}">${h.hora} · ${PREF[h.pref]}${h.evitar ? ' · ⚠️ mejor no' : ''}</option>`).join('') : '<option value="">No hay horas libres</option>';
+        hora.innerHTML = libres.length ? '<option value="">Elegí…</option>' + libres.map(h => `<option value="${h.hora}">${h.hora} · ${p.libre ? 'hora libre' : PREF[h.pref]}${h.evitar ? ' · ⚠️ mejor no' : ''}</option>`).join('') + (p && p.libre ? '<option value="otra">Otra hora (la escribo)</option>' : '') : '<option value="">No hay horas libres</option>';
+        otra();
       };
+      const otra = () => { form.querySelector('[data-otra-hora]').hidden = hora.value !== 'otra'; };
+      hora.onchange = otra;
       const cargar = async () => {
         const este = ++pedido;
         profes = []; prof.innerHTML = '<option value="">Cargando…</option>'; hora.innerHTML = ''; boton.disabled = true;
@@ -3922,10 +3932,11 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       prof.onchange = () => { const p = profes.find(x => x.dni === prof.value); if (p) quiero = p.nombre; horas(); };
       form.onsubmit = async ev => {
         ev.preventDefault();
-        if (!hora.value || !prof.value) { aviso('Elegí un horario.', true); return; }
+        const horaFinal = hora.value === 'otra' ? form.querySelector('[name=hora_libre]').value : hora.value;
+        if (!horaFinal || !prof.value) { aviso('Elegí un horario.', true); return; }
         boton.disabled = true;
         try {
-          const r = await cliente.llamar('agenda_reprogramar', { id: t.id, fecha: dia.value, hora: hora.value, profe_dni: prof.value });
+          const r = await cliente.llamar('agenda_reprogramar', { id: t.id, fecha: dia.value, hora: horaFinal, profe_dni: prof.value });
           d.close();
           aviso(`✅ Reprogramado: ${t.socio}, ${ddmm(r.fecha)} a las ${r.hora} con ${r.profe.split(' ')[0]}.`);
           cargarVista();

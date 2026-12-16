@@ -75,19 +75,6 @@ test('quién puede qué; cancelar libera la hora; el calendario muestra el turno
   assert.equal(reservar(d, {}).ok, true);
 });
 
-test('Santiago (sin usuario) se ofrece en Bariloche martes y jueves, a las y media, y no va a Google', () => {
-  const d = entorno();
-  const MARTES = '2026-12-01';
-  const dia = fecha => pedir(d, COORD.dni, { accion: 'agenda_dia', fecha, sede: 'bariloche', tipo: 'ingreso' }).data.profes.find(p => p.nombre === 'Santiago');
-  assert.equal(dia(LUNES), undefined);
-  d.repo.hojas.agenda = [{ id: 'imp', tipo: 'ingreso', sede: 'bariloche', fecha: MARTES, hora: '08:30', profe: 'Santiago', profe_dni: '', estado: 'agendado' }];
-  assert.deepEqual(dia(MARTES).horas.map(h => h.hora), ['09:30', '10:30', '11:30']);
-  const g = hora => pedir(d, COORD.dni, { accion: 'agenda_guardar', fecha: MARTES, sede: 'bariloche', tipo: 'ingreso', hora, profe_dni: '1', socio_nombre: 'Eva Mar', telefono: '2944 123456' });
-  assert.equal(g('09:00').error, 'datos_invalidos');
-  assert.equal(g('09:30').ok, true);
-  assert.equal(d.repo.hojas.agenda.find(t => t.hora === '09:30').google_estado, '');
-});
-
 test('horas «y media» marcadas como preferencia se ofrecen y se reservan (Sol, 07:30 y 12:30)', () => {
   const d = entorno();
   const g = pedir(d, PROFE.dni, { accion: 'agenda_franjas_guardar', profe_dni: PROFE.dni, sede: 'puelo', origen: 'profe', franjas: [{ dia: 0, hora: '08:30', tipo: 'p1' }, { dia: 0, hora: '12:30', tipo: 'p1' }] });
@@ -97,14 +84,82 @@ test('horas «y media» marcadas como preferencia se ofrecen y se reservan (Sol,
   assert.equal(pedir(d, PROFE.dni, { accion: 'agenda_franjas_guardar', profe_dni: PROFE.dni, sede: 'puelo', origen: 'profe', franjas: [{ dia: 0, hora: '08:15', tipo: 'p1' }] }).error, 'datos_invalidos');
 });
 
-test('Juana (nutri) solo en Bariloche, con horas distintas lunes y viernes', () => {
+// Hora libre (Emanuel, 16/12/2026): Santiago y la nutri de Bariloche (Juana/Juliana) se arreglan solos
+const SABADO = '2026-12-05', MARTES = '2026-12-01';
+const libre = (d, nombre, fecha, sede, tipo, quien) => ((pedir(d, quien || RECE.dni, { accion: 'agenda_dia', fecha: fecha, sede: sede || 'bariloche', tipo: tipo || 'ingreso' }).data || {}).profes || []).find(p => p.nombre === nombre);
+const bari = (d, extra) => pedir(d, RECE.dni, Object.assign({ accion: 'agenda_guardar', fecha: MARTES, sede: 'bariloche', tipo: 'ingreso', hora: '09:30', profe_dni: '1', socio_nombre: 'Eva Mar', telefono: '2944 123456' }, extra));
+
+test('Santiago y Juana se ofrecen en Bariloche cualquier día (también lunes y fin de semana) y solo en Bariloche', () => {
   const d = entorno();
-  const juana = (fecha, sede) => ((pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: fecha, sede: sede, tipo: 'reevaluacion' }).data || {}).profes || []).find(p => p.nombre === 'Juana');
-  assert.deepEqual(juana(LUNES, 'bariloche').horas.map(h => h.hora), ['08:30', '09:30']);
-  assert.equal(juana(LUNES, 'puelo'), undefined);
-  assert.equal(juana(LUNES, 'bolson'), undefined);
-  const r = reservar(d, { sede: 'bariloche', hora: '09:30', profe_dni: '2' });
+  ['Santiago', 'Juana'].forEach(n => {
+    [LUNES, MARTES, SABADO].forEach(f => {
+      const p = libre(d, n, f, 'bariloche');
+      assert.equal(p.libre, true);
+      assert.equal(p.lleno, false);
+      assert.ok(p.horas.length >= 20);
+    });
+    assert.equal(libre(d, n, LUNES, 'puelo'), undefined);
+    assert.equal(libre(d, n, LUNES, 'bolson'), undefined);
+  });
+  assert.equal(libre(d, 'Santiago', '2026-11-28', 'bariloche', 'ingreso', COORD.dni).libre, true);
+});
+
+test('Santiago y Juana: cualquier hora (en punto, y media, y cuarto), ingreso y reevaluación, sin cupo ni hora ocupada', () => {
+  const d = entorno();
+  ['ingreso', 'reevaluacion'].forEach((tipo, i) => {
+    assert.equal(bari(d, { tipo: tipo, hora: '07:00', socio_nombre: 'Ana Paz ' + 'xy'[i] }).ok, true);      // fuera de las horas que tenía antes
+    assert.equal(bari(d, { tipo: tipo, hora: '20:15', profe_dni: '2', socio_nombre: 'Beto Gil ' + 'xy'[i] }).ok, true);
+    assert.equal(bari(d, { tipo: tipo, fecha: SABADO, hora: '10:45', socio_nombre: 'Caro Luz ' + 'xy'[i] }).ok, true);
+    assert.equal(bari(d, { tipo: tipo, fecha: LUNES, hora: '15:30', profe_dni: '2', socio_nombre: 'Dani Ruiz ' + 'xy'[i] }).ok, true);
+  });
+  // misma hora que otro turno suyo: se puede (ellos se arreglan), y no hay cupo que lo frene
+  assert.equal(bari(d, { hora: '07:00', socio_nombre: 'Eli Sol' }).ok, true);
+  ['Pepe Aa', 'Pepe Bb', 'Pepe Cc', 'Pepe Dd', 'Pepe Ee', 'Pepe Ff'].forEach(n => assert.equal(bari(d, { hora: '11:00', socio_nombre: n }).ok, true));
+  assert.equal(libre(d, 'Santiago', MARTES, 'bariloche').lleno, false);
+  assert.equal(bari(d, { hora: '25:00' }).error, 'datos_invalidos');
+  assert.equal(bari(d, { hora: '9:30' }).error, 'datos_invalidos');
+  assert.equal(bari(d, { hora: '09:75' }).error, 'datos_invalidos');
+  // los dos van al calendario si hay uno conectado: Juana sí, Santiago todavía no (hasta que figure en AGENDA_CALENDARIOS)
+  assert.equal(d.repo.hojas.agenda.find(t => t.profe_dni === '2').google_estado, 'pendiente');
+});
+
+test('Santiago y Juana: reprogramar a cualquier hora y día; ocupan su hora igual', () => {
+  const d = entorno();
+  const id = bari(d, { hora: '09:30' }).data.id;
+  const r = pedir(d, RECE.dni, { accion: 'agenda_reprogramar', id: id, fecha: SABADO, hora: '18:20', profe_dni: '1' });
   assert.equal(r.ok, true);
-  assert.equal(d.repo.hojas.agenda.find(t => t.profe_dni === '2').google_estado, 'pendiente');      // se escribe en su calendario
-  assert.equal(reservar(d, { sede: 'bariloche', hora: '10:30', profe_dni: '2', socio_id: '2', socio_nombre: 'Beto Gil' }).error, 'datos_invalidos');      // el lunes no tiene 10:30
+  assert.equal(d.repo.hojas.agenda.find(t => t.id === id).estado, 'cancelado');
+  assert.equal(pedir(d, RECE.dni, { accion: 'agenda_reprogramar', id: r.data.id, fecha: SABADO, hora: '18:20', profe_dni: '1' }).error, 'datos_invalidos');      // mismo día, hora y profe: no cambió nada
+});
+
+test('Santiago y Juana: lo único que los frena son sus vacaciones cargadas; feriado no', () => {
+  const d = entorno();
+  d.repo.hojas.profe_feriados = [{ fecha: MARTES, nombre: 'Feriado', se_trabaja: 'no', borrado: '' }];
+  assert.equal(libre(d, 'Santiago', MARTES, 'bariloche').libre, true);      // feriado: el resto del equipo no, ellos sí
+  assert.equal(libre(d, 'Santiago', MARTES, 'puelo'), undefined);
+  d.repo.hojas.agenda_bloqueos = [{ id: 'b', profe_dni: '1', profe: 'Santiago', sede: 'bariloche', desde: MARTES, hasta: MARTES, nota: '' }];
+  assert.equal(libre(d, 'Santiago', MARTES, 'bariloche'), undefined);
+  assert.equal(bari(d, {}).error, 'sin_lugar');
+  assert.equal(libre(d, 'Juana', MARTES, 'bariloche').libre, true);
+});
+
+test('el resto del equipo sigue con sus franjas, horarios y cupo (no tienen hora libre)', () => {
+  const d = entorno();
+  const p = javier(d);
+  assert.equal(p.libre, undefined);
+  assert.deepEqual(p.horas.map(h => h.hora), ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00']);
+  assert.equal(reservar(d, { hora: '16:00' }).error, 'sin_lugar');      // fuera de su turno
+  assert.equal(reservar(d, { hora: '09:15' }).error, 'datos_invalidos');      // ni «y cuarto»
+  assert.equal(pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: SABADO, sede: 'puelo', tipo: 'ingreso' }).data.profes.length, 0);      // sin fines de semana
+  assert.equal(reservar(d, { fecha: SABADO }).error, 'sin_lugar');
+  assert.equal(reservar(d, { hora: '08:00' }).ok, true);
+  assert.equal(reservar(d, { hora: '08:00', socio_id: '2', socio_nombre: 'Beto Gil' }).error, 'sin_lugar');      // hora ocupada
+});
+
+test('Santiago y Juana: se atienden con la misma lógica por alias (Juliana) y el ID no se confunde con otros profes', () => {
+  assert.equal(L.horaLibre({ nombre: 'Juliana' }), true);
+  assert.equal(L.horaLibre({ nombre: 'Juana' }), true);
+  assert.equal(L.horaLibre({ nombre: 'Santiago' }), true);
+  assert.equal(L.horaLibre({ nombre: 'Javier Larramendy' }), false);
+  assert.equal(L.horaLibre({ nombre: 'Sol Carballo' }), false);
 });
