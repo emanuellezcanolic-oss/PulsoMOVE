@@ -21,8 +21,8 @@ const AGENDA_CALENDARIOS = {
     { profe: ['Hugo Bogado', 'Hugo'], calendario: 'Hugo' },
     { profe: ['Estefanía Eberstein', 'Estefi', 'Estefania'], calendario: 'Estefi' },
     { profe: ['Juana'], calendario: 'Juana', descripcion: 'Nutricionista' },      // 09/12/2026: nutri, sin usuario en la app
-    // FALTA (16/12/2026): Santiago (kine, sin usuario en la app) todavía no tiene calendario acá, así que sus turnos no se escriben en Google (google_estado vacío).
-    // Cuando se confirme el nombre EXACTO de su calendario (y que la cuenta personal lo pueda editar), agregar: { profe: ['Santiago'], calendario: '<nombre exacto>' },
+    // 16/12/2026: Santiago (kinesiólogo, sin usuario en la app). Calendario «Santiago» (descripción «Kinesiologo»), propiedad de Move Bariloche.
+    { profe: ['Santiago'], calendario: 'Santiago' },
   ],
   // El Bolsón (02/12/2026). «Turnero Ema» existe dos veces (la de Puelo lleva LAGOPUELO): la de Bolsón es la que no tiene descripción ('-').
   // Daniel El Khazen: su calendario sería «Pacientes Nutri»; todavía no recibe turnos porque no tiene horario en la sede (ver docs).
@@ -54,7 +54,10 @@ function agendaGoogleHasta(fecha, hora, minutos) {
 
 // Qué hay que hacer con cada fila pendiente: crear (agendado y sin evento), borrar (cancelado con evento) o nada
 function agendaGoogleTrabajos(deps) {
-  return deps.repo.leer('agenda').filter(f => f.google_estado === 'pendiente' && AGENDA_CALENDARIOS[f.sede]).slice(0, GOOGLE_MAX_POR_VUELTA).map(f => ({
+  // También las agendadas en la app que nunca se enviaron (estado vacío) porque su profe todavía no tenía calendario (Santiago, 16/12/2026).
+  // Las importadas desde Google (creado_por «importado») ya están en el calendario: esas no se tocan.
+  const sinEnviar = f => !f.google_estado && f.estado === 'agendado' && !f.google_evento && !!f.creado_por && f.creado_por !== 'importado' && !!agendaCalendarioDe(f);
+  return deps.repo.leer('agenda').filter(f => (f.google_estado === 'pendiente' || sinEnviar(f)) && AGENDA_CALENDARIOS[f.sede]).slice(0, GOOGLE_MAX_POR_VUELTA).map(f => ({
     id: f.id, fila: f, def: agendaCalendarioDe(f),
     accion: f.estado === 'cancelado' ? (f.google_evento ? 'borrar' : 'nada') : (f.estado === 'agendado' && !f.google_evento ? 'crear' : 'nada'),
   }));

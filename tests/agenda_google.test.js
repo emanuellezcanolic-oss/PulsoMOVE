@@ -188,6 +188,22 @@ test('las filas viejas (sin marca) y los turnos hecho / no vino no se tocan', ()
   assert.equal(fila(d, id).google_estado, 'ok');
 });
 
+test('Santiago (Bariloche) tiene calendario; sus turnos agendados que nunca se enviaron salen en la próxima vuelta, los importados no', () => {
+  const d = entorno();
+  const cal = calendario({ cals: [{ id: 'cal-santi', nombre: 'Santiago', desc: 'Kinesiologo' }] });
+  const base = { tipo: 'ingreso', sede: 'bariloche', fecha: '2026-12-17', hora: '09:30', profe: 'Santiago', socio_nombre: 'Ana Paz', estado: 'agendado' };
+  d.repo.hojas.agenda = [
+    Object.assign({ id: 'ag-s1', creado_por: RECE.dni, google_estado: '' }, base),
+    Object.assign({ id: 'ag-s2', creado_por: 'importado', google_estado: '' }, base),
+    Object.assign({ id: 'ag-s3', creado_por: RECE.dni, google_estado: '', estado: 'cancelado' }, base, { estado: 'cancelado' }),
+  ];
+  assert.deepEqual(L.agendaGoogleSincronizar(d, cal), { filas: 1, errores: 0 });
+  assert.equal(cal.eventos.length, 1);
+  assert.equal(cal.eventos[0].calId, 'cal-santi');
+  assert.equal(fila(d, 'ag-s1').google_estado, 'ok');
+  assert.ok(!fila(d, 'ag-s2').google_estado && !fila(d, 'ag-s3').google_estado);
+});
+
 test('la comprobación previa dice qué calendarios se encuentran y qué profes de la sede no tienen', () => {
   const d = entorno();
   const r = L.agendaGoogleProbar(d, calendario({ cals: [{ id: 'j', nombre: 'Turnero Javi', desc: '' }, { id: 'a', nombre: 'Turnero Agus', desc: '' }] }));
