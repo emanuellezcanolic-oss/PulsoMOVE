@@ -1425,3 +1425,5 @@ dialog:has(.tal-visor) .dentro { padding: 0; gap: 0; height: 100%; }
 .tal-pag.error .tal-pag-espera { color: var(--rojo); background: var(--rojo-claro); }
 .tal-visor-espera { padding: 80px 12px; text-align: center; color: var(--gris); font-size: 15px; }
 .aviso-mal { background: var(--rojo-claro); color: var(--rojo); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; }
+
+.tal-barra-acc { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -1806,6 +1806,7 @@ const ACCIONES = {
   tal_importar: (r, d) => talImportar(r, d),
   tal_doc_subir: (r, d) => talDocSubir(r, d),
   tal_doc_ver: (r, d) => talDocVer(r, d),
+  tal_doc_estado: (r, d) => talDocEstado(r, d),
   aviso_dueno_responder: (r, d) => avisoDuenoResponder(r, d),
   contacto_extra_socios: contactoExtraSocios,
   cargar_tareas: cargarTareas,

@@ -418,7 +418,10 @@
       const lista = filtrados();
       return `<h1 class="titulo">🧲 Talentos <span>·</span> ${d.total} ${d.total === 1 ? 'candidato' : 'candidatos'}</h1>
         <p class="bajada">${d.nuevos ? `Hay ${d.nuevos} ${d.nuevos === 1 ? 'candidato nuevo' : 'candidatos nuevos'} sin mirar.` : 'No hay candidatos nuevos sin mirar.'}</p>
-        <button class="boton verde" data-accion="tal-nuevo">➕ Cargar un candidato</button>
+        <div class="tal-barra-acc">
+          <button class="boton verde" data-accion="tal-nuevo">➕ Cargar un candidato</button>
+          ${tiene && tiene('admin') ? '<button class="boton claro" data-accion="tal-revisar">🔎 Revisar documentos</button>' : ''}
+        </div>
         ${filtros()}
         ${lista.length ? `<div class="tal-lista">${lista.map(tarjeta).join('')}</div>`
           : '<p class="vacio">No hay candidatos con esos filtros.</p>'}
@@ -869,6 +872,7 @@
       const id = el && el.dataset ? el.dataset.id : '';
       if (a === 'tal-nuevo') { dialogoCargar(); return; }
       if (a === 'tal-subir-doc') { subirDocumentoDeFicha(id); return; }
+      if (a === 'tal-revisar') { await revisarDocumentos(); return; }
       if (a === 'tal-traer') { traerDeLaAppVieja(); return; }
       if (a === 'tal-ficha') { E.talPestana = paginasDe(fichaDe(id) || {}).length ? 'doc' : 'cv'; abrirFicha(id); return; }
       if (a === 'tal-zoom') { abrirVisor(id, Number(el.dataset.i) || 0); return; }
@@ -968,6 +972,33 @@
         }
       });
       elegir.click();
+    }
+
+    // Revisa si los documentos están listos para andar y dice qué falta con palabras claras. Quien instala no puede mirar los
+    // registros del servidor: esto prueba Drive de verdad y muestra el mensaje real de Google.
+    async function revisarDocumentos() {
+      aviso('Revisando…');
+      let r = null, error = null;
+      try { r = await cliente.llamar('tal_doc_estado'); } catch (e) { error = e; }
+      const fila = (bien, titulo, detalle) => `<p style="margin:0">${bien ? '✅' : '❌'} <b>${titulo}</b>${detalle ? `<br><small>${detalle}</small>` : ''}</p>`;
+      let cuerpo;
+      if (error && error.codigo === 'datos_invalidos') {
+        // el servidor no conoce la acción: es el backend viejo
+        cuerpo = fila(false, 'El servidor de Google todavía no tiene los documentos',
+          'Falta subir el backend con clasp (<code>push --force</code> y <code>update-deployment</code>). Hasta entonces los documentos no pueden guardarse.');
+      } else if (error) {
+        cuerpo = fila(false, 'No se pudo revisar', esc(error.message || 'Probá de nuevo en un momento.'));
+      } else {
+        const faltan = r.candidatos - r.con_documento;
+        cuerpo = fila(true, 'El servidor está actualizado')
+          + fila(r.drive.ok, r.drive.ok ? 'Drive está autorizado y funciona' : 'Drive no está listo',
+            r.drive.ok ? '' : esc(r.drive.detalle || 'No se pudo usar Drive.') + '<br>Si dice que falta autorización: en el editor de Apps Script ejecutá la función <b>autorizarDrive</b> una vez y tocá <b>Permitir</b>.')
+          + fila(faltan === 0, r.con_documento + ' de ' + r.candidatos + (r.candidatos === 1 ? ' candidato tiene' : ' candidatos tienen') + ' documento',
+            faltan > 0 && r.drive.ok ? 'Para los ' + (faltan === 1 ? 'que falta' : faltan + ' que faltan') + ': en la app de los CV tocá «Bajar los candidatos» y acá «Traer los candidatos de la app vieja».' : '');
+      }
+      dialogo(`<h3 class="sin-mayus">Revisión de documentos</h3>${cuerpo}<div class="botones"><button class="boton" data-tal-listo>Listo</button></div>`, caja => {
+        caja.querySelector('[data-tal-listo]').addEventListener('click', () => caja.close());
+      });
     }
 
     // Trae de una vez los candidatos que quedaron en la app de reclutamiento. El archivo lo baja esa app: trae los datos y las

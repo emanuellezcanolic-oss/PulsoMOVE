@@ -391,3 +391,31 @@ test('documentos: una página que es un link de Cloudinary no se pide a Drive, y
   const id3 = cargar(sin, '20999000').data.id;
   assert.equal(subir(sin, '20999000', id3, 0).error, 'interno');
 });
+
+test('documentos: el revisor prueba Drive de verdad y dice qué falta, solo para administración', () => {
+  const d = entorno();
+  const id = cargar(d, '20999000').data.id;
+  cargar(d, '20999000', { nombre: 'Juan Pérez' });
+  subir(d, '20999000', id, 0);
+  assert.equal(como(d, '20555666', { accion: 'tal_doc_estado' }).error, 'prohibido');    // coordinación no
+  assert.equal(como(d, '20999000', { accion: 'tal_doc_estado' }).error, 'prohibido');    // recepción tampoco
+  const r = como(d, '20111000', { accion: 'tal_doc_estado' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual([r.data.candidatos, r.data.con_documento, r.data.drive.ok], [2, 1, true]);
+  assert.equal(Object.keys(d.archivos.guardados).length, 1);        // la prueba no deja su imagen en Drive: solo queda la página real
+  // Drive sin autorizar: se devuelve el mensaje de Google tal cual, no un error genérico
+  const sinPermiso = entorno();
+  sinPermiso.archivos.guardar = () => { throw new Error('Se necesita autorización para realizar esta acción.'); };
+  const e1 = como(sinPermiso, '20111000', { accion: 'tal_doc_estado' });
+  assert.equal(e1.ok, true);
+  assert.equal(e1.data.drive.ok, false);
+  assert.match(e1.data.drive.detalle, /Se necesita autorización/);
+  // se puede guardar pero no leer: también se dice
+  const sinLeer = entorno();
+  sinLeer.archivos.leer = () => { throw new Error('No se encontró el archivo'); };
+  assert.match(como(sinLeer, '20111000', { accion: 'tal_doc_estado' }).data.drive.detalle, /No se encontró/);
+  assert.equal(Object.keys(sinLeer.archivos.guardados).length, 0);   // y aun así se limpia lo que se guardó
+  // servidor sin almacenamiento
+  const sin = entorno(); sin.archivos = undefined;
+  assert.equal(como(sin, '20111000', { accion: 'tal_doc_estado' }).data.drive.ok, false);
+});

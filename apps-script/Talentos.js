@@ -388,6 +388,38 @@ function talDocVer(req, deps) {
   return { datos: 'data:' + a.mime + ';base64,' + a.base64, n: n };
 }
 
+// Revisa si los documentos están listos para andar y, si no, qué falta. Solo administración. Hace una prueba de verdad con
+// Drive (guarda una imagen de 1 píxel, la lee y la borra) y devuelve el mensaje real de Google si falla: quien está
+// instalando no puede mirar los registros del servidor, y «algo falló» no le dice qué tocar.
+const TAL_PIXEL_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+function talDocEstado(req, deps) {
+  const { usuario } = sesion(req, deps);
+  if (!tieneRol(usuario, 'admin')) falla('prohibido');
+  const vigentes = talVigentes(deps);
+  const resultado = {
+    candidatos: vigentes.length,
+    con_documento: vigentes.filter(f => talPaginasVista(f.cv_paginas).length > 0).length,
+    drive: { ok: false, detalle: '' },
+  };
+  if (!deps.archivos || typeof deps.archivos.guardar !== 'function') {
+    resultado.drive.detalle = 'Este servidor no tiene el almacenamiento de documentos.';
+    return resultado;
+  }
+  let id = null;
+  try {
+    id = deps.archivos.guardar('prueba-pulsomove.png', 'image/png', TAL_PIXEL_PNG);
+    const a = deps.archivos.leer(id);
+    if (!a || !a.base64) throw new Error('Se guardó la imagen de prueba pero no se pudo volver a leer.');
+    resultado.drive.ok = true;
+  } catch (e) {
+    resultado.drive.detalle = String((e && e.message) || e).slice(0, 300);
+  } finally {
+    if (id) { try { deps.archivos.borrar(id); } catch (e) { /* la prueba no tiene que dejar rastros, pero si no se puede borrar no importa */ } }
+  }
+  return resultado;
+}
+
 // ---------- La IA ----------
 // El navegador manda el texto del CV y este servidor llama a Groq con la clave del club (la misma de Entrenamiento).
 // Solo pasan las dos rutas y los campos que usa la pantalla, con tope de tamaño: la clave no sale de acá ni se gasta de un golpe.
