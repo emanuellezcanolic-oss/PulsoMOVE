@@ -108,6 +108,8 @@ const RESULTADOS_POR_TIPO = [
   // El premio a la constancia se le dice en persona cuando entra
   ['Premio a la constancia', [['Se lo dije', [['SALUDADO', 'Lo animé: sabe que le falta poco']]], ['Respondió', [['RESPONDIÓ', 'Se mostró contento o me respondió']]]]],
   ['Socio nuevo · semana 2', [['Respondió', [['RESPONDIÓ', 'Respondió el mensaje'], ['RESPONDIÓ', 'Lo hablamos en persona y me contó cómo viene (en Canal elegí «En persona»)'], ['RESERVA', 'Respondió y quedó con turnos']]], AVISADO, MOTIVOS('Qué le pasa'), NO_SE_PUDO]],
+  // Socio libre: solo se le da la bienvenida (Emanuel, 16/12/2026)
+  ['Socio nuevo · semana 1: mensaje de bienvenida', [['Le di la bienvenida', [['RESPONDIÓ', 'Le mandé el mensaje o se lo dije en persona']]], NO_SE_PUDO]],
   ['Socio nuevo', [['Ya se resolvió', [['RESERVA', 'Quedó con turnos reservados']]], AVISADO, MOTIVOS('Por qué no reserva'), NO_SE_PUDO]],
   ['Le vence el plan', [['Ya se resolvió', [['PAGÓ', 'Renovó'], ['RESERVA', 'Dejó turnos reservados']]], ['Quedó en una fecha', [['PAGA', 'Va a renovar'], ['VACACIONES', 'Se va de vacaciones']]], AVISADO, MOTIVOS('Por qué no renueva'), NO_SE_PUDO]],
   ['Vence', [['Ya se resolvió', [['PAGÓ', 'Renovó'], ['RESERVA', 'Dejó turnos reservados']]], ['Quedó en una fecha', [['PAGA', 'Va a renovar'], ['VACACIONES', 'Se va de vacaciones']]], AVISADO, MOTIVOS('Por qué no renueva'), NO_SE_PUDO]],

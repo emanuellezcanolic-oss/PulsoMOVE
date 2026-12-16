@@ -459,3 +459,9 @@ test('eficiencia por hora de turno', () => {
   assert.equal(L.eficienciaDe({ horas: 10, horasApp: 10, horasCaja: 10, tareas: 0, puntosVenta: 10 }).indice, 33);
   assert.equal(L.eficienciaDe({ horas: 10 }).indice, null);
 });
+
+test('la bienvenida del socio libre no pide turnos ni motivos de reserva', () => {
+  const texto = JSON.stringify(L.resultadosDe('Socio nuevo · semana 1: mensaje de bienvenida'));
+  assert.ok(texto.includes('Le di la bienvenida'));
+  assert.ok(!/turnos|reserva/i.test(texto));
+});

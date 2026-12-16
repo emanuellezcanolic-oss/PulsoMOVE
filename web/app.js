@@ -989,6 +989,7 @@ function bloqueIdeas(D, cuantas) {
 
   // Para qué es cada mensaje de socio nuevo y qué mandar (Emanuel, 03/12/2026: recepción no sabía el motivo). Semana 2 = mensaje personal; semana 3 = encuesta, solo si respondió.
   const MOTIVOS_NUEVOS = [
+    ['Socio nuevo · semana 1: mensaje de bienvenida', 'Entrena libre: solo usa las instalaciones. Alcanza con que se sienta bienvenido.', 'Mandale un mensaje corto de bienvenida. No le hables de rutina, turnos ni profe.'],
     ['Socio nuevo · semana 1', 'Para que el socio arranque bien: con la rutina y los turnos fijos ya reservados es mucho más probable que siga viniendo.', 'Confirmale que tenga su rutina y sus turnos de la semana. Si falta algo, resolvelo en el momento.'],
     ['Socio nuevo · semana 2', 'Para saber, con una pregunta simple, cómo se siente en su primera semana y arreglar a tiempo lo que no le guste. Es un mensaje tuyo, personal: todavía no es una encuesta.', 'Escribile con tus palabras, por ejemplo: «¿Cómo te sentiste en tu primera semana? ¿Hay algo que podamos mejorar?». No le hables de encuestas. Si responde, anotá «Respondió»: la semana que viene (semana 3) se le manda la encuesta. Si hablaron en persona en vez de por mensaje, en Canal elegí «En persona» y en Resultado «Lo hablamos en persona».'],
     ['Socio nuevo · semana 3', 'Es la encuesta de satisfacción: cuenta cómo le fue en el primer tiempo y nos deja mejorar. Solo se le manda a quien respondió el mensaje de la semana 2.', 'Si respondió el mensaje de la semana 2, mandale la encuesta. Si no respondió, no se la mandes.'],
