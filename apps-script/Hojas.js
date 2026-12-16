@@ -97,7 +97,8 @@ const COLUMNAS = {
   talentos: ['id', 'ts', 'fecha', 'nombre', 'sede', 'localidad', 'especialidad', 'titulo', 'email', 'telefono',
              'matricula', 'matricula_prov', 'matricula_vence', 'disponible', 'pretension', 'origen',
              'etapa', 'etapa_ts', 'descarte', 'cv_url', 'video_url', 'cv_texto', 'analisis', 'entrevista', 'puntaje',
-             'notas', 'referencias', 'alta_dni', 'alta_nombre', 'actualizado', 'act_dni', 'act_nombre', 'borrado'],
+             'notas', 'referencias', 'alta_dni', 'alta_nombre', 'actualizado', 'act_dni', 'act_nombre', 'borrado',
+             'cv_paginas'],   // cv_paginas: JSON con los links de las páginas del CV escaneado (Cloudinary). Va al final: las hojas se leen por posición
   // Aviso al dueño (Avisos.js, 24/11/2026): un profe anotó un Plan extra de un socio que figura como de otro. estado: pendiente | si | no.
   // tarea_id = el Plan extra en profe_tareas. Se borran solas a los 180 días.
   aviso_dueno: ['id', 'tarea_id', 'socio_id', 'socio_nombre', 'sede', 'hizo_dni', 'hizo_nombre', 'dueno_dni', 'dueno_nombre', 'estado', 'ts', 'respondida_ts', 'respondio_dni'],

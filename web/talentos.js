@@ -260,7 +260,7 @@
         <small>${esc(c.especialidad || '')}${c.titulo && c.titulo !== c.especialidad ? ' · ' + esc(c.titulo) : ''}</small>
         <div class="tal-chips">
           <span class="tal-chip">🏢 ${esc(SEDES[c.sede] || c.sede || '')}</span>
-          ${c.cv_url || c.cv_texto ? '<span class="tal-chip">📄 CV</span>' : '<span class="tal-chip falta">Sin CV</span>'}
+          ${c.cv_url || c.cv_texto || (c.cv_paginas && c.cv_paginas.length) ? '<span class="tal-chip">📄 CV</span>' : '<span class="tal-chip falta">Sin CV</span>'}
           ${c.video_url ? '<span class="tal-chip">🎥 Video</span>' : ''}
           ${c.disponible ? `<span class="tal-chip">✅ ${esc(DISPONIBLE[c.disponible] || c.disponible)}</span>` : ''}
           ${c.puntaje != null ? `<span class="tal-chip puntaje">${c.puntaje}%</span>` : ''}
@@ -375,6 +375,30 @@
       return ((d && d.candidatos) || []).find(c => c.id === id) || null;
     }
 
+    // Las páginas del CV escaneado. Si no hay (un candidato cargado directo desde Talentos), una foto de CV subida a Cloudinary
+    // cuenta como su única página; un PDF no: se abre aparte.
+    const ES_IMAGEN = /\.(jpe?g|png|webp|gif|bmp)(\?.*)?$/i;
+    function paginasDe(c) {
+      if (c && Array.isArray(c.cv_paginas) && c.cv_paginas.length) return c.cv_paginas;
+      return c && c.cv_url && ES_IMAGEN.test(c.cv_url) ? [c.cv_url] : [];
+    }
+
+    // El documento a todo el ancho de la ficha. Tocar una página la abre a pantalla completa.
+    function bloqueDocumento(c) {
+      const pag = paginasDe(c);
+      if (!pag.length) {
+        return `<p class="aclara">No hay un documento guardado para ver acá.</p>
+          ${c.cv_url ? `<p><a class="boton" href="${esc(c.cv_url)}" target="_blank" rel="noopener">📄 Abrir el CV original</a></p>` : ''}`;
+      }
+      return `<div class="tal-doc">
+        <div class="tal-doc-barra"><b>${pag.length} ${pag.length === 1 ? 'página' : 'páginas'}</b><span>Tocá una página para verla a pantalla completa.</span></div>
+        ${pag.map((src, i) => `<figure class="tal-pag">
+          <img src="${esc(src)}" alt="Página ${i + 1} del CV" loading="lazy" data-accion="tal-zoom" data-id="${esc(c.id)}" data-i="${i}">
+          <figcaption>Página ${i + 1} de ${pag.length} · <a href="${esc(src)}" target="_blank" rel="noopener">Abrir en otra pestaña</a></figcaption>
+        </figure>`).join('')}
+      </div>`;
+    }
+
     function bloqueCV(c) {
       if (!c.cv_texto && !c.cv_url) return '<p class="aclara">No hay CV cargado.</p>';
       const lectura = c.analisis;
@@ -441,9 +465,9 @@
     function dialogoFicha(id) {
       const c = fichaDe(id);
       if (!c) return null;
-      const pestana = E.talPestana || 'cv';
+      const pestana = E.talPestana || (paginasDe(c).length ? 'doc' : 'cv');
       const e = ETAPAS[c.etapa] || ETAPAS.nuevo;
-      const cuerpo = pestana === 'entrevista' ? bloqueEntrevista(c) : pestana === 'datos' ? bloqueDatos(c)
+      const cuerpo = pestana === 'doc' ? bloqueDocumento(c) : pestana === 'entrevista' ? bloqueEntrevista(c) : pestana === 'datos' ? bloqueDatos(c)
         : pestana === 'video' ? (c.video_url ? `<video src="${esc(c.video_url)}" controls playsinline style="width:100%;border-radius:12px"></video>` : '<p class="aclara">No hay video cargado.</p>')
         : bloqueCV(c);
       return dialogo(`<div class="tal-ficha">
@@ -452,7 +476,7 @@
         ${c.descarte ? `<p class="tal-descarte"><b>Descartado:</b> ${esc(c.descarte)}</p>` : ''}
         ${c.puntaje != null ? `<p class="tal-puntaje">Puntaje de la entrevista: <b>${c.puntaje}%</b></p>` : ''}
         <nav class="pestanas" role="tablist">
-          ${[['cv', '📄 CV'], ['entrevista', '🗣️ Entrevista'], ['video', '🎥 Video'], ['datos', '📝 Datos']]
+          ${[['doc', '🖼️ Documento'], ['cv', '📄 CV leído'], ['entrevista', '🗣️ Entrevista'], ['video', '🎥 Video'], ['datos', '📝 Datos']]
             .map(([k, t]) => `<button role="tab" data-accion="tal-pestana" data-p="${k}" data-id="${esc(c.id)}" aria-selected="${pestana === k}">${t}</button>`).join('')}
         </nav>
         <div class="tal-cuerpo">${cuerpo}</div>
@@ -479,6 +503,48 @@
         if (entrevista) entrevista.addEventListener('submit', ev => { ev.preventDefault(); guardarEntrevista(c, entrevista, caja); });
         const datosForm = caja.querySelector('[data-tal-datos]');
         if (datosForm) datosForm.addEventListener('submit', ev => { ev.preventDefault(); guardarDatos(c, datosForm, caja); });
+      });
+    }
+
+    // Visor a pantalla completa: una página por vez, con flechas, y «Más grande» para leer la letra chica.
+    function abrirVisor(id, i) {
+      const c = fichaDe(id);
+      const pag = paginasDe(c);
+      if (!c || !pag.length) return;
+      i = Math.max(0, Math.min(pag.length - 1, i));
+      dialogo(`<div class="tal-visor">
+        <div class="tal-visor-barra">
+          <span><b>${esc(c.nombre)}</b> · página ${i + 1} de ${pag.length}</span>
+          <span class="tal-visor-acc">
+            ${i > 0 ? '<button class="boton claro" data-v="ant" aria-label="Página anterior">◀</button>' : ''}
+            ${i < pag.length - 1 ? '<button class="boton claro" data-v="sig" aria-label="Página siguiente">▶</button>' : ''}
+            <button class="boton claro" data-v="zoom">🔍 Más grande</button>
+            <button class="boton" data-v="cerrar">Cerrar</button>
+          </span>
+        </div>
+        <div class="tal-visor-cuerpo"><img src="${esc(pag[i])}" alt="Página ${i + 1} del CV"></div>
+      </div>`, caja => {
+        const raiz_ = caja.querySelector('.tal-visor');
+        const ir = n => { caja.close(); abrirVisor(id, n); };
+        const alternarZoom = () => {
+          raiz_.classList.toggle('grande');
+          const b = caja.querySelector('[data-v="zoom"]');
+          if (b) b.textContent = raiz_.classList.contains('grande') ? '🔍 Más chico' : '🔍 Más grande';
+        };
+        caja.addEventListener('click', ev => {
+          if (ev.target === caja) { caja.close(); return; }
+          if (ev.target.tagName === 'IMG') { alternarZoom(); return; }
+          const b = ev.target.closest('[data-v]');
+          if (!b) return;
+          if (b.dataset.v === 'cerrar') caja.close();
+          else if (b.dataset.v === 'zoom') alternarZoom();
+          else if (b.dataset.v === 'ant') ir(i - 1);
+          else if (b.dataset.v === 'sig') ir(i + 1);
+        });
+        caja.addEventListener('keydown', ev => {
+          if (ev.key === 'ArrowLeft' && i > 0) ir(i - 1);
+          else if (ev.key === 'ArrowRight' && i < pag.length - 1) ir(i + 1);
+        });
       });
     }
 
@@ -579,7 +645,8 @@
       const id = el && el.dataset ? el.dataset.id : '';
       if (a === 'tal-nuevo') { dialogoCargar(); return; }
       if (a === 'tal-traer') { traerDeLaAppVieja(); return; }
-      if (a === 'tal-ficha') { E.talPestana = 'cv'; abrirFicha(id); return; }
+      if (a === 'tal-ficha') { E.talPestana = paginasDe(fichaDe(id) || {}).length ? 'doc' : 'cv'; abrirFicha(id); return; }
+      if (a === 'tal-zoom') { abrirVisor(id, Number(el.dataset.i) || 0); return; }
       if (a === 'tal-pestana') { E.talPestana = el.dataset.p; abrirFicha(id); return; }
       if (a === 'tal-cerrar') { if (abierta) { try { abierta.close(); } catch (e) { /* ya cerrada */ } abierta = null; } return; }
       if (a === 'tal-leer') { await leerCV(id); return; }

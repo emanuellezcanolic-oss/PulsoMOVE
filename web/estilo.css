@@ -1376,7 +1376,7 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .tal-estado { font-size: 13.5px; color: var(--gris); min-height: 19px; }
 .tal-ficha { display: grid; gap: 10px; }
 .tal-ficha h3 { margin: 0; }
-.tal-cuerpo { max-height: 55vh; overflow: auto; }
+.tal-cuerpo { max-height: 62vh; overflow: auto; }
 .tal-descarte { background: var(--rojo-claro); color: var(--rojo); border-radius: 8px; padding: 6px 8px; font-size: 13.5px; margin: 0; }
 .tal-puntaje { margin: 0; font-size: 14px; }
 .tal-lectura ul { margin: 4px 0 10px; padding-left: 18px; }
@@ -1398,3 +1398,23 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .tal-traer { margin-top: 18px; font-size: 13px; color: var(--gris); border-top: 1px dashed var(--linea); padding-top: 10px; }
 .tal-traer summary { cursor: pointer; font-weight: 700; }
 .tal-traer .aclara { margin: 6px 0 8px; }
+
+/* Talentos: la ficha del candidato y su documento, grandes. Los diálogos miden 440 px y un CV escaneado ahí no se lee. */
+dialog:has(.tal-ficha) { width: min(1000px, calc(100% - 20px)); max-height: calc(100vh - 24px); }
+.tal-doc { display: grid; gap: 14px; }
+.tal-doc-barra { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; font-size: 13px; color: var(--gris); }
+.tal-doc-barra b { color: var(--tinta); font-size: 14px; }
+.tal-pag { margin: 0; border: 1px solid var(--linea); border-radius: 10px; overflow: hidden; background: #fff; }
+.tal-pag img { display: block; width: 100%; height: auto; cursor: zoom-in; }
+.tal-pag figcaption { padding: 6px 10px; font-size: 12.5px; color: var(--gris); background: var(--hoja); border-top: 1px solid var(--linea); }
+dialog:has(.tal-visor) { width: min(1500px, calc(100% - 12px)); max-height: none; height: calc(100vh - 12px); overflow: hidden; }
+dialog:has(.tal-visor) .dentro { padding: 0; gap: 0; height: 100%; }
+.tal-visor { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.tal-visor-barra { flex: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--linea); }
+.tal-visor-acc { display: flex; flex-wrap: wrap; gap: 6px; }
+.tal-visor-cuerpo { flex: 1; min-height: 0; overflow: auto; background: #d9d8d5; padding: 12px; }
+.tal-visor-cuerpo img { display: block; margin: 0 auto; width: min(100%, 1100px); height: auto; background: #fff; cursor: zoom-in; box-shadow: 0 6px 24px -10px rgba(0, 0, 0, .5); }
+.tal-visor.grande .tal-visor-cuerpo img { width: 230%; max-width: none; margin: 0; cursor: zoom-out; }
+/* Sin esto, las cinco pestañas de la ficha estiran toda la grilla en un celular en vez de desplazarse por dentro */
+.tal-ficha > * { min-width: 0; }
+.tal-ficha .pestanas { padding: 0; max-width: 100%; }

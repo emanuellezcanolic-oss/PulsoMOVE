@@ -24,6 +24,7 @@ const TAL_IA_RUTAS = {
 const TAL_IA_MAX_TOKENS = 3000;
 const TAL_IA_MAX_LETRAS = 30000;
 const TAL_IA_MAX_MENSAJES = 6;
+const TAL_PAGINAS_MAX = 12;               // páginas del CV escaneado que se guardan por candidato
 const TAL_URL_OK = /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]{1,40}\//;   // solo la cuenta de Cloudinary, y nada de javascript:
 
 // Quién ve todo: coordinación, supervisión y administración. Recepción sola, no.
@@ -65,6 +66,16 @@ function talUrl(v) {
   return u && TAL_URL_OK.test(u) ? u.slice(0, 500) : '';
 }
 
+// Las páginas del CV escaneado: una lista de links de Cloudinary. Lo que no sea de la cuenta del club se descarta,
+// y se corta en TAL_PAGINAS_MAX para que la celda no crezca sin límite. Devuelve el texto listo para guardar.
+function talPaginas(v) {
+  let lista = v;
+  if (typeof lista === 'string') lista = talJson(lista, []);
+  if (!Array.isArray(lista)) return '';
+  const limpias = lista.map(talUrl).filter(Boolean).slice(0, TAL_PAGINAS_MAX);
+  return limpias.length ? JSON.stringify(limpias) : '';
+}
+
 function talDeLista(v, lista) {
   const x = texto(v);
   return lista.indexOf(x) >= 0 ? x : lista[0];
@@ -73,7 +84,7 @@ function talDeLista(v, lista) {
 // Lo que ve recepción de lo que ella misma subió: que llegó, y nada más. Sin puntajes, sin lectura, sin etapa.
 function talVistaCarga(f) {
   return { id: f.id, fecha: f.fecha, nombre: f.nombre, sede: f.sede, especialidad: f.especialidad,
-    con_cv: !!(f.cv_url || f.cv_texto), con_video: !!f.video_url };
+    con_cv: !!(f.cv_url || f.cv_texto || f.cv_paginas), con_video: !!f.video_url };
 }
 
 function talVista(f) {
@@ -83,7 +94,7 @@ function talVista(f) {
     matricula: f.matricula, matricula_prov: f.matricula_prov, matricula_vence: f.matricula_vence,
     disponible: f.disponible, pretension: f.pretension, origen: f.origen,
     etapa: f.etapa || 'nuevo', etapa_ts: f.etapa_ts, descarte: f.descarte,
-    cv_url: f.cv_url, video_url: f.video_url, cv_texto: f.cv_texto,
+    cv_url: f.cv_url, video_url: f.video_url, cv_texto: f.cv_texto, cv_paginas: talJson(f.cv_paginas, []),
     analisis: talJson(f.analisis, null), entrevista: talJson(f.entrevista, null),
     puntaje: f.puntaje === '' || f.puntaje == null ? null : Number(f.puntaje),
     notas: f.notas, referencias: f.referencias,
@@ -175,6 +186,7 @@ function talGuardar(req, deps) {
   if (tiene('cv_url')) f.cv_url = talUrl(c.cv_url);
   if (tiene('video_url')) f.video_url = talUrl(c.video_url);
   if (tiene('cv_texto')) f.cv_texto = talTxt(c.cv_texto, TAL_MAX_TEXTO);
+  if (tiene('cv_paginas')) f.cv_paginas = talPaginas(c.cv_paginas);
   if (tiene('analisis')) {
     const a = c.analisis == null ? '' : JSON.stringify(c.analisis);
     if (a.length > TAL_MAX_JSON) falla('datos_invalidos');
@@ -256,16 +268,25 @@ function talImportar(req, deps) {
   if (!Array.isArray(lista) || !lista.length || lista.length > TAL_IMPORTA_MAX) falla('datos_invalidos');
   const todas = deps.repo.leer('talentos');
   const yaEstan = {};
-  todas.forEach(f => { if (f.borrado !== '1') yaEstan[talClaveNombre(f.nombre)] = true; });
+  todas.forEach(f => { if (f.borrado !== '1') yaEstan[talClaveNombre(f.nombre)] = f; });
   const ahora = new Date(deps.ahora()).toISOString();
   const hoy = deps.hoy();
-  let importados = 0, salteados = 0, sinNombre = 0;
+  let importados = 0, salteados = 0, sinNombre = 0, completados = 0;
+  const nuevos = [];   // se guardan todos juntos al final: así no se pisan con la reescritura de los que se completaron
   lista.forEach(c => {
     if (!c || typeof c !== 'object') { salteados++; return; }
     const nombre = talTxt(c.nombre, 120).replace(/\s+/g, ' ').trim();
     if (nombre.split(' ').filter(Boolean).length < 2) { sinNombre++; return; }
     const clave = talClaveNombre(nombre);
-    if (yaEstan[clave]) { salteados++; return; }
+    if (yaEstan[clave]) {
+      // Ya estaba cargado: no se repite, pero si venía sin las páginas del documento y ahora llegan, se le completan.
+      // Sirve para el que se trajo antes de que existiera el documento: se vuelve a traer el archivo y queda completo.
+      const previo = yaEstan[clave];
+      const paginas = talPaginas(c.cv_paginas);
+      if (paginas && previo !== true && !previo.cv_paginas) { previo.cv_paginas = paginas; completados++; }
+      else salteados++;
+      return;
+    }
     yaEstan[clave] = true;
     const etapa = TAL_ETAPAS.indexOf(texto(c.etapa)) >= 0 ? texto(c.etapa) : (TAL_ETAPA_VIEJA[texto(c.etapa)] || 'nuevo');
     const sede = TAL_SEDES.indexOf(texto(c.sede)) >= 0 ? texto(c.sede) : (TAL_SEDE_VIEJA[texto(c.sede)] || 'cualquiera');
@@ -276,7 +297,7 @@ function talImportar(req, deps) {
       return t.length > max ? '' : t;   // lo que no entra en una celda se deja afuera en vez de romper la importación
     };
     const fecha = /^\d{4}-\d{2}-\d{2}$/.test(texto(c.fecha)) ? texto(c.fecha) : hoy;
-    deps.repo.agregar('talentos', {
+    nuevos.push({
       id: 'tal-' + deps.aleatorio(6), ts: ahora, fecha: fecha, nombre: nombre, sede: sede,
       localidad: talTxt(c.localidad, 80), especialidad: talDeLista(c.especialidad, TAL_ESPECIALIDADES),
       titulo: talTxt(c.titulo, 120), email: talTxt(c.email, 120), telefono: talTxt(c.telefono, 40),
@@ -286,13 +307,16 @@ function talImportar(req, deps) {
       cv_url: talUrl(c.cv_url), video_url: talUrl(c.video_url), cv_texto: talTxt(c.cv_texto, TAL_MAX_TEXTO),
       analisis: guardarJson(c.analisis, TAL_MAX_JSON), entrevista: guardarJson(c.entrevista, TAL_MAX_JSON),
       puntaje: isFinite(puntaje) && puntaje > 0 ? String(Math.max(0, Math.min(100, Math.round(puntaje)))) : '',
-      notas: talTxt(c.notas, 1500), referencias: '',
+      notas: talTxt(c.notas, 1500), referencias: '', cv_paginas: talPaginas(c.cv_paginas),
       alta_dni: usuario.dni, alta_nombre: usuario.nombre + ' (traído de la app vieja)',
       actualizado: ahora, act_dni: usuario.dni, act_nombre: usuario.nombre, borrado: '',
     });
     importados++;
   });
-  return Object.assign(talVer(req, deps), { importados: importados, salteados: salteados, sin_nombre: sinNombre });
+  // Si se completó a alguien, se reescribe la hoja entera (lo que además deja al día los encabezados de la columna nueva)
+  if (completados) deps.repo.escribir('talentos', todas.concat(nuevos));
+  else nuevos.forEach(f => deps.repo.agregar('talentos', f));
+  return Object.assign(talVer(req, deps), { importados: importados, salteados: salteados, sin_nombre: sinNombre, completados: completados });
 }
 
 // ---------- La IA ----------

@@ -222,3 +222,67 @@ test('talentos: al traerlos, lo que no entra en una celda se deja afuera y no ro
   assert.equal(r.data.candidatos[0].analisis, null);           // la lectura gigante se deja afuera
   assert.equal(r.data.candidatos[0].cv_texto.length, 45000);   // el texto del CV se recorta a lo que entra
 });
+
+const PAG = n => 'https://res.cloudinary.com/yzlpdm55/image/upload/v1/cv-p' + n + '.jpg';
+
+test('talentos: el documento original llega con todas sus páginas y solo de la cuenta del club', () => {
+  const d = entorno();
+  const muchas = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(PAG);
+  const r = como(d, '20111000', { accion: 'tal_importar', candidatos: [
+    { nombre: 'Mariano Nieto', cv_paginas: [PAG(1), PAG(2)] },
+    { nombre: 'Laura Díaz', cv_paginas: [PAG(1), 'https://evil.example/x.jpg', 'javascript:alert(1)', PAG(2)] },
+    { nombre: 'Pablo Ruiz', cv_paginas: muchas },
+    { nombre: 'Rosa Medina' },
+  ] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const de = n => r.data.candidatos.find(c => c.nombre === n);
+  assert.deepEqual(de('Mariano Nieto').cv_paginas, [PAG(1), PAG(2)]);          // todas las páginas, en orden
+  assert.deepEqual(de('Laura Díaz').cv_paginas, [PAG(1), PAG(2)]);             // lo que no es de la cuenta del club se descarta
+  assert.equal(de('Pablo Ruiz').cv_paginas.length, 12);                        // y hay un tope de páginas
+  assert.deepEqual(de('Rosa Medina').cv_paginas, []);                          // sin documento, lista vacía y no un error
+  // recepción ve que tiene CV aunque solo haya páginas, sin ver el contenido
+  const rece = como(d, '20999000', { accion: 'tal_mios' });
+  assert.equal(rece.error, undefined);
+});
+
+test('talentos: volver a traer el archivo completa el documento de quien ya estaba, sin pisar nada ni perder a los nuevos', () => {
+  const d = entorno();
+  // primero se trajo sin documento (como antes de que existiera)
+  como(d, '20111000', { accion: 'tal_importar', candidatos: [
+    { nombre: 'Mariano Nieto', puntaje: 70, notas: 'nota que escribió Lucía' },
+    { nombre: 'Laura Díaz', cv_paginas: [PAG(9)] },
+  ] });
+  // se edita a mano en PulsoMOVE entre medio
+  const id = ver(d, '20111000').data.candidatos.find(c => c.nombre === 'Mariano Nieto').id;
+  como(d, '20555666', { accion: 'tal_guardar', id, candidato: { notas: 'nota que escribió Lucía y Daniel' } });
+  // y se vuelve a traer el archivo, ahora con documento, e incluyendo a alguien nuevo
+  const r = como(d, '20111000', { accion: 'tal_importar', candidatos: [
+    { nombre: 'Mariano Nieto', cv_paginas: [PAG(1), PAG(2)], notas: 'otra cosa' },
+    { nombre: 'Laura Díaz', cv_paginas: [PAG(1)] },
+    { nombre: 'Tomás Tapia', cv_paginas: [PAG(3)] },
+  ] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.completados, 1);       // Mariano: le faltaba el documento
+  assert.equal(r.data.salteados, 1);         // Laura ya lo tenía: no se pisa
+  assert.equal(r.data.importados, 1);        // Tomás es nuevo y NO se pierde por la reescritura de la hoja
+  assert.equal(r.data.total, 3);
+  const de = n => r.data.candidatos.find(c => c.nombre === n);
+  assert.deepEqual(de('Mariano Nieto').cv_paginas, [PAG(1), PAG(2)]);
+  assert.equal(de('Mariano Nieto').notas, 'nota que escribió Lucía y Daniel');   // lo editado a mano no se pisa
+  assert.equal(de('Mariano Nieto').puntaje, 70);
+  assert.deepEqual(de('Laura Díaz').cv_paginas, [PAG(9)]);                        // el que ya tenía, se queda igual
+  assert.deepEqual(de('Tomás Tapia').cv_paginas, [PAG(3)]);
+  // una tercera vez no cambia nada
+  const otra = como(d, '20111000', { accion: 'tal_importar', candidatos: [{ nombre: 'Mariano Nieto', cv_paginas: [PAG(1), PAG(2)] }] });
+  assert.equal(otra.data.completados, 0);
+  assert.equal(otra.data.total, 3);
+});
+
+test('talentos: las páginas del documento se pueden cambiar desde la ficha', () => {
+  const d = entorno();
+  const id = cargar(d, '20999000').data.id;
+  como(d, '20555666', { accion: 'tal_guardar', id, candidato: { cv_paginas: [PAG(1), 'https://evil.example/p.jpg'] } });
+  assert.deepEqual(ver(d, '20555666').data.candidatos[0].cv_paginas, [PAG(1)]);
+  como(d, '20555666', { accion: 'tal_guardar', id, candidato: { notas: 'otra cosa' } });
+  assert.deepEqual(ver(d, '20555666').data.candidatos[0].cv_paginas, [PAG(1)]);   // guardar otro campo no las toca
+});
