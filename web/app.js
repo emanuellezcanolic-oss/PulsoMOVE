@@ -3880,30 +3880,12 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         if (escrito.split(/\s+/).length < 2) { aviso('Hace falta nombre y apellido.', true); return; }
         if (String(f.get('telefono') || '').replace(/\D/g, '').length < 8) { aviso('El celular es obligatorio en una evaluación de ingreso.', true); return; }
       } else if (!s && escrito.split(/\s+/).length < 2) { aviso('Elegí al socio de la lista o escribí nombre y apellido.', true); return; }
-      const btn = form.querySelector('button.verde'), nota = recomendacion();
+      const nota = recomendacion();
       const quien = !esIngreso() && s ? s.nombre : escrito;
       const datos = { fecha: fecha, sede: sede, tipo: f.get('tipo'), hora: hora, profe_dni: profe, socio_id: !esIngreso() && s ? s.socio_id : '', socio_nombre: quien, telefono: esIngreso() ? String(f.get('telefono')).trim() : '', nota: String(f.get('nota') || '') };
-      const viejoError = d.querySelector('[data-error]'); if (viejoError) viejoError.remove();
-      btn.disabled = true; btn.textContent = 'Guardando…';
-      const listo = () => { btn.disabled = false; btn.textContent = 'Reservar'; };
-      try {
-        let g;
-        try { g = await cliente.llamar('agenda_guardar', datos); }
-        catch (e) {
-          if ((e.codigo || e.message) !== 'turno_repetido') throw e;
-          if (!confirm(`${quien} ya tiene un turno de este tipo más adelante. ¿Agregar otro el ${ddmm(fecha)} a las ${hora}?`)) { listo(); return; }
-          g = await cliente.llamar('agenda_guardar', Object.assign(datos, { otro_mas: true }));
-        }
-        d.close();
-        aviso(`✅ Reservado: ${quien}, ${ddmm(fecha)} a las ${hora}.${nota ? ' ⚠️ ' + nota.split('. Podés')[0] + '.' : ''}`);
-        // se ve enseguida en el calendario; la recarga completa va por detrás
-        if (E.cal && E.cal.turnos) {
-          const p = delDia.find(x => x.dni === profe);
-          E.cal.turnos.push({ id: g.id, fecha: fecha, hora: hora, sede: sede, tipo: datos.tipo, profe: p ? p.nombre : '', socio: quien, estado: 'agendado', nota: datos.nota, mio: false, agendo: cliente.sesion().nombre, telefono: datos.telefono, socio_id: datos.socio_id });
-          render();
-        }
-        cargarVista();
-      } catch (e) { listo(); falla(e); cargarHuecos(); }
+      const p = delDia.find(x => x.dni === profe);
+      d.close();      // no se espera al servidor (Emanuel, 17/12/2026): se ve «guardando» y se graba por detrás
+      guardarTurno(datos, p ? p.nombre : '', nota);
     };
   }
 
@@ -3945,6 +3927,43 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         } catch (e) { boton.disabled = false; boton.textContent = 'Guardar'; falla(e); }
       };
     });
+  }
+
+  // Reservas que se están grabando: se muestran en el calendario mientras tanto
+  let GUARDANDO = [];
+  let numeroGuardando = 0;
+  const conGuardando = C => { C.turnos = (C.turnos || []).filter(t => !t.guardando).concat(GUARDANDO); return C; };
+  window.addEventListener('beforeunload', ev => { if (GUARDANDO.length) { ev.preventDefault(); ev.returnValue = ''; } });
+
+  async function guardarTurno(datos, profe, nota) {
+    const cuando = `${ddmm(datos.fecha)} a las ${datos.hora}`;
+    const temporal = { id: 'guardando-' + (++numeroGuardando), guardando: true, fecha: datos.fecha, hora: datos.hora, sede: datos.sede, tipo: datos.tipo, profe: profe, socio: '⏳ ' + datos.socio_nombre, estado: 'agendado', nota: datos.nota, mio: false, agendo: cliente.sesion().nombre };
+    const pintarCal = () => { if (E.vista === 'cal' && E.cal) { conGuardando(E.cal); render(); } };
+    const sacar = () => { GUARDANDO = GUARDANDO.filter(t => t !== temporal); };
+    GUARDANDO.push(temporal); pintarCal();
+    aviso(`Guardando la reserva de ${datos.socio_nombre}…`);
+    try {
+      let g;
+      try { g = await cliente.llamar('agenda_guardar', datos); }
+      catch (e) {
+        if ((e.codigo || e.message) !== 'turno_repetido') throw e;
+        if (!confirm(`${datos.socio_nombre} ya tiene un turno de este tipo más adelante. ¿Agregar otro el ${cuando}?`)) { sacar(); pintarCal(); aviso('No se agregó el turno.'); return; }
+        g = await cliente.llamar('agenda_guardar', Object.assign({}, datos, { otro_mas: true }));
+      }
+      // queda como un turno más, con sus botones, sin esperar la recarga
+      sacar();
+      if (E.cal && E.cal.turnos) E.cal.turnos = E.cal.turnos.filter(t => t !== temporal && t.id !== g.id).concat(Object.assign({}, temporal, { id: g.id, guardando: false, socio: datos.socio_nombre, telefono: datos.telefono, socio_id: datos.socio_id }));
+      pintarCal();
+      aviso(`✅ Reservado: ${datos.socio_nombre}, ${cuando}.${nota ? ' ⚠️ ' + nota.split('. Podés')[0] + '.' : ''}`);
+    } catch (e) {
+      sacar(); pintarCal();
+      aviso(`No se guardó la reserva de ${datos.socio_nombre}.`, true);
+      const codigo = e.codigo || e.message;
+      // ventana que hay que cerrar a mano: un aviso que se va solo se puede perder
+      alert(`⚠️ No se guardó la reserva de ${datos.socio_nombre} (${cuando}).\n\n${PulsoApi.mensaje(codigo)}\n\nMirá el calendario y, si no está, cargala de nuevo.`);
+      if (codigo === 'sin_sesion') { falla(e); return; }
+    }
+    if (E.vista === 'cal') cargarVista();
   }
 
   // Reprogramar un turno: solo se elige día, profesional y horario libre; el nombre, el celular y la nota pasan solos
@@ -4187,7 +4206,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       if (E.vista === 'hoy' || E.vista === 'planes') cargarTurnosAviso();
       if (E.vista === 'hoy' && tiene('recepcion')) ESP.cargarHoy(() => { if (E.vista === 'hoy' && !document.activeElement.closest('.esp-banda')) render(); });
       if (E.vista === 'espera') { await ESP.cargar(); if (E.espSede === 'metricas' && coordinaEsp()) E.espMetricas = await cliente.llamar('espera_metricas', {}); }
-      if (E.vista === 'cal') E.cal = await cargarCalendario();
+      if (E.vista === 'cal') E.cal = conGuardando(await cargarCalendario());
       if (E.vista === 'ped') {
         if (E.pedForm) return;   // se está escribiendo un pedido: no pisarlo
         E.ped = await cliente.llamar('pedidos_ver');

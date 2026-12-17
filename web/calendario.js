@@ -31,7 +31,7 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
     if (!lista.length && !reservar) return '';
     const boton = (t, e, txt) => `<button class="boton claro cal-mini" data-accion="cal-estado" data-id="${esc(t.id)}" data-e="${e}" data-socio="${esc(t.socio)}">${txt}</button>`;
     const filas = lista.map(t => `<li class="cal-turno"><span><b>${esc(t.hora)}</b> ${esc(t.socio)} · ${TIPOS[t.tipo] || esc(t.tipo)} · ${esc(t.profe)}${t.nota ? ' · ' + esc(t.nota) : ''}${t.agendo ? ' · agendó ' + esc(t.agendo.split(' ')[0]) : ''} ${ESTADOS[t.estado] || ''}</span>${
-      !(C.puede_reservar || t.mio) ? '' : t.estado === 'agendado'
+      t.guardando ? ' <em>⏳ guardando…</em>' : !(C.puede_reservar || t.mio) ? '' : t.estado === 'agendado'
         ? `<span class="cal-acciones">${f <= C.hoy ? boton(t, 'hecho', 'Hecho') + boton(t, 'no_vino', 'No vino') : ''}${botonEditar(C, t, esc)}${botonMover(C, t, esc)}${C.puede_reservar ? boton(t, 'cancelado', 'Cancelar') : ''}</span>`
         : `<span class="cal-acciones">${botonEditar(C, t, esc)}${botonMover(C, t, esc)}${boton(t, 'agendado', 'Deshacer')}</span>`}</li>`).join('');
     return `<h3>Evaluaciones</h3>${filas ? `<ul class="cal-turnos">${filas}</ul>` : '<p class="aclara">Todavía no hay evaluaciones este día.</p>'}${
@@ -210,7 +210,7 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
     const t = (C.turnos || []).find(x => x.id === id);
     if (!t) return '';
     const boton = (e, txt) => `<button class="boton claro cal-mini" data-accion="cal-estado" data-id="${esc(t.id)}" data-e="${e}" data-socio="${esc(t.socio)}">${txt}</button>`;
-    const puede = C.puede_reservar || t.mio;
+    const puede = !t.guardando && (C.puede_reservar || t.mio);
     return `<h3>${esc(t.socio)}</h3><p>${DIAS_LARGOS[diaSemana(t.fecha)]} ${Number(t.fecha.slice(8))} de ${MESES[Number(t.fecha.slice(5, 7)) - 1]} · <b>${esc(t.hora)}</b></p>
       <p>${TIPOS[t.tipo] || esc(t.tipo)} · ${esc(t.profe)} · ${esc(SEDES[t.sede] || t.sede)} ${ESTADOS[t.estado] || ''}</p>${t.nota ? `<p class="aclara">${esc(t.nota)}</p>` : ''}${t.agendo ? `<p class="aclara">Lo agendó ${esc(t.agendo)}.</p>` : ''}
       <div class="cal-acciones">${!puede ? '' : t.estado === 'agendado' ? (t.fecha <= C.hoy ? boton('hecho', 'Hecho') + boton('no_vino', 'No vino') : '') + botonEditar(C, t, esc) + botonMover(C, t, esc) + (C.puede_reservar ? boton('cancelado', 'Cancelar') : '') : botonEditar(C, t, esc) + botonMover(C, t, esc) + boton('agendado', 'Deshacer')}
