@@ -52,3 +52,11 @@ test('cambio de profe en MOVE: cambian el nombre y el texto, y la recibe la rece
   assert.deepEqual(t('c'), ['Profe Sol', '20000002']);
   assert.deepEqual(t('d'), ['Profe Estefanía (cubre a Profe Sol)', '20000002']);
 });
+
+test('la sede la dice el profe aunque la ficha diga otra; no vale un profe admin ni un socio online', () => {
+  const d = nuevas();
+  d.repo.hojas.usuarios.push(usuario({ dni: '20000006', nombre: 'Profe Admin', roles: 'admin,profe', sede: 'bolson', turno: 'manana' }));
+  d.repo.hojas.tareas = [tarea('a', '101', 'Felicitar'), tarea('b', '102', 'Felicitar', { sede: 'bariloche', asignado_dni: '20000002' }), tarea('c', '103', 'Felicitar')];
+  subir(d, [socio('101', 'bolson', ['Profe', 'Sol']), socio('102', 'bariloche', ['Profe', 'Admin']), socio('103', 'online', ['Profe', 'Sol'])]);
+  assert.deepEqual(['a', 'b', 'c'].map(id => d.repo.leer('tareas').find(f => f.id === id).sede), ['bariloche', 'bariloche', 'bolson']);
+});

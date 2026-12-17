@@ -860,15 +860,18 @@ const SEDES = ['bariloche', 'bolson', 'puelo'];
 const TURNOS = ['manana', 'tarde'];
 
 // La tarea sigue al socio (Emanuel, 17/12/2026): se corregía la sede o se cambiaba de profe en MOVE (p. ej. pasa a readaptación) y la
-// tarea seguía como el día que se creó. Manda la ficha de MOVE (hoja `socios_move`, la sube la PC cada día).
+// tarea seguía como el día que se creó. Manda la ficha de MOVE (hoja `socios_move`, la sube la PC cada día). La sede la dice el profe:
+// los socios nuevos quedan con la sucursal mal en la ficha. No cuenta un profe admin (atiende de todas) ni quien es online.
 // «Entrena en otra sede» vive a propósito en la sede donde viene; «Revisar/Asignarle profesor» hablan justamente del profe.
 const sinAcentos = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-function fichasDeMove(filas) {
-  const m = {};
+function fichasDeMove(filas, usuarios) {
+  const m = {}, sedeDelProfe = {};
+  usuarios.filter(u => esVerdad(u.activo) && tieneRol(u, 'profe') && !tieneRol(u, 'admin')).forEach(u => { sedeDelProfe[sinAcentos(u.nombre)] = u.sede; });
   filas.forEach(f => {
     let extra = {};
     try { extra = JSON.parse(f.datos || '{}'); } catch (e) {}
-    m[String(f.socio_id)] = { sede: SEDES.indexOf(f.sede) >= 0 ? f.sede : '', profe: ((extra.professorName || '') + ' ' + (extra.professorLastName || '')).trim() };
+    const profe = ((extra.professorName || '') + ' ' + (extra.professorLastName || '')).trim();
+    m[String(f.socio_id)] = { sede: SEDES.indexOf(f.sede) >= 0 ? sedeDelProfe[sinAcentos(profe)] || f.sede : '', profe: profe };
   });
   return m;
 }
@@ -928,7 +931,7 @@ function cargarTareas(req, deps) {
   if (!nuevas.every(completa) || !cerrar.every(c => c && SEDES.indexOf(c.sede) >= 0 && texto(c.socio_id))) falla('datos_invalidos');
   const usuarios = deps.repo.leer('usuarios');
   // antes de unir: lo que la PC manda con la sede vieja tiene que caer sobre la misma tarea, no crear otra
-  const fichas = fichasDeMove(deps.repo.leer('socios_move')), guardadas = deps.repo.leer('tareas');
+  const fichas = fichasDeMove(deps.repo.leer('socios_move'), usuarios), guardadas = deps.repo.leer('tareas');
   aplicarMove(guardadas, fichas, usuarios);
   aplicarMove(nuevas, fichas, usuarios);
   cerrar.forEach(c => { c.sede = sedeSegunMove(c, fichas) || c.sede; });
