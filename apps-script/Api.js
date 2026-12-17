@@ -859,6 +859,44 @@ function beneficiosParaAutorizar(usuario, deps) {
 const SEDES = ['bariloche', 'bolson', 'puelo'];
 const TURNOS = ['manana', 'tarde'];
 
+// La tarea sigue al socio (Emanuel, 17/12/2026): un socio nuevo quedaba mal cargado en una sede, se corregía en MOVE y sus tareas
+// seguían en la anterior. Manda la lista `socios_sede` (la sube la PC desde MOVE). Quien figura en dos sedes no se toca.
+// «Entrena en otra sede» vive a propósito en la sede donde viene.
+function sedesDeMove(socios) {
+  const m = {};
+  socios.forEach(s => { const k = String(s.socio_id); m[k] = k in m && m[k] !== s.sede ? '' : s.sede; });
+  return m;
+}
+function sedeSegunMove(t, mapa) {
+  const m = String(t.socio_id).match(/^(?:[a-z]+-)?(\d+)$/);
+  const sede = m && String(t.tipo).indexOf('Entrena en otra sede') !== 0 ? mapa[m[1]] : '';
+  return sede && sede !== t.sede ? sede : '';
+}
+// La recibe la recepción del turno del profe; si el profe no está identificado, la del mismo turno que la tenía
+function recepcionPara(t, sede, usuarios) {
+  const equipo = usuarios.filter(u => esVerdad(u.activo) && u.sede === sede && tieneRol(u, 'recepcion'));
+  const profe = String(t.profe || '').split(' (')[0].trim().toLowerCase();
+  const p = profe && usuarios.find(u => tieneRol(u, 'profe') && String(u.nombre).trim().toLowerCase() === profe);
+  const antes = usuarios.find(u => u.dni === t.asignado_dni);
+  const turno = (p || antes || {}).turno;
+  return equipo.find(u => u.turno === turno) || equipo[0];
+}
+// Cambia las filas; devuelve cuántas movió. Sin recepcionista activa en la sede nueva, queda donde está.
+function aplicarSedes(tareas, mapa, usuarios) {
+  let n = 0;
+  tareas.forEach(t => {
+    if (t.estado && t.estado !== 'pendiente') return;
+    const sede = sedeSegunMove(t, mapa);
+    const quien = sede && recepcionPara(t, sede, usuarios);
+    if (!quien) return;
+    t.sede = sede;
+    t.asignado_dni = quien.dni;
+    t.cubre = '';
+    n++;
+  });
+  return n;
+}
+
 function cargarTareas(req, deps) {
   exigirClave(req, deps);
   const fecha = texto(req.fecha);
@@ -867,8 +905,13 @@ function cargarTareas(req, deps) {
   if (!fechaIsoValida(fecha) || !Array.isArray(nuevas) || !Array.isArray(cerrar)) falla('datos_invalidos');
   const completa = t => t && SEDES.indexOf(t.sede) >= 0 && texto(t.socio_id) && texto(t.asignado_dni);
   if (!nuevas.every(completa) || !cerrar.every(c => c && SEDES.indexOf(c.sede) >= 0 && texto(c.socio_id))) falla('datos_invalidos');
-  const r = fusionarCargaDetalle(deps.repo.leer('tareas'), nuevas, cerrar, fecha, promesasVigentes(deps.repo.leer('registro')));
   const usuarios = deps.repo.leer('usuarios');
+  // antes de unir: lo que la PC manda con la sede vieja tiene que caer sobre la misma tarea, no crear otra
+  const mapa = sedesDeMove(deps.repo.leer('socios_sede')), guardadas = deps.repo.leer('tareas');
+  aplicarSedes(guardadas, mapa, usuarios);
+  aplicarSedes(nuevas, mapa, usuarios);
+  cerrar.forEach(c => { c.sede = sedeSegunMove(c, mapa) || c.sede; });
+  const r = fusionarCargaDetalle(guardadas, nuevas, cerrar, fecha, promesasVigentes(deps.repo.leer('registro')));
   if (aplicarRelevos(usuarios, r.filas, fecha).usuarios) deps.repo.escribir('usuarios', usuarios);
   aplicarCoberturas(r.filas, usuarios, fecha);
   const cubiertos = coberturasRecepcion(usuarios).map(c => ({ profe_dni: c.titular.dni, desde: c.desde, hasta: c.hasta }));
