@@ -452,26 +452,28 @@ const LIQ_MOTIVOS_COB = ['Faltó', 'Enfermedad', 'Cambio de horario', 'Cubre un 
 function coberturaGuardar(req, deps) {
   const { usuario, usuarios } = exigirCoordinacionCob(req, deps);
   const fecha = liqFecha(req.fecha);
-  const cubre = usuarios.find(u => u.dni === normalizarDni(req.cubre_dni) && esVerdad(u.activo) && tieneRol(u, 'recepcion'));
+  const filas = deps.repo.leer('coberturas');
+  const id = texto(req.id);
+  const anterior = id ? filas.find(c => c.id === id) : null;
+  if (id && !anterior) falla('no_encontrado');
+  const u = dni => usuarios.find(x => x.dni === dni);
+  if (anterior && !liqPuedeConCob(usuario, u(anterior.cubre_dni), u(anterior.titular_dni))) falla('prohibido');
+  // al editar, vale quien ya estaba anotado aunque se haya ido en un relevo
+  const cubre = usuarios.find(x => x.dni === normalizarDni(req.cubre_dni) && (esVerdad(x.activo) || (anterior && anterior.cubre_dni === x.dni)) && tieneRol(x, 'recepcion'));
   const titularDni = texto(req.titular_dni) ? normalizarDni(req.titular_dni) : '';
   const titular = titularDni ? usuarios.find(u => u.dni === titularDni && tieneRol(u, 'recepcion')) : null;
   const horas = liqNumero(req.horas, 0.5, 16);
   if (!fecha || !cubre || (titularDni && !titular) || horas == null || (titular && titular.dni === cubre.dni)) falla('datos_invalidos');
   if (!liqPuedeConCob(usuario, cubre, titular)) falla('prohibido');
   const motivo = LIQ_MOTIVOS_COB.indexOf(texto(req.motivo)) >= 0 ? texto(req.motivo) : 'Otro';
-  const filas = deps.repo.leer('coberturas');
-  const id = texto(req.id);
   const fila = {
     id: id || 'C-' + deps.aleatorio(6), fecha: fecha, titular_dni: titular ? titular.dni : '', cubre_dni: cubre.dni, horas: String(horas),
     descuenta: req.descuenta === false || req.descuenta === 'false' ? 'false' : 'true', motivo: motivo, nota: texto(req.nota).slice(0, 200),
     creado_por: usuario.dni, actualizado: new Date(deps.ahora()).toISOString(),
   };
-  if (!id && filas.some(c => c.fecha === fila.fecha && c.cubre_dni === fila.cubre_dni && c.titular_dni === fila.titular_dni)) falla('ya_anotado');
-  if (id) {
-    const i = filas.findIndex(c => c.id === id);
-    if (i < 0) falla('no_encontrado');
-    filas[i] = fila;
-  } else filas.push(fila);
+  if (filas.some(c => c.id !== fila.id && c.fecha === fila.fecha && c.cubre_dni === fila.cubre_dni && c.titular_dni === fila.titular_dni)) falla('ya_anotado');
+  if (anterior) filas[filas.indexOf(anterior)] = fila;
+  else filas.push(fila);
   deps.repo.escribir('coberturas', filas);
   return { id: fila.id };
 }

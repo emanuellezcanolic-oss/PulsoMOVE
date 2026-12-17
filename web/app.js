@@ -1114,6 +1114,8 @@ function bloqueIdeas(D, cuantas) {
     </article>`;
   }
 
+  const opcionesRec = lista => lista.map(u => `<option value="${esc(u.dni)}">${esc(u.nombre)}</option>`).join('');
+
   function opcionesProfes(op) {
     return `<option value="">No sé de quién es</option>${op.profes.map(n => `<option>${esc(n)}</option>`).join('')}`;
   }
@@ -1125,7 +1127,7 @@ function bloqueIdeas(D, cuantas) {
       <div class="fila-accion"><span class="aclara">Es de</span>
         <select data-noes-profe="${esc(x.socio_id)}" aria-label="De qué profesional es">${opcionesProfes(op)}</select>
         <span class="aclara">· avisarle a</span>
-        <select data-noes-rec="${esc(x.socio_id)}" aria-label="A quién de recepción">${op.recepcion.map(u => `<option value="${esc(u.dni)}">${esc(u.nombre)}</option>`).join('')}</select>
+        <select data-noes-rec="${esc(x.socio_id)}" aria-label="A quién de recepción">${opcionesRec(op.recepcion)}</select>
         <button class="boton claro" data-accion="no-es-mio" data-s="${esc(x.socio_id)}" ${op.recepcion.length ? '' : 'disabled'}>Avisar a recepción</button></div>
     </details>`;
   }
@@ -1138,7 +1140,7 @@ function bloqueIdeas(D, cuantas) {
       <div class="fila-accion"><span class="aclara">No es mi entrenado, es de</span>
         <select data-otra-profe="${esc(t.id)}" aria-label="De qué profesional es">${opcionesProfes(op)}</select>
         <span class="aclara">· avisarle a</span>
-        <select data-otra-rec="${esc(t.id)}" aria-label="A quién de recepción">${op.recepcion.map(u => `<option value="${esc(u.dni)}">${esc(u.nombre)}</option>`).join('')}</select>
+        <select data-otra-rec="${esc(t.id)}" aria-label="A quién de recepción">${opcionesRec(op.recepcion)}</select>
         <button class="boton claro" data-accion="otra-situacion" data-que="otro_profe" data-id="${esc(t.id)}" ${op.recepcion.length ? '' : 'disabled'}>Avisar a recepción</button></div>
       <div class="fila-accion"><span class="aclara">Está de vacaciones, vuelve el</span>
         <input type="date" data-vac="${esc(t.id)}" min="${esc(diaMas(E.planes.hoy, 1))}" max="${esc(diaMas(E.planes.hoy, 60))}" aria-label="Fecha en que vuelve">
@@ -3625,20 +3627,23 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const C = E.cob;
     if (!C) return '';
     const nombre = dni => (C.personas.find(p => p.dni === dni) || {}).nombre || '';
-    const opciones = (vacio) => (vacio ? '<option value="">Nadie (horas extra)</option>' : '<option value="">Elegí…</option>') + C.personas.map(p => `<option value="${esc(p.dni)}">${esc(p.nombre)}${tiene('admin') ? ' · ' + esc(SEDES[p.sede] || '') : ''}</option>`).join('');
+    const ed = C.coberturas.find(c => c.id === E.cobEditar);
+    const sel = (a, b) => a === b ? ' selected' : '';
+    const opciones = (vacio, elegido) => (vacio ? '<option value="">Nadie (horas extra)</option>' : '<option value="">Elegí…</option>') + C.personas.map(p => `<option value="${esc(p.dni)}"${sel(p.dni, elegido)}>${esc(p.nombre)}${tiene('admin') ? ' · ' + esc(SEDES[p.sede] || '') : ''}</option>`).join('');
     const lista = C.coberturas.map(c => `<div class="fila-cob"><span><b>${esc(c.cubre)}</b> ${c.titular ? 'cubrió a <b>' + esc(c.titular) + '</b>' : 'hizo horas extra'} · ${ddmm(c.fecha)} · ${String(c.horas).replace('.', ',')} h · ${esc(c.motivo || '')}${c.titular && !c.descuenta ? ' · con goce' : ''}${c.nota ? ' · ' + esc(c.nota) : ''}</span>
-      <button class="chip" data-accion="cob-borrar" data-id="${esc(c.id)}">Quitar</button></div>`).join('');
+      <span class="botones"><button class="chip" data-accion="cob-editar" data-id="${esc(c.id)}">Editar</button> <button class="chip" data-accion="cob-borrar" data-id="${esc(c.id)}">Quitar</button></span></div>`).join('');
     return `<section class="grupo"><h2>🔁 Coberturas y cambios de turno <span class="cuenta">${C.coberturas.length}</span></h2>
       <p class="bajada">Cuando alguien cubre a otra persona o cambia el horario por un día. Se suma a quien cubre y se descuenta a quien faltó, y la liquidación del mes se ajusta sola. Es eventual: no cambia el horario fijo de nadie. Las vacaciones y licencias pagas cargadas en Vacaciones se pagan siempre: esos días no se le descuenta nada a quien faltó.</p>
-      <form data-form="cob-guardar" class="liq-fila">
-        <label class="campo">Día<input name="fecha" type="date" value="${esc(C.hoy)}" required></label>
-        <label class="campo">Quién cubrió<select name="cubre" required>${opciones(false)}</select></label>
-        <label class="campo">A quién cubrió<select name="titular">${opciones(true)}</select></label>
-        <label class="campo">Horas<input name="horas" type="number" step="0.5" min="0.5" max="16" value="6" inputmode="decimal" required></label>
-        <label class="campo">Motivo<select name="motivo">${C.motivos.map(m => `<option>${esc(m)}</option>`).join('')}</select></label>
-        <label class="campo">Nota<input name="nota" maxlength="200" placeholder="Opcional"></label>
-        <label class="campo"><span><input name="goce" type="checkbox"> Se le paga igual a quien faltó</span></label>
-        <div class="botones"><button class="boton verde">Guardar cobertura</button></div></form>
+      ${ed ? `<p class="aclara"><b>Estás editando la cobertura del ${ddmm(ed.fecha)}.</b> Cambiá lo que haga falta y guardá.</p>` : ''}
+      <form data-form="cob-guardar" class="liq-fila"${ed ? ` data-id="${esc(ed.id)}"` : ''}>
+        <label class="campo">Día<input name="fecha" type="date" value="${esc(ed ? ed.fecha : C.hoy)}" required></label>
+        <label class="campo">Quién cubrió<select name="cubre" required>${opciones(false, ed && ed.cubre_dni)}</select></label>
+        <label class="campo">A quién cubrió<select name="titular">${opciones(true, ed && ed.titular_dni)}</select></label>
+        <label class="campo">Horas<input name="horas" type="number" step="0.5" min="0.5" max="16" value="${ed ? ed.horas : 6}" inputmode="decimal" required></label>
+        <label class="campo">Motivo<select name="motivo">${C.motivos.map(m => `<option${sel(m, ed && ed.motivo)}>${esc(m)}</option>`).join('')}</select></label>
+        <label class="campo">Nota<input name="nota" maxlength="200" placeholder="Opcional" value="${esc(ed ? ed.nota || '' : '')}"></label>
+        <label class="campo"><span><input name="goce" type="checkbox"${ed && ed.titular_dni && !ed.descuenta ? ' checked' : ''}> Se le paga igual a quien faltó</span></label>
+        <div class="botones"><button class="boton verde">${ed ? 'Guardar cambios' : 'Guardar cobertura'}</button>${ed ? ' <button type="button" class="boton claro" data-accion="cob-cancelar">Cancelar</button>' : ''}</div></form>
       ${lista ? `<div class="lista-cob">${lista}</div>` : '<div class="vacio">No hay coberturas cargadas este mes.</div>'}</section>`;
   }
 
@@ -5189,7 +5194,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       try { await cliente.llamar('pase_guardar', { pendientes: f.get('pendientes') || '', esperando: f.get('esperando') || '', novedades: f.get('novedades') || '' }); aviso('Pase de turno guardado.'); form.reset(); cargarVista(); } catch (e) { btn.disabled = false; falla(e); }
     } else if (tipo === 'cob-guardar') {
       btn.disabled = true;
-      try { await cliente.llamar('cobertura_guardar', { fecha: f.get('fecha'), cubre_dni: f.get('cubre'), titular_dni: f.get('titular') || '', horas: Number(f.get('horas')), motivo: f.get('motivo'), nota: f.get('nota') || '', descuenta: !f.get('goce') }); aviso('Cobertura guardada: la liquidación del mes ya se ajustó.'); cargarVista(); } catch (e) { btn.disabled = false; falla(e); }
+      try { await cliente.llamar('cobertura_guardar', { id: form.dataset.id || '', fecha: f.get('fecha'), cubre_dni: f.get('cubre'), titular_dni: f.get('titular') || '', horas: Number(f.get('horas')), motivo: f.get('motivo'), nota: f.get('nota') || '', descuenta: !f.get('goce') }); E.cobEditar = null; aviso('Cobertura guardada: la liquidación del mes ya se ajustó.'); cargarVista(); } catch (e) { btn.disabled = false; falla(e); }
     } else if (tipo === 'liq-horas') {
       btn.disabled = true;
       try { await cliente.llamar('liquidacion_horas_guardar', { dni: form.dataset.dni, dias: [0, 1, 2, 3, 4, 5, 6].map(i => f.get('d' + i) || 0) }); aviso('Horas por día guardadas.'); cargarVista(); } catch (e) { btn.disabled = false; falla(e); }
@@ -5249,6 +5254,17 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const el = ev.target;
     if (el.dataset.accion === 'esp-franja') { ESP.alEscribir(el); return; }
     if (TAL && String(el.dataset.accion || '').indexOf('tal-') === 0) { TAL.accion(el.dataset.accion, el); return; }
+    // al elegir el profe, la lista de recepción pasa a ser la de su sede
+    if (el.dataset.noesProfe != null || el.dataset.otraProfe != null) {
+      const op = E.planes && E.planes.mio && E.planes.mio.opciones;
+      const fila = el.closest('.fila-accion'), rec = fila && fila.querySelector('select[data-noes-rec], select[data-otra-rec]');
+      if (op && rec) {
+        const lista = (op.por_profe || {})[el.value] || op.recepcion;
+        rec.innerHTML = opcionesRec(lista);
+        fila.querySelector('button').disabled = !lista.length;
+      }
+      return;
+    }
     if (el.dataset.accion === 'tipo') { E.tipo = el.value; render(); }
     if (el.dataset.accion === 'servicio') { E.servicio = el.value; render(); }
     if (el.dataset.tmes) { marcarTareaMes(el.dataset.tmes, el.checked); }
@@ -5758,6 +5774,12 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     else if (a === 'rank-cerrar') { E.rankAbierto = false; render(); }
     else if (a === 'resumen-semana') { E.resumenActual = !!el.dataset.a; E.resumen = null; render(); cargarVista(); }
     else if (a === 'resumen-copiar') { try { navigator.clipboard.writeText(textoResumen(E.resumen)).then(() => aviso('Resumen copiado: pegalo donde lo quieras mandar.')); } catch (e) { aviso('No se pudo copiar.', true); } }
+    else if (a === 'cob-editar' || a === 'cob-cancelar') {
+      E.cobEditar = a === 'cob-editar' ? el.dataset.id : null;
+      render();
+      const form = app.querySelector('[data-form="cob-guardar"]');
+      if (form && E.cobEditar) form.scrollIntoView({ block: 'center' });
+    }
     else if (a === 'cob-borrar') { cliente.llamar('cobertura_borrar', { id: el.dataset.id }).then(() => { aviso('Cobertura quitada.'); cargarVista(); }).catch(falla); }
     else if (a === 'liq-volver') { E.liqDni = null; E.liqBorrador = null; render(); }
     else if (a === 'liq-extra-mas' || a === 'liq-extra-menos') {

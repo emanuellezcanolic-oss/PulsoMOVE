@@ -643,11 +643,23 @@ function profeResponderRevision(req, deps) {
 
 const TIPO_CAMBIAR_PROFE = 'Cambiar profesor · lo pide el profe';
 
+// El aviso va a la recepción de la sede del profe que corresponde, primero la de su turno (Emanuel, 17/12/2026).
+// Sin profe elegido, o si es admin (atiende en todas las sedes), la de mi sede.
+function recepcionDelProfe(usuario, usuarios, nombre) {
+  const p = nombre && usuarios.find(u => esVerdad(u.activo) && esProfe(u) && u.nombre === nombre);
+  const suya = p && !tieneRol(p, 'admin');
+  const sede = suya ? p.sede : usuario.sede;
+  const turno = suya ? p.turno : usuario.turno;
+  return usuarios.filter(u => u.sede === sede && esVerdad(u.activo) && tieneRol(u, 'recepcion'))
+    .sort((a, b) => (b.turno === turno ? 1 : 0) - (a.turno === turno ? 1 : 0))
+    .map(u => ({ dni: u.dni, nombre: u.nombre, sede: sede }));
+}
+
 function opcionesDeProfe(usuario, usuarios) {
-  return {
-    profes: usuarios.filter(u => esVerdad(u.activo) && esProfe(u) && u.dni !== usuario.dni).map(u => u.nombre).sort(),
-    recepcion: usuarios.filter(u => u.sede === usuario.sede && esVerdad(u.activo) && tieneRol(u, 'recepcion')).map(u => ({ dni: u.dni, nombre: u.nombre })),
-  };
+  const profes = usuarios.filter(u => esVerdad(u.activo) && esProfe(u) && u.dni !== usuario.dni).map(u => u.nombre).sort();
+  const porProfe = {};
+  profes.forEach(n => { porProfe[n] = recepcionDelProfe(usuario, usuarios, n); });
+  return { profes: profes, recepcion: recepcionDelProfe(usuario, usuarios, ''), por_profe: porProfe };
 }
 
 function profeOtraSituacion(req, deps) {
@@ -687,14 +699,15 @@ function profeOtraSituacion(req, deps) {
 // "No es mi entrenado": nuevo vacío = no sabe de quién es; recepción se fija con quién entrena. Devuelve {nombre, nuevo}.
 function avisarCambioDeProfe(usuario, usuarios, deps, socio, nuevo, dniRecepcion) {
   const op = opcionesDeProfe(usuario, usuarios);
-  const r = op.recepcion.find(u => u.dni === normalizarDni(dniRecepcion));
-  if ((nuevo && op.profes.indexOf(nuevo) < 0) || !r) falla('datos_invalidos');
+  if (nuevo && op.profes.indexOf(nuevo) < 0) falla('datos_invalidos');
+  const r = recepcionDelProfe(usuario, usuarios, nuevo).find(u => u.dni === normalizarDni(dniRecepcion));
+  if (!r) falla('datos_invalidos');
   const tareas = deps.repo.leer('tareas');
   if (tareas.some(x => x.socio_id === 'profe-' + socio.socio_id && x.estado === 'pendiente')) falla('ya_avisado');
   const hoy = deps.hoy();
   const quien = String(usuario.nombre).split(' ')[0];
   deps.repo.agregar('tareas', {
-    id: hoy + '-' + usuario.sede + '-profe-' + socio.socio_id, fecha: hoy, sede: usuario.sede, socio_id: 'profe-' + socio.socio_id, socio_nombre: socio.socio_nombre,
+    id: hoy + '-' + r.sede + '-profe-' + socio.socio_id, fecha: hoy, sede: r.sede, socio_id: 'profe-' + socio.socio_id, socio_nombre: socio.socio_nombre,
     profe: nuevo, tipo: TIPO_CAMBIAR_PROFE, prioridad: '1',
     situacion: nuevo ? `${quien} avisa que ${socio.socio_nombre} no es su entrenado: es de ${nuevo}` : `${quien} avisa que ${socio.socio_nombre} no es su entrenado y no sabe de quién es`,
     accion: nuevo ? `Cambiarle el profesor en MOVE a ${nuevo}. Cuando MOVE lo muestre, la renovación del plan le pasa sola a ${nuevo}`

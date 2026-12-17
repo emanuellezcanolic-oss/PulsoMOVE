@@ -354,3 +354,16 @@ test('"Fue mía": quien cobró confirma la venta y deja de aparecer, sin cambiar
   assert.equal(pedir(d, { accion: 'venta_larga_confirmar', token: t, id: '1' }).ok, false, 'no se confirma dos veces');
   assert.equal(d.repo.leer('ventas_largas').find(x => x.id === '1').estado, 'confirmada');
 });
+
+test('editar una cobertura: cambia la misma fila y no deja repetirla (17/12/2026)', () => {
+  const d = entorno({ liquidacion: [fila(AZUL.dni, '2026-11', { valor_hora: 1000, horas: 120 })] });
+  const admin = entrar(d, ADMIN.dni);
+  const base = { accion: 'cobertura_guardar', token: admin, fecha: '2026-11-12', titular_dni: TANI.dni, cubre_dni: AZUL.dni, horas: 6, motivo: 'Faltó' };
+  const id = pedir(d, base).data.id;
+  pedir(d, Object.assign({}, base, { fecha: '2026-11-13' }));
+  assert.ok(pedir(d, Object.assign({}, base, { id, horas: 7, nota: 'eran 7' })).ok);
+  assert.equal(d.repo.hojas.coberturas.length, 2);
+  assert.deepEqual([d.repo.hojas.coberturas[0].horas, d.repo.hojas.coberturas[0].nota], ['7', 'eran 7']);
+  assert.equal(pedir(d, Object.assign({}, base, { id, fecha: '2026-11-13' })).error, 'ya_anotado');
+  assert.equal(pedir(d, Object.assign({}, base, { id: 'C-nada' })).error, 'no_encontrado');
+});

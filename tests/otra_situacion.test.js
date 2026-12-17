@@ -185,3 +185,24 @@ test('plan extra: también se puede anotar cualquier socio de MOVE, de baja o de
   assert.equal(d.repo.hojas.profe_tareas.find(t => t.id === 'px-500-' + HOY).socio_nombre, 'Baja Lejana');
   assert.equal(pedir(d, { accion: 'profe_plan_extra', token: tk, socio_id: '99999' }).error, 'no_existe');
 });
+
+test('si es de un profe de otra sede, se le avisa a la recepción de esa sede y la tarea queda allá (17/12/2026)', () => {
+  const d = entorno();
+  d.repo.hojas.usuarios.push(usuario({ dni: '20555666', nombre: 'Javi Prueba', roles: 'profe', sede: 'puelo' }),
+    usuario({ dni: '30222222', nombre: 'Tarde Puelo', sede: 'puelo', turno: 'tarde' }));
+  cargar(d, [tarea(1)]);
+  const tk = entrar(d, '20111222');
+  const op = pedir(d, { accion: 'profe_tareas', token: tk }).data.mio.opciones;
+  assert.deepEqual(op.por_profe['Javi Prueba'].map(u => u.nombre), ['De otra sede', 'Tarde Puelo']);
+  const req = { accion: 'profe_otra_situacion', token: tk, id: 'pp-1', que: 'otro_profe', profe: 'Javi Prueba' };
+  assert.equal(pedir(d, Object.assign({ dni: '30111111' }, req)).error, 'datos_invalidos');
+  assert.ok(pedir(d, Object.assign({ dni: '30999999' }, req)).ok);
+  const t = d.repo.hojas.tareas[0];
+  assert.deepEqual([t.sede, t.asignado_dni], ['puelo', '30999999']);
+});
+
+test('el aviso de cambio de profesor no vuelve a la sede vieja con la ficha de MOVE', () => {
+  const t = { socio_id: 'profe-1', tipo: 'Cambiar profesor · lo pide el profe', sede: 'puelo', profe: 'Javi Prueba', estado: 'pendiente', asignado_dni: '30999999' };
+  assert.equal(L.aplicarMove([t], { 1: { sede: 'bolson', profe: 'Belu Prueba' } }, [UNO, REC, REC_OTRA]), 0);
+  assert.equal(t.sede, 'puelo');
+});
