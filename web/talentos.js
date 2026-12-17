@@ -22,56 +22,6 @@
   const MAX_ARCHIVO = 25 * 1024 * 1024;   // 25 MB: un CV o un video corto de presentación entran de sobra
   const MAX_TEXTO = 45000;
 
-  // Lo que se le pregunta a cada perfil en la entrevista. El peso de la técnica va primero a propósito: es lo que
-  // más dice sobre cómo va a trabajar con los socios (RRHH, 03/12/2026).
-  const COMPETENCIAS = {
-    'Kinesiólogo': [
-      ['tecnica', 'Razonamiento clínico', 30, 'Cómo evalúa, qué mira primero, cómo decide el tratamiento'],
-      ['practica', 'Experiencia práctica', 20, 'Casos que manejó, con qué poblaciones trabajó'],
-      ['trato', 'Trato con el socio', 20, 'Cómo explica, cómo escucha, cómo sostiene la adherencia'],
-      ['equipo', 'Trabajo en equipo', 15, 'Cómo se coordina con profes y recepción'],
-      ['proyecto', 'Interés en el proyecto', 15, 'Qué busca, por cuánto tiempo, qué espera de MOVE'],
-    ],
-    'Entrenador': [
-      ['tecnica', 'Criterio de entrenamiento', 30, 'Cómo progresa cargas, cómo adapta a cada persona'],
-      ['practica', 'Experiencia práctica', 20, 'Con qué poblaciones y en qué contextos trabajó'],
-      ['trato', 'Trato con el socio', 20, 'Cómo corrige, cómo motiva, cómo sostiene la adherencia'],
-      ['equipo', 'Trabajo en equipo', 15, 'Cómo se coordina con kinesiología y recepción'],
-      ['proyecto', 'Interés en el proyecto', 15, 'Qué busca, por cuánto tiempo, qué espera de MOVE'],
-    ],
-    'Recepcionista': [
-      ['trato', 'Trato con la gente', 30, 'Cómo recibe, cómo resuelve un reclamo, cómo cuida el clima'],
-      ['orden', 'Orden y método', 25, 'Cómo lleva varias cosas a la vez sin perder ninguna'],
-      ['venta', 'Manejo comercial', 20, 'Cómo ofrece un plan sin presionar'],
-      ['equipo', 'Trabajo en equipo', 15, 'Cómo se coordina con profes y coordinación'],
-      ['proyecto', 'Interés en el proyecto', 10, 'Qué busca, por cuánto tiempo, qué espera de MOVE'],
-    ],
-  };
-  const COMPETENCIAS_GENERAL = [
-    ['tecnica', 'Conocimiento del oficio', 30, 'Qué sabe hacer y cómo lo explica'],
-    ['practica', 'Experiencia práctica', 20, 'Dónde trabajó y qué resolvió'],
-    ['trato', 'Trato con la gente', 20, 'Cómo escucha y cómo explica'],
-    ['equipo', 'Trabajo en equipo', 15, 'Cómo se coordina con los demás'],
-    ['proyecto', 'Interés en el proyecto', 15, 'Qué busca y qué espera de MOVE'],
-  ];
-  const NOTAS = [[1, 'Muy por debajo'], [2, 'Por debajo'], [3, 'Cumple'], [4, 'Por encima'], [5, 'Muy por encima']];
-
-  function competenciasDe(especialidad) {
-    return COMPETENCIAS[especialidad] || (especialidad === 'Nutricionista' ? COMPETENCIAS['Kinesiólogo'] : COMPETENCIAS_GENERAL);
-  }
-
-  // El puntaje es el promedio ponderado de lo que se puso, sobre lo que se puso: una entrevista a medio llenar
-  // no baja el puntaje, solo lo hace menos firme.
-  function puntajeDe(especialidad, respuestas) {
-    const comp = competenciasDe(especialidad);
-    let suma = 0, peso = 0;
-    comp.forEach(([clave, , p]) => {
-      const n = Number(respuestas && respuestas[clave]);
-      if (n >= 1 && n <= 5) { suma += (n / 5) * p; peso += p; }
-    });
-    return peso ? Math.round((suma / peso) * 100) : null;
-  }
-
   function dmy(iso) {
     return iso ? String(iso).slice(8, 10) + '/' + String(iso).slice(5, 7) : '';
   }
@@ -627,20 +577,64 @@
     }
 
     function bloqueEntrevista(c) {
-      const comp = competenciasDe(c.especialidad);
-      const r = (c.entrevista && c.entrevista.respuestas) || {};
+      const E_ = raiz.PulsoEntrevista;
+      const x = E_.normalizar(c.entrevista);
+      const total = E_.puntaje(c.especialidad, x.respuestas);
+      const bloques = E_.bloques(c.especialidad);
+      const fecha = v => `value="${esc(/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '')}"`;
       return `<form data-tal-entrevista data-id="${esc(c.id)}">
-        <p class="aclara">Puntuá lo que pudiste ver. Lo que dejes vacío no cuenta en el puntaje.</p>
-        ${comp.map(([clave, titulo, peso, ayuda]) => `
-          <fieldset class="tal-comp">
-            <legend>${esc(titulo)} <small>${peso}%</small></legend>
-            <p class="aclara">${esc(ayuda)}</p>
-            <div class="tal-notas">${NOTAS.map(([n, t]) => `
-              <label title="${esc(t)}"><input type="radio" name="${esc(clave)}" value="${n}"${Number(r[clave]) === n ? ' checked' : ''}> ${n}</label>`).join('')}</div>
-          </fieldset>`).join('')}
-        <label class="campo">Lo que te quedó de la charla<textarea name="nota" maxlength="1500" rows="4">${esc((c.entrevista && c.entrevista.nota) || '')}</textarea></label>
+        <div class="tal-total" data-tal-total>${resumenEntrevista(c.especialidad, x.respuestas, total)}</div>
+        <p class="aclara">Rojo 1-2 · Amarillo 3 · Verde 4-5</p>
+        ${bloques.map((b, i) => `
+          <h4 class="tal-bloque" style="border-color:${esc(b.color)}">${esc(b.titulo)}</h4>
+          ${b.preguntas.map((q, j) => {
+            const k = 'b' + i + 'q' + j;
+            return `<fieldset class="tal-comp">
+              <legend>${esc(q.texto)}</legend>
+              <p class="aclara">💡 ${esc(q.hint)}</p>
+              <div class="tal-notas">${[1, 2, 3, 4, 5].map(n => `
+                <label class="tal-n${n}"><input type="radio" name="${k}" value="${n}"${Number(x.respuestas[k]) === n ? ' checked' : ''}> ${n}</label>`).join('')}</div>
+              <textarea name="obs_${k}" maxlength="600" rows="2" placeholder="Observación…" aria-label="Observación">${esc(x.obs[k] || '')}</textarea>
+            </fieldset>`;
+          }).join('')}`).join('')}
+        <button type="button" class="boton claro" data-accion="tal-entrevista-ia" data-id="${esc(c.id)}">🤖 Analizar con IA · veredicto psicológico</button>
+        ${x.ia ? `<div class="tal-ia">${esc(x.ia)}</div>` : ''}
+        <h4 class="tal-bloque">✅ Checklist de seguimiento</h4>
+        ${E_.SEGUIMIENTO.map(([k, t, conFecha]) => `
+          <div class="tal-check"><label><input type="checkbox" name="seg_${k}"${x.seguimiento[k] ? ' checked' : ''}> ${t}</label>
+            ${conFecha ? `<input type="date" name="seg_${k}_fecha" aria-label="Fecha" ${fecha(x.seguimiento[k + '_fecha'])}>` : ''}</div>`).join('')}
+        <label class="campo">📝 Notas generales<textarea name="notas" maxlength="3000" rows="4">${esc(x.notas)}</textarea></label>
+        <label class="campo">📅 Próximo contacto<input type="date" name="proximo" ${fecha(x.proximo)}></label>
         <div class="botones"><button class="boton verde">Guardar la entrevista</button></div>
       </form>`;
+    }
+
+    function resumenEntrevista(perfil, respuestas, total) {
+      if (total == null) return '<b>Puntaje de entrevista</b>: todavía sin puntuar';
+      const v = raiz.PulsoEntrevista.veredicto(total);
+      const sin = raiz.PulsoEntrevista.faltan(perfil, respuestas);
+      return `<b>Puntaje de entrevista</b>: <span class="tal-num">${total}/100</span> <span class="tal-veredicto ${v.clase}">${v.texto}</span>`
+        + (sin ? `<br><small>${sin === 1 ? 'Falta 1 pregunta' : 'Faltan ' + sin + ' preguntas'}: cada una sin puntuar cuenta como cero.</small>` : '');
+    }
+
+    // Lo que está en el formulario, con la misma forma que se guarda
+    function leerEntrevista(c, form) {
+      const E_ = raiz.PulsoEntrevista;
+      const previa = E_.normalizar(c.entrevista);
+      const respuestas = Object.assign({}, previa.respuestas), obs = Object.assign({}, previa.obs), seguimiento = {};
+      E_.claves(c.especialidad).forEach(({ clave }) => {
+        const marcado = form.querySelector('input[name="' + clave + '"]:checked');
+        if (marcado) respuestas[clave] = Number(marcado.value);
+        const t = form.querySelector('[name="obs_' + clave + '"]').value.trim();
+        if (t) obs[clave] = t; else delete obs[clave];
+      });
+      E_.SEGUIMIENTO.forEach(([k, , conFecha]) => {
+        if (form.querySelector('[name="seg_' + k + '"]').checked) seguimiento[k] = true;
+        const f = conFecha ? form.querySelector('[name="seg_' + k + '_fecha"]').value : '';
+        if (f) seguimiento[k + '_fecha'] = f;
+      });
+      return { respuestas: respuestas, obs: obs, seguimiento: seguimiento, ia: previa.ia, notas: form.querySelector('[name="notas"]').value,
+        proximo: form.querySelector('[name="proximo"]').value, perfil: c.especialidad };
     }
 
     function bloqueDatos(c) {
@@ -681,7 +675,7 @@
         <div class="tal-fila"><h3 class="sin-mayus">${esc(c.nombre)}</h3><span class="tal-etapa ${esc(c.etapa)}">${e[0]} ${e[1]}</span></div>
         <small>${esc(c.especialidad || '')}${c.titulo && c.titulo !== c.especialidad ? ' · ' + esc(c.titulo) : ''} · ${esc(SEDES[c.sede] || c.sede || '')}${c.telefono ? ' · ' + esc(c.telefono) : ''}${c.email ? ' · ' + esc(c.email) : ''}</small>
         ${c.descarte ? `<p class="tal-descarte"><b>Descartado:</b> ${esc(c.descarte)}</p>` : ''}
-        ${c.puntaje != null ? `<p class="tal-puntaje">Puntaje de la entrevista: <b>${c.puntaje}%</b></p>` : ''}
+        ${c.puntaje != null ? `<p class="tal-puntaje">${raiz.PulsoEntrevista.puntaje(c.especialidad, raiz.PulsoEntrevista.normalizar(c.entrevista).respuestas) == null ? 'Puntaje del CV' : 'Puntaje de la entrevista'}: <b>${c.puntaje}%</b></p>` : ''}
         <nav class="pestanas" role="tablist">
           ${[['doc', '🖼️ Documento'], ['cv', '📄 CV leído'], ['entrevista', '🗣️ Entrevista'], ['video', '🎥 Video'], ['datos', '📝 Datos']]
             .map(([k, t]) => `<button role="tab" data-accion="tal-pestana" data-p="${k}" data-id="${esc(c.id)}" aria-selected="${pestana === k}">${t}</button>`).join('')}
@@ -708,7 +702,13 @@
         });
         if (pestana === 'doc') cargarPaginasDrive(c, caja);
         const entrevista = caja.querySelector('[data-tal-entrevista]');
-        if (entrevista) entrevista.addEventListener('submit', ev => { ev.preventDefault(); guardarEntrevista(c, entrevista, caja); });
+        if (entrevista) {
+          entrevista.addEventListener('submit', ev => { ev.preventDefault(); guardarEntrevista(c, entrevista, caja); });
+          entrevista.addEventListener('change', () => {
+            const x = leerEntrevista(c, entrevista);
+            entrevista.querySelector('[data-tal-total]').innerHTML = resumenEntrevista(c.especialidad, x.respuestas, raiz.PulsoEntrevista.puntaje(c.especialidad, x.respuestas));
+          });
+        }
         const datosForm = caja.querySelector('[data-tal-datos]');
         if (datosForm) datosForm.addEventListener('submit', ev => { ev.preventDefault(); guardarDatos(c, datosForm, caja); });
       });
@@ -775,23 +775,49 @@
       });
     }
 
+    async function mandarEntrevista(c, entrevista) {
+      const puntaje = raiz.PulsoEntrevista.puntaje(c.especialidad, entrevista.respuestas);
+      E.tal = await cliente.llamar('tal_entrevista', { id: c.id, entrevista: entrevista, puntaje: puntaje == null ? undefined : puntaje });
+      return puntaje;
+    }
+
     async function guardarEntrevista(c, form, caja) {
-      const respuestas = {};
-      competenciasDe(c.especialidad).forEach(([clave]) => {
-        const marcado = form.querySelector('input[name="' + clave + '"]:checked');
-        if (marcado) respuestas[clave] = Number(marcado.value);
-      });
-      const puntaje = puntajeDe(c.especialidad, respuestas);
       try {
-        E.tal = await cliente.llamar('tal_entrevista', {
-          id: c.id, entrevista: { respuestas: respuestas, nota: form.nota.value, perfil: c.especialidad },
-          puntaje: puntaje == null ? undefined : puntaje,
-        });
+        const puntaje = await mandarEntrevista(c, leerEntrevista(c, form));
         caja.close();
         aviso('✅ Entrevista guardada' + (puntaje == null ? '' : ' · ' + puntaje + '%'));
         render();
       } catch (e) {
         falla(e);
+      }
+    }
+
+    // Primero guarda lo que está escrito (así el análisis no se hace sobre algo que después se pierde) y después pregunta
+    async function analizarEntrevista(id, boton) {
+      const c = fichaDe(id);
+      const form = boton.closest('form');
+      if (!c || !form) return;
+      boton.disabled = true;
+      boton.textContent = '🤖 Analizando…';
+      try {
+        const entrevista = leerEntrevista(c, form);
+        await mandarEntrevista(c, entrevista);
+        const modelo = await modeloParaLeer();
+        const r = await cliente.llamar('tal_ia', {
+          ruta: 'chat',
+          cuerpo: { model: modelo, temperature: 0.4, max_tokens: 800, messages: [{ role: 'user', content: raiz.PulsoEntrevista.pedidoIA(c, entrevista) }] },
+        });
+        if (r.estado === 429) { aviso('⏳ La IA está al límite por un rato. Lo que puntuaste quedó guardado.', true); return; }
+        if (r.estado !== 200) { aviso('La IA contestó con un error (' + r.estado + '). Lo que puntuaste quedó guardado.', true); return; }
+        entrevista.ia = String(JSON.parse(r.cuerpo).choices[0].message.content).trim().slice(0, 6000);
+        await mandarEntrevista(c, entrevista);
+        render();
+        abrirFicha(id);
+      } catch (e) {
+        falla(e.codigo ? e : { message: e.message || 'No se pudo analizar la entrevista.' });
+      } finally {
+        boton.disabled = false;
+        boton.textContent = '🤖 Analizar con IA · veredicto psicológico';
       }
     }
 
@@ -873,6 +899,7 @@
       if (a === 'tal-nuevo') { dialogoCargar(); return; }
       if (a === 'tal-subir-doc') { subirDocumentoDeFicha(id); return; }
       if (a === 'tal-revisar') { await revisarDocumentos(); return; }
+      if (a === 'tal-entrevista-ia') { await analizarEntrevista(id, el); return; }
       if (a === 'tal-traer') { traerDeLaAppVieja(); return; }
       if (a === 'tal-ficha') { E.talPestana = paginasDe(fichaDe(id) || {}).length ? 'doc' : 'cv'; abrirFicha(id); return; }
       if (a === 'tal-zoom') { abrirVisor(id, Number(el.dataset.i) || 0); return; }
@@ -1103,5 +1130,5 @@
     return { vista, cargar, cargarPrimera, cargado, accion, alEscribir, soloCarga };
   }
 
-  raiz.PulsoTalentos = { crear: crear, puntajeDe: puntajeDe, competenciasDe: competenciasDe, tipoDeArchivo: tipoDeArchivo, ETAPAS: ETAPAS, SEDES: SEDES };
+  raiz.PulsoTalentos = { crear: crear, tipoDeArchivo: tipoDeArchivo, ETAPAS: ETAPAS, SEDES: SEDES };
 })(typeof window !== 'undefined' ? window : globalThis);

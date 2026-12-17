@@ -272,6 +272,17 @@ function talClaveNombre(n) {
   return texto(n).toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+// Copia en «base» solo lo que no tiene. Entra en los objetos de adentro (puntajes, observaciones, seguimiento).
+function talCompletar(base, nuevo) {
+  const r = Object.assign({}, base);
+  Object.keys(nuevo).forEach(k => {
+    const a = r[k], b = nuevo[k];
+    if (b && typeof b === 'object' && !Array.isArray(b)) r[k] = talCompletar(a && typeof a === 'object' ? a : {}, b);
+    else if ((a === undefined || a === null || a === '') && b !== undefined && b !== null && b !== '') r[k] = b;
+  });
+  return r;
+}
+
 function talImportar(req, deps) {
   const { usuario } = sesion(req, deps);
   if (!tieneRol(usuario, 'admin')) falla('prohibido');
@@ -294,7 +305,14 @@ function talImportar(req, deps) {
       // Sirve para el que se trajo antes de que existiera el documento: se vuelve a traer el archivo y queda completo.
       const previo = yaEstan[clave];
       const paginas = talPaginas(c.cv_paginas);
-      if (paginas && previo !== true && !previo.cv_paginas) { previo.cv_paginas = paginas; completados++; }
+      let cambio = false;
+      if (paginas && previo !== true && !previo.cv_paginas) { previo.cv_paginas = paginas; cambio = true; }
+      // Lo mismo con la entrevista: se agrega lo que falta, y lo que ya se escribió en PulsoMOVE manda
+      if (previo !== true && c.entrevista && typeof c.entrevista === 'object') {
+        const junta = JSON.stringify(talCompletar(talJson(previo.entrevista, {}), c.entrevista));
+        if (junta !== JSON.stringify(talJson(previo.entrevista, {})) && junta.length <= TAL_MAX_JSON) { previo.entrevista = junta; cambio = true; }
+      }
+      if (cambio) completados++;
       else salteados++;
       return;
     }

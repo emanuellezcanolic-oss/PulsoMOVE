@@ -419,3 +419,23 @@ test('documentos: el revisor prueba Drive de verdad y dice qué falta, solo para
   const sin = entorno(); sin.archivos = undefined;
   assert.equal(como(sin, '20111000', { accion: 'tal_doc_estado' }).data.drive.ok, false);
 });
+
+test('talentos: volver a traer completa la entrevista sin pisar lo que ya se escribió en PulsoMOVE', () => {
+  const d = entorno();
+  const traer = c => como(d, '20111000', { accion: 'tal_importar', candidatos: [c] });
+  traer({ nombre: 'Ana Gómez', entrevista: { respuestas: { b0q0: 4 }, nota: 'veredicto' } });
+  const id = ver(d, '20555666').data.candidatos[0].id;
+  como(d, '20555666', { accion: 'tal_entrevista', id, entrevista: { respuestas: { b0q0: 2 }, nota: 'veredicto', notas: 'escrita acá' } });
+  const r = traer({ nombre: 'Ana Gómez', entrevista: { respuestas: { b0q0: 4, b0q1: 5 }, obs: { b0q0: 'puntual' }, seguimiento: { cv: true }, notas: 'vieja', proximo: '2026-12-20' } });
+  assert.equal(r.data.completados, 1);
+  const e = r.data.candidatos[0].entrevista;
+  assert.deepEqual(e.respuestas, { b0q0: 2, b0q1: 5 });
+  assert.deepEqual(e.obs, { b0q0: 'puntual' });
+  assert.deepEqual(e.seguimiento, { cv: true });
+  assert.equal(e.notas, 'escrita acá');
+  assert.equal(e.proximo, '2026-12-20');
+  // una tercera vez no cambia nada
+  const otra = traer({ nombre: 'Ana Gómez', entrevista: { respuestas: { b0q1: 5 }, proximo: '2026-12-20' } });
+  assert.equal(otra.data.completados, 0);
+  assert.equal(otra.data.salteados, 1);
+});
