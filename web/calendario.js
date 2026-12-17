@@ -21,6 +21,8 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
   const puedeMover = (C, t) => C.puede_reservar && (t.estado === 'agendado' || t.estado === 'no_vino') && t.tipo !== 'otro' && (C.agenda_sedes || []).indexOf(t.sede) >= 0;
   const botonMover = (C, t, esc) => puedeMover(C, t) ? `<button class="boton claro cal-mini" data-accion="cal-reprogramar" data-id="${esc(t.id)}">Reprogramar</button>` : '';
 
+  const botonEditar = (C, t, esc) => C.puede_reservar && t.tipo !== 'otro' ? `<button class="boton claro cal-mini" data-accion="cal-editar" data-id="${esc(t.id)}">✏️ Editar</button>` : '';
+
   function bloqueTurnos(C, sede, f, esc) {
     const lista = turnosDe(C, sede, f);
     const habil = diaSemana(f) <= 4;
@@ -30,8 +32,8 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
     const boton = (t, e, txt) => `<button class="boton claro cal-mini" data-accion="cal-estado" data-id="${esc(t.id)}" data-e="${e}" data-socio="${esc(t.socio)}">${txt}</button>`;
     const filas = lista.map(t => `<li class="cal-turno"><span><b>${esc(t.hora)}</b> ${esc(t.socio)} · ${TIPOS[t.tipo] || esc(t.tipo)} · ${esc(t.profe)}${t.nota ? ' · ' + esc(t.nota) : ''}${t.agendo ? ' · agendó ' + esc(t.agendo.split(' ')[0]) : ''} ${ESTADOS[t.estado] || ''}</span>${
       !(C.puede_reservar || t.mio) ? '' : t.estado === 'agendado'
-        ? `<span class="cal-acciones">${f <= C.hoy ? boton(t, 'hecho', 'Hecho') + boton(t, 'no_vino', 'No vino') : ''}${botonMover(C, t, esc)}${C.puede_reservar ? boton(t, 'cancelado', 'Cancelar') : ''}</span>`
-        : `<span class="cal-acciones">${botonMover(C, t, esc)}${boton(t, 'agendado', 'Deshacer')}</span>`}</li>`).join('');
+        ? `<span class="cal-acciones">${f <= C.hoy ? boton(t, 'hecho', 'Hecho') + boton(t, 'no_vino', 'No vino') : ''}${botonEditar(C, t, esc)}${botonMover(C, t, esc)}${C.puede_reservar ? boton(t, 'cancelado', 'Cancelar') : ''}</span>`
+        : `<span class="cal-acciones">${botonEditar(C, t, esc)}${botonMover(C, t, esc)}${boton(t, 'agendado', 'Deshacer')}</span>`}</li>`).join('');
     return `<h3>Evaluaciones</h3>${filas ? `<ul class="cal-turnos">${filas}</ul>` : '<p class="aclara">Todavía no hay evaluaciones este día.</p>'}${
       reservar ? `<button class="boton verde" data-accion="cal-reservar" data-f="${f}" data-s="${esc(sede || '')}" data-ss="${esc((C.agenda_sedes || []).join(','))}">➕ Reservar evaluación</button> <span class="aclara">En ${(C.agenda_sedes || []).map(s => SEDES[s] || s).join(' y ')}.</span> <button class="boton claro" data-accion="cal-profe-fuera" data-f="${f}" data-s="${esc(sede || '')}" data-ss="${esc((C.agenda_sedes || []).join(','))}">🌴 Profe de vacaciones</button>` : ''}`;
   }
@@ -211,7 +213,7 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
     const puede = C.puede_reservar || t.mio;
     return `<h3>${esc(t.socio)}</h3><p>${DIAS_LARGOS[diaSemana(t.fecha)]} ${Number(t.fecha.slice(8))} de ${MESES[Number(t.fecha.slice(5, 7)) - 1]} · <b>${esc(t.hora)}</b></p>
       <p>${TIPOS[t.tipo] || esc(t.tipo)} · ${esc(t.profe)} · ${esc(SEDES[t.sede] || t.sede)} ${ESTADOS[t.estado] || ''}</p>${t.nota ? `<p class="aclara">${esc(t.nota)}</p>` : ''}${t.agendo ? `<p class="aclara">Lo agendó ${esc(t.agendo)}.</p>` : ''}
-      <div class="cal-acciones">${!puede ? '' : t.estado === 'agendado' ? (t.fecha <= C.hoy ? boton('hecho', 'Hecho') + boton('no_vino', 'No vino') : '') + botonMover(C, t, esc) + (C.puede_reservar ? boton('cancelado', 'Cancelar') : '') : botonMover(C, t, esc) + boton('agendado', 'Deshacer')}
+      <div class="cal-acciones">${!puede ? '' : t.estado === 'agendado' ? (t.fecha <= C.hoy ? boton('hecho', 'Hecho') + boton('no_vino', 'No vino') : '') + botonEditar(C, t, esc) + botonMover(C, t, esc) + (C.puede_reservar ? boton('cancelado', 'Cancelar') : '') : botonEditar(C, t, esc) + botonMover(C, t, esc) + boton('agendado', 'Deshacer')}
       <button class="boton claro cal-mini" data-accion="cerrar-dialogo">Cerrar</button></div>`;
   }
 

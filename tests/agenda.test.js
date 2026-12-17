@@ -31,7 +31,7 @@ test('2 ingresos y 1 reevaluación llenan el cupo (avisa, no bloquea); no se pis
   const d = entorno();
   assert.equal(reservar(d, { tipo: 'ingreso', hora: '08:00', telefono: '2944 123456' }).ok, true);
   assert.equal(reservar(d, { hora: '08:00', socio_id: '2' }).error, 'sin_lugar');
-  assert.equal(reservar(d, { tipo: 'ingreso', hora: '10:00', telefono: '2944 123456' }).error, 'turno_repetido');
+  assert.equal(reservar(d, { tipo: 'ingreso', hora: '10:00', telefono: '2944 123456' }).error, 'turno_mismo_dia');
   assert.equal(reservar(d, { tipo: 'ingreso', hora: '10:00', socio_id: '2', socio_nombre: 'Beto Gil', telefono: '2944 123456' }).ok, true);
   assert.equal(javier(d, 'ingreso').lleno, true);
   assert.equal(reservar(d, { hora: '12:00', socio_id: '3', socio_nombre: 'Caro Luz' }).ok, true);
@@ -162,4 +162,25 @@ test('Santiago y Juana: se atienden con la misma lógica por alias (Juliana) y e
   assert.equal(L.horaLibre({ nombre: 'Santiago' }), true);
   assert.equal(L.horaLibre({ nombre: 'Javier Larramendy' }), false);
   assert.equal(L.horaLibre({ nombre: 'Sol Carballo' }), false);
+});
+
+test('segunda reserva a futuro: el mismo día no; otro día pide confirmación y entra (17/12/2026)', () => {
+  const d = entorno();
+  assert.equal(reservar(d).ok, true);
+  assert.equal(reservar(d, { fecha: '2026-12-07' }).error, 'turno_repetido');
+  assert.equal(reservar(d, { fecha: '2026-12-07', otro_mas: true }).ok, true);
+  assert.equal(reservar(d, { hora: '11:00', otro_mas: true }).error, 'turno_mismo_dia');
+});
+
+test('editar: corrige nombre, celular y nota; marca el evento de Google; el profe no puede', () => {
+  const d = entorno();
+  const id = reservar(d, { tipo: 'ingreso', telefono: '2944 123456', socio_id: '', socio_nombre: 'Ana Pas' }).data.id;
+  Object.assign(d.repo.hojas.agenda[0], { google_estado: 'ok', google_evento: 'ev1' });
+  const corregir = (dni, extra) => pedir(d, dni, Object.assign({ accion: 'agenda_corregir', id: id, socio_nombre: 'Ana Paz', telefono: '2944 654321', nota: 'x' }, extra));
+  assert.equal(corregir(PROFE.dni).error, 'prohibido');
+  assert.equal(corregir(RECE.dni, { socio_nombre: 'A' }).error, 'datos_invalidos');
+  assert.equal(corregir(RECE.dni).ok, true);
+  const f = d.repo.hojas.agenda[0];
+  assert.deepEqual([f.socio_nombre, f.nota, f.google_estado, /654321/.test(f.telefono)], ['Ana Paz', 'x', 'pendiente', true]);
+  assert.equal(L.agendaGoogleTrabajos(d)[0].accion, 'actualizar');
 });

@@ -59,7 +59,7 @@ function agendaGoogleTrabajos(deps) {
   const sinEnviar = f => !f.google_estado && f.estado === 'agendado' && !f.google_evento && !!f.creado_por && f.creado_por !== 'importado' && !!agendaCalendarioDe(f);
   return deps.repo.leer('agenda').filter(f => (f.google_estado === 'pendiente' || sinEnviar(f)) && AGENDA_CALENDARIOS[f.sede]).slice(0, GOOGLE_MAX_POR_VUELTA).map(f => ({
     id: f.id, fila: f, def: agendaCalendarioDe(f),
-    accion: f.estado === 'cancelado' ? (f.google_evento ? 'borrar' : 'nada') : (f.estado === 'agendado' && !f.google_evento ? 'crear' : 'nada'),
+    accion: f.estado === 'cancelado' ? (f.google_evento ? 'borrar' : 'nada') : (f.estado === 'agendado' ? (!f.google_evento ? 'crear' : f.creado_por !== 'importado' ? 'actualizar' : 'nada') : 'nada'),
   }));
 }
 
@@ -72,18 +72,24 @@ function agendaGoogleEjecutar(t, cal) {
       cal.borrar(f.google_calendario, f.google_evento);
       return { id: t.id, accion: t.accion, ok: true };
     }
+    const titulo = f.socio_nombre + ' - ' + (GOOGLE_TIPOS[f.tipo] || 'Evaluación') + ' (' + (GOOGLE_SEDES[f.sede] || f.sede) + ')';
+    const descripcion = 'Agendado desde PulsoMOVE. Sede: ' + (GOOGLE_SEDES[f.sede] || f.sede) + '.' + (f.telefono ? '\nTel: ' + f.telefono : '') + (f.nota ? '\n' + f.nota : '');
+    if (t.accion === 'actualizar') {      // corrigieron el nombre, el celular o la nota
+      cal.actualizar(f.google_calendario, f.google_evento, { titulo: titulo, descripcion: descripcion });
+      return { id: t.id, accion: t.accion, ok: true, visto: f.actualizado };
+    }
     if (!t.def) return { id: t.id, accion: t.accion, ok: false, sin_calendario: true, error: 'No hay calendario cargado para ' + f.profe };
     const calId = cal.resolver(t.def.calendario, t.def.descripcion || '');
     // si una vuelta anterior creó el evento y no llegó a anotarlo, se reconoce por su marca y no se duplica
     const evento = cal.buscar(calId, f.id, f.fecha) || cal.crear(calId, {
       pulsoId: f.id,
-      titulo: f.socio_nombre + ' - ' + (GOOGLE_TIPOS[f.tipo] || 'Evaluación') + ' (' + (GOOGLE_SEDES[f.sede] || f.sede) + ')',
-      descripcion: 'Agendado desde PulsoMOVE. Sede: ' + (GOOGLE_SEDES[f.sede] || f.sede) + '.' + (f.telefono ? '\nTel: ' + f.telefono : '') + (f.nota ? '\n' + f.nota : ''),
+      titulo: titulo,
+      descripcion: descripcion,
       lugar: 'MOVE - ' + (GOOGLE_SEDES[f.sede] || f.sede),
       desde: f.fecha + 'T' + f.hora + ':00-03:00',
       hasta: agendaGoogleHasta(f.fecha, f.hora, GOOGLE_MINUTOS[f.tipo] || 60),
     });
-    return { id: t.id, accion: t.accion, ok: true, evento: evento, calendario: calId };
+    return { id: t.id, accion: t.accion, ok: true, evento: evento, calendario: calId, visto: f.actualizado };
   } catch (e) {
     return { id: t.id, accion: t.accion, ok: false, error: String((e && e.message) || e).slice(0, 150) };
   }
@@ -101,7 +107,8 @@ function agendaGoogleAplicar(deps, resultados) {
       if (r.evento) { f.google_evento = r.evento; f.google_calendario = r.calendario; }
       if (r.accion === 'borrar') { f.google_evento = ''; f.google_calendario = ''; }
       // si la cancelaron mientras se creaba, queda para borrarlo en la próxima vuelta
-      f.google_estado = f.estado === 'cancelado' && f.google_evento ? 'pendiente' : 'ok';
+      const cambio = r.visto !== undefined && f.actualizado !== r.visto && f.estado === 'agendado' && f.google_evento;      // lo corrigieron mientras se escribía
+      f.google_estado = (f.estado === 'cancelado' && f.google_evento) || cambio ? 'pendiente' : 'ok';
       f.google_intentos = '0';
       f.google_error = '';
     } else if (r.sin_calendario) {

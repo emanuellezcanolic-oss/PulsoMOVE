@@ -426,6 +426,10 @@ function calendarioGoogle() {
       id: e.getId(), titulo: e.getTitle(), fecha: Utilities.formatDate(e.getStartTime(), ZONA, 'yyyy-MM-dd'), hora: Utilities.formatDate(e.getStartTime(), ZONA, 'HH:mm'),
       diaCompleto: e.isAllDayEvent(), recurrente: e.isRecurringEvent(), creado: Utilities.formatDate(e.getDateCreated(), ZONA, 'yyyy-MM-dd'),
     })),
+    actualizar: (calId, eventoId, e) => {
+      const ev = buscarCal(calId).getEventById(eventoId);
+      if (ev) { ev.setTitle(e.titulo); ev.setDescription(e.descripcion); }      // si lo borraron a mano, no se vuelve a crear
+    },
     borrar: (calId, eventoId) => {
       const cal = buscarCal(calId);
       try {

@@ -1971,6 +1971,7 @@ const ACCIONES = {
   agenda_socios: (r, d) => agendaSocios(r, d),
   cargar_socios_sede: (r, d) => cargarSociosSede(r, d),
   agenda_guardar: (r, d) => agendaGuardar(r, d),
+  agenda_corregir: (r, d) => agendaCorregir(r, d),
   agenda_estado: (r, d) => agendaEstado(r, d),
   agenda_reprogramar: (r, d) => agendaReprogramar(r, d),
   agenda_avisos: (r, d) => agendaAvisos(r, d),

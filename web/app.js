@@ -149,6 +149,13 @@
   let temporizadorAviso;
   function aviso(texto, mal) {
     const a = document.getElementById('aviso');
+    // con un cuadro abierto, el aviso de abajo queda tapado: el error se muestra adentro del cuadro
+    const cuadro = mal && document.querySelector('dialog[open] .dentro');
+    if (cuadro) {
+      let l = cuadro.querySelector('.aviso-mal[data-error]');
+      if (!l) { l = document.createElement('div'); l.className = 'aviso-mal'; l.dataset.error = '1'; l.setAttribute('role', 'alert'); cuadro.appendChild(l); }
+      l.textContent = texto; l.scrollIntoView({ block: 'nearest' });
+    }
     a.textContent = texto;
     a.className = 'visible' + (mal ? ' mal' : '');
     clearTimeout(temporizadorAviso);
@@ -3779,9 +3786,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         <label class="campo">Profe y hora<select name="hueco" required><option value="">Cargando…</option></select><span class="aclara" data-cupo></span></label>
         <label class="campo" data-otra-hora hidden>Hora exacta <span class="opcional">(Santiago y la nutricionista pueden a cualquier hora)</span><input name="hora_libre" type="time" step="60"></label>
         <div class="ag-aviso" data-aviso-cupo role="alert" hidden></div>
-        <label class="campo">Socio<input name="socio" list="ag-socios" autocomplete="off" required placeholder="Escribí el nombre"><span class="aclara" data-ayuda-socio></span></label>
+        <label class="campo">Socio<input name="socio" autocomplete="off" required placeholder="Escribí el nombre"><span class="aclara" data-ayuda-socio></span></label>
         <div class="ag-sugs" data-sugs hidden></div>
-        <datalist id="ag-socios"></datalist>
         <label class="campo" data-telefono hidden>Celular <span class="opcional">(obligatorio)</span><input name="telefono" type="tel" inputmode="tel" autocomplete="off" placeholder="Con código de área, ej. 2944 123456"></label>
         <label class="campo">Nota <span class="opcional">(opcional)</span><input name="nota" maxlength="200"></label>
         <div class="botones"><button class="boton verde">Reservar</button><button type="button" class="boton claro" data-cerrar>Cancelar</button></div>
@@ -3849,16 +3855,15 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     form.querySelector('[name=socio]').addEventListener('input', mostrarSugerencias);
     const cargarSocios = () => {
       Object.keys(porNombre).forEach(k => { delete porNombre[k]; });
-      d.querySelector('#ag-socios').innerHTML = '';
       listaSocios = [];
       if (esIngreso()) return;
-      cliente.llamar('agenda_socios', { sede: sede }).then(r => {
+      sociosDeSede(sede).then(r => {
         const rep = {};
         r.socios.forEach(s => { rep[s.nombre] = (rep[s.nombre] || 0) + 1; });
         const etiqueta = s => (rep[s.nombre] > 1 ? `${s.nombre} (n.° ${s.socio_id})` : s.nombre);
         r.socios.forEach(s => { porNombre[etiqueta(s).toLowerCase()] = s; });
         listaSocios = r.socios.map(s => ({ etiqueta: etiqueta(s) }));
-        d.querySelector('#ag-socios').innerHTML = r.socios.map(s => `<option value="${esc(etiqueta(s))}">`).join('');
+        mostrarSugerencias();
       }).catch(falla);
     };
     form.querySelector('[name=sede]').onchange = ev => { sede = ev.target.value; cargarHuecos(); cargarSocios(); };
@@ -3876,14 +3881,70 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         if (String(f.get('telefono') || '').replace(/\D/g, '').length < 8) { aviso('El celular es obligatorio en una evaluación de ingreso.', true); return; }
       } else if (!s && escrito.split(/\s+/).length < 2) { aviso('Elegí al socio de la lista o escribí nombre y apellido.', true); return; }
       const btn = form.querySelector('button.verde'), nota = recomendacion();
-      btn.disabled = true;
+      const quien = !esIngreso() && s ? s.nombre : escrito;
+      const datos = { fecha: fecha, sede: sede, tipo: f.get('tipo'), hora: hora, profe_dni: profe, socio_id: !esIngreso() && s ? s.socio_id : '', socio_nombre: quien, telefono: esIngreso() ? String(f.get('telefono')).trim() : '', nota: String(f.get('nota') || '') };
+      const viejoError = d.querySelector('[data-error]'); if (viejoError) viejoError.remove();
+      btn.disabled = true; btn.textContent = 'Guardando…';
+      const listo = () => { btn.disabled = false; btn.textContent = 'Reservar'; };
       try {
-        await cliente.llamar('agenda_guardar', { fecha: fecha, sede: sede, tipo: f.get('tipo'), hora: hora, profe_dni: profe, socio_id: !esIngreso() && s ? s.socio_id : '', socio_nombre: !esIngreso() && s ? s.nombre : escrito, telefono: esIngreso() ? String(f.get('telefono')).trim() : '', nota: String(f.get('nota') || '') });
+        let g;
+        try { g = await cliente.llamar('agenda_guardar', datos); }
+        catch (e) {
+          if ((e.codigo || e.message) !== 'turno_repetido') throw e;
+          if (!confirm(`${quien} ya tiene un turno de este tipo más adelante. ¿Agregar otro el ${ddmm(fecha)} a las ${hora}?`)) { listo(); return; }
+          g = await cliente.llamar('agenda_guardar', Object.assign(datos, { otro_mas: true }));
+        }
         d.close();
-        aviso(`✅ Reservado: ${s ? s.nombre : escrito}, ${ddmm(fecha)} a las ${hora}.${nota ? ' ⚠️ ' + nota.split('. Podés')[0] + '.' : ''}`);
+        aviso(`✅ Reservado: ${quien}, ${ddmm(fecha)} a las ${hora}.${nota ? ' ⚠️ ' + nota.split('. Podés')[0] + '.' : ''}`);
+        // se ve enseguida en el calendario; la recarga completa va por detrás
+        if (E.cal && E.cal.turnos) {
+          const p = delDia.find(x => x.dni === profe);
+          E.cal.turnos.push({ id: g.id, fecha: fecha, hora: hora, sede: sede, tipo: datos.tipo, profe: p ? p.nombre : '', socio: quien, estado: 'agendado', nota: datos.nota, mio: false, agendo: cliente.sesion().nombre, telefono: datos.telefono, socio_id: datos.socio_id });
+          render();
+        }
         cargarVista();
-      } catch (e) { btn.disabled = false; falla(e); cargarHuecos(); }
+      } catch (e) { listo(); falla(e); cargarHuecos(); }
     };
+  }
+
+  // La lista de socios de la sede se pide una sola vez por ratito: abrir el cuadro de nuevo no espera
+  const SOCIOS_SEDE = {};
+  function sociosDeSede(sede) {
+    const c = SOCIOS_SEDE[sede];
+    if (c && Date.now() - c.cuando < 10 * 60 * 1000) return c.pedido;
+    const pedido = cliente.llamar('agenda_socios', { sede: sede });
+    SOCIOS_SEDE[sede] = { cuando: Date.now(), pedido: pedido };
+    pedido.catch(() => { delete SOCIOS_SEDE[sede]; });
+    return pedido;
+  }
+
+  // Editar un turno mal cargado: nombre, celular y nota; día, hora y profe, con «Reprogramar»
+  function dialogoEditar(id) {
+    const t = E.cal && (E.cal.turnos || []).find(x => x.id === id);
+    if (!t) return;
+    const mover = (t.estado === 'agendado' || t.estado === 'no_vino') && (E.cal.agenda_sedes || []).indexOf(t.sede) >= 0;
+    dialogo(`<h3>Editar reserva</h3><p class="aclara">${ddmm(t.fecha)} a las ${esc(t.hora)} con ${esc(t.profe)}</p>
+      <form class="ag-form">
+        <label class="campo">Nombre y apellido<input name="nombre" required maxlength="80" value="${esc(t.socio)}"></label>
+        <label class="campo">Celular<input name="telefono" type="tel" inputmode="tel" value="${esc(t.telefono || '')}"></label>
+        <label class="campo">Nota <span class="opcional">(opcional)</span><input name="nota" maxlength="200" value="${esc(t.nota || '')}"></label>
+        ${mover ? '<button type="button" class="boton claro" data-mover>Cambiar día, hora o profe</button>' : ''}
+        <div class="botones"><button class="boton verde">Guardar</button><button type="button" class="boton claro" data-cerrar>Cancelar</button></div>
+      </form>`, d => {
+      const form = d.querySelector('form'), boton = form.querySelector('button.verde');
+      d.querySelector('[data-cerrar]').onclick = () => d.close();
+      const m = d.querySelector('[data-mover]'); if (m) m.onclick = () => { d.close(); dialogoReprogramar(id); };
+      form.onsubmit = async ev => {
+        ev.preventDefault();
+        const f = new FormData(form), nombre = String(f.get('nombre')).trim();
+        boton.disabled = true; boton.textContent = 'Guardando…';
+        try {
+          await cliente.llamar('agenda_corregir', { id: id, socio_nombre: nombre, socio_id: nombre === t.socio ? t.socio_id : '', telefono: String(f.get('telefono') || '').trim(), nota: String(f.get('nota') || '') });
+          Object.assign(t, { socio: nombre, telefono: String(f.get('telefono') || '').trim(), nota: String(f.get('nota') || '') });
+          d.close(); aviso('✅ Reserva corregida.'); render(); cargarVista();
+        } catch (e) { boton.disabled = false; boton.textContent = 'Guardar'; falla(e); }
+      };
+    });
   }
 
   // Reprogramar un turno: solo se elige día, profesional y horario libre; el nombre, el celular y la nota pasan solos
@@ -5209,6 +5270,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     if (a === 'cal-profe-fuera') { dialogoProfeFuera(el.dataset.f, el.dataset.s, el.dataset.ss); return; }
     if (a === 'cal-reservar') { dialogoTurno(el.dataset.f, el.dataset.s, el.dataset.ss); return; }
     if (a === 'cal-franjas') { dialogoFranjas(); return; }
+    if (a === 'cal-editar') { const dlg = el.closest('dialog'); if (dlg) dlg.close(); dialogoEditar(el.dataset.id); return; }
     if (a === 'cal-reprogramar') { const dlg = el.closest('dialog'); if (dlg) dlg.close(); dialogoReprogramar(el.dataset.id); return; }
     if (a === 'cal-estado') {
       if (el.dataset.e === 'cancelado' && !confirm(`¿Cancelar la evaluación de ${el.dataset.socio}?`)) return;
@@ -5243,6 +5305,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
           const b = ev2.target.closest('[data-accion]');
           if (!b) return;
           if (b.dataset.accion === 'cerrar-dialogo') { d.close(); return; }
+          if (b.dataset.accion === 'cal-editar') { d.close(); dialogoEditar(b.dataset.id); return; }
           if (b.dataset.accion === 'cal-reprogramar') { d.close(); dialogoReprogramar(b.dataset.id); return; }
           if (b.dataset.accion !== 'cal-estado') return;
           if (b.dataset.e === 'cancelado' && !confirm(`¿Cancelar la evaluación de ${b.dataset.socio}?`)) return;

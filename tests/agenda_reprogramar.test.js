@@ -43,7 +43,7 @@ test('si faltó, el viejo sigue como «no vino»', () => {
   fila(d, id).estado = 'no_vino';
   assert.equal(mover(d, id).ok, true);
   assert.equal(fila(d, id).estado, 'no_vino');
-  assert.equal(mover(d, id, { hora: '17:00' }).error, 'turno_repetido');      // no se duplica
+  assert.equal(mover(d, id, { hora: '17:00' }).error, 'turno_mismo_dia');      // no se duplica el mismo día
 });
 
 test('se puede mover solo de hora el mismo día, y no se puede sin cambiar nada', () => {

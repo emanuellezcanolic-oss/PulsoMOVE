@@ -7,7 +7,7 @@ const AGENDA_TIPOS = { ingreso: { nombre: 'Evaluación de ingreso', puntos: 2 },
   otro: { nombre: 'Otro turno', puntos: 0 } };      // otro: solo lo que viene importado del Google Calendar (readaptación, nutrición…); no se reserva desde la app
 const AGENDA_ESTADOS = ['agendado', 'hecho', 'no_vino', 'cancelado'];
 const AGENDA_PUNTOS_POR_6H = 5;
-const AGENDA_DIAS_ADELANTE = 60;
+const AGENDA_DIAS_ADELANTE = 180;
 const FRANJAS_PROFE = ['p1', 'p2', 'evitar'];    // primera opción, segunda, mejor no
 const FRANJAS_COORD = ['no', 'evitar'];          // bloqueado, mejor no
 // Quien evalúa sin tener usuario en la app (Emanuel, 08/12/2026): Santiago, martes y jueves en Bariloche, turnos «y media».
@@ -170,13 +170,15 @@ function agendaGuardar(req, deps) {
   if (!profe || !(profe.libre || profe.horas.some(h => h.hora === hora))) falla('sin_lugar');      // hora libre: vale cualquiera
   const filas = deps.repo.leer('agenda');
   const mismo = t => (socioId ? t.socio_id === socioId : !t.socio_id && normNombre(t.socio_nombre) === normNombre(nombre));
-  if (filas.some(t => t.estado === 'agendado' && t.tipo === p.tipo && t.fecha >= deps.hoy() && mismo(t))) falla('turno_repetido');
+  // Se puede tener más de un turno a futuro (Emanuel, 17/12/2026): el mismo día no; otro día, con confirmación.
+  const suyos = filas.filter(t => t.estado === 'agendado' && t.tipo === p.tipo && t.fecha >= deps.hoy() && mismo(t));
+  if (suyos.some(t => t.fecha === p.fecha)) falla('turno_mismo_dia');
+  if (suyos.length && req.otro_mas !== true) falla('turno_repetido');
   const ts = new Date(deps.ahora()).toISOString();
   const fila = { id: 'ag-' + deps.aleatorio(8), tipo: p.tipo, sede: p.sede, fecha: p.fecha, hora: hora, profe: profe.nombre, profe_dni: dni,
     socio_id: socioId, socio_nombre: nombre, estado: 'agendado', nota: texto(req.nota).slice(0, 200), creado_por: usuario.dni, creado: ts, actualizado: ts,
     google_estado: externo && !agendaCalendarioDe({ sede: p.sede, profe: externo.nombre }) ? '' : agendaGoogleMarca(p.sede), telefono: telefono };      // AgendaGoogle.js: la tarea programada lo escribe en el calendario del profe
-  filas.push(fila);
-  deps.repo.escribir('agenda', filas);
+  deps.repo.agregar('agenda', fila);      // solo la fila nueva: reescribir la hoja entera era lento
   return { id: fila.id };
 }
 
@@ -198,7 +200,7 @@ function agendaReprogramar(req, deps) {
   if (!profe || !(profe.libre || profe.horas.some(h => h.hora === hora))) falla('sin_lugar');
   const mismo = t => (viejo.socio_id ? t.socio_id === viejo.socio_id : !t.socio_id && normNombre(t.socio_nombre) === normNombre(viejo.socio_nombre));
   // mover un turno agendado no suma ninguno; desde un «no vino» sí se crea otro, así que ahí se controla que no tenga ya uno
-  if (viejo.estado === 'no_vino' && filas.some(t => t.estado === 'agendado' && t.tipo === p.tipo && t.fecha >= deps.hoy() && mismo(t))) falla('turno_repetido');
+  if (viejo.estado === 'no_vino' && filas.some(t => t.estado === 'agendado' && t.tipo === p.tipo && t.fecha === p.fecha && mismo(t))) falla('turno_mismo_dia');
   const ts = new Date(deps.ahora()).toISOString();
   const nuevo = { id: 'ag-' + deps.aleatorio(8), tipo: p.tipo, sede: p.sede, fecha: p.fecha, hora: hora, profe: profe.nombre, profe_dni: dni,
     socio_id: viejo.socio_id, socio_nombre: viejo.socio_nombre, estado: 'agendado', nota: viejo.nota, creado_por: usuario.dni, creado: ts, actualizado: ts,
@@ -208,9 +210,32 @@ function agendaReprogramar(req, deps) {
     viejo.actualizado = ts;
     if (viejo.google_evento) viejo.google_estado = 'pendiente';      // se borra del calendario de Google
   }
-  filas.push(nuevo);
-  deps.repo.escribir('agenda', filas);
+  if (viejo.estado === 'cancelado') deps.repo.actualizar('agenda', filas.indexOf(viejo), viejo);
+  deps.repo.agregar('agenda', nuevo);
   return { id: nuevo.id, fecha: nuevo.fecha, hora: nuevo.hora, profe: nuevo.profe };
+}
+
+// Corregir nombre, celular o nota de un turno mal cargado (Emanuel, 17/12/2026). Día, hora y profe se cambian con «Reprogramar».
+function agendaCorregir(req, deps) {
+  const { usuario } = sesion(req, deps);
+  if (!agendaReserva(usuario)) falla('prohibido');
+  const filas = deps.repo.leer('agenda');
+  const i = filas.findIndex(x => x.id === texto(req.id)), t = filas[i];
+  if (!t || t.estado === 'cancelado') falla('no_existe');
+  const nombre = texto(req.socio_nombre).replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (nombre.length < 3) falla('datos_invalidos');
+  if (texto(req.telefono).trim()) {
+    const cel = leNormalizarCelular(req.telefono);
+    if (!cel) falla('celular_invalido');
+    t.telefono = cel;
+  }
+  if (nombre !== t.socio_nombre) t.socio_id = texto(req.socio_id).slice(0, 20);      // el de la lista, o ninguno
+  t.socio_nombre = nombre;
+  t.nota = texto(req.nota).slice(0, 200);
+  t.actualizado = new Date(deps.ahora()).toISOString();
+  if (t.estado === 'agendado' && t.google_evento && t.creado_por !== 'importado') t.google_estado = 'pendiente';      // se corrige el evento de Google
+  deps.repo.actualizar('agenda', i, t);
+  return { id: t.id };
 }
 
 // Cancelar lo hace quien reserva; «hecho» y «no vino» también el profe del turno
@@ -228,7 +253,7 @@ function agendaEstado(req, deps) {
   t.estado = estado;
   if (estado === 'cancelado' && t.google_evento) t.google_estado = 'pendiente';      // se borra del calendario del profe
   t.actualizado = new Date(deps.ahora()).toISOString();
-  deps.repo.escribir('agenda', filas);
+  deps.repo.actualizar('agenda', filas.indexOf(t), t);
   return { id: t.id, estado: estado };
 }
 
@@ -342,9 +367,10 @@ function agendaBloqueoGuardar(req, deps) {
 }
 
 // Los turnos del mes para el calendario: sin documentos
-function agendaDelMes(deps, mes, usuario, usuarios) {      // `agendo`: quién lo cargó (Emanuel, 10/12/2026); lo importado de Google no tiene
+function agendaDelMes(deps, mes, usuario, usuarios) {      // celular y n.° de socio: solo a quien reserva (para «Editar»)
+  const reserva = agendaReserva(usuario);      // `agendo`: quién lo cargó (Emanuel, 10/12/2026); lo importado de Google no tiene
   return deps.repo.leer('agenda').filter(t => t.estado !== 'cancelado' && String(t.fecha).slice(0, 7) === mes)
-    .map(t => ({ id: t.id, fecha: t.fecha, hora: t.hora, sede: t.sede, tipo: t.tipo, profe: t.profe, socio: t.socio_nombre, estado: t.estado, nota: t.nota, mio: t.profe_dni === usuario.dni,
+    .map(t => ({ id: t.id, fecha: t.fecha, hora: t.hora, sede: t.sede, tipo: t.tipo, profe: t.profe, socio: t.socio_nombre, estado: t.estado, nota: t.nota, mio: t.profe_dni === usuario.dni, telefono: reserva ? t.telefono : '', socio_id: reserva ? t.socio_id : '',
       agendo: ((usuarios || []).find(u => u.dni === t.creado_por) || {}).nombre || '' }))
     .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
 }
