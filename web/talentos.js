@@ -556,24 +556,60 @@
       })();
     }
 
+    // El CV ordenado como en la app de reclutamiento: encabezado y una sección por tema. Si todavía no está ordenado, al
+    // abrir esta pestaña lo ordena la IA sola; el texto crudo queda plegado abajo por si hace falta.
+    const ordenado = a => !!(a && (a.perfil || (a.experiencia || []).length || (a.formacion || []).length));
+    const ordenando = {}, sinOrdenar = {};
+
     function bloqueCV(c) {
       if (!c.cv_texto && !c.cv_url) return '<p class="aclara">No hay CV cargado.</p>';
-      const lectura = c.analisis;
-      return `${c.cv_url ? `<p><a class="boton claro" href="${esc(c.cv_url)}" target="_blank" rel="noopener">📄 Abrir el CV original</a></p>` : ''}
-        ${lectura ? bloqueLectura(lectura)
-          : c.cv_texto ? `<button class="boton" data-accion="tal-leer" data-id="${esc(c.id)}">✨ Leer el CV con la IA</button>
-            <details class="tal-crudo"><summary>Ver el texto tal cual salió</summary><pre>${esc(c.cv_texto)}</pre></details>`
-          : '<p class="aclara">El archivo está, pero no se le pudo sacar el texto. Se puede volver a cargar.</p>'}`;
+      const original = c.cv_url ? `<p><a class="boton claro" href="${esc(c.cv_url)}" target="_blank" rel="noopener">📄 Abrir el CV original</a></p>` : '';
+      if (!c.cv_texto) return original + (ordenado(c.analisis) ? bloqueLectura(c, c.analisis)
+        : '<p class="aclara">El archivo está, pero no se le pudo sacar el texto. Se puede volver a cargar.</p>');
+      const crudo = `<details class="tal-crudo"><summary>Ver el texto tal cual salió</summary><pre>${esc(c.cv_texto)}</pre></details>`;
+      if (ordenado(c.analisis)) {
+        return `${original}${bloqueLectura(c, c.analisis)}${crudo}
+          <p><button class="boton claro" data-accion="tal-leer" data-id="${esc(c.id)}">🔄 Ordenar de nuevo</button></p>`;
+      }
+      const estado = sinOrdenar[c.id]
+        ? `<p class="aclara">${esc(sinOrdenar[c.id])}</p><button class="boton" data-accion="tal-leer" data-id="${esc(c.id)}">✨ Ordenar el CV con la IA</button>`
+        : '<p class="tal-ordenando">✨ La IA está ordenando el CV…</p>';
+      return `${original}${estado}${crudo}`;
     }
 
-    function bloqueLectura(a) {
-      const lista = (xs, armar) => (Array.isArray(xs) && xs.length ? '<ul>' + xs.map(armar).join('') + '</ul>' : '');
-      return `<div class="tal-lectura">
-        ${a.perfil ? `<p>${esc(a.perfil)}</p>` : ''}
-        ${Array.isArray(a.formacion) && a.formacion.length ? `<b class="tal-sub">Formación</b>${lista(a.formacion, f => `<li><b>${esc(f.titulo || '')}</b>${f.institucion ? ' · ' + esc(f.institucion) : ''}${f.fecha ? ' <small>' + esc(f.fecha) + '</small>' : ''}</li>`)}` : ''}
-        ${Array.isArray(a.experiencia) && a.experiencia.length ? `<b class="tal-sub">Experiencia</b>${lista(a.experiencia, x => `<li><b>${esc(x.cargo || '')}</b>${x.empresa ? ' · ' + esc(x.empresa) : ''}${x.fecha ? ' <small>' + esc(x.fecha) + '</small>' : ''}${x.descripcion ? '<br><small>' + esc(x.descripcion) + '</small>' : ''}</li>`)}` : ''}
-        ${Array.isArray(a.habilidades) && a.habilidades.length ? `<b class="tal-sub">Habilidades</b><div class="tal-chips">${a.habilidades.slice(0, 20).map(h => `<span class="tal-chip">${esc(h)}</span>`).join('')}</div>` : ''}
+    function bloqueLectura(c, a) {
+      const hay = xs => (Array.isArray(xs) ? xs.filter(Boolean) : []);
+      const seccion = (icono, titulo, items, cuerpo) => (items ? `<details class="tal-sec" open>
+        <summary><span class="tal-sec-ico">${icono}</span><b>${titulo}</b><span class="tal-sec-n">${items}</span></summary>
+        <div class="tal-sec-cuerpo">${cuerpo}</div></details>` : '');
+      const entradas = (xs, titulo, lugar) => xs.map(x => `<div class="tal-item">
+          <div class="tal-item-cab"><b>${esc(x[titulo] || '')}</b>${x.fecha ? `<span class="tal-item-fecha">${esc(x.fecha)}</span>` : ''}</div>
+          ${x[lugar] ? `<div class="tal-item-lugar">${esc(x[lugar])}</div>` : ''}${x.descripcion ? `<p>${esc(x.descripcion)}</p>` : ''}
+        </div>`).join('');
+      const ICONOS = { email: '📧', telefono: '📞', ubicacion: '📍', web: '🌐' };
+      // lo que la lectura no encontró se completa con lo cargado en la ficha
+      let contacto = hay(a.contacto).filter(x => x.valor);
+      if (!contacto.length) contacto = [['email', c.email], ['telefono', c.telefono], ['ubicacion', c.localidad]]
+        .filter(([, v]) => v).map(([tipo, valor]) => ({ tipo: tipo, valor: valor }));
+      const iniciales = String(c.nombre || '?').split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase();
+      const exp = hay(a.experiencia), form = hay(a.formacion), cap = hay(a.capacitaciones), hab = hay(a.habilidades), idi = hay(a.idiomas);
+      return `<div class="tal-cv">
+        <div class="tal-cv-cab"><span class="tal-avatar">${esc(iniciales)}</span>
+          <div><small>Currículum vitae</small><b>${esc(c.nombre)}</b><span>${esc(c.titulo || c.especialidad || '')}</span></div></div>
+        ${seccion('📬', 'Contacto', contacto.length, contacto.map(x => `<div>${ICONOS[x.tipo] || '📌'} ${esc(x.valor)}</div>`).join(''))}
+        ${seccion('🎯', 'Perfil profesional', a.perfil ? 1 : 0, `<p>${esc(a.perfil || '')}</p>`)}
+        ${seccion('💼', 'Experiencia laboral', exp.length, entradas(exp, 'cargo', 'empresa'))}
+        ${seccion('🎓', 'Formación', form.length, entradas(form, 'titulo', 'institucion'))}
+        ${seccion('📚', 'Capacitaciones', cap.length, entradas(cap, 'nombre', 'institucion'))}
+        ${seccion('⚡', 'Habilidades', hab.length, `<div class="tal-chips">${hab.slice(0, 30).map(h => `<span class="tal-chip">${esc(h)}</span>`).join('')}</div>`)}
+        ${seccion('🌐', 'Idiomas', idi.length, idi.map(x => `<div class="tal-item-cab"><b>${esc(x.idioma || '')}</b><span class="tal-item-fecha">${esc(x.nivel || '')}</span></div>`).join(''))}
       </div>`;
+    }
+
+    // Se pide una sola vez por candidato; si falla queda el botón para reintentar
+    function ordenarSiHaceFalta(c) {
+      if (!c.cv_texto || ordenado(c.analisis) || ordenando[c.id] || sinOrdenar[c.id]) return;
+      leerCV(c.id, true);
     }
 
     function bloqueEntrevista(c) {
@@ -709,6 +745,9 @@
           await accion(a, b);
         });
         if (pestana === 'doc') cargarPaginasDrive(c, caja);
+        caja.dataset.talId = c.id;
+        caja.dataset.talPestana = pestana;
+        if (pestana === 'cv') setTimeout(() => ordenarSiHaceFalta(c), 0);   // después: así «abierta» ya es esta ficha
         const entrevista = caja.querySelector('[data-tal-entrevista]');
         if (entrevista) {
           entrevista.addEventListener('submit', ev => { ev.preventDefault(); guardarEntrevista(c, entrevista, caja); });
@@ -859,38 +898,51 @@
       return modelos;
     }
 
-    async function leerCV(id) {
+    async function leerCV(id, solo) {
       const c = fichaDe(id);
-      if (!c || !c.cv_texto) return;
-      aviso('✨ Leyendo el CV…');
+      if (!c || !c.cv_texto || ordenando[id]) return;
+      ordenando[id] = true;
+      delete sinOrdenar[id];
+      // la ficha se vuelve a dibujar solo si todavía se está mirando este CV
+      const sigueAca = () => abierta && abierta.isConnected && abierta.open && abierta.dataset.talId === id && abierta.dataset.talPestana === 'cv';
+      const fallo = t => { sinOrdenar[id] = t; if (!solo) aviso(t, true); };
+      if (!solo && sigueAca()) abrirFicha(id);
       try {
         const modelo = await modeloParaLeer();
-        const pedido = 'Recibís el texto crudo de un CV sacado de un PDF o de una foto: puede tener palabras pegadas y sin formato. '
+        const pedido = 'Recibís el texto crudo de un CV sacado de un PDF o de una foto: puede tener palabras pegadas, letras separadas y sin formato. '
           + 'Devolvé SOLO JSON válido, sin explicaciones ni backticks, con esta forma:\n'
-          + '{"perfil":"2 a 4 oraciones sobre quién es","experiencia":[{"cargo":"","empresa":"","fecha":"","descripcion":""}],'
-          + '"formacion":[{"titulo":"","institucion":"","fecha":""}],"habilidades":[""],"titulo":"el título profesional principal",'
-          + '"email":"","telefono":"","localidad":"","matricula":""}\n\nCV:\n';
+          + '{"contacto":[{"tipo":"email|telefono|ubicacion|web","valor":""}],"perfil":"2 a 4 oraciones sobre quién es",'
+          + '"experiencia":[{"cargo":"","empresa":"","fecha":"","descripcion":""}],"formacion":[{"titulo":"","institucion":"","fecha":""}],'
+          + '"capacitaciones":[{"nombre":"","institucion":"","fecha":""}],"habilidades":[""],"idiomas":[{"idioma":"","nivel":""}],'
+          + '"titulo":"el título o profesión principal","puesto":"Kinesiólogo|Entrenador|Nutricionista|Recepcionista|Otro",'
+          + '"email":"","telefono":"","localidad":"","matricula":""}\nNo inventes: lo que no esté en el CV va vacío.\n\nCV:\n';
         const r = await cliente.llamar('tal_ia', {
           ruta: 'chat',
-          cuerpo: { model: modelo, temperature: 0.1, max_tokens: 2000, messages: [{ role: 'user', content: pedido + c.cv_texto.slice(0, 12000) }] },
+          cuerpo: { model: modelo, temperature: 0.1, max_tokens: 3000, messages: [{ role: 'user', content: pedido + c.cv_texto.slice(0, 12000) }] },
         });
-        if (r.estado === 429) { aviso('⏳ La IA está al límite por un rato. Probá de nuevo en unos minutos.'); return; }
-        if (r.estado !== 200) { aviso('La IA contestó con un error (' + r.estado + ').'); return; }
+        if (r.estado === 429) { fallo('⏳ La IA está al límite por un rato. Probá de nuevo en unos minutos.'); return; }
+        if (r.estado !== 200) { fallo('La IA contestó con un error (' + r.estado + ').'); return; }
         const crudo = JSON.parse(r.cuerpo).choices[0].message.content.replace(/```json/g, '').replace(/```/g, '').trim();
         const desde = crudo.indexOf('{'), hasta = crudo.lastIndexOf('}');
         if (desde < 0 || hasta < 0) throw new Error('la IA no devolvió JSON');
         const a = JSON.parse(crudo.slice(desde, hasta + 1));
+        if (!ordenado(a)) throw new Error('la IA no encontró qué ordenar');
         // Lo que la IA encontró y en la ficha está vacío se completa solo; lo que ya estaba cargado a mano no se pisa
-        const candidato = { analisis: a };
+        const candidato = { analisis: Object.assign({}, c.analisis || {}, a) };
         [['titulo', 'titulo'], ['email', 'email'], ['telefono', 'telefono'], ['localidad', 'localidad'], ['matricula', 'matricula']]
           .forEach(([de, a_]) => { if (a[de] && !c[a_]) candidato[a_] = String(a[de]).slice(0, 120); });
+        if (c.especialidad === 'Otro' && a.puesto !== 'Otro' && ESPECIALIDADES.indexOf(a.puesto) >= 0) candidato.especialidad = a.puesto;
         E.tal = await cliente.llamar('tal_guardar', { id: id, candidato: candidato });
-        if (c.etapa === 'nuevo') E.tal = await cliente.llamar('tal_etapa', { id: id, etapa: 'leido' });
-        aviso('✅ CV leído');
+        // ordenarlo al abrir no mueve de etapa: eso pasa cuando alguien lo pide
+        if (!solo && c.etapa === 'nuevo') E.tal = await cliente.llamar('tal_etapa', { id: id, etapa: 'leido' });
+        if (!solo) aviso('✅ CV ordenado');
         render();
-        abrirFicha(id);
       } catch (e) {
-        falla(e.codigo ? e : { message: e.message || 'No se pudo leer el CV.' });
+        console.error('No se pudo ordenar el CV', e);
+        fallo(e && e.codigo && e.message ? e.message : 'No se pudo ordenar el CV. Probá de nuevo.');
+      } finally {
+        delete ordenando[id];
+        if (sigueAca()) abrirFicha(id);
       }
     }
 

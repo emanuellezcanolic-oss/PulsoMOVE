@@ -1382,6 +1382,24 @@ dialog:has(.pl-datos) { width: min(560px, calc(100% - 20px)); max-height: calc(1
 .tal-lectura ul { margin: 4px 0 10px; padding-left: 18px; }
 .tal-lectura li { margin-bottom: 6px; }
 .tal-lectura p { margin: 0 0 8px; }
+.tal-ordenando { font-weight: 700; animation: tal-late 1.2s ease-in-out infinite; }
+@keyframes tal-late { 50% { opacity: .45; } }
+.tal-cv { display: grid; gap: 8px; }
+.tal-cv-cab { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 14px; background: var(--suave); }
+.tal-cv-cab div { display: grid; gap: 2px; }
+.tal-cv-cab small { text-transform: uppercase; letter-spacing: .08em; color: var(--gris); }
+.tal-cv-cab b { font-size: 20px; }
+.tal-avatar { width: 52px; height: 52px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 18px; background: var(--tinta); color: var(--suave); }
+.tal-sec { border: 1px solid var(--linea); border-radius: 12px; }
+.tal-sec summary { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; }
+.tal-sec-ico { font-size: 18px; }
+.tal-sec-n { margin-left: auto; font: 700 12px/1 var(--display); padding: 4px 8px; border-radius: 999px; background: var(--suave); }
+.tal-sec-cuerpo { padding: 0 12px 12px; display: grid; gap: 10px; }
+.tal-sec-cuerpo p { margin: 4px 0 0; }
+.tal-item { border-left: 3px solid var(--linea); padding-left: 10px; }
+.tal-item-cab { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.tal-item-fecha { font-size: 12px; color: var(--gris); }
+.tal-item-lugar { font-size: 13px; color: var(--gris); }
 .tal-crudo { font-size: 13px; color: var(--gris); margin-top: 10px; }
 .tal-crudo summary { cursor: pointer; font-weight: 700; }
 .tal-crudo pre { white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; background: var(--suave); border-radius: 8px; padding: 8px; }
