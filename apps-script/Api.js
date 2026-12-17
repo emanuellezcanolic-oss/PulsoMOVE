@@ -859,40 +859,61 @@ function beneficiosParaAutorizar(usuario, deps) {
 const SEDES = ['bariloche', 'bolson', 'puelo'];
 const TURNOS = ['manana', 'tarde'];
 
-// La tarea sigue al socio (Emanuel, 17/12/2026): un socio nuevo quedaba mal cargado en una sede, se corregía en MOVE y sus tareas
-// seguían en la anterior. Manda la lista `socios_sede` (la sube la PC desde MOVE). Quien figura en dos sedes no se toca.
-// «Entrena en otra sede» vive a propósito en la sede donde viene.
-function sedesDeMove(socios) {
+// La tarea sigue al socio (Emanuel, 17/12/2026): se corregía la sede o se cambiaba de profe en MOVE (p. ej. pasa a readaptación) y la
+// tarea seguía como el día que se creó. Manda la ficha de MOVE (hoja `socios_move`, la sube la PC cada día).
+// «Entrena en otra sede» vive a propósito en la sede donde viene; «Revisar/Asignarle profesor» hablan justamente del profe.
+const sinAcentos = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+function fichasDeMove(filas) {
   const m = {};
-  socios.forEach(s => { const k = String(s.socio_id); m[k] = k in m && m[k] !== s.sede ? '' : s.sede; });
+  filas.forEach(f => {
+    let extra = {};
+    try { extra = JSON.parse(f.datos || '{}'); } catch (e) {}
+    m[String(f.socio_id)] = { sede: SEDES.indexOf(f.sede) >= 0 ? f.sede : '', profe: ((extra.professorName || '') + ' ' + (extra.professorLastName || '')).trim() };
+  });
   return m;
 }
-function sedeSegunMove(t, mapa) {
+function fichaDe(t, fichas) {
   const m = String(t.socio_id).match(/^(?:[a-z]+-)?(\d+)$/);
-  const sede = m && String(t.tipo).indexOf('Entrena en otra sede') !== 0 ? mapa[m[1]] : '';
-  return sede && sede !== t.sede ? sede : '';
+  return (m && String(t.tipo).indexOf('Entrena en otra sede') !== 0 && fichas[m[1]]) || null;
+}
+function sedeSegunMove(t, fichas) {
+  const f = fichaDe(t, fichas);
+  return f && f.sede && f.sede !== t.sede ? f.sede : '';
 }
 // La recibe la recepción del turno del profe; si el profe no está identificado, la del mismo turno que la tenía
 function recepcionPara(t, sede, usuarios) {
   const equipo = usuarios.filter(u => esVerdad(u.activo) && u.sede === sede && tieneRol(u, 'recepcion'));
-  const profe = String(t.profe || '').split(' (')[0].trim().toLowerCase();
-  const p = profe && usuarios.find(u => tieneRol(u, 'profe') && String(u.nombre).trim().toLowerCase() === profe);
+  const profe = sinAcentos(String(t.profe || '').split(' (')[0]);
+  const p = profe && usuarios.find(u => tieneRol(u, 'profe') && sinAcentos(u.nombre) === profe);
   const antes = usuarios.find(u => u.dni === t.asignado_dni);
   const turno = (p || antes || {}).turno;
   return equipo.find(u => u.turno === turno) || equipo[0];
 }
-// Cambia las filas; devuelve cuántas movió. Sin recepcionista activa en la sede nueva, queda donde está.
-function aplicarSedes(tareas, mapa, usuarios) {
+// Cambia profe y texto si MOVE muestra otro profe del equipo. Devuelve si la tarea era de hablar con el anterior.
+function cambiarProfe(t, f, usuarios) {
+  if (/^(Revisar profesor|Asignarle profesor)/.test(String(t.tipo))) return null;
+  const u = f.profe && usuarios.find(x => esVerdad(x.activo) && tieneRol(x, 'profe') && sinAcentos(x.nombre) === sinAcentos(f.profe));
+  const antes = String(t.profe || '').split(' (')[0].trim();
+  // «Fulano (cubre a Mengano)»: si MOVE sigue diciendo Mengano, el reemplazo vale
+  if (!u || sinAcentos(antes) === sinAcentos(u.nombre) || sinAcentos(t.profe).indexOf('(cubre a ' + sinAcentos(u.nombre)) >= 0) return null;
+  const hablaba = !!antes && String(t.accion || '').indexOf(antes) >= 0;
+  if (antes) ['accion', 'situacion', 'intro'].forEach(k => { if (t[k]) t[k] = String(t[k]).split(String(t.profe)).join(u.nombre).split(antes).join(u.nombre); });
+  t.profe = u.nombre;
+  return { hablaba: hablaba };
+}
+// Cambia las filas; devuelve cuántas tocó. Sin recepcionista activa en la sede nueva, la sede queda donde está.
+function aplicarMove(tareas, fichas, usuarios) {
   let n = 0;
   tareas.forEach(t => {
     if (t.estado && t.estado !== 'pendiente') return;
-    const sede = sedeSegunMove(t, mapa);
-    const quien = sede && recepcionPara(t, sede, usuarios);
-    if (!quien) return;
-    t.sede = sede;
-    t.asignado_dni = quien.dni;
-    t.cubre = '';
-    n++;
+    const f = fichaDe(t, fichas);
+    if (!f) return;
+    const profe = cambiarProfe(t, f, usuarios);
+    const sede = sedeSegunMove(t, fichas);
+    const quien = sede || (profe && profe.hablaba) ? recepcionPara(t, sede || t.sede, usuarios) : null;
+    if (sede && quien) t.sede = sede;
+    if (quien && quien.dni !== t.asignado_dni) { t.asignado_dni = quien.dni; t.cubre = ''; }
+    if (profe || (sede && quien)) n++;
   });
   return n;
 }
@@ -907,10 +928,10 @@ function cargarTareas(req, deps) {
   if (!nuevas.every(completa) || !cerrar.every(c => c && SEDES.indexOf(c.sede) >= 0 && texto(c.socio_id))) falla('datos_invalidos');
   const usuarios = deps.repo.leer('usuarios');
   // antes de unir: lo que la PC manda con la sede vieja tiene que caer sobre la misma tarea, no crear otra
-  const mapa = sedesDeMove(deps.repo.leer('socios_sede')), guardadas = deps.repo.leer('tareas');
-  aplicarSedes(guardadas, mapa, usuarios);
-  aplicarSedes(nuevas, mapa, usuarios);
-  cerrar.forEach(c => { c.sede = sedeSegunMove(c, mapa) || c.sede; });
+  const fichas = fichasDeMove(deps.repo.leer('socios_move')), guardadas = deps.repo.leer('tareas');
+  aplicarMove(guardadas, fichas, usuarios);
+  aplicarMove(nuevas, fichas, usuarios);
+  cerrar.forEach(c => { c.sede = sedeSegunMove(c, fichas) || c.sede; });
   const r = fusionarCargaDetalle(guardadas, nuevas, cerrar, fecha, promesasVigentes(deps.repo.leer('registro')));
   if (aplicarRelevos(usuarios, r.filas, fecha).usuarios) deps.repo.escribir('usuarios', usuarios);
   aplicarCoberturas(r.filas, usuarios, fecha);

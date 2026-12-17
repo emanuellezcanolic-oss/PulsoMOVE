@@ -415,10 +415,7 @@ function cargarSociosSede(req, deps) {
   const filas = req.filas.map(x => ({ socio_id: texto(x && x.socio_id), sede: texto(x && x.sede), nombre: texto(x && x.nombre).replace(/\s+/g, ' ').slice(0, 80) }));
   if (!filas.every(f => f.socio_id && f.nombre && AGENDA_SEDES.indexOf(f.sede) >= 0 && !vistos[f.sede + '|' + f.socio_id] && (vistos[f.sede + '|' + f.socio_id] = true))) falla('datos_invalidos');
   deps.repo.escribir('socios_sede', filas);
-  const tareas = deps.repo.leer('tareas');
-  const movidas = aplicarSedes(tareas, sedesDeMove(filas), deps.repo.leer('usuarios'));
-  if (movidas) deps.repo.escribir('tareas', tareas);
-  return { filas: filas.length, movidas: movidas };
+  return { filas: filas.length };
 }
 
 // ---------- Recordatorio del turno (Emanuel, 03/12/2026) ----------
