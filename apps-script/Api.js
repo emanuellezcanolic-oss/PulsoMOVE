@@ -869,6 +869,7 @@ function cargarTareas(req, deps) {
   if (!nuevas.every(completa) || !cerrar.every(c => c && SEDES.indexOf(c.sede) >= 0 && texto(c.socio_id))) falla('datos_invalidos');
   const r = fusionarCargaDetalle(deps.repo.leer('tareas'), nuevas, cerrar, fecha, promesasVigentes(deps.repo.leer('registro')));
   const usuarios = deps.repo.leer('usuarios');
+  if (aplicarRelevos(usuarios, r.filas, fecha).usuarios) deps.repo.escribir('usuarios', usuarios);
   aplicarCoberturas(r.filas, usuarios, fecha);
   const cubiertos = coberturasRecepcion(usuarios).map(c => ({ profe_dni: c.titular.dni, desde: c.desde, hasta: c.hasta }));
   const viejas = ordenarViejas({ tareas: r.filas, registro: deps.repo.leer('registro'), actividad: deps.repo.leer('actividad'), usuarios: usuarios,
@@ -1221,6 +1222,28 @@ function coberturasRecepcion(usuarios) {
     Object.keys(c.dias).forEach(d => { const q = recepcion.find(u => limpio(u.nombre).indexOf(c.dias[d]) === 0); if (q) dias[d] = q; });
     return titular ? { titular: titular, sede: c.sede, desde: c.desde, hasta: c.hasta, dias: dias } : null;
   }).filter(Boolean);
+}
+
+// Relevos de recepción (Emanuel, 17/12/2026): desde esa fecha entra la persona nueva (ya cargada, inactiva), la que se va queda
+// inactiva y sus pendientes pasan a quien entra. Lo que ya hizo sigue a su nombre. Nombres: se comparan por el comienzo, sin acentos.
+const RELEVOS_RECEPCION = [
+  // Estanislao trabaja hasta el viernes 18/12; desde el lunes 21 su puesto es de Giselle
+  { sale: 'estanislao', entra: 'giselle', sede: 'bolson', desde: '2026-12-19' },
+];
+const empiezaCon = (u, nombre) => String(u.nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().indexOf(nombre) === 0;
+
+// Cambia `usuarios` y `tareas`; dice qué cambió (quien llama guarda). Corre muchas veces: el cambio de personas se hace una sola.
+function aplicarRelevos(usuarios, tareas, hoy) {
+  const out = { usuarios: false, tareas: 0 };
+  RELEVOS_RECEPCION.filter(r => hoy >= r.desde).forEach(r => {
+    const buscar = n => usuarios.find(u => u.sede === r.sede && tieneRol(u, 'recepcion') && empiezaCon(u, n));
+    const sale = buscar(r.sale), entra = buscar(r.entra);
+    if (!sale || !entra) return;
+    if (!esVerdad(entra.activo)) { entra.activo = 'true'; sale.activo = 'false'; out.usuarios = true; }
+    if (esVerdad(sale.activo)) return;
+    tareas.forEach(t => { if (t.estado === 'pendiente' && t.asignado_dni === sale.dni) { t.asignado_dni = entra.dni; out.tareas++; } });
+  });
+  return out;
 }
 
 // Cambia las filas de `tareas`; devuelve cuántas movió (quien llama decide si guarda)

@@ -250,8 +250,10 @@ function liqAusenciasDe(ausencias, dni, mes, horasPorDia, yaDescontados) {
   return out;
 }
 
-function liqRecepcionistas(usuarios) {
-  return usuarios.filter(u => esVerdad(u.activo) && tieneRol(u, 'recepcion'));
+// Con `mes`, también quien se fue en un relevo ese mes o después: hay que poder liquidarle lo trabajado
+function liqRecepcionistas(usuarios, mes) {
+  const seFue = u => !!mes && RELEVOS_RECEPCION.some(r => u.sede === r.sede && empiezaCon(u, r.sale) && mes <= r.desde.slice(0, 7));
+  return usuarios.filter(u => (esVerdad(u.activo) || seFue(u)) && tieneRol(u, 'recepcion'));
 }
 
 function liqDiasDe(filas, dni) {
@@ -264,7 +266,7 @@ function liquidacionVer(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   const admin = tieneRol(usuario, 'admin');
   if (!admin && !tieneRol(usuario, 'recepcion') && !tieneRol(usuario, 'coordinador')) falla('prohibido');
-  const equipo = admin ? liqRecepcionistas(usuarios) : [usuario];
+  const equipo = admin ? liqRecepcionistas(usuarios, liqMes(req.mes) || deps.hoy().slice(0, 7)) : [usuario];
   if (!admin && texto(req.dni) && normalizarDni(req.dni) !== usuario.dni) falla('prohibido');
   const hoy = deps.hoy();
   const mes = liqMes(req.mes) || hoy.slice(0, 7);
@@ -434,7 +436,7 @@ function coberturasVer(req, deps) {
   const hoy = deps.hoy();
   const mes = liqMes(req.mes) || hoy.slice(0, 7);
   const admin = tieneRol(usuario, 'admin');
-  const equipo = liqRecepcionistas(usuarios).filter(u => admin || u.sede === usuario.sede);
+  const equipo = liqRecepcionistas(usuarios, mes).filter(u => admin || u.sede === usuario.sede);
   const filas = deps.repo.leer('liquidacion');
   const dnis = {};
   equipo.forEach(u => { dnis[u.dni] = 1; });

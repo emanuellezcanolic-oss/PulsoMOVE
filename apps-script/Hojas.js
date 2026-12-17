@@ -471,6 +471,11 @@ function controlAgenda() {
   if (!am.tomarTurno()) { console.warn('PulsoMOVE control_agenda sin turno'); return; }
   try {
     am.marcarDueno('control_agenda');
+    // los relevos de recepción se aplican acá también, para que no dependan de que la PC haya cargado ese día
+    const dr = depsGoogle(), gente = dr.repo.leer('usuarios'), lista = dr.repo.leer('tareas');
+    const rel = aplicarRelevos(gente, lista, hoy);
+    if (rel.usuarios) dr.repo.escribir('usuarios', gente);
+    if (rel.tareas) dr.repo.escribir('tareas', lista);
     const r = agendaControlar(depsGoogle(), leidos);
     // lo que ya está resuelto se cierra solo; si algún calendario no se pudo leer no se cierra nada
     const cerradas = sinLeer ? 0 : agendaCerrarResueltas(depsGoogle(), leidos);
