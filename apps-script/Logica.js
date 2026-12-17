@@ -152,7 +152,6 @@ function esRecordatorio(tipo) {
 
 // Fichaje en vivo: la PC sube cada 5 minutos a quién le falta fichar. Lo que deja de faltar se cierra solo.
 const FICHAJES_VIGENCIA_MIN = 20;   // sin datos más nuevos no se muestra: esa persona ya pudo haber fichado
-const FICHAJE_REAVISAR_MIN = 15;    // "ya se lo recordé" vale esto; si sigue sin QR, vuelve a pedirse
 
 function fusionarFichajes(existentes, nuevas, fecha, ts) {
   const llegan = {};
@@ -183,14 +182,10 @@ function fichajesVisibles(filas, c) {
   const noViene = {};
   filas.forEach(f => { if (f.fecha === c.hoy && f.no_viene_ts) noViene[f.sede + '|' + f.persona_id] = true; });
   return filas.filter(f => f.fecha === c.hoy && f.estado === 'falta' && !noViene[f.sede + '|' + f.persona_id]
-      && (f.dni === c.dni || (c.recepcion && c.enTurno && f.sede === c.sede)))
-    .map(f => {
-      const propia = f.dni === c.dni;
-      const recordado = propia ? '' : f.recordado_ts;
-      return { id: f.id, persona: f.persona, momento: f.momento, hora: f.hora, propia: propia, recordado: recordado,
-        urgente: !recordado || c.ahora - Date.parse(recordado) > FICHAJE_REAVISAR_MIN * 60000 };
-    })
-    .sort((a, b) => Number(b.urgente) - Number(a.urgente) || String(a.hora).localeCompare(String(b.hora)));
+      // Avisarle ya es la tarea de recepción: escanear es cosa del profe, así que no se le vuelve a pedir (Emanuel, 17/12/2026)
+      && (f.dni === c.dni || (c.recepcion && c.enTurno && f.sede === c.sede && !f.recordado_ts)))
+    .map(f => ({ id: f.id, persona: f.persona, momento: f.momento, hora: f.hora, propia: f.dni === c.dni, urgente: true }))
+    .sort((a, b) => String(a.hora).localeCompare(String(b.hora)));
 }
 
 // Reservas sin QR: la PC sube cada 5 minutos quién reservó una clase ya empezada y sigue sin asistencia en MOVE.

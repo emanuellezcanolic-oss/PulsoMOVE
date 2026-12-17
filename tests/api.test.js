@@ -910,12 +910,14 @@ test('fichaje: recepción en turno ve el recordatorio, se cierra solo y se puede
   const ver = (dni, pin) => pedir(d, { accion: 'fichajes_ver', token: entrar(d, dni, pin) }).data;
   assert.deepEqual(ver('30123456', '4831').filas.map(f => [f.persona, f.urgente, f.propia]), [['Sol', true, false]]);
   assert.equal(ver(DE_PUELO.dni, '0907').filas.length, 0);   // otra sede
-  // Lo marca: deja de ser urgente y a los 15 minutos vuelve a serlo
+  // Lo marca: con avisarle ya está hecho, no vuelve aunque siga sin fichar (Emanuel, 17/12/2026)
   const m = pedir(d, { accion: 'fichaje_marcar', token: entrar(d), id: 'f1', que: 'recordado' });
-  assert.equal(m.data.filas[0].urgente, false);
+  assert.equal(m.data.filas.length, 0);
   d.t += 16 * 60000;
   carga([fila]);
-  assert.equal(ver('30123456', '4831').filas[0].urgente, true);
+  assert.equal(ver('30123456', '4831').filas.length, 0);
+  carga([Object.assign({}, fila, { id: 'f2', momento: 'salida' })]);   // otro fichaje: se avisa de nuevo
+  assert.equal(ver('30123456', '4831').filas.length, 1);
   // Sin carga reciente no se muestra: ya pudo haber fichado
   d.t += 21 * 60000;
   assert.equal(ver('30123456', '4831').filas.length, 0);

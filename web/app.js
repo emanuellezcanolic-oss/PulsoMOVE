@@ -3404,15 +3404,17 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     const volver = '<div class="filtros"><button class="chip" data-accion="persona-volver">← Volver a la sede</button></div>';
     if (!E.persona) return volver + '<div class="cargando">Cargando su lista…</div>';
     const P = E.persona;
-    const hechas = P.tareas.filter(t => t.estado === 'hecha').length;
+    // Solo lo que cuenta hoy: los avisos de profes no se marcan y lo de los próximos días (o lo que espera respuesta) todavía no le toca
+    const suyas = P.tareas.filter(t => !esRecordatorio(t.tipo) && (t.estado === 'hecha' || String(t.fecha) <= P.hoy));
+    const hechas = suyas.filter(t => t.estado === 'hecha').length;
     const tipos = [];
-    P.tareas.forEach(t => { if (tipos.indexOf(t.tipo) < 0) tipos.push(t.tipo); });
+    suyas.forEach(t => { if (tipos.indexOf(t.tipo) < 0) tipos.push(t.tipo); });
     let i = 0;
     return `${volver}<h1 class="titulo">${esc(P.nombre)}</h1>
       <p class="bajada">${esc(SEDES[P.sede] || '')} · ${esc(TURNOS[P.turno] || '')} · ${esc(tituloDia(P.hoy))}. Ves su lista tal cual, sin poder marcar.</p>
-      ${avance(hechas, P.tareas.length)}
+      ${avance(hechas, suyas.length)}
       ${tipos.length ? tipos.map(tipo => {
-        const lista = P.tareas.filter(t => t.tipo === tipo);
+        const lista = suyas.filter(t => t.tipo === tipo);
         return `<section class="grupo"><h2>${esc(tipo)} <span class="cuenta">${lista.length}</span></h2>${lista.map(t => tarjetaLectura(t, i++)).join('')}</section>`;
       }).join('') : '<div class="vacio">Sin tareas para hoy.</div>'}`;
   }
@@ -4347,8 +4349,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   function bandaFichajes() {
     const F = E.fichajes || { filas: [], detenido: '' };
     const fila = f => `<div class="fichaje${f.urgente ? ' urgente' : ''}"><div><b>${f.urgente ? '🔴 ' : ''}${esc(tituloFichaje(f))}</b>
-      <span>${f.momento === 'entrada' ? 'Empezaba' : 'Terminaba'} a las ${esc(f.hora)}. ${f.propia ? 'Escaneá el QR.' : f.urgente ? 'Todavía no escaneó el QR.' : `Se lo recordaste a las ${horaLocal(f.recordado)}: esperando el QR.`}</span></div>
-      ${f.propia ? '' : `<div class="fichaje-botones">${f.urgente ? `<button class="boton" data-accion="fichaje" data-que="recordado" data-id="${esc(f.id)}">Ya se lo recordé</button>` : ''}<button class="boton claro" data-accion="fichaje" data-que="no_viene" data-id="${esc(f.id)}">${f.momento === 'entrada' ? 'Hoy no viene' : 'Ya se fue'}</button></div>`}</div>`;
+      <span>${f.momento === 'entrada' ? 'Empezaba' : 'Terminaba'} a las ${esc(f.hora)}. ${f.propia ? 'Escaneá el QR.' : 'Todavía no escaneó el QR. Con avisarle, tu parte está hecha.'}</span></div>
+      ${f.propia ? '' : `<div class="fichaje-botones"><button class="boton" data-accion="fichaje" data-que="recordado" data-id="${esc(f.id)}">Ya le avisé</button><button class="boton claro" data-accion="fichaje" data-que="no_viene" data-id="${esc(f.id)}">${f.momento === 'entrada' ? 'Hoy no viene' : 'Ya se fue'}</button></div>`}</div>`;
     return `<section id="banda-fichajes" class="fichajes">${F.filas.map(fila).join('')}${F.detenido ? `<p class="fichaje-detenido">⚠️ El control de fichaje está frenado desde las ${horaLocal(F.detenido)}: recepción no recibe los recordatorios. Revisá que la PC esté prendida.</p>` : ''}</section>`;
   }
   // Reservas sin QR: debajo del fichaje y plegable, para que no tape la lista del día.
