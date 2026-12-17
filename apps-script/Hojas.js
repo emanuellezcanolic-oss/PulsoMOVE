@@ -215,6 +215,18 @@ function repoHojas() {
       if (objetos.length) h.getRange(2, 1, objetos.length, cols).setNumberFormat('@').setValues(aFilas(nombre, objetos));
       if (habia > objetos.length) h.getRange(2 + objetos.length, 1, habia - objetos.length, cols).clearContent();
     },
+    // Solo las filas cuya columna vale eso, sin leer la hoja entera: [{ indice, fila }]. Marcar una tarea leía ~7000 (17/12/2026).
+    buscar: function (nombre, columna, valor) {
+      const h = buscarHoja(nombre), cols = COLUMNAS[nombre], col = cols.indexOf(columna) + 1;
+      const n = h ? h.getLastRow() - 1 : 0;
+      if (n < 1 || !col || !valor) return [];
+      return h.getRange(2, col, n, 1).createTextFinder(String(valor)).matchEntireCell(true).matchCase(true).findAll().map(r => {
+        const v = h.getRange(r.getRow(), 1, 1, Math.min(cols.length, h.getMaxColumns())).getDisplayValues()[0];
+        const o = {};
+        cols.forEach((c, i) => { o[c] = v[i] == null ? '' : v[i]; });
+        return { indice: r.getRow() - 2, fila: o };
+      });
+    },
     // Cambia UNA fila (indice = su posición en lo que devolvió leer, desde 0) sin reescribir la hoja entera: con miles de filas
     // reescribir todo ocupaba el turno y hacía esperar a todos (03/12/2026).
     actualizar: function (nombre, indice, objeto) {

@@ -570,6 +570,7 @@
         escribir: (h, filas) => { hojas[h] = copia(filas); },
         agregar: (h, fila) => { (hojas[h] = hojas[h] || []).push(copia(fila)); },
         actualizar: (h, indice, fila) => { hojas[h][indice] = copia(fila); },
+        buscar: (h, c, v) => (hojas[h] || []).map((f, i) => ({ indice: i, fila: copia(f) })).filter(x => x.fila[c] === v),
       },
       ahora: () => Date.now(),
       hoy: hoyIso,

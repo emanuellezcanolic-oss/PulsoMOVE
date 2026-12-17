@@ -164,16 +164,18 @@ function marcar(req, deps) {
   const idMarca = texto(req.id_marca);
   const marca = { canal: texto(req.canal), resultado: texto(req.resultado), fecha: texto(req.fecha), detalle: texto(req.detalle) };
   if (!idMarca || validarMarca(marca)) falla('datos_invalidos');
-  const tareas = deps.repo.leer('tareas');
+  let filas = deps.repo.buscar('tareas', 'id', texto(req.tarea_id));
+  if (!filas.length) filas = deps.repo.leer('tareas').map((f, i) => ({ indice: i, fila: f })).filter(x => x.fila.id === texto(req.tarea_id));      // por si la búsqueda no la ve
   // Si hay filas viejas con el mismo id, se marca la pendiente: la que ve la persona (02/12/2026)
-  const t = tareas.find(x => x.id === texto(req.tarea_id) && x.estado === 'pendiente') || tareas.find(x => x.id === texto(req.tarea_id));
-  if (!t) falla('no_existe');
+  const hallada = filas.find(x => x.fila.estado === 'pendiente') || filas[0];
+  if (!hallada) falla('no_existe');
+  const t = hallada.fila;
   if (t.asignado_dni !== usuario.dni) falla('prohibido');
   if (esRecordatorio(t.tipo) || (seVerificaEnMove(t.tipo) && (marca.resultado !== 'CORREGIDO' || marca.canal !== 'SIN CONTACTO'))) falla('datos_invalidos');
   const esperando = marca.resultado === 'ESPERANDO';
   if (esperando && String(marca.fecha) <= deps.hoy()) falla('datos_invalidos');   // tiene que volver a mostrarse otro día
   if (!esperando && String(t.tipo).indexOf('Controlar stock') === 0 && !stockValido(req.stock)) falla('datos_invalidos');
-  if (deps.repo.leer('registro').some(r => r.id_marca === idMarca)) return {};
+  if (deps.repo.buscar('registro', 'id_marca', idMarca).length) return {};
   // Coordinar con fecha (Emanuel, 04/12/2026): se confía en la recepcionista y la tarea queda hecha, pero se coteja con la Agenda;
   // si ese día no figura el turno del socio, queda anotado para coordinación.
   if (marca.resultado === 'AGENDADA' && String(t.tipo).indexOf('Coordinar') === 0 && fechaIsoValida(marca.fecha)) {
@@ -194,7 +196,7 @@ function marcar(req, deps) {
   if (esperando) return {};      // sigue pendiente: solo se anotó de quién espera la respuesta
   t.estado = 'hecha';
   t.hecha_en = ts;
-  deps.repo.actualizar('tareas', tareas.indexOf(t), t);   // solo esa fila: antes se reescribían las ~5000 tareas en cada marca
+  deps.repo.actualizar('tareas', hallada.indice, t);   // solo esa fila: antes se reescribían las ~5000 tareas en cada marca
   anotarEleccion(t, marca, deps);
   guardarStock(t, req.stock, usuario, ts, deps);
   return {};
@@ -877,7 +879,8 @@ function fichasDeMove(filas, usuarios) {
 }
 function fichaDe(t, fichas) {
   const m = String(t.socio_id).match(/^(?:[a-z]+-)?(\d+)$/);
-  return (m && String(t.tipo).indexOf('Entrena en otra sede') !== 0 && fichas[m[1]]) || null;
+  // «Cambiar profesor» avisa que MOVE tiene mal al profe: si siguiera a la ficha volvería a la sede y al profe viejos
+  return (m && !/^(Entrena en otra sede|Cambiar profesor)/.test(String(t.tipo)) && fichas[m[1]]) || null;
 }
 function sedeSegunMove(t, fichas) {
   const f = fichaDe(t, fichas);
@@ -2141,7 +2144,9 @@ function atenderPedido(req, am) {
     const ms = am.ahora() - inicio;
     if (ms >= PEDIDO_LENTO_MS) am.anotar({ evento: 'lento', accion: accion, dueno: '', ms: ms });
   };
-  if (SOLO_LECTURA.indexOf(accion) >= 0) {
+  // Preguntar si se registran horas (sin minutos que guardar) no escribe nada: no hace fila
+  const sinMinutos = () => ['activos', 'quieta', 'otra'].every(k => !req[k] || !req[k].length);
+  if (SOLO_LECTURA.indexOf(accion) >= 0 || (accion === 'uso' && sinMinutos())) {
     try {
       return manejar(req, am.deps());
     } catch (e) {

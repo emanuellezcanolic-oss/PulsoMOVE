@@ -144,8 +144,18 @@
       return r.data;
     }
 
+    // De a un envío por vez: si se marcaban varias seguidas, cada una reenviaba las que ya iban en camino (5 marcas eran 24 pedidos
+    // haciendo fila en el servidor, 17/12/2026).
+    let turnoCola = Promise.resolve();
+    const rechazadas = {};      // id_marca → la marca que el servidor rechazó, para avisarle a quien la hizo
+    function enviarCola() {
+      const p = turnoCola.then(enviarAhora);
+      turnoCola = p.catch(() => {});
+      return p;
+    }
+
     // Envía la cola en orden. Corta en el primer error que se puede reintentar.
-    async function enviarCola() {
+    async function enviarAhora() {
       const descartadas = [];
       let pendientes = cola().filter(esMia);
       while (pendientes.length) {
@@ -154,7 +164,7 @@
           await llamar('marcar', m);
         } catch (e) {
           if (DEFINITIVOS.indexOf(e.codigo) < 0) break;
-          descartadas.push({ marca: m, error: e.codigo });
+          descartadas.push(rechazadas[m.id_marca] = { marca: m, error: e.codigo });
         }
         const resto = cola().filter(x => x.id_marca !== m.id_marca);
         guardarJson(CLAVE_COLA, resto);
@@ -168,8 +178,9 @@
       const m = Object.assign({ id_marca: nuevoId() }, quien() ? { de: quien() } : {}, datos);
       guardarJson(CLAVE_COLA, cola().concat([m]));
       const r = await enviarCola();
-      return { enviada: !cola().some(x => x.id_marca === m.id_marca) && !r.descartadas.some(d => d.marca.id_marca === m.id_marca),
-               descartadas: r.descartadas };
+      const mia = rechazadas[m.id_marca];      // puede haberla mandado el envío de una marca anterior
+      return { enviada: !mia && !cola().some(x => x.id_marca === m.id_marca),
+               descartadas: mia && r.descartadas.indexOf(mia) < 0 ? r.descartadas.concat([mia]) : r.descartadas };
     }
 
     return {

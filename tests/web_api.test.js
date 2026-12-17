@@ -78,6 +78,17 @@ test('cola: error definitivo descarta, ocupado conserva y corta', async () => {
   assert.deepEqual(r.descartadas, []);
 });
 
+test('cola: 5 marcas seguidas son 5 pedidos, y la rechazada se le informa a quien la hizo', async () => {
+  const fetch = fetchFalso(p => (p.tarea_id === 'T3' ? { ok: false, error: 'prohibido' } : { ok: true, data: {} }));
+  const c = crearCliente({ url: 'u', fetch, almacen: almacenFalso() });
+  c.guardarSesion({ token: 'tk', nombre: 'Ana', roles: ['recepcion'] });
+  const r = await Promise.all(['T1', 'T2', 'T3', 'T4', 'T5'].map(t => c.marcar({ tarea_id: t, canal: 'LL', resultado: 'RESERVA' })));
+  assert.equal(fetch.pedidos.length, 5);
+  assert.deepEqual(r.map(x => x.enviada), [true, true, false, true, true]);
+  assert.equal(r[2].descartadas[0].error, 'prohibido');
+  assert.equal(c.pendientesDeEnvio(), 0);
+});
+
 test('cola: descartadas se informan', async () => {
   const c = crearCliente({ url: 'u', fetch: fetchFalso(() => ({ ok: false, error: 'prohibido' })), almacen: almacenFalso() });
   c.guardarSesion({ token: 'tk', nombre: 'Ana', roles: ['recepcion'] });
