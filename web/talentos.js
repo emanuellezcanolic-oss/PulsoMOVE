@@ -663,6 +663,14 @@
       </form>`;
     }
 
+    // El número guardado puede ser el del CV (lo traía la app vieja): si hay preguntas puntuadas manda la entrevista
+    function puntajeDeFicha(c) {
+      const E_ = raiz.PulsoEntrevista;
+      const p = E_.puntaje(c.especialidad, E_.normalizar(c.entrevista).respuestas);
+      if (p != null) return `<p class="tal-puntaje">Puntaje de la entrevista: <b>${p}%</b></p>`;
+      return c.puntaje != null ? `<p class="tal-puntaje">Puntaje del CV: <b>${c.puntaje}%</b></p>` : '';
+    }
+
     function dialogoFicha(id) {
       const c = fichaDe(id);
       if (!c) return null;
@@ -675,7 +683,7 @@
         <div class="tal-fila"><h3 class="sin-mayus">${esc(c.nombre)}</h3><span class="tal-etapa ${esc(c.etapa)}">${e[0]} ${e[1]}</span></div>
         <small>${esc(c.especialidad || '')}${c.titulo && c.titulo !== c.especialidad ? ' · ' + esc(c.titulo) : ''} · ${esc(SEDES[c.sede] || c.sede || '')}${c.telefono ? ' · ' + esc(c.telefono) : ''}${c.email ? ' · ' + esc(c.email) : ''}</small>
         ${c.descarte ? `<p class="tal-descarte"><b>Descartado:</b> ${esc(c.descarte)}</p>` : ''}
-        ${c.puntaje != null ? `<p class="tal-puntaje">${raiz.PulsoEntrevista.puntaje(c.especialidad, raiz.PulsoEntrevista.normalizar(c.entrevista).respuestas) == null ? 'Puntaje del CV' : 'Puntaje de la entrevista'}: <b>${c.puntaje}%</b></p>` : ''}
+        ${puntajeDeFicha(c)}
         <nav class="pestanas" role="tablist">
           ${[['doc', '🖼️ Documento'], ['cv', '📄 CV leído'], ['entrevista', '🗣️ Entrevista'], ['video', '🎥 Video'], ['datos', '📝 Datos']]
             .map(([k, t]) => `<button role="tab" data-accion="tal-pestana" data-p="${k}" data-id="${esc(c.id)}" aria-selected="${pestana === k}">${t}</button>`).join('')}
