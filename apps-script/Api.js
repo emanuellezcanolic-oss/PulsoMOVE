@@ -873,6 +873,7 @@ function cargarTareas(req, deps) {
   const cubiertos = coberturasRecepcion(usuarios).map(c => ({ profe_dni: c.titular.dni, desde: c.desde, hasta: c.hasta }));
   const viejas = ordenarViejas({ tareas: r.filas, registro: deps.repo.leer('registro'), actividad: deps.repo.leer('actividad'), usuarios: usuarios,
     ausencias: deps.repo.leer('profe_ausencias').concat(cubiertos), fecha: fecha });
+  agendaCierraCoordinar(deps, r.filas, deps.repo.leer('agenda'));      // lo que ya tiene turno no vuelve a pedirse
   deps.repo.escribir('tareas', r.filas);
   registrarVerificadas(r.filas, cerrar, deps);
   const usoGuardado = deps.repo.leer('uso');

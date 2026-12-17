@@ -154,6 +154,36 @@ function agendaSocios(req, deps) {
   return { socios: out.sort((a, b) => a.nombre.localeCompare(b.nombre)) };
 }
 
+// Coordinar una evaluación se da por hecha cuando el turno está en la Agenda (Emanuel, 17/12/2026): no hace falta marcarla.
+// Vale un turno no cancelado desde el día en que la tarea existe. Se busca por n.° de socio; los turnos sin número, por nombre y sede.
+// Marca las tareas recibidas y deja la marca en el registro como AGENDADA (así la PC después coteja en MOVE que se haya cargado).
+function agendaCierraCoordinar(deps, tareas, turnos) {
+  const tipoDe = t => (String(t.tipo).indexOf('Coordinar reevaluación') === 0 ? 'reevaluacion' : String(t.tipo).indexOf('Coordinar evaluación inicial') === 0 ? 'ingreso' : '');
+  const ts = new Date(deps.ahora()).toISOString();
+  const cerradas = [];
+  tareas.forEach(t => {
+    const tipo = t.estado === 'pendiente' && tipoDe(t);
+    if (!tipo) return;
+    const socio = String(t.socio_id).split('-').pop();
+    const turno = turnos.find(x => x.tipo === tipo && (x.estado === 'agendado' || x.estado === 'hecho') && String(x.fecha) >= String(t.pendiente_desde || t.fecha)
+      && (x.socio_id ? String(x.socio_id) === socio : x.sede === t.sede && normNombre(x.socio_nombre) === normNombre(t.socio_nombre)));
+    if (!turno) return;
+    t.estado = 'hecha';
+    t.hecha_en = ts;
+    deps.repo.agregar('registro', { segundos: '', adelantada: '', id_marca: 'agenda-' + t.id, ts: ts, tarea_id: t.id, fecha_tarea: t.fecha, sede: t.sede,
+      socio_id: t.socio_id, socio_nombre: t.socio_nombre, tipo: t.tipo, dni: t.asignado_dni, canal: 'SIN CONTACTO', resultado: 'AGENDADA',
+      fecha_resultado: String(turno.fecha), detalle: 'Turno en la Agenda de PulsoMOVE' });
+    cerradas.push(t);
+  });
+  return cerradas;
+}
+
+// Al reservar o mover un turno: solo se escribe la fila de la tarea que se cierra
+function agendaCierraAlReservar(deps, turno) {
+  const tareas = deps.repo.leer('tareas');
+  agendaCierraCoordinar(deps, tareas, [turno]).forEach(t => deps.repo.actualizar('tareas', tareas.indexOf(t), t));
+}
+
 function agendaGuardar(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   if (!agendaReserva(usuario)) falla('prohibido');
@@ -179,6 +209,7 @@ function agendaGuardar(req, deps) {
     socio_id: socioId, socio_nombre: nombre, estado: 'agendado', nota: texto(req.nota).slice(0, 200), creado_por: usuario.dni, creado: ts, actualizado: ts,
     google_estado: externo && !agendaCalendarioDe({ sede: p.sede, profe: externo.nombre }) ? '' : agendaGoogleMarca(p.sede), telefono: telefono };      // AgendaGoogle.js: la tarea programada lo escribe en el calendario del profe
   deps.repo.agregar('agenda', fila);      // solo la fila nueva: reescribir la hoja entera era lento
+  agendaCierraAlReservar(deps, fila);
   return { id: fila.id };
 }
 
@@ -212,6 +243,7 @@ function agendaReprogramar(req, deps) {
   }
   if (viejo.estado === 'cancelado') deps.repo.actualizar('agenda', filas.indexOf(viejo), viejo);
   deps.repo.agregar('agenda', nuevo);
+  agendaCierraAlReservar(deps, nuevo);
   return { id: nuevo.id, fecha: nuevo.fecha, hora: nuevo.hora, profe: nuevo.profe };
 }
 

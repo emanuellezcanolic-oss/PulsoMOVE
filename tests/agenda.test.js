@@ -184,3 +184,26 @@ test('editar: corrige nombre, celular y nota; marca el evento de Google; el prof
   assert.deepEqual([f.socio_nombre, f.nota, f.google_estado, /654321/.test(f.telefono)], ['Ana Paz', 'x', 'pendiente', true]);
   assert.equal(L.agendaGoogleTrabajos(d)[0].accion, 'actualizar');
 });
+
+test('coordinar una evaluación: con el turno en la Agenda la tarea queda hecha, al reservar o en la carga del día', () => {
+  const d = entorno();
+  const tarea = (id, socio, nombre, extra) => Object.assign({ id: id, fecha: '2026-11-27', sede: 'puelo', socio_id: 'eval-' + socio, socio_nombre: nombre,
+    profe: 'Javier Luna', tipo: 'Coordinar reevaluación', asignado_dni: RECE.dni, pendiente_desde: '2026-11-25', estado: 'pendiente', hecha_en: '' }, extra);
+  d.repo.hojas.tareas = [tarea('t1', '1', 'Ana Paz'), tarea('t2', '2', 'Beto Gil'), tarea('t3', '3', 'Caro Luz'),
+    tarea('t4', '4', 'Dani Ruiz', { tipo: 'Coordinar evaluación inicial' })];
+  d.repo.hojas.registro = [];
+  // un turno de antes de que existiera la tarea y uno cancelado no la cierran
+  d.repo.hojas.agenda = [{ id: 'viejo', tipo: 'reevaluacion', sede: 'puelo', fecha: '2026-10-08', socio_id: '3', socio_nombre: 'Caro Luz', estado: 'hecho' },
+    { id: 'baja', tipo: 'reevaluacion', sede: 'puelo', fecha: LUNES, socio_id: '2', socio_nombre: 'Beto Gil', estado: 'cancelado' }];
+  assert.equal(reservar(d, {}).ok, true);                        // Ana, socio 1
+  const t = () => d.repo.leer('tareas').map(x => x.estado);
+  assert.deepEqual(t(), ['hecha', 'pendiente', 'pendiente', 'pendiente']);
+  const r = d.repo.leer('registro');
+  assert.deepEqual([r.length, r[0].resultado, r[0].fecha_resultado, r[0].dni, r[0].canal], [1, 'AGENDADA', LUNES, RECE.dni, 'SIN CONTACTO']);
+  // turnos que ya estaban (ej. traídos de Google, sin n.° de socio): se cierran en la carga del día, por nombre y sede
+  d.repo.hojas.agenda.push({ id: 'g1', tipo: 'reevaluacion', sede: 'puelo', fecha: LUNES, socio_id: '', socio_nombre: 'beto gil', estado: 'agendado' },
+    { id: 'g2', tipo: 'ingreso', sede: 'puelo', fecha: LUNES, socio_id: '4', socio_nombre: 'Dani Ruiz', estado: 'agendado' });
+  assert.equal(L.manejar({ accion: 'cargar_tareas', clave: 'clave-prueba', fecha: '2026-11-27', tareas: [] }, d).ok, true);
+  assert.deepEqual(t(), ['hecha', 'hecha', 'pendiente', 'hecha']);
+  assert.equal(d.repo.leer('registro').filter(x => x.resultado === 'AGENDADA').length, 3);
+});
