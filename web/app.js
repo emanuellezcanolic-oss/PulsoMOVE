@@ -3167,12 +3167,11 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
             tareaCierre.resultado_local = 'Checklist hecho';
           }
           d.close();
-          render();
-          revisarLogros();
           const dia = Number(f.get('animo'));
           // Si cumplió la meta, el cierre termina felicitando: es lo último que ve del día (Emanuel, 09/11/2026)
-          if (cumplioMeta) papelitos();
-          dialogoCerrarApp((cumplioMeta ? `¡Cumpliste tu meta de hoy: ${D.hoy.hechas} de ${D.hoy.meta}! ` : '') + (dia >= 4 ? '¡Gracias por contarlo! 🙌 Qué bueno que fue un buen día.' : dia <= 2 ? 'Gracias por contarlo. Coordinación lo va a ver para ayudarte.' : '¡Gracias por contarlo!'));
+          // Si algo de esto falla, el saludo final se muestra igual: antes el diálogo se cerraba sin decir nada (Keila, 17/12/2026)
+          try { render(); revisarLogros(); if (cumplioMeta) papelitos(); } catch (e) { /* el saludo no depende de esto */ }
+          dialogoCerrarApp((cumplioMeta ? `¡Cumpliste tu meta de hoy: ${D.hoy.hechas} de ${D.hoy.meta}! ` : '') + (dia >= 4 ? '¡Gracias por contarlo! 🙌 Qué bueno que fue un buen día.' : dia <= 2 ? 'Gracias por contarlo. Coordinación lo va a ver para ayudarte.' : '¡Gracias por contarlo!') + ' ¡Que tengas un lindo día, muchas gracias! 🌿');
         } catch (e) { btn.disabled = false; falla(e); }
       };
     });
