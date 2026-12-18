@@ -3279,14 +3279,17 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
   }
 
   // Pregunta cada vez que intenta irse, no una sola: irse sin cerrar tiene que costar un clic a propósito
+  // Cuando el turno ya está por terminar (últimos 30 minutos o pasado) no se puede salir sin el cierre (Emanuel, 18/12/2026)
   function recordarCierre(seguir) {
+    const obliga = turnoTerminando();
     dialogo(`<h3>Te falta la última tarea</h3>
       <p>Todavía no hiciste el <b>cierre del turno</b>: el checklist de antes de irte y las preguntas del día.</p>
       <p class="aclara">Son dos minutos y es lo que mira coordinación para saber cómo estuvo el día y en qué darte una mano.</p>
+      ${obliga ? '<p class="aclara">No se puede cerrar la app hasta completar el cierre.</p>' : ''}
       <button class="boton verde ancho" data-ahora>Hacerlo ahora</button>
-      <button type="button" class="boton claro ancho" data-igual style="margin-top:8px">Hoy no puedo, me voy igual</button>`, d => {
+      <button type="button" class="boton claro ancho" data-igual style="margin-top:8px">${obliga ? 'Volver' : 'Hoy no puedo, me voy igual'}</button>`, d => {
       d.querySelector('[data-ahora]').onclick = () => { d.close(); E.cierrePospuesto = 0; dialogoCierre(); };
-      d.querySelector('[data-igual]').onclick = () => { d.close(); seguir(); };
+      d.querySelector('[data-igual]').onclick = () => { d.close(); if (!obliga) seguir(); };
     });
   }
 
