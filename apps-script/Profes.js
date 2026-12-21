@@ -201,8 +201,10 @@ function profeTareas(req, deps) {
     out.mio.resumen.pedidos_socio_hechos_mes = out.mio.pendientes_socio.hechos_mes;
   }
   if (coordina) {
-    const sede = tieneRol(usuario, 'admin') ? texto(req.sede) : usuario.sede;
+    const veTodas = !tieneRol(usuario, 'admin') && lectTodas(usuario, deps);   // coordinación con «todas las sedes» (ej. Belén) elige sede; admin ve todas si no pide una
+    const sede = tieneRol(usuario, 'admin') ? texto(req.sede) : (veTodas ? (texto(req.sede) || usuario.sede) : usuario.sede);
     if (sede && SEDES.indexOf(sede) < 0) falla('datos_invalidos');
+    out.ve_todas = veTodas;
     const deSede = filas.filter(t => !sede || t.sede === sede);
     const nombres = [];
     deSede.forEach(t => { if (nombres.indexOf(t.profe) < 0) nombres.push(t.profe); });

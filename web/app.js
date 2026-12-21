@@ -2442,7 +2442,7 @@ function bloqueIdeas(D, cuantas) {
     if (E.agendaVer && E.planes.agenda) return vistaAgendaEquipo();
     if (E.tmesVer && E.planes.tareas_mes) return `<button class="chip" data-accion="tmes-cerrar">← Volver a los profes</button><h1 class="titulo">Tareas del mes${E.planes.ve_liq ? ' y comisiones' : ''}</h1>${vistaTareasMesCoord()}${tablaComisiones()}`;
     const eq = E.planes.equipo || [];
-    const selector = tiene('admin') ? `<div class="filtros">${Object.keys(SEDES).map(k => `<button class="chip" data-accion="planes-sede" data-s="${k}" aria-pressed="${E.sedeElegida === k}">${SEDES[k]}</button>`).join('')}</div>` : '';
+    const selector = (tiene('admin') || E.planes.ve_todas) ? `<div class="filtros">${Object.keys(SEDES).map(k => `<button class="chip" data-accion="planes-sede" data-s="${k}" aria-pressed="${E.sedeElegida === k}">${SEDES[k]}</button>`).join('')}</div>` : '';
     if (E.profeVer) {
       const p = eq.find(x => x.profe === E.profeVer);
       if (p) {
@@ -4305,9 +4305,10 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       } else if (E.vista === 'reservas') {
         E.ocupacion = await cliente.llamar('ocupacion_ver', tiene('admin') ? { sede: E.sedeElegida } : tiene('coordinador') ? { sede: E.ocupSede || cliente.sesion().sede } : {});
       } else if (E.vista === 'planes' || E.vista === 'profes' || E.vista === 'pmes' || E.vista === 'phor' || E.vista === 'psab' || E.vista === 'paus' || E.vista === 'pliq') {
-        if (E.vista === 'profes') cliente.llamar('profes_ver', tiene('admin') ? { sede: E.sedeElegida } : {}).then(c => { E.profes = c.filas; if (E.vista === 'profes' && !E.profeVer && !E.agendaVer) render(); }).catch(() => {});
+        if (E.vista === 'profes') cliente.llamar('profes_ver', (tiene('admin') || E.veTodas) ? { sede: E.sedeElegida } : {}).then(c => { E.profes = c.filas; if (E.vista === 'profes' && !E.profeVer && !E.agendaVer) render(); }).catch(() => {});
         const vistaPlanes = E.vista;
-        E.planes = await cliente.llamar('profe_tareas', ['profes', 'phor', 'psab', 'paus', 'pliq'].indexOf(vistaPlanes) >= 0 && tiene('admin') ? { sede: E.sedeElegida } : {});
+        E.planes = await cliente.llamar('profe_tareas', ['profes', 'phor', 'psab', 'paus', 'pliq'].indexOf(vistaPlanes) >= 0 && (tiene('admin') || E.veTodas) ? { sede: E.sedeElegida } : {});
+        E.veTodas = !!(E.planes && E.planes.ve_todas);
         recordar(clavePlanes(vistaPlanes), E.planes);
         if (E.vista === 'planes') programarConsejos();
       } else if (E.vista === 'ppl') {
@@ -4345,8 +4346,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
 
   // Velocidad (13/11/2026): al volver a una pestaña se muestra al instante lo último que se cargó y se actualiza por detrás.
   const MEMORIA = {};
-  const recargarEquipo = async () => { E.planes = await cliente.llamar('profe_tareas', E.sedeElegida && tiene('admin') ? { sede: E.sedeElegida } : {}); render(); };
-  const clavePlanes = v => (['profes', 'phor', 'psab', 'paus', 'pliq'].indexOf(v) >= 0 ? 'equipo|' + (tiene('admin') ? E.sedeElegida : '') : 'mio');
+  const recargarEquipo = async () => { E.planes = await cliente.llamar('profe_tareas', E.sedeElegida && (tiene('admin') || E.veTodas) ? { sede: E.sedeElegida } : {}); render(); };
+  const clavePlanes = v => (['profes', 'phor', 'psab', 'paus', 'pliq'].indexOf(v) >= 0 ? 'equipo|' + (tiene('admin') || E.veTodas ? E.sedeElegida : '') : 'mio');
   const claveRend = v => v + '|' + (E.rendMes || '') + '|' + (tiene('admin') ? E.sedeElegida : '');
   function recordar(clave, dato) { if (dato) MEMORIA[clave] = dato; }
   const clavePl = () => 'ppl|' + (E.plSede == null ? '' : E.plSede) + '|' + (E.plProfe || '');   // la Planilla es lo más pesado: al volver se ve al instante (05/12/2026)
