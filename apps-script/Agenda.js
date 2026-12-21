@@ -444,21 +444,14 @@ function agendaMensajeAviso(t) {
     '. ¿Nos confirmás si vas a poder venir? Si no podés, avisanos y te damos otro horario. ¡Te esperamos!';
 }
 
-// El turno de la recepción que le toca: el del profe que evalúa, según su horario ese día en esa sede (Emanuel, 03/12/2026).
-// Si el profe no tiene horario cargado, la hora del turno. Devuelve 'manana' o 'tarde'.
-function agendaTurnoDelProfe(deps, t) {
-  const dia = agendaDiaSemana(t.fecha);
-  const hs = deps.repo.leer('profe_horarios').map(filaHorario).filter(h => h.sede === t.sede && mismoProfe(h.profe, t.profe) && diasDeHorario(h.dias).indexOf(dia) >= 0);
-  const desde = hs.length ? hs.map(h => h.desde).sort()[0] : t.hora;
-  return desde < '14:00' ? 'manana' : 'tarde';
-}
-
-// Le toca a quien es del mismo turno que el profe; si en esa sede no hay nadie de ese turno, a todos los de la sede. Coordinación ve todo.
+// Quién de recepción tiene el aviso o el ingreso de un turno: la persona de ESA sede que está trabajando a la hora del turno
+// (la misma regla que «Coordinar reevaluación», recepcionistaPara). Antes se miraba el turno del profe por su primera franja del día y a Ara,
+// de la mañana, le llegaba la reevaluación de las 21:00 con Agustina, que tiene una franja de 13 a 14 (Emanuel, 21/12/2026).
+// Solo quien no es de recepción (coordinación o admin sin puesto) ve todo; una coordinadora que también es recepcionista ve solo lo suyo.
 function agendaLeToca(deps, usuarios, usuario, t) {
-  if (agendaCoordina(usuario)) return true;
-  const turno = agendaTurnoDelProfe(deps, t);
-  const hay = usuarios.some(u => esVerdad(u.activo) && tieneRol(u, 'recepcion') && u.sede === t.sede && u.turno === turno);
-  return !hay || usuario.turno === turno;
+  if (agendaCoordina(usuario) && !tieneRol(usuario, 'recepcion')) return true;
+  const dueño = recepcionistaPara(usuarios, t.sede, t.hora);
+  return !dueño || dueño.dni === usuario.dni;
 }
 
 function agendaAvisos(req, deps) {
