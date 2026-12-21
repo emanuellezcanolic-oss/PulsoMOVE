@@ -1188,16 +1188,35 @@ function bloqueIdeas(D, cuantas) {
     </details>`;
   }
 
+  // "Ya la reevalué" (Emanuel, 21/12/2026): el profe pone qué día la hizo; el servidor lo coteja con la evaluación que muestra MOVE
+  function yaReevaluadaSocio(x) {
+    return `<details class="otra-situacion"><summary>Ya la reevalué</summary>
+      <div class="fila-accion"><span class="aclara">La reevalué el</span>
+        <input type="date" data-hecha-fecha="${esc(x.socio_id)}" value="${fechaEn(0)}" min="${fechaEn(-60)}" max="${fechaEn(0)}" aria-label="Fecha de la reevaluación">
+        <button class="boton claro" data-accion="reeval-hecha" data-s="${esc(x.socio_id)}">Anotar</button></div>
+      <p class="aclara">La buscamos en MOVE: si la cargaron en esa fecha (o hasta 4 días después) queda confirmada.</p>
+    </details>`;
+  }
+
+  function estadoYaHecha(y) {
+    if (!y) return '';
+    if (y.estado === 'confirmada') return `<span class="estado hecha">✔ Reevaluada el ${esc(ddmm(y.fecha))} · confirmada en MOVE</span>`;
+    if (y.estado === 'esperando') return `<span class="estado adelanto">⏳ Reevaluada el ${esc(ddmm(y.fecha))} · esperando que MOVE la muestre</span>`;
+    return `<span class="estado atrasada">⚠️ Dijiste que la reevaluaste el ${esc(ddmm(y.fecha))}, pero no la encontramos en MOVE · revisá si está cargada</span>`;
+  }
+
   function tarjetaReeval(x, i) {
     const p = x.propuesta;
     const pos = x.pospuesta, antes = x.estuvo_pospuesta;
+    const ya = x.ya_hecha, resuelta = !!ya && ya.estado !== 'no_aparece';
     const estado = pos ? `<span class="estado adelanto">⏸ Pospuesta hasta el ${esc(ddmm(pos.hasta))} · ${esc(pos.motivo)}</span>` : (x.dias != null && x.dias >= (E.planes.mio.reeval.meta_dias || 56) ? '<span class="estado atrasada">Toca reevaluar</span>' : '');
     return `<article class="tarjeta${x.pedida ? ' hecha' : ''}" style="--i:${i}"><div class="cabeza">
         <span class="socio">${nomSocio(x, 'routines')}</span>${x.vacaciones ? `<span class="estado adelanto">🏖 De vacaciones, vuelve el ${esc(ddmm(x.vacaciones))}</span>` : estado}
         <span class="situacion">${esc(haceCuanto(x))}</span>
+        ${ya && !x.pedida ? estadoYaHecha(ya) : ''}
         ${antes && !x.pedida ? `<span class="nota">Se había pospuesto por: ${esc(antes.motivo)} (hasta el ${esc(ddmm(antes.hasta))}).</span>` : ''}
         ${p ? `<span class="accion">${x.vacaciones ? 'Proyectada: ' : ''}${esc(tituloDia(p.fecha))}${p.hora ? ' a las ' + esc(p.hora) : ''}</span><span class="nota">${esc(p.motivo)}${x.vacaciones ? ' · a recepción le aparece cuando vuelva' : ''}</span>` : ''}
-      </div><div class="fila-accion">${pos ? `<button class="boton claro" data-accion="reeval-quitar" data-s="${esc(x.socio_id)}">Volver a mostrarla ya</button>` : botonPedir(x)}</div>${x.pedida || pos || x.vacaciones ? '' : posponerSocio(x) + noEsMioSocio(x)}</article>`;
+      </div><div class="fila-accion">${pos ? `<button class="boton claro" data-accion="reeval-quitar" data-s="${esc(x.socio_id)}">Volver a mostrarla ya</button>` : resuelta ? '' : botonPedir(x)}</div>${x.pedida || pos || x.vacaciones ? '' : (resuelta ? '' : posponerSocio(x)) + yaReevaluadaSocio(x) + (resuelta ? '' : noEsMioSocio(x))}</article>`;
   }
 
   function bloqueReeval(M) {
@@ -2052,7 +2071,7 @@ function bloqueIdeas(D, cuantas) {
     const hoy = E.planes.hoy;
     const ya = a.desde <= hoy;
     return `<div class="aviso-mes">🏖️ <b>${ya ? 'Estás de ' + esc((TIPO_AUS[a.tipo] || '').replace(/^\S+ /, '').toLowerCase()) + ' hasta el ' + esc(ddmm(a.hasta)) : 'Del ' + esc(ddmm(a.desde)) + ' al ' + esc(ddmm(a.hasta)) + ' tenés ' + esc((TIPO_AUS[a.tipo] || '').replace(/^\S+ /, '').toLowerCase())}.</b>
-      ${a.cubren.length ? `Te cubre ${a.cubren.map(c => `${esc(c.profe)} (${esc(diasTxt(c))}, ${esc(franjaTxt(c))})`).join(' y ')}: esos días ven y hacen tus planes.` : (ya ? 'No se te agenda nada: a la vuelta se te reparte lo pendiente.' : 'Antes de irte se te adelantan los planes de esos días.')} Tu comisión por renovaciones se liquida igual.</div>`;
+      ${a.cubren.length ? `Te cubre ${a.cubren.map(c => `${esc(c.profe)} (${esc(diasTxt(c))}, ${esc(franjaTxt(c))})`).join(' y ')}.` : (ya ? 'No se te agenda nada: a la vuelta se te reparte lo pendiente.' : 'Antes de irte se te adelantan los planes de esos días.')} Tu comisión por renovaciones se liquida igual.</div>`;
   }
 
   // Aviso grande al que le toca cubrir: desde 5 días antes y mientras dura
@@ -5687,6 +5706,16 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         if (R) [].concat(R.recomendadas, R.proyectadas || [], R.socios).forEach(x => { if (x.socio_id === el.dataset.s) x.pedida = true; });
         render();
         aviso(`✅ Listo: se lo pediste a ${r.recepcionista}. Le aparece como tarea importante${r.desde && r.desde > E.planes.hoy ? ' el ' + ddmm(r.desde) + ', cuando vuelva' : ''}.`);
+      } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
+    }
+    else if (a === 'reeval-hecha') {
+      const art = el.closest('article'), inp = art && art.querySelector(`[data-hecha-fecha="${el.dataset.s}"]`);
+      if (!inp || !inp.value) { aviso('Poné qué día la reevaluaste.', true); return; }
+      el.disabled = true;
+      try {
+        const r = await cliente.llamar('profe_ya_reevaluada', { socio_id: el.dataset.s, fecha: inp.value });
+        aviso(r.estado === 'confirmada' ? '✅ Listo: la evaluación está en MOVE y coincide.' : `✅ Anotado. La buscamos en MOVE hasta 4 días después del ${ddmm(inp.value)}; si no aparece, te la volvemos a mostrar.`);
+        cargarVista();
       } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }
     }
     else if (a === 'reeval-posponer' || a === 'reeval-quitar') {
