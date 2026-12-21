@@ -204,3 +204,33 @@ test('el profe ve solo sus socios sin objetivo; la PC los marca al cargar', () =
   assert.deepEqual(d2.repo.hojas.profe_reeval.map(x => x.sin_objetivo), ['true', 'false']);
   assert.deepEqual(pedir(d2, { accion: 'profe_tareas', token: entrar(d2) }).data.mio.sin_objetivo.map(x => x.socio_id), ['1']);
 });
+
+test('"Ya la reevalué": se coteja con MOVE (hasta 4 días de diferencia) y si no aparece vuelve avisando', () => {
+  const d = entorno([socio(1, 300), socio(2, 200)], todasLasFranjas());
+  const tk = entrar(d);
+  const ya = (extra) => pedir(d, Object.assign({ accion: 'profe_ya_reevaluada', token: tk, socio_id: '1', fecha: '2026-11-09' }, extra));
+  assert.equal(ya({ fecha: '2026-11-11' }).error, 'datos_invalidos');            // futura
+  assert.equal(ya({ fecha: '2026-01-01' }).error, 'datos_invalidos');            // más de 60 días atrás
+  assert.equal(ya({ socio_id: '99' }).error, 'no_existe');
+  // MOVE todavía muestra la vieja (01/01): queda esperando, sale de las recomendadas pero no de la lista
+  const r = ya();
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.data.estado, 'esperando');
+  let v = reeval(d);
+  assert.ok(!v.recomendadas.some(x => x.socio_id === '1'));
+  assert.deepEqual(v.socios.find(x => x.socio_id === '1').ya_hecha, { fecha: '2026-11-09', estado: 'esperando' });
+  assert.equal(d.repo.hojas.reeval_hechas.length, 1);
+  ya({ fecha: '2026-11-08' });                                                   // se reemplaza, no se duplica
+  assert.equal(d.repo.hojas.reeval_hechas.length, 1);
+  // pasaron los 4 días y MOVE no la muestra: vuelve a recomendarse con el aviso
+  const d2 = entorno([socio(1, 300), socio(2, 200)], todasLasFranjas());
+  d2.repo.hojas.reeval_hechas = d.repo.hojas.reeval_hechas;
+  d2.hoy = () => '2026-11-13';
+  v = pedir(d2, { accion: 'profe_tareas', token: entrar(d2) }).data.mio.reeval;
+  assert.equal(v.socios.find(x => x.socio_id === '1').ya_hecha.estado, 'no_aparece');
+  // MOVE ya la muestra, 2 días después de la fecha dicha: confirmada
+  const d3 = entorno([socio(1, 3, '', { ultima_eval: '2026-11-10' }), socio(2, 200)], todasLasFranjas());
+  d3.repo.hojas.reeval_hechas = [{ id: 'x', sede: 'bolson', socio_id: '1', socio_nombre: 'Socio 1', profe_dni: '20111222', profe: 'Profe Uno', fecha: '2026-11-08', creada: '' }];
+  v = pedir(d3, { accion: 'profe_tareas', token: entrar(d3) }).data.mio.reeval;
+  assert.equal(v.socios.find(x => x.socio_id === '1').ya_hecha.estado, 'confirmada');
+});

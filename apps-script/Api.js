@@ -1970,6 +1970,7 @@ const ACCIONES = {
   cargar_profe_reeval: (r, d) => cargarProfeReeval(r, d),
   profe_pedir_reeval: (r, d) => profePedirReeval(r, d),
   profe_posponer_reeval: (r, d) => profePosponerReeval(r, d),
+  profe_ya_reevaluada: (r, d) => profeYaReevaluada(r, d),
   profe_reeval_quitar: (r, d) => profeReevalQuitar(r, d),
   cargar_profe_revision: (r, d) => cargarProfeRevision(r, d),
   profe_responder_revision: (r, d) => profeResponderRevision(r, d),
