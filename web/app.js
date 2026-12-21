@@ -2048,7 +2048,7 @@ function bloqueIdeas(D, cuantas) {
       ${sePisan(a.cubren) ? '<div class="amarillo">⚠️ Hay dos coberturas el mismo día y a la misma hora: se les paga a las dos. Si se repartieron el día, cargá la franja de cada una.</div>' : ''}
       ${edita && a.hasta >= hoy && !esRecepcion(a.profe_dni) ? `<details class="agregar-cubre"><summary>+ Agregar quién lo cubre</summary>${filaCubre(A)}<button type="button" class="boton claro" data-accion="cubre-agregar" data-id="${esc(a.id)}">Agregar</button></details>` : ''}</li>`;
     return `<section class="grupo"><h2>🏖️ Vacaciones y reemplazos</h2>
-      <p class="intro-grupo">Podés poner uno o varios profes para cubrir a uno, cada uno con sus días y su franja horaria. Las horas de cada reemplazo (la franja cargada o, si la dejás vacía, el horario de quien falta, de lunes a viernes) se le suman solas a su liquidación a medida que pasan los días. Al que cubre le avisa la app desde 5 días antes, y esos días los planes del ausente le aparecen como "Cubrís a…": lo que marca queda a su nombre (se cuenta para liquidarle ese trabajo). En una licencia podés marcar si se paga (las vacaciones se pagan siempre); lo marcado como no retribuida se descuenta solo. Los días sin nadie que cubra no se agenda nada: se le adelanta antes de irse y se le reparte a la vuelta. La comisión por renovaciones se le liquida igual al profe: son sus socios. Esos sábados tampoco se le asignan.</p>
+      <p class="intro-grupo">Podés poner uno o varios profes para cubrir a uno, cada uno con sus días y su franja horaria. Las horas de cada reemplazo (la franja cargada o, si la dejás vacía, el horario de quien falta, de lunes a viernes) se le suman solas a su liquidación a medida que pasan los días. Al que cubre le avisa la app desde 5 días antes: cubre las clases y el horario, no hace los planes del ausente. Quien se va de vacaciones tiene que dejar todo listo y al día antes de irse: los planes que vencen mientras no está se le adelantan y se reparten antes de su salida (más planes por día), haya o no quien lo cubra. En una licencia podés marcar si se paga (las vacaciones se pagan siempre); lo marcado como no retribuida se descuenta solo. Esos días no se le agenda nada: lo que vence a la vuelta se reparte cuando vuelve. La comisión por renovaciones se le liquida igual al profe: son sus socios. Esos sábados tampoco se le asignan.</p>
       ${aus.length ? `<ul class="lista-aus">${aus.map(fila).join('')}</ul>` : '<p class="aclara">No hay vacaciones cargadas.</p>'}
       ${tablaVacacionesEquipo(A, sedes)}
       ${edita && (profes.length || recepcion.length) ? `<h3 class="sub-coord">Cargar vacaciones o licencia</h3><div class="form-aus">
@@ -2071,7 +2071,7 @@ function bloqueIdeas(D, cuantas) {
     const hoy = E.planes.hoy;
     const ya = a.desde <= hoy;
     return `<div class="aviso-mes">🏖️ <b>${ya ? 'Estás de ' + esc((TIPO_AUS[a.tipo] || '').replace(/^\S+ /, '').toLowerCase()) + ' hasta el ' + esc(ddmm(a.hasta)) : 'Del ' + esc(ddmm(a.desde)) + ' al ' + esc(ddmm(a.hasta)) + ' tenés ' + esc((TIPO_AUS[a.tipo] || '').replace(/^\S+ /, '').toLowerCase())}.</b>
-      ${a.cubren.length ? `Te cubre ${a.cubren.map(c => `${esc(c.profe)} (${esc(diasTxt(c))}, ${esc(franjaTxt(c))})`).join(' y ')}.` : (ya ? 'No se te agenda nada: a la vuelta se te reparte lo pendiente.' : 'Antes de irte se te adelantan los planes de esos días.')} Tu comisión por renovaciones se liquida igual.</div>`;
+      ${a.cubren.length ? `Te cubre ${a.cubren.map(c => `${esc(c.profe)} (${esc(diasTxt(c))}, ${esc(franjaTxt(c))})`).join(' y ')}.${ya ? '' : ' Antes de irte dejá todo listo y al día: se te adelantan los planes de esos días.'}` : (ya ? 'No se te agenda nada: a la vuelta se te reparte lo pendiente.' : 'Antes de irte se te adelantan los planes de esos días.')} Tu comisión por renovaciones se liquida igual.</div>`;
   }
 
   // Aviso grande al que le toca cubrir: desde 5 días antes y mientras dura
@@ -2085,9 +2085,10 @@ function bloqueIdeas(D, cuantas) {
 
   function bloqueCobertura(M) {
     const C = M.cubriendo || [];
-    if (!C.length) return '';
+    const conPlanes = C.filter(c => c.hoy.length);   // los planes de quien se va se adelantan antes de irse: el reemplazo no los hace (21/12/2026)
+    if (!conPlanes.length) return '';
     let i = 500;
-    return C.map(c => `<section class="grupo cubriendo"><h2>🔁 Cubrís a ${esc(c.profe)} <span class="cuenta">${c.hoy.length}</span></h2>
+    return conPlanes.map(c => `<section class="grupo cubriendo"><h2>🔁 Cubrís a ${esc(c.profe)} <span class="cuenta">${c.hoy.length}</span></h2>
       <p class="intro-grupo">Está de ${esc((TIPO_AUS[c.tipo] || '').replace(/^\S+ /, '').toLowerCase())}. Lo cubrís hasta el ${esc(ddmm(c.hasta))}${c.franja ? ', de ' + esc(c.franja) : ''}. Lo que marques queda a tu nombre y se cuenta para tu liquidación.</p>
       ${c.hoy.length ? c.hoy.map(t => tarjetaPlan(t, i++, true)).join('') : '<div class="vacio">Hoy no hay planes para renovar.</div>'}</section>`).join('');
   }
