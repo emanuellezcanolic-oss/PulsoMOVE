@@ -2071,7 +2071,7 @@ function bloqueIdeas(D, cuantas) {
     const hoy = E.planes.hoy;
     const ya = a.desde <= hoy;
     return `<div class="aviso-mes">🏖️ <b>${ya ? 'Estás de ' + esc((TIPO_AUS[a.tipo] || '').replace(/^\S+ /, '').toLowerCase()) + ' hasta el ' + esc(ddmm(a.hasta)) : 'Del ' + esc(ddmm(a.desde)) + ' al ' + esc(ddmm(a.hasta)) + ' tenés ' + esc((TIPO_AUS[a.tipo] || '').replace(/^\S+ /, '').toLowerCase())}.</b>
-      ${a.cubren.length ? `Te cubre ${a.cubren.map(c => `${esc(c.profe)} (${esc(diasTxt(c))}, ${esc(franjaTxt(c))})`).join(' y ')}.${ya ? '' : ' Antes de irte dejá todo listo y al día: se te adelantan los planes de esos días.'}` : (ya ? 'No se te agenda nada: a la vuelta se te reparte lo pendiente.' : 'Antes de irte se te adelantan los planes de esos días.')} Tu comisión por renovaciones se liquida igual.</div>`;
+      ${a.cubren.length ? `Te cubre ${a.cubren.map(c => `${esc(c.profe)} (${esc(diasTxt(c))}, ${esc(franjaTxt(c))})`).join(' y ')}.` : (ya ? 'No se te agenda nada: a la vuelta se te reparte lo pendiente.' : '')}${!ya && a.tipo === 'vacaciones' ? ' <b>Antes de irte dejá todo listo y al día:</b> evaluaciones, reevaluaciones y planes. Se te asignan parejo los planes que se te vencen hasta que vuelvas, por eso vas a tener más planes por día: adelantalos para dejar todo listo antes de las vacaciones.' : ''} Tu comisión por renovaciones se liquida igual.</div>`;
   }
 
   // Aviso grande al que le toca cubrir: desde 5 días antes y mientras dura

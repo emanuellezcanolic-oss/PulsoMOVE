@@ -190,7 +190,7 @@ function profeTareas(req, deps) {
     out.mio.tareas_mes = tareasMesDeDni(deps, usuario.dni, mesDe(hoy), hoy);
     out.mio.membresias = membresiasDeProfe(deps, usuario);
     const aus = ausenciasActivas(deps, hoy);
-    const mia = aus.find(a => a.profe_dni === usuario.dni && a.desde <= sumarDiasProfe(hoy, 14));
+    const mia = aus.find(a => a.profe_dni === usuario.dni && a.desde <= sumarDiasProfe(hoy, a.tipo === 'vacaciones' ? 30 : 14));   // las vacaciones se avisan con el mismo horizonte con que la PC adelanta los planes
     out.mio.ausencia = mia ? vistaAusencia(mia) : null;
     out.mio.cubriendo = coberturaDe(usuario, deps, filas, hoy);
     out.mio.avisos_cubrir = avisosCubrirDe(usuario, usuarios, deps, hoy);
