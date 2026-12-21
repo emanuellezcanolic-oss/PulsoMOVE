@@ -552,10 +552,20 @@ test('re-sincronizar: si la tocaron en la app (historial o estado posterior a la
   assert.equal(L.manejar({ ...cl, modo: 'otra_cosa', filas: [] }, d).error, 'datos_invalidos');
 });
 
+test('celular libre: acepta cualquier número creíble (otra provincia, otro país, sin área) y sigue rechazando lo que no es un número', () => {
+  const l = L.leCelularLibre;
+  assert.equal(l('2944 12-3456'), '5492944123456');            // argentino: igual que siempre
+  assert.equal(l('528843364'), '528843364');                   // 9 dígitos sin área: se guarda como lo escribieron
+  assert.equal(l('+52 55 1234 5678'), '525512345678');         // otro país
+  assert.equal(l('+598 99 123 456'), '59899123456');
+  assert.equal(l('351 1234567'), '3511234567'.length === 10 ? '5493511234567' : '');   // Córdoba: sigue siendo argentino
+  ['', '12', '12345', '2,944E+9', 'abc', '1234567890123456'].forEach(x => assert.equal(l(x), '', x));
+});
+
 test('pantalla: el celular y los datos obligatorios se chequean igual que en el servidor', () => {
   require('../web/espera.js');
   const W = globalThis.PulsoEspera;
-  ['2944 12-3456', '+54 9 2944 123456', '0294415123456', '15123456', '123456', '', '2,944E+9', '12345', '1112345678', '11 5555-1234', '1255551234'].forEach(c => assert.equal(W.celularValido(c), !!L.leNormalizarCelular(c), c));
+  ['2944 12-3456', '+54 9 2944 123456', '0294415123456', '15123456', '123456', '', '2,944E+9', '12345', '1112345678', '11 5555-1234', '1255551234'].forEach(c => assert.equal(W.celularValido(c), !!L.leCelularLibre(c), c));
   assert.deepEqual(W.faltanParaGuardar({ nombre: 'Ana', celular: '1', franjas: '' }), ['nombre', 'celular', 'franja']);
   assert.deepEqual(W.faltanParaGuardar({ nombre: 'Ana Inventada', celular: '2944123456', franjas: 'tarde' }), []);
   assert.deepEqual(W.faltanParaGuardar({ observaciones: 'x' }), []);   // en la edición se chequea solo lo que se cambia

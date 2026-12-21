@@ -890,7 +890,7 @@ function bloqueIdeas(D, cuantas) {
   // Recepción le escribe al socio 2 días antes (el celular de las reevaluaciones se escribe una vez y queda en el turno). Nada se manda solo.
   const DIA_TURNO = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   const fechaLarga = iso => DIA_TURNO[new Date(iso + 'T12:00:00Z').getUTCDay()] + ' ' + ddmm(iso);
-  const celularWa = txt => { let d = String(txt || '').replace(/\D/g, '').replace(/^00/, ''); if (d.indexOf('54') === 0 && d.length >= 12) return d.indexOf('549') === 0 ? d : '549' + d.slice(2); d = d.replace(/^0/, ''); return d.length >= 10 ? '549' + d : ''; };
+  const celularWa = txt => { let d = String(txt || '').replace(/\D/g, '').replace(/^00/, ''); if (d.indexOf('54') === 0 && d.length >= 12) return d.indexOf('549') === 0 ? d : '549' + d.slice(2); d = d.replace(/^0/, ''); return d.length === 10 ? '549' + d : (d.length >= 7 && d.length <= 15 ? d : ''); };
   async function cargarTurnosAviso() {
     try {
       const r = await cliente.llamar('agenda_avisos', {});
@@ -969,7 +969,7 @@ function bloqueIdeas(D, cuantas) {
     if (el.dataset.accion === 'turno-wa') {
       let url = (el.dataset.wa || '').split('?')[0];
       const texto = (caja.querySelector('[data-texto]') || {}).value || '';
-      if (cel) { const n = celularWa(cel.value); if (!n) { aviso('Escribí el celular del socio con código de área (ej. 2944 123456).', true); cel.focus(); return; } url = 'https://wa.me/' + n; }
+      if (cel) { const n = celularWa(cel.value); if (!n) { aviso('Escribí el celular del socio (solo números; con código de área si es argentino, ej. 2944 123456).', true); cel.focus(); return; } url = 'https://wa.me/' + n; }
       window.open(url + '?text=' + encodeURIComponent(texto), '_blank', 'noopener');
       return;
     }
@@ -983,7 +983,7 @@ function bloqueIdeas(D, cuantas) {
 
   async function accionTareaTelefono(el) {
     const campo = el.closest('.guia-audio').querySelector('[data-tel-consulta]');
-    if (!celularWa(campo.value)) { aviso('Escribí el celular con código de área (ej. 2944 123456).', true); campo.focus(); return; }
+    if (!celularWa(campo.value)) { aviso('Escribí el celular (solo números; con código de área si es argentino, ej. 2944 123456).', true); campo.focus(); return; }
     el.disabled = true;
     try {
       const r = await cliente.llamar('tarea_telefono', { id: el.dataset.id, telefono: campo.value });
@@ -3384,7 +3384,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
         if (datos.tipo === 'encuesta') { datos.categoria = f.get('cual'); datos.canal = f.get('canal'); datos.respondio = f.get('respondio'); }
         if (datos.tipo === 'consulta') {
           if (datos.nombre.split(/\s+/).length < 2) { aviso('Falta el apellido: anotá nombre y apellido.', true); return; }
-          if (!celularWa(f.get('telefono'))) { aviso('Escribí el celular con código de área (ej. 2944 123456).', true); return; }
+          if (!celularWa(f.get('telefono'))) { aviso('Escribí el celular (solo números; con código de área si es argentino, ej. 2944 123456).', true); return; }
           datos.interes = f.get('interes'); datos.telefono = String(f.get('telefono')).trim();
         }
         if (['consulta', 'prueba', 'referido'].indexOf(datos.tipo) >= 0) datos.origen = f.get('origen');

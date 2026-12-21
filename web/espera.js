@@ -28,7 +28,7 @@
     }
     if (d.length === 8 && d.slice(0, 2) === '15') d = '2944' + d.slice(2);
     if (d.length === 6) d = '2944' + d;
-    return d.length === 10 && /^(11|[23])/.test(d);
+    return (d.length === 10 && /^(11|[23])/.test(d)) || (d.length >= 7 && d.length <= 15);   // cualquier número creíble (21/12/2026)
   }
   const nombreCompleto = s => String(s || '').trim().split(/\s+/).filter(x => /[a-zA-ZÀ-ÿ]/.test(x)).length >= 2;
   // Qué falta para poder guardar (alta y edición). `campos`: solo lo que se va a mandar.

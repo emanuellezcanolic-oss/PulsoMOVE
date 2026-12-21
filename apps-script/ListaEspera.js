@@ -130,6 +130,17 @@ function leNormalizarCelular(s, areaDefecto) {
   return '549' + d;
 }
 
+// Celular que escribe recepción: se acepta cualquier número (de otra provincia, de otro país, sin código de área), basta con que tenga
+// entre 7 y 15 dígitos (Emanuel, 21/12/2026: «viene gente de todo el país»). Si es argentino se arma como siempre (549 + área + número);
+// si no, se guarda tal cual lo escribieron, con el código de país si lo puso. '' si no hay un número creíble.
+function leCelularLibre(s) {
+  const t = texto(s);
+  if (!t || /\d[eE][+-]?\d/.test(t)) return '';
+  const d = t.replace(/\D/g, '').replace(/^00/, '');
+  if (/^\+/.test(t.trim()) && d.indexOf('54') !== 0) return d.length >= 7 && d.length <= 15 ? d : '';   // +52…, +598…: otro país
+  return leNormalizarCelular(t) || (d.length >= 7 && d.length <= 15 ? d : '');
+}
+
 // Franjas que pide el texto libre del horario: «07 a 11HS» → manana, «16 a 20» → tarde, «10 a 15» → ambas. Mismo criterio que el script de carga de la PC.
 function leFranjasDeTexto(t) {
   const s = leSinTildes(t).toLowerCase();
@@ -468,7 +479,7 @@ function esperaAlta(req, deps) {
   if (!leVeSede(usuario, sede)) falla('prohibido');
   const nombre = texto(req.nombre).replace(/\s+/g, ' ').slice(0, 80);
   if (!leNombreCompleto(nombre)) falla('espera_nombre_incompleto');
-  const celular = leNormalizarCelular(req.celular);
+  const celular = leCelularLibre(req.celular);
   if (!celular) falla('celular_invalido');
   const horario = texto(req.horario).slice(0, 120);
   let franjas = Array.isArray(req.franjas) ? req.franjas.filter(f => LE_FRANJAS[f]) : leFranjasDe({ franjas: texto(req.franjas) });
@@ -527,7 +538,7 @@ function esperaActualizar(req, deps) {
     }
     if (LE_EDITABLES.indexOf(k) < 0) falla('datos_invalidos');
     let nuevo = v;
-    if (k === 'celular') { nuevo = leNormalizarCelular(v); if (!nuevo) falla('celular_invalido'); }
+    if (k === 'celular') { nuevo = leCelularLibre(v); if (!nuevo) falla('celular_invalido'); }
     else if (k === 'nombre') { nuevo = v.replace(/\s+/g, ' ').slice(0, 80); if (!leNombreCompleto(nuevo)) falla('espera_nombre_incompleto'); }
     else if (k === 'prioridad') { if (['1', '2', '3'].indexOf(v) < 0) falla('datos_invalidos'); }
     else if (k === 'franjas') { nuevo = (Array.isArray(c[k]) ? c[k] : v.split(',')).map(x => texto(x)).filter(f => LE_FRANJAS[f]).join(','); if (!nuevo) falla('espera_sin_franja'); }

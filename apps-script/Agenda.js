@@ -194,7 +194,7 @@ function agendaGuardar(req, deps) {
   if (!(externo ? externoHoraOk(externo, p.fecha, hora) : horaEntera(hora)) || !dni || nombre.length < 3) falla('datos_invalidos');
   // ingreso: el celular es obligatorio (todavía no es socio, es la única forma de avisarle). Reevaluación: se elige de los socios de la sede.
   let telefono = '';
-  if (p.tipo === 'ingreso') { telefono = leNormalizarCelular(req.telefono); if (!telefono) falla('celular_invalido'); }
+  if (p.tipo === 'ingreso') { telefono = leCelularLibre(req.telefono); if (!telefono) falla('celular_invalido'); }
   else if (socioId && deps.repo.leer('socios_sede').some(s => s.sede === p.sede) && !deps.repo.leer('socios_sede').some(s => s.sede === p.sede && texto(s.socio_id) === socioId)) falla('datos_invalidos');      // uno de la lista tiene que ser de esta sede; si no figura (ej. dado de baja) se anota por nombre
   const profe = agendaDisponibles(deps, usuarios, p.fecha, p.sede, p.tipo).profes.find(x => x.dni === dni);
   if (!profe || !(profe.libre || profe.horas.some(h => h.hora === hora))) falla('sin_lugar');      // hora libre: vale cualquiera
@@ -257,7 +257,7 @@ function agendaCorregir(req, deps) {
   const nombre = texto(req.socio_nombre).replace(/\s+/g, ' ').trim().slice(0, 80);
   if (nombre.length < 3) falla('datos_invalidos');
   if (texto(req.telefono).trim()) {
-    const cel = leNormalizarCelular(req.telefono);
+    const cel = leCelularLibre(req.telefono);
     if (!cel) falla('celular_invalido');
     t.telefono = cel;
   }
@@ -471,7 +471,7 @@ function agendaAvisos(req, deps) {
     const lista = turnos.filter(t => t.fecha >= hoy && agendaFechaAviso(t.fecha) <= hoy && (!propia || t.sede === propia) && t.aviso !== 'avisado' && agendaLeToca(deps, usuarios, usuario, t))
       .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))
       .map(t => {
-        const celular = leNormalizarCelular(t.telefono);
+        const celular = leCelularLibre(t.telefono);
         const mensaje = agendaMensajeAviso(t);
         return { id: t.id, tipo: t.tipo, sede: t.sede, fecha: t.fecha, hora: t.hora, profe: t.profe, socio: t.socio_nombre, celular: celular, mensaje: mensaje,
           wa: celular ? 'https://wa.me/' + celular + '?text=' + encodeURIComponent(mensaje) : '', no_puede: t.aviso === 'no_puede' };
@@ -504,7 +504,7 @@ function agendaAviso(req, deps) {
   if (!t || t.estado !== 'agendado') falla('no_encontrado');
   if (!agendaCoordina(usuario) && AGENDA_SEDES.indexOf(usuario.sede) >= 0 && t.sede !== usuario.sede) falla('prohibido');
   if (req.celular) {
-    const cel = leNormalizarCelular(req.celular);
+    const cel = leCelularLibre(req.celular);
     if (!cel) falla('celular_invalido');
     t.telefono = cel;
   }

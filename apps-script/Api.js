@@ -1036,7 +1036,7 @@ function registrar(req, deps) {
   let telefono = '';
   if (tipo === 'consulta') {
     if (nombre.split(/\s+/).length < 2) falla('nombre_incompleto');
-    telefono = leNormalizarCelular(req.telefono);
+    telefono = leCelularLibre(req.telefono);
     if (!telefono) falla('celular_invalido');
   }
   if (deps.repo.leer('actividad').some(a => a.id === id)) return {};
@@ -1060,7 +1060,7 @@ function registrar(req, deps) {
 // Queda en la tarea y en la consulta, para que los próximos seguimientos ya lo traigan.
 function tareaTelefono(req, deps) {
   const { usuario } = sesion(req, deps);
-  const celular = leNormalizarCelular(req.telefono);
+  const celular = leCelularLibre(req.telefono);
   if (!celular) falla('celular_invalido');
   const tareas = deps.repo.leer('tareas');
   const t = tareas.find(x => x.id === texto(req.id));
