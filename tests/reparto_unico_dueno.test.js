@@ -75,3 +75,37 @@ test('una coordinadora que también es recepcionista ve solo lo de su puesto; Em
   assert.deepEqual(ve(EQUIPO[3]), ['t3']);          // Giselle: el de las 18
   assert.deepEqual(ve(EMANUEL), ['t1', 't2', 't3']);
 });
+
+// ---- Guardia de la carga de tareas (misma fecha): ninguna tarea pendiente queda con quien no corresponde ----
+const tarea = (id, socio, sede, asignado, extra) => Object.assign({ id, socio_id: socio, sede, asignado_dni: asignado, estado: 'pendiente', tipo: 'Evaluación sin cargar', profe: '' }, extra);
+const KEILA = EQUIPO[4], AZUL = EQUIPO[1], RUBEN = EQUIPO[5], LUCIA = EQUIPO[2], GISELLE = EQUIPO[3];
+const ONLINE = { dni: KEILA.dni, ids: ['1986', '265'] };
+
+test('guardia: una tarea de Bolsón en manos de Azul (Puelo) pasa a recepción de Bolsón', () => {
+  const t = [tarea('a', 'evalfalta-683', 'bolson', AZUL.dni)];
+  const c = L.guardiaResponsable(t, EQUIPO, ONLINE);
+  assert.equal(c.length, 1);
+  assert.equal(EQUIPO.find(u => u.dni === t[0].asignado_dni).sede, 'bolson');
+});
+
+test('guardia: lo de un socio online va a la encargada online, aunque la tuviera Rubén', () => {
+  const t = [tarea('b', 'antiguo-1986', 'bolson', RUBEN.dni), tarea('c', '265', 'bolson', GISELLE.dni), tarea('d', 'evalfalta-1986', 'bolson', KEILA.dni)];
+  L.guardiaResponsable(t, EQUIPO, ONLINE);
+  assert.deepEqual(t.map(x => x.asignado_dni), [KEILA.dni, KEILA.dni, KEILA.dni]);
+});
+
+test('guardia: lo correcto no se toca (sede propia, online con la encargada, cubre, mas-, hechas) y sin encargada no hace nada', () => {
+  const t = [tarea('e', '10', 'puelo', EQUIPO[0].dni), tarea('f', '1986', 'bolson', KEILA.dni), tarea('g', '11', 'bolson', AZUL.dni, { cubre: '1' }),
+    tarea('mas-h', '12', 'bolson', AZUL.dni), tarea('i', '13', 'bolson', AZUL.dni, { estado: 'hecha' })];
+  assert.equal(L.guardiaResponsable(t, EQUIPO, ONLINE).length, 0);
+  const mal = [tarea('j', '14', 'bolson', AZUL.dni)];
+  assert.equal(L.guardiaResponsable(mal, EQUIPO, { dni: '', ids: [] }).length, 0);
+  assert.equal(mal[0].asignado_dni, AZUL.dni);
+});
+
+test('guardia: una tarea con una persona dada de baja pasa a recepción activa de la sede', () => {
+  const baja = con({ dni: '30000099', nombre: 'Estanislao', sede: 'bolson', turno: 'tarde', activo: false });
+  const t = [tarea('k', '15', 'bolson', baja.dni)];
+  L.guardiaResponsable(t, [...EQUIPO, baja], ONLINE);
+  assert.ok([LUCIA.dni, GISELLE.dni].includes(t[0].asignado_dni));
+});

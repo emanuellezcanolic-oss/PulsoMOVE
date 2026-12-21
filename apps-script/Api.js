@@ -924,6 +924,35 @@ function aplicarMove(tareas, fichas, usuarios) {
   return n;
 }
 
+// GUARDIA DEL REPARTO (Emanuel, 21/12/2026: «no le aparezcan más tareas a recepcionistas que no corresponden»).
+// Última puerta de toda tarea que sube la PC, sea cual sea el script que la creó: una tarea pendiente solo puede tener a (1) quien está
+// a cargo del servicio online, si el socio es online; (2) una recepcionista ACTIVA de la sede de la tarea. Si no, la pasa a la recepcionista
+// de esa sede (la del turno del profe) y la cuenta. Respeta lo que se hizo a propósito: «cubre» (reemplazo por días) y «mas-» (pedida de más).
+// Es una función pura sobre las filas: la usan la carga diaria y las pruebas.
+const PREFIJOS_ONLINE = ['eval', 'evalfalta', 'antiguo', 'baja', 'cumple'];
+function guardiaResponsable(tareas, usuarios, online) {
+  const ids = {};
+  ((online && online.ids) || []).forEach(i => { ids[String(i)] = true; });
+  const encargada = online && online.dni ? usuarios.find(u => u.dni === String(online.dni) && esVerdad(u.activo) && tieneRol(u, 'recepcion')) : null;
+  const corregidas = [];
+  if (!encargada) return corregidas;      // sin saber quién atiende lo online no se toca nada: lo online vive con alguien de otra sede
+  tareas.forEach(t => {
+    if (t.estado && t.estado !== 'pendiente') return;
+    if (t.cubre || String(t.id || '').indexOf('mas-') === 0) return;
+    const partes = String(t.socio_id).split('-');
+    const esOnline = partes.length <= 2 && ids[partes[partes.length - 1]] && (partes.length === 1 || PREFIJOS_ONLINE.indexOf(partes[0]) >= 0 || partes[0] === partes[1]);
+    const actual = usuarios.find(u => u.dni === t.asignado_dni);
+    const valido = !!actual && esVerdad(actual.activo) && tieneRol(actual, 'recepcion')
+      && (esOnline ? actual.dni === encargada.dni : (actual.sede === t.sede || (actual.dni === encargada.dni && ids[partes[partes.length - 1]])));
+    if (valido) return;
+    const nuevo = esOnline ? encargada : recepcionPara(t, t.sede, usuarios);
+    if (!nuevo || nuevo.dni === t.asignado_dni) return;
+    corregidas.push({ id: t.id, tipo: t.tipo, sede: t.sede, antes: t.asignado_dni, despues: nuevo.dni });
+    t.asignado_dni = nuevo.dni;
+  });
+  return corregidas;
+}
+
 function cargarTareas(req, deps) {
   exigirClave(req, deps);
   const fecha = texto(req.fecha);
@@ -941,6 +970,7 @@ function cargarTareas(req, deps) {
   const r = fusionarCargaDetalle(guardadas, nuevas, cerrar, fecha, promesasVigentes(deps.repo.leer('registro')));
   if (aplicarRelevos(usuarios, r.filas, fecha).usuarios) deps.repo.escribir('usuarios', usuarios);
   aplicarCoberturas(r.filas, usuarios, fecha);
+  const guardia = guardiaResponsable(r.filas, usuarios, { dni: texto(req.encargada_online), ids: Array.isArray(req.online_ids) ? req.online_ids : [] });
   const cubiertos = coberturasRecepcion(usuarios).map(c => ({ profe_dni: c.titular.dni, desde: c.desde, hasta: c.hasta }));
   const viejas = ordenarViejas({ tareas: r.filas, registro: deps.repo.leer('registro'), actividad: deps.repo.leer('actividad'), usuarios: usuarios,
     ausencias: deps.repo.leer('profe_ausencias').concat(cubiertos), fecha: fecha });
@@ -953,6 +983,7 @@ function cargarTareas(req, deps) {
   const out = { nuevas: r.nuevas, actualizadas: r.actualizadas, cerradas: r.cerradas };
   if (r.esperando) out.esperando_fecha = r.esperando;
   if (viejas.cerradas || viejas.pasadas) Object.assign(out, { ya_contactadas: viejas.cerradas, pasadas: viejas.pasadas });
+  if (guardia.length) out.guardia_reasignadas = guardia.length;      // tareas que venían con quien no correspondía y se pasaron a quien sí
   return out;
 }
 
