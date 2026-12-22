@@ -1394,6 +1394,7 @@ function bloqueIdeas(D, cuantas) {
   const TEXTO_KINE = { si: 'se le ofreció kinesiología', ya_la_hace: 'ya hace kinesiología', no_corresponde: 'kinesiología no corresponde', no_todavia: 'falta ofrecerle kinesiología' };
   const textoRespuestaAviso = h => ({ renueva: '🔄 Renueva' + (h.hasta ? ' el ' + ddmm(h.hasta) : ''), vacaciones: '🌴 Vacaciones' + (h.hasta ? ' hasta el ' + ddmm(h.hasta) : ''),
     vacaciones_pedida: '🌴 Pidió cargar vacaciones' + (h.hasta ? ' hasta el ' + ddmm(h.hasta) : ''), no_vuelve: '👋 No vuelve' + (h.nota ? ': ' + h.nota : ''), no_se: '🤔 Todavía no sabe' + (h.nota ? ': ' + h.nota : ''),
+    volvio_vacaciones: '✅ Volvió de vacaciones' + (h.hasta ? ' el ' + ddmm(h.hasta) : '') + ' (escaneó el QR): pasó a activo',
     lesion: '🩹 Se lesionó' + (h.kine ? ' (' + TEXTO_KINE[h.kine] + ')' : '') + (h.nota ? ': ' + h.nota : ''), kine: '🩹 Kinesiología: ' + (TEXTO_KINE[h.kine] || ''), enfermo: '🤒 Está enfermo' + (h.nota ? ': ' + h.nota : ''),
     sin_respuesta: '📵 Le escribieron y no contestó' + (h.nota ? ': ' + h.nota : '') }[h.respuesta] || h.respuesta);
 
@@ -2733,6 +2734,8 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       <div class="pl-datos">
         ${dato('Vence', f.vence ? esc(plFecha(f.vence)) + ' <small>' + esc(plCuando(dv)) + '</small>' : '', plSemVence(dv))}
         ${dato('Plan', [f.plan_meses ? f.plan_meses + (f.plan_meses === '1' ? ' mes' : ' meses') : '', f.plan_tipo].filter(Boolean).map(esc).join(' · '))}
+        ${f.vacaciones ? dato('Vacaciones ' + esc(f.vacaciones.anio), f.vacaciones.cupo == null ? `usó ${f.vacaciones.usados} días` : `quedan ${f.vacaciones.quedan} de ${f.vacaciones.cupo} días <small>(usó ${f.vacaciones.usados})</small>`, f.vacaciones.excedido ? 'sem-rojo' : '') : ''}
+        ${f.volvio_vac ? dato('Volvió de vacaciones', esc(plFecha(f.volvio_vac)) + ' <small>escaneó el QR</small>') : ''}
         ${dato('Último cambio de plan', esc(plFecha(f.plan_fecha)) + (f.plan_rutinas ? ` <small>${esc(f.plan_rutinas)} rutinas${f.plan_pct ? ' · ' + esc(f.plan_pct) + '% de cambio' : ''}</small>` : ''))}
         ${dato('Próximo cambio', f.plan_proximo ? esc(plFecha(f.plan_proximo)) + ' <small>' + esc(plCuando(dp)) + '</small>' : '', plSemPlan(dp))}
         ${ep ? dato('Estado del plan', esc(ep[0] + ' ' + ep[1])) : ''}
