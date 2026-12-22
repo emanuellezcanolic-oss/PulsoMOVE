@@ -85,7 +85,7 @@ const COLUMNAS = {
                    'contacto_fecha', 'contacto_quien', 'contacto_canal', 'contacto_resultado', 'contacto_nota', 'contactos_n',
                    'meses', 'mov_mes', 'observaciones', 'profe_move', 'origen', 'nombre_planilla', 'cargada'],
   // Lo que cambia la app sobre la planilla (condición a mano, observaciones, dueño). La PC la lee y no la pisa.
-  profe_planilla_edit: ['socio_id', 'campo', 'valor', 'hasta', 'vence_al_editar', 'ts', 'dni'],
+  profe_planilla_edit: ['socio_id', 'campo', 'valor', 'hasta', 'vence_al_editar', 'ts', 'dni', 'desde'],   // desde: solo VACACIONES (día en que empiezan)
   // Aviso "¿Cómo viene?" (Avisos.js): una fila por respuesta. vence = el vencimiento al que respondían; hasta = fecha de renovación o de vuelta.
   // respuesta: renueva | vacaciones | vacaciones_pedida (la pidió un profe) | no_vuelve | no_se. Se borran solas a los 180 días.
   // Socios que no usan el servicio del profe: solo clases o libres (lo sube la PC; reemplaza la hoja entera)

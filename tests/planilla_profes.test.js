@@ -127,6 +127,33 @@ test('planilla: condición efectiva con fecha hasta, vigente y vencida', () => {
   assert.deepEqual(L.condicionEfectiva(filaV, null, HOY), { condicion: 'BAJA', manual: false });
 });
 
+test('planilla: de vacaciones que escanea el QR pasa a activo, queda anotado y se cuentan los días del año', () => {
+  const d = entorno();
+  assert.equal(editar(d, '20999000', { socio_id: '1', campo: 'condicion', valor: 'VACACIONES', hasta: '2026-11-25' }).data.fila.condicion, 'VACACIONES');
+  const antes = ver(d, '20111222').data.filas.find(x => x.socio_id === '1');
+  assert.equal(antes.vacaciones.cupo, 15);
+  assert.equal(antes.volvio_vac, '');
+  d.dia = '2026-11-18';
+  // la PC sube la planilla de la mañana con una visita nueva (QR)
+  const r = pedir(d, { accion: 'cargar_profe_planilla', clave: PROPS.CLAVE_CARGA, hoy: '2026-11-18', filas: [fila('1', { ultima_visita: '2026-11-17' })] });
+  assert.equal(r.data.vueltas_vacaciones, 1);
+  const f = ver(d, '20111222').data.filas.find(x => x.socio_id === '1');
+  assert.equal(f.condicion, 'ACTIVO');
+  assert.equal(f.volvio_vac, '2026-11-17');
+  assert.equal(f.vacaciones.usados, 1);
+  assert.equal(f.vacaciones.quedan, 14);
+  assert.equal(d.repo.hojas.aviso_condicion.filter(a => a.respuesta === 'volvio_vacaciones').length, 1);
+  assert.equal(f.vacaciones.tramos.length, 1);
+  assert.deepEqual([f.vacaciones.tramos[0].desde, f.vacaciones.tramos[0].vuelta, f.vacaciones.tramos[0].dias], ['2026-11-16', '2026-11-17', 1]);
+  // otra carga el mismo día no la anota de nuevo
+  assert.equal(pedir(d, { accion: 'cargar_profe_planilla', clave: PROPS.CLAVE_CARGA, hoy: '2026-11-18', filas: [fila('1', { ultima_visita: '2026-11-17' })] }).data.vueltas_vacaciones, 0);
+  // el pack de 3 meses da 15 días
+  assert.equal(L.cupoVacaciones('3'), 15);
+  assert.equal(L.cupoVacaciones('1'), 15);
+  assert.equal(L.cupoVacaciones('2'), 15);
+  assert.equal(L.cupoVacaciones(''), null);
+});
+
 test('planilla: edición sin hasta vale mientras MOVE no cambie el vencimiento', () => {
   const d = entorno();
   assert.equal(editar(d, '20111222', { socio_id: '1', campo: 'condicion', valor: 'DERIVADO' }).data.fila.condicion, 'DERIVADO');
@@ -211,7 +238,7 @@ test('planilla: reglas de vacaciones (24/11/2026): recepción, hasta 7 días des
   assert.equal(editar(d, '20111222', { socio_id: '1', campo: 'condicion', valor: 'VACACIONES', hasta: '2026-12-17' }).error, 'vac_solo_recepcion');
   // hasta 7 días corridos después del vencimiento se puede (Emanuel, 24/11/2026); al octavo día no
   pedir(d, { accion: 'cargar_profe_planilla', clave: PROPS.CLAVE_CARGA, hoy: HOY, filas: [fila('5', { vence: HOY }), fila('6', { vence: '2026-11-05' }),
-    fila('7', { vence: '2026-11-09' }), fila('8', { vence: '2026-11-08' }), fila('9', { vence: '2026-11-05' })] });
+    fila('7', { vence: '2026-11-09' }), fila('8', { vence: '2026-11-08' }), fila('9', { vence: '2026-11-05', ultima_visita: '2026-11-04' })] });
   const vac = (id, hasta) => editar(d, '20999000', { socio_id: id, campo: 'condicion', valor: 'VACACIONES', hasta: hasta || '2026-12-20' });
   assert.equal(vac('5').ok, true);                       // vence hoy
   assert.equal(vac('7').ok, true);                       // vencida hace 7 días: último día
@@ -250,4 +277,21 @@ test('planilla: nombre distinto en la planilla vieja y socio que entró desde MO
   assert.equal(F.find(f => f.socio_id === '1').nombre_planilla, 'Socio Uno Viejo');
   assert.equal(F.find(f => f.socio_id === '5').origen, 'move');
   assert.equal(F.find(f => f.socio_id === '5').nombre_planilla, '');
+});
+
+test('planilla: vacaciones con desde y hasta estimado; el pack de 3 meses cuenta dentro de sus 3 meses', () => {
+  const d = entorno();
+  // desde en el futuro todavía no manda; mal rango se rechaza
+  assert.equal(editar(d, '20999000', { socio_id: '1', campo: 'condicion', valor: 'VACACIONES', desde: '2026-11-20', hasta: '2026-11-18' }).error, 'datos_invalidos');
+  const r = editar(d, '20999000', { socio_id: '1', campo: 'condicion', valor: 'VACACIONES', desde: '2026-11-20', hasta: '2026-11-30' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.fila.condicion, 'ACTIVO');     // todavía no se fue
+  assert.equal(r.data.fila.vacaciones.tramos[0].estado, 'proxima');
+  // pack de 3 meses que vence el 30/11: ventana del 30/08 al 30/11; 10 días de vacaciones adentro
+  const ed = L.resumenVacaciones({ plan_meses: '3', vence: '2026-11-30' }, [{ campo: 'condicion', valor: 'VACACIONES', dni: '1', desde: '2026-10-01', hasta: '2026-10-11', ts: '2026-09-28T12:00:00Z' }], [], '2026-11-16');
+  assert.equal(ed.usados, 10);
+  assert.equal(ed.quedan, 5);
+  assert.equal(ed.ventana.pack, true);
+  // plan de 1 mes: cuenta el año calendario
+  assert.equal(L.resumenVacaciones({ plan_meses: '1', vence: '2026-11-30' }, [{ campo: 'condicion', valor: 'VACACIONES', dni: '1', desde: '2026-03-01', hasta: '2026-03-08', ts: '2026-02-28T12:00:00Z' }], [], '2026-11-16').usados, 7);
 });

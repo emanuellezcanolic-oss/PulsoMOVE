@@ -2299,7 +2299,8 @@ function cargarProfePlanilla(req, deps) {
     });
     if (iniciales) deps.repo.escribir('profe_planilla_edit', edits);
   }
-  return { filas: filas.length, ediciones_iniciales: iniciales };
+  const vueltas = registrarVueltasVacaciones(filas, deps, texto(req.hoy) || deps.hoy());
+  return { filas: filas.length, ediciones_iniciales: iniciales, vueltas_vacaciones: vueltas };
 }
 
 function profePlanillaEdiciones(req, deps) {
@@ -2318,14 +2319,100 @@ function ultimasEdicionesPlanilla(edits) {
   return out;
 }
 
+// Volvió de vacaciones (Emanuel, 22/12/2026): si estaba de vacaciones y escaneó el QR después de empezarlas, pasa a ACTIVO solo.
+// Las vacaciones empiezan el día 'desde' que cargó recepción (si no, el día en que se cargaron).
+function inicioVacaciones(edicion) {
+  const carga = fechaLocalDe(edicion.ts);
+  return fechaIsoValida(edicion.desde) ? edicion.desde : carga;
+}
+
+function volvioDeVacaciones(fila, edicion, hoy) {
+  if (!edicion || edicion.valor !== 'VACACIONES') return '';
+  const visita = String(fila.ultima_visita || ''), desde = inicioVacaciones(edicion);
+  return fechaIsoValida(visita) && desde && visita > desde && visita <= hoy ? visita : '';
+}
+
 // Regla de la condición (la misma en el servidor y en la pantalla): manda la edición mientras siga vigente.
 // Con 'hasta', hasta ese día inclusive; sin 'hasta', mientras MOVE no cambie el vencimiento que había al editarla.
+// Unas vacaciones cargadas para más adelante ('desde' futuro) todavía no mandan.
 function condicionEfectiva(fila, edicion, hoy) {
   if (edicion && edicion.valor) {
     const vigente = edicion.hasta ? hoy <= edicion.hasta : String(edicion.vence_al_editar || '') === String(fila.vence || '');
-    if (vigente) return { condicion: edicion.valor, manual: true };
+    const empezo = !(edicion.valor === 'VACACIONES' && fechaIsoValida(edicion.desde) && edicion.desde > hoy);
+    if (vigente && empezo) {
+      const volvio = volvioDeVacaciones(fila, edicion, hoy);
+      if (volvio) return { condicion: 'ACTIVO', manual: false, volvio: volvio };
+      return { condicion: edicion.valor, manual: true };
+    }
   }
   return { condicion: fila.condicion_auto, manual: false };
+}
+
+// Días de vacaciones libres (Emanuel, 22/12/2026, para siempre): 15 con plan de 1 o 2 meses (por año calendario) y 15 con el
+// pack de 3 meses (dentro de esos 3 meses: del inicio del pack a su vencimiento).
+const VAC_DIAS_ANIO = 15;
+function cupoVacaciones(planMeses) {
+  const m = parseInt(planMeses, 10);
+  if (!(m >= 1)) return null;
+  return VAC_DIAS_ANIO;
+}
+
+const diasVac = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000);
+function restarMeses(iso, m) {
+  const d = new Date(iso + 'T12:00:00Z');
+  d.setUTCMonth(d.getUTCMonth() - m);
+  return d.toISOString().slice(0, 10);
+}
+
+// Los viajes de vacaciones del socio y cuántos días usó. Cada tramo corrido de ediciones VACACIONES es un solo viaje: va de 'desde' a la vuelta
+// (la fecha cargada, que es estimada, o antes si escaneó el QR). Las vacaciones de la planilla vieja no tienen fecha real y no se cuentan.
+// Plan de 3 meses o más: se cuentan los días que caen dentro del pack vigente. Plan de 1 o 2 meses: los del año.
+function resumenVacaciones(fila, ediciones, vueltas, hoy) {
+  const anio = hoy.slice(0, 4);
+  const edits = (ediciones || []).filter(e => e.campo === 'condicion').sort((a, b) => (String(a.ts) < String(b.ts) ? -1 : 1));
+  const tramos = [];
+  let abierto = null;
+  edits.forEach(e => {
+    if (e.valor === 'VACACIONES' && e.dni !== 'planilla' && fechaIsoValida(e.hasta)) {
+      if (abierto) { abierto.hasta = e.hasta; if (fechaIsoValida(e.desde)) abierto.desde = e.desde; }
+      else { abierto = { desde: inicioVacaciones(e), hasta: e.hasta, ts: e.ts }; tramos.push(abierto); }
+    } else if (abierto) { abierto.corte = fechaLocalDe(e.ts); abierto = null; }
+  });
+  const meses = parseInt(fila.plan_meses, 10);
+  const pack = meses >= 3 && fechaIsoValida(fila.vence);
+  const ventana = pack ? { desde: restarMeses(fila.vence, meses), hasta: fila.vence, pack: true } : { desde: anio + '-01-01', hasta: anio + '-12-31', pack: false };
+  let usados = 0;
+  const lista = tramos.map(t => {
+    const vuelta = (vueltas || []).filter(x => String(x.ts) >= String(t.ts) && fechaIsoValida(x.hasta) && x.hasta > t.desde).map(x => x.hasta).sort()[0] || '';
+    const fin = [t.hasta, t.corte, vuelta].filter(Boolean).sort()[0];
+    const contado = hoy < fin ? hoy : fin;                       // en curso: hasta hoy
+    const dias = Math.max(0, diasVac(t.desde, contado));
+    const dentro = Math.max(0, diasVac(t.desde > ventana.desde ? t.desde : ventana.desde, contado < ventana.hasta ? contado : ventana.hasta));
+    usados += dentro;
+    const estado = t.desde > hoy ? 'proxima' : hoy < fin ? 'en_curso' : 'termino';
+    return { desde: t.desde, hasta: t.hasta, vuelta: vuelta && vuelta <= t.hasta ? vuelta : '', dias: dias, estado: estado };
+  });
+  const cupo = cupoVacaciones(fila.plan_meses);
+  return { anio: anio, ventana: ventana, usados: usados, cupo: cupo, quedan: cupo == null ? null : Math.max(0, cupo - usados), excedido: cupo != null && usados > cupo,
+    tramos: lista.slice(-6).reverse() };
+}
+
+// La PC sube la planilla cada mañana: a quien estaba de vacaciones y ya escaneó el QR se le deja anotado el día de la vuelta
+function registrarVueltasVacaciones(filas, deps, hoy) {
+  const eds = ultimasEdicionesPlanilla(deps.repo.leer('profe_planilla_edit'));
+  const avisos = deps.repo.leer('aviso_condicion');
+  const ts = new Date(deps.ahora()).toISOString();
+  let n = 0;
+  filas.forEach(f => {
+    const e = eds[f.socio_id] && eds[f.socio_id].condicion;
+    const volvio = volvioDeVacaciones(f, e, hoy);
+    if (!volvio) return;
+    if (avisos.some(a => a.socio_id === f.socio_id && a.respuesta === 'volvio_vacaciones' && String(a.ts) >= String(e.ts))) return;
+    deps.repo.agregar('aviso_condicion', { id: 'ac-vuelta-' + f.socio_id + '-' + ts, socio_id: f.socio_id, sede: f.sede, profe_dni: f.profe_dni, vence: '',
+      respuesta: 'volvio_vacaciones', hasta: volvio, nota: 'Escaneó el QR', dni: '', nombre: 'Pulso (QR)', ts: ts, kine: '' });
+    n++;
+  });
+  return n;
 }
 
 function fechaLocalDe(ts) {
@@ -2341,7 +2428,8 @@ function vistaFilaPlanilla(f, ed, hoy, nombres, contactos) {
   v.cargada = f.cargada || '';
   v.meses = leerJson(f.meses, {}) || {};
   v.condicion = cond.condicion;
-  v.condicion_manual = cond.manual ? { valor: e.condicion.valor, hasta: e.condicion.hasta || '', ts: e.condicion.ts,
+  v.volvio_vac = cond.volvio || '';
+  v.condicion_manual = cond.manual ? { valor: e.condicion.valor, hasta: e.condicion.hasta || '', desde: e.condicion.desde || '', ts: e.condicion.ts,
     quien: e.condicion.dni === 'planilla' ? 'planilla vieja' : (nombres[e.condicion.dni] || e.condicion.dni) } : null;
   if (e.observaciones) { v.observaciones = e.observaciones.valor; v.obs_editada = { ts: e.observaciones.ts, quien: nombres[e.observaciones.dni] || e.observaciones.dni }; }
   if (e.profe_dni && e.profe_dni.valor) { v.profe_dni = e.profe_dni.valor; v.profe_nombre = nombres[e.profe_dni.valor] || v.profe_nombre;
@@ -2375,7 +2463,10 @@ function detectorStaff(usuarios) {
 function filasPlanilla(deps, hoy, usuarios, socios) {
   const nombres = {};
   usuarios.forEach(u => { nombres[u.dni] = u.nombre; });
-  const eds = ultimasEdicionesPlanilla(deps.repo.leer('profe_planilla_edit'));
+  const todasEdits = deps.repo.leer('profe_planilla_edit');
+  const eds = ultimasEdicionesPlanilla(todasEdits);
+  const editsDe = {};
+  todasEdits.forEach(e => { (editsDe[e.socio_id] = editsDe[e.socio_id] || []).push(e); });
   const filas = deps.repo.leer('profe_planilla').filter(f => !socios || socios[f.socio_id]);
   const ids = {};
   filas.forEach(f => { ids[f.socio_id] = []; });
@@ -2392,6 +2483,7 @@ function filasPlanilla(deps, hoy, usuarios, socios) {
     const v = vistaFilaPlanilla(f, eds[f.socio_id], hoy, nombres, c);
     v.aviso_hist = historialAviso(avisos[f.socio_id], nombres).slice(0, AVISO_HISTORIAL_FICHA);
     v.plan_extra_hist = (extras[f.socio_id] || []).slice(0, 5);
+    v.vacaciones = resumenVacaciones(f, editsDe[f.socio_id], (avisos[f.socio_id] || []).filter(a => a.respuesta === 'volvio_vacaciones'), hoy);
     v.staff = esStaff(v.nombre);
     v.plan_hecho_por = planHechoPor(extras[f.socio_id], v.profe_dni, hoy);
     return v;
@@ -2436,6 +2528,7 @@ function profePlanillaEditar(req, deps) {
   const socio = texto(req.socio_id), campo = texto(req.campo);
   let valor = texto(req.valor);
   const hasta = texto(req.hasta);
+  let desde = '';
   if (!socio || CAMPOS_PLANILLA.indexOf(campo) < 0) falla('datos_invalidos');
   const fila = filasPlanilla(deps, hoy, usuarios, { [socio]: true })[0];
   if (!fila) falla('no_existe');
@@ -2447,6 +2540,9 @@ function profePlanillaEditar(req, deps) {
     if (valor === 'VACACIONES') {
       const motivo = motivoVacacionesInvalidas(usuario, fila, hasta, hoy);
       if (motivo) falla(motivo);
+      // desde cuándo (hasta es estimado: si escanea el QR antes, la vuelta es ese día)
+      desde = texto(req.desde) || hoy;
+      if (!fechaIsoValida(desde) || desde > hasta || desde < sumarDiasProfe(hoy, -30)) falla('datos_invalidos');
     } else if (valor === 'LIBERADO') {
       if (hasta && (!fechaIsoValida(hasta) || hasta < hoy || hasta > sumarDiasProfe(hoy, 800))) falla('datos_invalidos');
     } else if (hasta) falla('datos_invalidos');
@@ -2459,7 +2555,7 @@ function profePlanillaEditar(req, deps) {
     if (!tieneRol(usuario, 'admin') && p.sede !== usuario.sede) falla('prohibido');
   }
   deps.repo.agregar('profe_planilla_edit', { socio_id: socio, campo: campo, valor: valor, hasta: campo === 'condicion' ? hasta : '',
-    vence_al_editar: fila.vence || '', ts: new Date(deps.ahora()).toISOString(), dni: usuario.dni });
+    vence_al_editar: fila.vence || '', ts: new Date(deps.ahora()).toISOString(), dni: usuario.dni, desde: desde });
   // a un liberado no se le pide que pague ni que renueve: lo pendiente de eso se retira
   if (campo === 'condicion' && valor === 'LIBERADO') {
     const tareas = deps.repo.leer('tareas');
