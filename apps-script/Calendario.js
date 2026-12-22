@@ -17,13 +17,13 @@ function calendarioDias(d) {
     const del = ausencias.filter(a => a.desde <= f && f <= a.hasta);
     const ausentes = del.map(a => ({
       nombre: a.profe, sedes: sedesDe(a.profe, a.profe_dni), tipo: a.tipo === 'vacaciones' ? 'vacaciones' : 'licencia',
-      cubren: dia > 4 ? [] : cubrenDe(a).filter(c => c.desde <= f && f <= c.hasta).map(c => ({ nombre: c.profe, desde: c.hora_desde || '', hasta: c.hora_hasta || '' })),
+      cubren: dia > 4 ? [] : cubrenDe(a).filter(c => cubreDia(c, f)).map(c => ({ nombre: c.profe, desde: c.hora_desde || '', hasta: c.hora_hasta || '' })),
     }));
     const falta = nombre => del.some(a => mismoProfe(a.profe, nombre));
     const trabajan = dia > 4 ? [] : horarios.filter(h => diasDeHorario(h.dias).indexOf(dia) >= 0 && !falta(h.profe))
       .map(h => ({ nombre: h.profe, sede: h.sede, desde: h.desde, hasta: h.hasta }));
     // quien cubre aparece en la franja que cubre: la cargada o, si no se cargó, la de quien falta
-    if (dia <= 4) del.forEach(a => cubrenDe(a).filter(c => c.desde <= f && f <= c.hasta).forEach(c => {
+    if (dia <= 4) del.forEach(a => cubrenDe(a).filter(c => cubreDia(c, f)).forEach(c => {
       const suyos = horarios.filter(h => mismoProfe(h.profe, a.profe) && diasDeHorario(h.dias).indexOf(dia) >= 0);
       if (c.hora_desde) trabajan.push({ nombre: c.profe, sede: (suyos[0] || {}).sede || sedesDe(a.profe, a.profe_dni)[0] || '', desde: c.hora_desde, hasta: c.hora_hasta, cubre: a.profe });
       else suyos.forEach(h => trabajan.push({ nombre: c.profe, sede: h.sede, desde: h.desde, hasta: h.hasta, cubre: a.profe }));

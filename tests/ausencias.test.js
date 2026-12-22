@@ -95,7 +95,7 @@ test('dos profes cubren a uno, cada uno con sus días y su franja; avisa 5 días
   // 18/11: faltan 5, avisa
   const antes = Object.assign({}, d, { hoy: () => '2026-11-18', ahora: () => Date.parse('2026-11-18T15:00:00Z') });
   const av = pedir(antes, { accion: 'profe_tareas', token: entrar(antes, '20333444') }).data.mio.avisos_cubrir;
-  assert.deepEqual(av, [{ profe: 'Belén Juárez', sede: 'bolson', desde: '2026-11-23', hasta: '2026-11-27', hora_desde: '08:00', hora_hasta: '12:00' }]);
+  assert.deepEqual(av, [{ profe: 'Belén Juárez', sede: 'bolson', desde: '2026-11-23', hasta: '2026-11-27', hora_desde: '08:00', hora_hasta: '12:00', dias: [] }]);
   // 23/11: Enzo cubre, Sol todavía no
   const lunes = Object.assign({}, d, { hoy: () => '2026-11-23', ahora: () => Date.parse('2026-11-23T15:00:00Z') });
   assert.equal(pedir(lunes, { accion: 'profe_tareas', token: entrar(lunes, '20333444') }).data.mio.cubriendo.length, 1);

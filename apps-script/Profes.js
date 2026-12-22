@@ -1794,10 +1794,9 @@ function membresiasDeProfe(deps, usuario) {
 }
 
 // ---------- Vacaciones y reemplazos de los profes (Emanuel, 13/11/2026) ----------
-// Coordinación carga quién se va y quién lo cubre (uno o varios, cada uno con sus días y su franja horaria; Emanuel,
-// 26/11/2026). Con reemplazo: los planes de esos días le aparecen al reemplazo
-// ("Cubrís a X"), que los marca, y lo hecho queda a su nombre para liquidarle ese trabajo. Sin reemplazo: la PC no le
-// agenda nada esos días (le adelanta antes de irse y le reparte lo que queda a la vuelta). La comisión por renovaciones
+// Coordinación carga quién se va y quién lo cubre (uno o varios, cada uno con sus fechas, sus días de la semana y su franja
+// horaria; Emanuel, 26/11 y 22/12/2026). El reemplazo cubre las clases y el horario, no hace los planes del ausente (21/12/2026):
+// lo hecho queda a su nombre para liquidarle ese trabajo. Con o sin reemplazo, la PC adelanta los planes antes de irse y le reparte lo que queda a la vuelta. La comisión por renovaciones
 // se le sigue liquidando al profe aunque esté de vacaciones: son sus socios. Los sábados no se le asignan esos días.
 const TIPOS_AUSENCIA = ['vacaciones', 'licencia', 'otro'];
 const DIAS_AUSENCIA_ATRAS = 31;
@@ -1806,14 +1805,17 @@ const MAX_CUBREN = 20;
 // Licencia u otra ausencia: si se paga (opcional). '' = sin definir; vacaciones = paga y a cuenta de sus vacaciones
 const PAGOS_AUSENCIA = ['', 'vacaciones', 'paga', 'no_paga'];
 
-// Quiénes cubren una ausencia: [{profe, profe_dni, desde, hasta, hora_desde, hora_hasta}]. Lo cargado antes tenía uno solo.
+// Quiénes cubren una ausencia: [{profe, profe_dni, desde, hasta, hora_desde, hora_hasta, dias}]. Lo cargado antes tenía uno solo.
 function cubrenDe(a) {
   const lista = leerJson(a.cubren, null);
   if (Array.isArray(lista)) return lista;
   return a.reemplazo_dni ? [{ profe: a.reemplazo, profe_dni: a.reemplazo_dni, desde: a.desde, hasta: a.hasta, hora_desde: '', hora_hasta: '' }] : [];
 }
 
-const cubreEl = (c, dni, fecha) => c.profe_dni === dni && c.desde <= fecha && fecha <= c.hasta;
+// Cada reemplazo puede tener sus días de la semana (Emanuel, 22/12/2026): dias = [0..4], lunes = 0. Vacío o sin cargar = todos los días hábiles del rango.
+const diaSemanaDe = f => (new Date(f + 'T12:00:00Z').getUTCDay() + 6) % 7;
+function cubreDia(c, f) { return c.desde <= f && f <= c.hasta && (!Array.isArray(c.dias) || !c.dias.length || c.dias.indexOf(diaSemanaDe(f)) >= 0); }
+const cubreEl = (c, dni, fecha) => c.profe_dni === dni && cubreDia(c, fecha);
 const franjaDe = c => (c.hora_desde ? c.hora_desde + ' a ' + c.hora_hasta : '');
 
 // Horas que se le pagan a quien cubre (Emanuel, 26/11/2026): día por día, de lunes a viernes, la franja cargada o, si no se
@@ -1826,6 +1828,7 @@ function horasDeCobertura(horarios, ausente, c, desde, hasta) {
   for (let f = desde && desde > c.desde ? desde : c.desde; f <= fin; f = sumarDiasProfe(f, 1)) {
     const dia = (new Date(f + 'T12:00:00Z').getUTCDay() + 6) % 7;      // 0 = lunes
     if (dia > 4) continue;
+    if (Array.isArray(c.dias) && c.dias.length && c.dias.indexOf(dia) < 0) continue;      // ese día no lo cubre esta persona
     const delDia = suyos.filter(h => diasDeHorario(h.dias).indexOf(dia) >= 0);
     if (suyos.length && !delDia.length) continue;                      // ese día no trabaja
     const m = c.hora_desde ? minutos(c.hora_hasta) - minutos(c.hora_desde) : delDia.reduce((s, h) => s + minutos(h.hasta) - minutos(h.desde), 0);
@@ -1907,7 +1910,10 @@ function validarCubren(lista, profes, a) {
     const hd = texto(x && x.hora_desde), hh = texto(x && x.hora_hasta);
     if (!p || p.dni === a.profe_dni || !fechaIsoValida(desde) || !fechaIsoValida(hasta) || desde < a.desde || hasta > a.hasta || hasta < desde) falla('datos_invalidos');
     if ((hd || hh) && !(esHora(hd) && esHora(hh) && hd < hh)) falla('datos_invalidos');
-    return { profe: p.nombre, profe_dni: p.dni, desde, hasta, hora_desde: hd, hora_hasta: hh };
+    const crudos = Array.isArray(x && x.dias) ? x.dias.map(Number) : [];
+    if (crudos.some(n => !(n >= 0 && n <= 4 && Math.floor(n) === n))) falla('datos_invalidos');
+    const dias = crudos.filter((n, i) => crudos.indexOf(n) === i).sort();
+    return { profe: p.nombre, profe_dni: p.dni, desde, hasta, hora_desde: hd, hora_hasta: hh, dias: dias.length === 5 ? [] : dias };
   }).sort((x, y) => (x.desde + x.hora_desde < y.desde + y.hora_desde ? -1 : 1));
 }
 
@@ -1927,7 +1933,7 @@ function avisosCubrirDe(usuario, usuarios, deps, hoy) {
   ausenciasActivas(deps, hoy).forEach(a => {
     const sede = (usuarios.find(u => u.dni === a.profe_dni) || {}).sede || '';
     cubrenDe(a).filter(c => c.profe_dni === usuario.dni && c.hasta >= hoy && c.desde <= pronto)
-      .forEach(c => out.push({ profe: a.profe, sede, desde: c.desde, hasta: c.hasta, hora_desde: c.hora_desde, hora_hasta: c.hora_hasta }));
+      .forEach(c => out.push({ profe: a.profe, sede, desde: c.desde, hasta: c.hasta, hora_desde: c.hora_desde, hora_hasta: c.hora_hasta, dias: c.dias || [] }));
   });
   return out.sort((x, y) => (x.desde < y.desde ? -1 : 1));
 }

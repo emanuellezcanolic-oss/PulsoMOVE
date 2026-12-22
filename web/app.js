@@ -1348,18 +1348,39 @@ function bloqueIdeas(D, cuantas) {
     return `<div class="persona plan-extra"><b>➕ Hice el plan de un socio de otro profe</b><span class="turno">Los de tus socios se anotan solos en la carga de la mañana. Si le hiciste el plan a un socio de otro profe, o a alguien que no figura en tu lista (de baja, de otra sede), anotalo acá y te cuenta a vos.</span>
       <input class="buscador" list="socios-extra" data-extra-busca placeholder="Nombre del socio" aria-label="Socio de otro profe al que le hiciste el plan">
       <datalist id="socios-extra">${socios.map(x => `<option value="${esc(x.socio_nombre)}">${esc('Socio de ' + x.profe)}</option>`).join('')}</datalist>
+      <div data-extra-res class="sugerencias" role="listbox" aria-label="Socios que coinciden"></div>
       <button class="boton verde ancho" data-accion="plan-extra">Anotar que lo hice yo</button></div>`;
   }
 
   // Los demás socios de MOVE, que no vienen con la pantalla: se piden la primera vez que se toca el campo
+  function resultadosExtra(texto) {
+    const cont = app.querySelector('[data-extra-res]');
+    if (!cont) return;
+    const q = String(texto || '').trim().toLowerCase();
+    const base = sociosDeOtros((E.planes && E.planes.mio) || {}).concat(E.planExtraTodos || []);
+    if (q.length < 2) { cont.innerHTML = E.planExtraEstado === 'cargando' ? '<span class="turno">Cargando todos los socios…</span>' : ''; return; }
+    const vistos = {}, lista = [];
+    base.forEach(x => { if (!vistos[x.socio_id] && String(x.socio_nombre).toLowerCase().indexOf(q) >= 0) { vistos[x.socio_id] = true; lista.push(x); } });
+    const aviso = E.planExtraEstado === 'cargando' ? '<span class="turno">Cargando todos los socios… si no está, esperá unos segundos.</span>'
+      : E.planExtraEstado === 'error' ? '<span class="turno">No se pudo cargar la lista completa. <button class="chip" data-accion="extra-reintentar">Reintentar</button></span>' : '';
+    cont.innerHTML = lista.slice(0, 8).map(x => `<button class="chip" role="option" data-accion="extra-elegir" data-id="${esc(x.socio_id)}">${esc(x.socio_nombre)}${x.sede ? ' · ' + esc(SEDES[x.sede] || x.sede) : ''}</button>`).join('')
+      + (lista.length ? '' : '<span class="turno">No encontré a nadie con ese nombre. </span>') + aviso;
+  }
+
+  // Los demás socios de MOVE, que no vienen con la pantalla: se piden la primera vez que se toca el campo (con reintento y aviso si falla)
   async function traerTodosPlanExtra(campo) {
     if (E.planExtraTodos || E.planExtraTodosPidiendo) return;
     E.planExtraTodosPidiendo = true;
+    E.planExtraEstado = 'cargando';
     try {
-      E.planExtraTodos = (await cliente.llamar('profe_plan_extra_todos', {})).socios || [];
+      let ultimo = null;
+      for (let i = 0; i < 2 && !E.planExtraTodos; i++) {
+        try { E.planExtraTodos = (await cliente.llamar('profe_plan_extra_todos', {})).socios || []; } catch (e) { ultimo = e; }
+      }
+      E.planExtraEstado = E.planExtraTodos ? 'listo' : 'error';
       const lista = document.getElementById('socios-extra');
-      if (lista) lista.insertAdjacentHTML('beforeend', E.planExtraTodos.map(x => `<option value="${esc(x.socio_nombre)}"></option>`).join(''));
-    } catch (e) { /* si falla, quedan los de la lista de siempre */ } finally { E.planExtraTodosPidiendo = false; }
+      if (lista && E.planExtraTodos) lista.insertAdjacentHTML('beforeend', E.planExtraTodos.map(x => `<option value="${esc(x.socio_nombre)}"></option>`).join(''));
+    } finally { E.planExtraTodosPidiendo = false; const c = app.querySelector('[data-extra-busca]'); resultadosExtra(c && c.value); }
   }
 
   // ---------- Aviso de condición del socio (Emanuel, 24/11/2026, Avisos.js) ----------
@@ -1982,7 +2003,9 @@ function bloqueIdeas(D, cuantas) {
   const TIPO_AUS = { vacaciones: '🏖️ Vacaciones', licencia: '🩹 Licencia', otro: '📌 Ausencia' };
   const nombreCorto = n => String(n || '').split(' ')[0];
   const franjaTxt = c => (c.hora_desde ? 'de ' + c.hora_desde + ' a ' + c.hora_hasta : 'todo su horario');
-  const diasTxt = c => (c.desde === c.hasta ? 'el ' + ddmm(c.desde) : 'del ' + ddmm(c.desde) + ' al ' + ddmm(c.hasta));
+  const DIAS_COBRA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes'];
+  const soloDias = c => (c.dias && c.dias.length && c.dias.length < 5 ? ' · solo ' + c.dias.map(i => DIAS_COBRA[i]).join(', ') : '');
+  const diasTxt = c => (c.desde === c.hasta ? 'el ' + ddmm(c.desde) : 'del ' + ddmm(c.desde) + ' al ' + ddmm(c.hasta)) + soloDias(c);
 
   // Una fila "quién lo cubre": profe, días (vacío = toda la ausencia) y franja horaria (vacía = todo el horario)
   function filaCubre(A) {
@@ -1990,6 +2013,7 @@ function bloqueIdeas(D, cuantas) {
       <label>Quién lo cubre<select data-c="profe"><option value="">— elegir —</option>${A.profes.map(p => `<option value="${esc(p.dni)}">${esc(p.nombre)} · ${esc(SEDES[p.sede] || p.sede)}</option>`).join('')}</select></label>
       <label>Del<input type="date" data-c="desde"></label>
       <label>Al<input type="date" data-c="hasta"></label>
+      <span class="dias-chk" role="group" aria-label="Días de la semana en que cubre (sin tildar: todos)">${DIAS_LETRA.slice(0, 5).map((l, i) => `<label title="${DIAS_COBRA[i]}"><input type="checkbox" data-c="dia" value="${i}"><span>${l}</span></label>`).join('')}</span>
       <label>Desde las<input type="time" data-c="hora_desde"></label>
       <label>Hasta las<input type="time" data-c="hora_hasta"></label>
       <button type="button" class="chip" data-accion="cubre-quitar-fila" title="Quitar esta fila">✕</button></div>`;
@@ -2000,8 +2024,9 @@ function bloqueIdeas(D, cuantas) {
     const out = [];
     for (const f of caja.querySelectorAll('[data-cubre]')) {
       const v = k => f.querySelector('[data-c="' + k + '"]').value;
-      const c = { profe_dni: v('profe'), desde: v('desde'), hasta: v('hasta'), hora_desde: v('hora_desde'), hora_hasta: v('hora_hasta') };
-      if (!c.profe_dni) { if (c.desde || c.hasta || c.hora_desde || c.hora_hasta) { aviso('Elegí quién cubre en cada fila.', true); return null; } continue; }
+      const c = { profe_dni: v('profe'), desde: v('desde'), hasta: v('hasta'), hora_desde: v('hora_desde'), hora_hasta: v('hora_hasta'),
+        dias: Array.from(f.querySelectorAll('[data-c="dia"]:checked')).map(x => Number(x.value)) };
+      if (!c.profe_dni) { if (c.desde || c.hasta || c.hora_desde || c.hora_hasta || c.dias.length) { aviso('Elegí quién cubre en cada fila.', true); return null; } continue; }
       if (!c.hora_desde !== !c.hora_hasta || (c.hora_desde && c.hora_desde >= c.hora_hasta)) { aviso('La franja horaria necesita las dos horas, y "desde" antes que "hasta". Dejá las dos vacías si cubre todo el horario.', true); return null; }
       out.push(c);
     }
@@ -2010,7 +2035,8 @@ function bloqueIdeas(D, cuantas) {
 
   // Dos coberturas el mismo día y a la misma hora: se les paga a las dos, conviene revisarlo
   function sePisan(cubren) {
-    return cubren.some((x, i) => cubren.slice(i + 1).some(y => x.desde <= y.hasta && y.desde <= x.hasta && (!x.hora_desde || !y.hora_desde || (x.hora_desde < y.hora_hasta && y.hora_desde < x.hora_hasta))));
+    const sinChocar = (x, y) => (x.dias || []).length && (y.dias || []).length && !x.dias.some(d => y.dias.indexOf(d) >= 0);      // lunes/miércoles/viernes de uno y martes/jueves del otro no se pisan
+    return cubren.some((x, i) => cubren.slice(i + 1).some(y => !sinChocar(x, y) && x.desde <= y.hasta && y.desde <= x.hasta && (!x.hora_desde || !y.hora_desde || (x.hora_desde < y.hora_hasta && y.hora_desde < x.hora_hasta))));
   }
   const horasTxt = c => (c.horas ? ' · <b>' + String(c.horas).replace('.', ',') + ' h</b>' : ' · <span class="amarillo">0 h: cargale la franja horaria</span>');
 
@@ -2048,7 +2074,7 @@ function bloqueIdeas(D, cuantas) {
       ${sePisan(a.cubren) ? '<div class="amarillo">⚠️ Hay dos coberturas el mismo día y a la misma hora: se les paga a las dos. Si se repartieron el día, cargá la franja de cada una.</div>' : ''}
       ${edita && a.hasta >= hoy && !esRecepcion(a.profe_dni) ? `<details class="agregar-cubre"><summary>+ Agregar quién lo cubre</summary>${filaCubre(A)}<button type="button" class="boton claro" data-accion="cubre-agregar" data-id="${esc(a.id)}">Agregar</button></details>` : ''}</li>`;
     return `<section class="grupo"><h2>🏖️ Vacaciones y reemplazos</h2>
-      <p class="intro-grupo">Podés poner uno o varios profes para cubrir a uno, cada uno con sus días y su franja horaria. Las horas de cada reemplazo (la franja cargada o, si la dejás vacía, el horario de quien falta, de lunes a viernes) se le suman solas a su liquidación a medida que pasan los días. Al que cubre le avisa la app desde 5 días antes: cubre las clases y el horario, no hace los planes del ausente. Quien se va de vacaciones tiene que dejar todo listo y al día antes de irse: los planes que vencen mientras no está se le adelantan y se reparten antes de su salida (más planes por día), haya o no quien lo cubra. En una licencia podés marcar si se paga (las vacaciones se pagan siempre); lo marcado como no retribuida se descuenta solo. Esos días no se le agenda nada: lo que vence a la vuelta se reparte cuando vuelve. La comisión por renovaciones se le liquida igual al profe: son sus socios. Esos sábados tampoco se le asignan.</p>
+      <p class="intro-grupo">Podés poner uno o varios profes para cubrir a uno, cada uno con sus fechas, sus días de la semana (por ejemplo, uno lunes, miércoles y viernes y otro martes y jueves) y su franja horaria. Más abajo, en esta misma pantalla, están las coberturas de un día suelto y los cambios de turno. Las horas de cada reemplazo (la franja cargada o, si la dejás vacía, el horario de quien falta, de lunes a viernes) se le suman solas a su liquidación a medida que pasan los días. Al que cubre le avisa la app desde 5 días antes: cubre las clases y el horario, no hace los planes del ausente. Quien se va de vacaciones tiene que dejar todo listo y al día antes de irse: los planes que vencen mientras no está se le adelantan y se reparten antes de su salida (más planes por día), haya o no quien lo cubra. En una licencia podés marcar si se paga (las vacaciones se pagan siempre); lo marcado como no retribuida se descuenta solo. Esos días no se le agenda nada: lo que vence a la vuelta se reparte cuando vuelve. La comisión por renovaciones se le liquida igual al profe: son sus socios. Esos sábados tampoco se le asignan.</p>
       ${aus.length ? `<ul class="lista-aus">${aus.map(fila).join('')}</ul>` : '<p class="aclara">No hay vacaciones cargadas.</p>'}
       ${tablaVacacionesEquipo(A, sedes)}
       ${edita && (profes.length || recepcion.length) ? `<h3 class="sub-coord">Cargar vacaciones o licencia</h3><div class="form-aus">
@@ -2059,10 +2085,10 @@ function bloqueIdeas(D, cuantas) {
         <label>¿Se paga? <span class="opcional">(licencia u otro)</span><select data-aus="pago">${opcionesPago('')}</select></label>
         <label class="ancho">Nota<input type="text" data-aus="nota" placeholder="Opcional"></label>
         <div class="cubren-nuevos">${filaCubre(A)}</div>
-        <p class="aclara">Si dejás los días vacíos, cubre toda la ausencia; si dejás las horas vacías, cubre todo el horario.</p>
+        <p class="aclara">Si dejás las fechas vacías, cubre toda la ausencia; si no tildás ningún día de la semana, cubre todos; si dejás las horas vacías, cubre todo el horario. Para repartirse la semana, agregá un profe por fila con sus días tildados.</p>
         <div class="fila-accion"><button type="button" class="boton claro" data-accion="cubre-otro">+ Otro profe</button><button class="boton verde" data-accion="aus-guardar">Guardar</button></div></div>
         <template id="tpl-cubre">${filaCubre(A)}</template>` : ''}
-    </section>`;
+    </section>${E.cob ? bloqueCoberturas() : ''}`;
   }
 
   function avisoAusencia(M) {
@@ -2078,7 +2104,7 @@ function bloqueIdeas(D, cuantas) {
   function avisoCubrir(M) {
     const hoy = E.planes.hoy;
     return (M.avisos_cubrir || []).map(c => `<div class="aviso-sabado" role="status"><span class="aviso-sabado-ico">🔁</span><div><b>${c.desde <= hoy ? 'Hoy cubrís a ' + esc(c.profe) : 'Recordá: tenés que cubrir a ' + esc(c.profe)}</b>
-      <span>${c.desde === c.hasta ? 'El ' + esc(diaCompleto(c.desde)) : 'Del ' + esc(diaCompleto(c.desde)) + ' al ' + esc(diaCompleto(c.hasta))}, ${c.hora_desde ? 'de ' + esc(c.hora_desde) + ' a ' + esc(c.hora_hasta) : 'en todo su horario'} · ${esc(SEDES[c.sede] || c.sede)}.</span></div></div>`).join('');
+      <span>${c.desde === c.hasta ? 'El ' + esc(diaCompleto(c.desde)) : 'Del ' + esc(diaCompleto(c.desde)) + ' al ' + esc(diaCompleto(c.hasta))}${esc(soloDias(c))}, ${c.hora_desde ? 'de ' + esc(c.hora_desde) + ' a ' + esc(c.hora_hasta) : 'en todo su horario'} · ${esc(SEDES[c.sede] || c.sede)}.</span></div></div>`).join('');
   }
 
   const diaCompleto = f => { const d = new Date(f + 'T12:00:00Z'); return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getUTCDay()] + ' ' + d.getUTCDate() + ' de ' + MESES[d.getUTCMonth()]; };
@@ -3713,7 +3739,6 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       ${S.personas.some(p => p.en_vivo && p.en_vivo.color === 'rojo') ? `<div class="alerta-roja">🔴 Para mirar: ${S.personas.filter(p => p.en_vivo && p.en_vivo.color === 'rojo').map(p => esc(p.nombre.split(' ')[0])).join(', ')}</div>` : ''}
       ${bloqueBeneficios(S)}
       ${personas}
-      ${bloqueCoberturas()}
       ${bloqueVentasLargasSede(S)}
       ${bloqueVentas(S)}
       ${bloqueStock(S)}
@@ -4274,7 +4299,6 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         E.persona = await cliente.llamar('tareas_de', { dni: E.personaDni });
       } else if (E.vista === 'sede') {
         E.sede = await cliente.llamar('sede', tiene('admin') ? { sede: E.sedeElegida } : {});
-        cliente.llamar('coberturas_ver', {}).then(c => { E.cob = c; if (E.vista === 'sede' && !E.personaDni) render(); }).catch(() => {});
       } else if (E.vista === 'mes') {
         E.rend = await cliente.llamar('rendimiento', Object.assign(E.rendMes ? { mes: E.rendMes } : {}, tiene('admin') ? { sede: cliente.sesion().sede } : {}));
         recordar(claveRend('mes'), E.rend);
@@ -4309,6 +4333,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         const vistaPlanes = E.vista;
         E.planes = await cliente.llamar('profe_tareas', ['profes', 'phor', 'psab', 'paus', 'pliq'].indexOf(vistaPlanes) >= 0 && (tiene('admin') || E.veTodas) ? { sede: E.sedeElegida } : {});
         E.veTodas = !!(E.planes && E.planes.ve_todas);
+        if (vistaPlanes === 'paus') cliente.llamar('coberturas_ver', {}).then(c => { E.cob = c; if (E.vista === 'paus') render(); }).catch(() => {});      // las coberturas de un día suelto, ahora junto a las vacaciones (22/12/2026)
         recordar(clavePlanes(vistaPlanes), E.planes);
         if (E.vista === 'planes') programarConsejos();
       } else if (E.vista === 'ppl') {
@@ -4978,6 +5003,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
 
   app.addEventListener('input', ev => {
     const t = ev.target;
+    if (t.matches && t.matches('[data-extra-busca]')) { E.extraElegido = null; resultadosExtra(t.value); }
     if (t.matches && t.matches('[data-esp-busca]')) { ESP.alEscribir(t); return; }
     if (t.matches && t.matches('[data-tal-busca]')) { if (TAL) TAL.alEscribir(t); return; }
     if (t.matches && t.matches('[data-pl-buscar]')) {
@@ -5636,11 +5662,18 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       if (el.dataset.r === 'no') dialogoAvisoDueno(av);
       else { el.disabled = true; try { await enviarAvisoDueno(av, 'si', ''); } catch (e) { el.disabled = false; falla(e); } }
     }
+    else if (a === 'extra-elegir') {
+      const todos = sociosDeOtros((E.planes && E.planes.mio) || {}).concat(E.planExtraTodos || []);
+      const x = todos.find(y => String(y.socio_id) === el.dataset.id);
+      const campo = app.querySelector('[data-extra-busca]');
+      if (x && campo) { campo.value = x.socio_nombre; E.extraElegido = x; const c = app.querySelector('[data-extra-res]'); if (c) c.innerHTML = ''; }
+    }
+    else if (a === 'extra-reintentar') { E.planExtraTodos = null; traerTodosPlanExtra(); }
     else if (a === 'plan-extra') {
       const campo = app.querySelector('[data-extra-busca]');
       const socios = sociosDeOtros((E.planes && E.planes.mio) || {}).concat(E.planExtraTodos || []);
       const nombre = (campo && campo.value || '').trim().toLowerCase();
-      const s = socios.find(x => x.socio_nombre.toLowerCase() === nombre) || (nombre.length > 2 && socios.filter(x => x.socio_nombre.toLowerCase().indexOf(nombre) >= 0).length === 1 ? socios.find(x => x.socio_nombre.toLowerCase().indexOf(nombre) >= 0) : null);
+      const s = (E.extraElegido && E.extraElegido.socio_nombre.toLowerCase() === nombre ? E.extraElegido : null) || socios.find(x => x.socio_nombre.toLowerCase() === nombre) || (nombre.length > 2 && socios.filter(x => x.socio_nombre.toLowerCase().indexOf(nombre) >= 0).length === 1 ? socios.find(x => x.socio_nombre.toLowerCase().indexOf(nombre) >= 0) : null);
       if (!s) { aviso('Elegí el socio de la lista: escribí su nombre y tocá la sugerencia.', true); return; }
       el.disabled = true;
       try {
