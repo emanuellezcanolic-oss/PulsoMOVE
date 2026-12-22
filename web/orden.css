@@ -159,3 +159,34 @@ section .boton.rojo { color: #141413; }
 #pl-cuerpo { scroll-margin-top: 124px; }
 .staff { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; border: 1px solid #8a9a5b; color: #b9c98a; font-size: 11px; font-weight: 700; letter-spacing: .06em; }
 .pl-hasta { display: block; }
+
+/* Calendario de vacaciones (22/12/2026) */
+.cal-caja { margin: 12px 0 18px; }
+.cal-barra { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 8px; }
+.cal-barra h3 { margin: 0; min-width: 190px; text-align: center; text-transform: capitalize; }
+.cal-scroll { overflow-x: auto; }
+.cal-grilla { display: grid; grid-template-columns: repeat(7, minmax(96px, 1fr)); gap: 4px; }
+.cal-cab { font-size: .75rem; font-weight: 700; color: var(--gris); text-align: center; text-transform: uppercase; }
+.cal-dia { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 3px; min-height: 78px; padding: 5px; border-radius: 10px; border: 1px solid var(--linea); background: var(--hoja); color: var(--tinta); font: inherit; text-align: left; cursor: pointer; white-space: normal; min-width: 0; text-transform: none; letter-spacing: 0; }
+.cal-dia.finde { background: transparent; }
+.cal-dia.pasado { opacity: .5; }
+.cal-dia.es-hoy .cal-n { color: var(--verde-texto); font-weight: 800; }
+.cal-dia.pisa { border-color: var(--naranja); }
+.cal-dia.elegido { outline: 2px solid var(--verde-texto); outline-offset: -1px; }
+.cal-n { font-size: .8rem; }
+.cal-aus { display: block; padding: 2px 5px; border-radius: 6px; border-left: 3px solid var(--gris); background: var(--suave); font-size: .74rem; line-height: 1.25; }
+.cal-aus small { display: block; font-size: .7rem; }
+.cal-aus.ok { border-left-color: var(--verde); background: var(--verde-claro); }
+.cal-aus.parte { border-left-color: var(--naranja); background: var(--naranja-claro); }
+.cal-aus.sin { border-left-color: var(--rojo); background: var(--rojo-claro); }
+.cal-punto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 5px 0 10px; background: var(--gris); }
+.cal-punto.ok { background: var(--verde); }
+.cal-punto.parte { background: var(--naranja); }
+.cal-punto.sin { background: var(--rojo); }
+.cal-ref { margin: 6px 0; }
+.cal-detalle { border: 1px solid var(--linea); background: var(--hoja); border-radius: 12px; padding: 10px 14px; margin: 6px 0 10px; }
+.cal-detalle > b:first-child { display: inline-block; }
+.cal-detalle > b:first-child::first-letter { text-transform: uppercase; }
+.cal-detalle > div { margin-top: 8px; }
+.cal-detalle .cal-punto { margin-left: 0; }
+.cal-dia .cal-aus, .cal-dia .cal-aus small, .cal-dia .cal-aus b { white-space: normal; overflow-wrap: anywhere; }

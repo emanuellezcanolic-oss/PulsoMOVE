@@ -2059,6 +2059,75 @@ function bloqueIdeas(D, cuantas) {
     return `<h3 class="sub-coord">Días pedidos en ${esc(lista[0].anio)} (se reinicia en enero)</h3><div class="envoltura-tabla"><table class="tabla compacta"><thead><tr><th>Persona</th><th>Sede</th><th>Vacaciones (hábiles)</th><th>Corridos</th><th>Ya tomados</th><th>Por venir</th><th>Licencia paga</th><th>Sin goce</th><th>Sin definir</th></tr></thead><tbody>${lista.map(x => `<tr><td>${esc(x.nombre)}</td><td>${esc(SEDES[x.sede] || x.sede)}</td><td class="num"><b>${x.habiles}</b></td><td class="num">${x.corridos}</td><td class="num">${x.habiles_tomados}</td><td class="num">${x.habiles_por_venir}</td><td class="num">${x.otras_pagas || '·'}</td><td class="num">${x.sin_goce || '·'}</td><td class="num">${x.sin_definir || '·'}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
+  // ---------- Calendario de vacaciones (Emanuel, 22/12/2026): quién falta cada día, quién lo cubre, qué queda sin cubrir y qué se pisa ----------
+  const aMin = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  const aHora = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const horaCorta = h => h.replace(/^0/, '').replace(':00', '');
+  const diaSemana = f => (new Date(f + 'T12:00:00Z').getUTCDay() + 6) % 7;   // lunes = 0
+  const diasDeFranja = h => { const d = String(h.dias); if (d.indexOf('-') < 0) return d.split(',').map(Number); const [a, b] = d.split('-').map(Number); return Array.from({ length: b - a + 1 }, (x, i) => a + i); };
+
+  // Un ausente en un día: quién lo cubre y qué parte de su horario queda libre. huecos: [[desde, hasta]] en minutos; null = no hay horario cargado
+  function diaDeAusente(A, a, f, esRec) {
+    const i = diaSemana(f), suyos = A.horarios.filter(h => mismoN(h.profe, a.profe) && diasDeFranja(h).indexOf(i) >= 0);
+    if (esRec) {
+      const cob = E.cob && E.cob.mes === f.slice(0, 7) ? E.cob.coberturas.filter(c => c.fecha === f && c.titular_dni === a.profe_dni) : null;
+      return { cubren: (cob || []).map(c => ({ profe: c.cubre, texto: String(c.horas).replace('.', ',') + ' h' })), sinCubrir: !!cob && !cob.length && i < 5, huecos: null, noSabe: !cob };
+    }
+    const cubren = a.cubren.filter(c => c.desde <= f && f <= c.hasta && (!(c.dias || []).length || c.dias.indexOf(i) >= 0))
+      .map(c => ({ profe: c.profe, hd: c.hora_desde, hh: c.hora_hasta, texto: c.hora_desde ? horaCorta(c.hora_desde) + '–' + horaCorta(c.hora_hasta) : 'todo el horario' }));
+    const trabaja = suyos.length > 0 || (i < 5 && !A.horarios.some(h => mismoN(h.profe, a.profe)));
+    if (!trabaja) return { cubren: [], sinCubrir: false, huecos: null, libre: true };
+    if (!cubren.length) return { cubren: cubren, sinCubrir: true, huecos: null };
+    if (!suyos.length || cubren.some(c => !c.hd)) return { cubren: cubren, sinCubrir: false, huecos: null };
+    const tapado = cubren.map(c => [aMin(c.hd), aMin(c.hh)]).sort((x, y) => x[0] - y[0]), huecos = [];
+    suyos.map(h => [aMin(h.desde), aMin(h.hasta)]).sort((x, y) => x[0] - y[0]).forEach(([d, h]) => {
+      let p = d;
+      tapado.forEach(([td, th]) => { if (th > p && td < h) { if (td > p) huecos.push([p, td]); p = Math.max(p, th); } });
+      if (p < h) huecos.push([p, h]);
+    });
+    return { cubren: cubren, sinCubrir: false, huecos: huecos.length ? huecos : null };
+  }
+  const huecosTxt = hs => hs.map(([d, h]) => horaCorta(aHora(d)) + '–' + horaCorta(aHora(h))).join(' y ');
+
+  function calendarioAusencias(A, aus, sedes) {
+    const hoy = E.planes.hoy, mes = E.calAus || hoy.slice(0, 7);
+    const [anio, m] = mes.split('-').map(Number);
+    const total = new Date(Date.UTC(anio, m, 0)).getUTCDate();
+    const fechas = Array.from({ length: total }, (x, i) => mes + '-' + String(i + 1).padStart(2, '0'));
+    const gente = A.profes.concat(A.recepcion || []);
+    const sedeDe = dni => (gente.find(p => p.dni === dni) || {}).sede || '';
+    const esRec = dni => (A.recepcion || []).some(x => x.dni === dni);
+    const delDia = f => {
+      const feriado = (A.feriados || []).find(x => x.fecha === f && x.se_trabaja === 'no');
+      const faltan = aus.filter(a => a.desde <= f && f <= a.hasta).map(a => Object.assign({ a: a, sede: sedeDe(a.profe_dni), rec: esRec(a.profe_dni) }, feriado ? { cubren: [], sinCubrir: false, huecos: null } : diaDeAusente(A, a, f, esRec(a.profe_dni))));
+      // se pisan: dos o más de la misma sede y del mismo equipo afuera el mismo día, o alguien que cubre estando ausente
+      const juntos = sedes.map(s => ({ sede: s, n: faltan.filter(x => x.sede === s && !x.libre && !x.rec).length })).filter(x => x.n > 1);
+      const fuera = [];
+      faltan.forEach(x => x.cubren.forEach(c => { if (faltan.some(y => mismoN(y.a.profe, c.profe))) fuera.push(c.profe + ' figura cubriendo a ' + x.a.profe + ', pero también está ausente'); }));
+      return { f: f, feriado: feriado, faltan: faltan, juntos: juntos, fuera: fuera };
+    };
+    const dias = fechas.map(delDia);
+    const sinCubrir = x => x.faltan.some(y => y.sinCubrir || y.huecos);
+    const elegido = E.calDia && E.calDia.slice(0, 7) === mes ? E.calDia : (mes === hoy.slice(0, 7) ? hoy : (dias.find(x => x.faltan.length) || dias[0]).f);
+    const celda = x => {
+      const clase = ['cal-dia', x.f === hoy ? 'es-hoy' : '', x.f === elegido ? 'elegido' : '', diaSemana(x.f) > 4 || x.feriado ? 'finde' : '', x.f < hoy ? 'pasado' : '', x.juntos.length || x.fuera.length ? 'pisa' : ''].filter(Boolean).join(' ');
+      return `<button type="button" class="${clase}" data-accion="cal-dia" data-f="${x.f}" aria-pressed="${x.f === elegido}" aria-label="${esc(diaCompleto(x.f))}: ${x.faltan.length ? x.faltan.length + ' ausentes' : 'nadie ausente'}">
+        <span class="cal-n">${Number(x.f.slice(8))}${x.juntos.length || x.fuera.length ? ' ⚠️' : ''}${x.feriado ? ' <small>feriado</small>' : ''}</span>
+        ${x.faltan.map(y => `<span class="cal-aus ${y.sinCubrir ? 'sin' : y.huecos ? 'parte' : y.cubren.length ? 'ok' : ''}"><b>${esc(nombreCorto(y.a.profe))}</b>${y.cubren.length ? '<small>→ ' + y.cubren.map(c => esc(nombreCorto(c.profe))).join(', ') + (y.huecos ? ' (falta ' + huecosTxt(y.huecos) + ')' : '') + '</small>' : y.sinCubrir ? '<small>sin cubrir</small>' : ''}</span>`).join('')}</button>`;
+    };
+    const d = dias.find(x => x.f === elegido);
+    const detalle = `<div class="cal-detalle"><b>${esc(diaCompleto(d.f))}</b>${d.feriado ? ' · feriado, cerrado' : ''}
+      ${d.faltan.length ? d.faltan.map(y => `<div><span class="cal-punto ${y.sinCubrir ? 'sin' : y.huecos ? 'parte' : y.cubren.length ? 'ok' : ''}"></span><b>${esc(y.a.profe)}</b> · ${esc(SEDES[y.sede] || y.sede)} · ${esc(TIPO_AUS[y.a.tipo] || y.a.tipo)} hasta el ${esc(ddmm(y.a.hasta))}<br>
+        ${y.cubren.length ? 'Cubre: ' + y.cubren.map(c => esc(c.profe) + ' (' + esc(c.texto) + ')').join(', ') : y.sinCubrir ? '<span class="amarillo">Sin reemplazo</span>' : y.libre ? '<span class="aclara">Ese día no tiene horario</span>' : y.noSabe ? '<span class="aclara">Quién la cubre: ver Coberturas, más abajo</span>' : '<span class="aclara">Cerrado</span>'}${y.huecos ? ` · <span class="amarillo">queda sin cubrir de ${huecosTxt(y.huecos)}</span>` : ''}</div>`).join('') : '<p class="aclara">Nadie ausente.</p>'}
+      ${d.juntos.map(j => `<div class="amarillo">⚠️ Se pisan: ${j.n} ausentes a la vez en ${esc(SEDES[j.sede])}.</div>`).join('')}${d.fuera.map(t => `<div class="amarillo">⚠️ ${esc(t)}.</div>`).join('')}</div>`;
+    const resumen = (lista, texto) => (lista.length ? `<div class="amarillo">${texto}: ${lista.map(x => `<button type="button" class="enlace chico" data-accion="cal-dia" data-f="${x.f}">${esc(ddmm(x.f))}</button>`).join(' ')}</div>` : '');
+    return `<div class="cal-caja"><div class="cal-barra"><button type="button" class="chip" data-accion="cal-mes" data-d="-1" aria-label="Mes anterior">‹</button><h3>${esc(MESES[m - 1])} ${anio}</h3><button type="button" class="chip" data-accion="cal-mes" data-d="1" aria-label="Mes siguiente">›</button></div>
+      <div class="cal-scroll"><div class="cal-grilla">${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(x => `<span class="cal-cab">${x}</span>`).join('')}${'<span></span>'.repeat(diaSemana(fechas[0]))}${dias.map(celda).join('')}</div></div>
+      <p class="aclara cal-ref"><span class="cal-punto ok"></span>cubierto <span class="cal-punto parte"></span>cubierto en parte <span class="cal-punto sin"></span>sin cubrir · ⚠️ se pisan</p>
+      ${detalle}
+      ${resumen(dias.filter(x => x.f >= hoy && sinCubrir(x)), 'Días con horas sin cubrir')}${resumen(dias.filter(x => x.f >= hoy && (x.juntos.length || x.fuera.length)), '⚠️ Días que se pisan')}</div>`;
+  }
+
   function bloqueAusencias(A, sedes) {
     const hoy = E.planes.hoy;
     const profes = A.profes.filter(p => sedes.indexOf(p.sede) >= 0);
@@ -2076,6 +2145,7 @@ function bloqueIdeas(D, cuantas) {
       ${edita && a.hasta >= hoy && !esRecepcion(a.profe_dni) ? `<details class="agregar-cubre"><summary>+ Agregar quién lo cubre</summary>${filaCubre(A)}<button type="button" class="boton claro" data-accion="cubre-agregar" data-id="${esc(a.id)}">Agregar</button></details>` : ''}</li>`;
     return `<section class="grupo"><h2>🏖️ Vacaciones y reemplazos</h2>
       <p class="intro-grupo">Podés poner uno o varios profes para cubrir a uno, cada uno con sus fechas, sus días de la semana (por ejemplo, uno lunes, miércoles y viernes y otro martes y jueves) y su franja horaria. Más abajo, en esta misma pantalla, están las coberturas de un día suelto y los cambios de turno. Las horas de cada reemplazo (la franja cargada o, si la dejás vacía, el horario de quien falta, de lunes a viernes) se le suman solas a su liquidación a medida que pasan los días. Al que cubre le avisa la app desde 5 días antes: cubre las clases y el horario, no hace los planes del ausente. Quien se va de vacaciones tiene que dejar todo listo y al día antes de irse: los planes que vencen mientras no está se le adelantan y se reparten antes de su salida (más planes por día), haya o no quien lo cubra. En una licencia podés marcar si se paga (las vacaciones se pagan siempre); lo marcado como no retribuida se descuenta solo. Esos días no se le agenda nada: lo que vence a la vuelta se reparte cuando vuelve. La comisión por renovaciones se le liquida igual al profe: son sus socios. Esos sábados tampoco se le asignan.</p>
+      ${calendarioAusencias(A, aus, sedes)}
       ${aus.length ? `<ul class="lista-aus">${aus.map(fila).join('')}</ul>` : '<p class="aclara">No hay vacaciones cargadas.</p>'}
       ${tablaVacacionesEquipo(A, sedes)}
       ${edita && (profes.length || recepcion.length) ? `<h3 class="sub-coord">Cargar vacaciones o licencia</h3><div class="form-aus">
@@ -5511,6 +5581,13 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     }
     else if (a === 'tmes-nota') { await marcarTareaMes(el.dataset.id, null); }
     else if (a === 'ag-sede') { E.agSede = el.dataset.s; render(); }
+    else if (a === 'cal-dia') { E.calDia = el.dataset.f; E.calAus = el.dataset.f.slice(0, 7); render(); }
+    else if (a === 'cal-mes') {
+      const d = new Date((E.calAus || E.planes.hoy.slice(0, 7)) + '-15T12:00:00Z');
+      d.setUTCMonth(d.getUTCMonth() + Number(el.dataset.d));
+      E.calAus = d.toISOString().slice(0, 7); E.calDia = '';
+      render();
+    }
     else if (a === 'cubre-otro') { el.closest('.form-aus').querySelector('.cubren-nuevos').insertAdjacentHTML('beforeend', app.querySelector('#tpl-cubre').innerHTML); }
     else if (a === 'cubre-quitar-fila') { const f = el.closest('[data-cubre]'); if (f.parentElement.querySelectorAll('[data-cubre]').length > 1) f.remove(); else f.querySelectorAll('[data-c]').forEach(x => { x.value = ''; }); }
     else if (a === 'aus-guardar') {
