@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const L = require('./cargar').cargar();
-const { repoFalso, depsFalsas, usuario } = require('./repo_falso');
+const { repoFalso, depsFalsas, usuario, PROPS } = require('./repo_falso');
 
 const EMA = usuario({ dni: '20777888', nombre: 'Emanuel', roles: 'admin', sede: 'bolson' });
 const LUCIA = usuario({ dni: '20555666', nombre: 'Lucía', roles: 'coordinador', sede: 'bolson' });
@@ -357,4 +357,24 @@ test('guardar y quitar la clave esperan turno; mirar y probar no', () => {
   const lectura = L.accionesDeLectura();
   for (const a of ['entr_clave_estado', 'entr_clave_probar']) assert.ok(lectura.includes(a), a);
   for (const a of ['entr_clave_guardar', 'entr_clave_borrar']) assert.ok(!lectura.includes(a), a);
+});
+
+test('plan enviado por WhatsApp: se marca, se desmarca y la PC ve los planes de socios de MOVE sin el texto', () => {
+  const d = entorno();
+  const id = guardar(d, BELEN, ficha).data.atleta.id;
+  const plan = pedir(d, BELEN, { accion: 'entr_plan_guardar', atleta_id: id, plan: { txt: PLAN, dep: 'Caminata', obj: 'pasos', nivel: 'Intermedio' } }).data.plan;
+  assert.equal(plan.enviado, '');
+  assert.equal(pedir(d, ANA, { accion: 'entr_plan_enviado', id: plan.id }).error, 'prohibido');   // recepción no
+  // sin socio de MOVE vinculado no hay nada para la PC; con la clave equivocada, tampoco
+  assert.equal(L.manejar({ accion: 'entr_planes_pc', clave: 'mal' }, d).error, 'clave');
+  assert.deepEqual(L.manejar({ accion: 'entr_planes_pc', clave: PROPS.CLAVE_CARGA }, d).data.planes, []);
+  d.repo.hojas.entr_atletas[0].move_id = '77';
+  let pc = L.manejar({ accion: 'entr_planes_pc', clave: PROPS.CLAVE_CARGA }, d).data.planes;
+  assert.deepEqual([pc.length, pc[0].socio_id, pc[0].enviado, pc[0].txt], [1, '77', '', undefined]);
+  const r = pedir(d, LEO, { accion: 'entr_plan_enviado', id: plan.id });
+  assert.equal(r.ok, true);
+  assert.equal(r.data.plan.enviado_por, 'Leo');
+  pc = L.manejar({ accion: 'entr_planes_pc', clave: PROPS.CLAVE_CARGA }, d).data.planes;
+  assert.notEqual(pc[0].enviado, '');
+  assert.equal(pedir(d, LEO, { accion: 'entr_plan_enviado', id: plan.id, quitar: true }).data.plan.enviado, '');
 });

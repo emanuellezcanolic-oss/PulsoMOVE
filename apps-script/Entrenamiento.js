@@ -59,7 +59,8 @@ function entrAtletaVista(f) {
 function entrPlanVista(f) {
   return { id: f.id, atleta_id: f.atleta_id, fecha: f.fecha, dep: f.dep, obj: f.obj, nivel: f.nivel, txt: f.txt, por: f.por_nombre, ts: f.ts, plantilla: f.plantilla || '', plantilla_por: f.plantilla_por || '',
     // si el plan salió de la biblioteca: con qué variables se armó (el algoritmo es siempre el mismo, así se recalcula el original para saber cuánto se editó)
-    bib: /^bib:\{/.test(f.origen || '') ? f.origen.slice(4) : '' };
+    bib: /^bib:\{/.test(f.origen || '') ? f.origen.slice(4) : '',
+    enviado: f.enviado_ts || '', enviado_por: f.enviado_nombre || '' };
 }
 
 // Los tests son {type, result, date, notes}. Se limpia lo que no corresponde y se acota el tamaño.
@@ -215,6 +216,31 @@ function entrPlanGuardar(req, deps) {
   deps.repo.agregar('entr_planes', fila);
   entrActualizarResumen(atletaId, deps);
   return { plan: entrPlanVista(fila) };
+}
+
+// «Ya se lo mandé por WhatsApp» (Emanuel, 22/12/2026): en MOVE no se puede cargar el PDF, así que el plan sale por WhatsApp y queda marcado quién se lo mandó.
+// quitar: desmarca. Hasta que se marca, la auditoría le pide al profe que lo mande.
+function entrPlanEnviado(req, deps) {
+  const { usuario } = entrSesion(req, deps);
+  const todos = deps.repo.leer('entr_planes');
+  const i = todos.findIndex(x => x.id === texto(req.id) && x.borrado !== '1');
+  if (i < 0) falla('no_existe');
+  const fila = Object.assign({}, todos[i], req.quitar ? { enviado_ts: '', enviado_dni: '', enviado_nombre: '' }
+    : { enviado_ts: new Date(deps.ahora()).toISOString(), enviado_dni: usuario.dni, enviado_nombre: usuario.nombre });
+  deps.repo.actualizar('entr_planes', i, fila);
+  return { plan: entrPlanVista(fila) };
+}
+
+// Para la PC (auditoría): los planes hechos en Entrenamiento de socios de MOVE, sin el texto. Cuentan como un día extra del socio.
+const ENTR_PC_DIAS = 120;
+function entrPlanesPc(req, deps) {
+  exigirClave(req, deps);
+  const desde = new Date(deps.ahora() - ENTR_PC_DIAS * 86400000).toISOString().slice(0, 10);
+  const moves = {};
+  deps.repo.leer('entr_atletas').forEach(a => { if (a.borrado !== '1' && a.move_id) moves[a.id] = a.move_id; });
+  const planes = deps.repo.leer('entr_planes').filter(p => p.borrado !== '1' && moves[p.atleta_id] && String(p.fecha) >= desde)
+    .map(p => ({ socio_id: String(moves[p.atleta_id]), plan_id: p.id, fecha: p.fecha, dep: p.dep, enviado: p.enviado_ts || '' }));
+  return { planes: planes };
 }
 
 function entrPlanBorrar(req, deps) {

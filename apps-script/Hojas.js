@@ -42,7 +42,7 @@ const COLUMNAS = {
   // Todo es texto como viene de MOVE: se ordena al traerlo a Entrenamiento. `datos` guarda cualquier otro dato útil como JSON.
   socios_move: ['socio_id', 'sede', 'nombre', 'fnac', 'sexo', 'peso', 'altura', 'objetivo', 'nivel', 'lesiones', 'email', 'datos', 'actualizado'],
   // plantilla: nombre con el que un plan se comparte con el equipo para reutilizarlo con otros socios sin gastar IA ('' = no es plantilla). origen: de qué plantilla salió.
-  entr_planes: ['id', 'atleta_id', 'fecha', 'dep', 'obj', 'nivel', 'txt', 'por_dni', 'por_nombre', 'ts', 'borrado', 'plantilla', 'plantilla_por', 'origen'],
+  entr_planes: ['id', 'atleta_id', 'fecha', 'dep', 'obj', 'nivel', 'txt', 'por_dni', 'por_nombre', 'ts', 'borrado', 'plantilla', 'plantilla_por', 'origen', 'enviado_ts', 'enviado_dni', 'enviado_nombre'],   // enviado_*: quién le mandó el plan al socio por WhatsApp
   cierres: ['fecha', 'ts', 'dni', 'nombre', 'sede', 'animo', 'respuestas', 'comentario', 'hechas', 'pendientes', 'mensajes', 'consultas', 'sala', 'profes', 'lo_mejor', 'equipo', 'socios', 'pregunta'],
   // PulsoMOVE Profes: planes a renovar por profe. No confundir con `profes`, que es la llegada por QR
   profe_tareas: ['id', 'fecha', 'sede', 'profe', 'profe_dni', 'socio_id', 'socio_nombre', 'tipo', 'accion', 'vence', 'alta', 'estado', 'hecha_en', 'hecha_dni', 'nota', 'cargada', 'cerrada_en', 'vino_vencido', 'vino_plan', 'creado', 'vuelve'],

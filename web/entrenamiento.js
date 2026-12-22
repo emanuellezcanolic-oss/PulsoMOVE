@@ -591,9 +591,17 @@ p{margin:4px 0}
         ${f.mas ? (ia ? ajustesIA(f, a) : ajustesBib(f, a)) : ''}</div>`;
     }
 
+    // «Ya se lo mandé por WhatsApp»: en MOVE no se puede cargar el PDF, así que queda marcado quién lo mandó (22/12/2026)
+    const planMarcable = id => [S.plan, S.gen && S.gen.guardado].find(x => x && x.id === id) || null;
+    function enviadoBoton(idPlan) {
+      const p = planMarcable(idPlan);
+      if (p && p.enviado) return `<span class="chip" title="Enviado por WhatsApp">✅ Enviado por WhatsApp el ${esc(String(p.enviado).slice(8, 10) + '/' + String(p.enviado).slice(5, 7))}${p.enviado_por ? ' · ' + esc(p.enviado_por) : ''}</span><button class="chip" data-accion="ent-enviado-quitar">Desmarcar</button>`;
+      return '<button class="boton claro" data-accion="ent-enviado">✅ Ya se lo mandé por WhatsApp</button>';
+    }
+
     // idPlan: el plan guardado que se está mirando. compartir: se puede guardar como plantilla (cualquiera del equipo). editar: se puede corregir o borrar (quien lo hizo o coordinación).
     function acciones(idPlan, compartir, editar, desdeGen) {
-      return `<div class="ent-barra"><button class="boton claro" data-accion="ent-imprimir">🖨️ Imprimir / PDF</button><button class="boton claro" data-accion="ent-copiar">📋 Copiar texto</button><button class="boton claro" data-accion="ent-wa">💬 WhatsApp</button>${idPlan && compartir ? '<button class="boton claro" data-accion="ent-plantilla-marcar">⭐ Guardar como plantilla</button>' : ''}${desdeGen ? '<button class="boton claro" data-accion="ent-editar-gen">✏️ Editar plan</button>' : ''}${idPlan && editar ? '<button class="boton claro" data-accion="ent-editar-plan">✏️ Editar plan</button><button class="chip" data-accion="ent-editar-texto" title="Para quien prefiera ver el plan como líneas de texto">Editar como texto</button><button class="boton claro" data-accion="ent-borrar-plan">Borrar plan</button>' : ''}</div>`;
+      return `<div class="ent-barra"><button class="boton claro" data-accion="ent-imprimir">🖨️ Imprimir / PDF</button><button class="boton claro" data-accion="ent-copiar">📋 Copiar texto</button><button class="boton claro" data-accion="ent-wa">💬 WhatsApp</button>${idPlan ? enviadoBoton(idPlan) : ''}${idPlan && compartir ? '<button class="boton claro" data-accion="ent-plantilla-marcar">⭐ Guardar como plantilla</button>' : ''}${desdeGen ? '<button class="boton claro" data-accion="ent-editar-gen">✏️ Editar plan</button>' : ''}${idPlan && editar ? '<button class="boton claro" data-accion="ent-editar-plan">✏️ Editar plan</button><button class="chip" data-accion="ent-editar-texto" title="Para quien prefiera ver el plan como líneas de texto">Editar como texto</button><button class="boton claro" data-accion="ent-borrar-plan">Borrar plan</button>' : ''}</div>`;
     }
 
     // ---------- Editar el plan en pantalla ----------
@@ -1207,6 +1215,14 @@ p{margin:4px 0}
         }
         else if (a === 'ent-imprimir') imprimir();
         else if (a === 'ent-copiar') await copiar(textoVisible(), 'Plan copiado.');
+        else if (a === 'ent-enviado' || a === 'ent-enviado-quitar') {
+          const cur = S.v === 'plan' ? S.plan : (S.gen && S.gen.guardado);
+          if (!cur) return;
+          const r = await cliente.llamar('entr_plan_enviado', { id: cur.id, quitar: a === 'ent-enviado-quitar' });
+          if (S.v === 'plan') S.plan = r.plan; else S.gen.guardado = r.plan;
+          S.planes[r.plan.atleta_id] = (S.planes[r.plan.atleta_id] || []).map(x => (x.id === r.plan.id ? r.plan : x));
+          c.recargar(); c.aviso(a === 'ent-enviado' ? '✅ Anotado: el plan se mandó por WhatsApp.' : 'Desmarcado.');
+        }
         else if (a === 'ent-wa') {
           const t = textoVisible().replace(/^(SEMANA \d+.*)$/gm, '*$1*').replace(/^(Día [A-G])\b/gm, '*$1*').trim();
           await copiar(t, 'Texto copiado, listo para pegar en WhatsApp.');
