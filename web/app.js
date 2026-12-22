@@ -2011,7 +2011,7 @@ function bloqueIdeas(D, cuantas) {
   // Una fila "quién lo cubre": profe, días (vacío = toda la ausencia) y franja horaria (vacía = todo el horario)
   function filaCubre(A) {
     return `<div class="fila-cubre" data-cubre>
-      <label>Quién lo cubre<select data-c="profe"><option value="">— elegir —</option>${A.profes.map(p => `<option value="${esc(p.dni)}">${esc(p.nombre)} · ${esc(SEDES[p.sede] || p.sede)}</option>`).join('')}</select></label>
+      <label>Quién lo cubre<select data-c="profe"><option value="">— elegir —</option>${(A.reemplazos || A.profes).map(p => `<option value="${esc(p.dni)}">${esc(p.nombre)} · ${esc(SEDES[p.sede] || p.sede)}</option>`).join('')}</select></label>
       <label>Del<input type="date" data-c="desde"></label>
       <label>Al<input type="date" data-c="hasta"></label>
       <span class="dias-chk" role="group" aria-label="Días de la semana en que cubre (sin tildar: todos)">${DIAS_LETRA.slice(0, 5).map((l, i) => `<label title="${DIAS_COBRA[i]}"><input type="checkbox" data-c="dia" value="${i}"><span>${l}</span></label>`).join('')}</span>

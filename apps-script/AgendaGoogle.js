@@ -146,3 +146,92 @@ function agendaGoogleProbar(deps, cal) {
   });
   return out;
 }
+
+// ---------- Coberturas en el calendario del que cubre (Emanuel, 22/12/2026) ----------
+// Cada día y franja que alguien cubre a un profe ausente queda como evento en el calendario de Google del que cubre.
+// La hoja cobertura_google recuerda lo ya escrito: si la cobertura cambia o se quita, el evento se borra o se rehace.
+// El título empieza con «Cobertura:» para que el control de la Agenda no lo tome por un paciente.
+const COBERTURA_DIAS_ADELANTE = 45;
+
+function coberturaCalendarioDe(sede, nombre) {
+  const sedes = [sede].concat(Object.keys(AGENDA_CALENDARIOS).filter(s => s !== sede));
+  for (const s of sedes) {
+    const def = agendaCalendarioDe({ sede: s, profe: nombre });
+    if (def) return def;
+  }
+  return null;
+}
+
+// Lo que tendría que haber en Google de hoy en adelante
+function coberturaGoogleDeseados(deps) {
+  const hoy = deps.hoy(), fin = sumarDiasProfe(hoy, COBERTURA_DIAS_ADELANTE);
+  const horarios = deps.repo.leer('profe_horarios').map(filaHorario);
+  const cerrados = {};
+  deps.repo.leer('profe_feriados').forEach(f => { if (f.se_trabaja === 'no' && !esVerdad(f.borrado)) cerrados[f.fecha] = true; });
+  const out = [];
+  deps.repo.leer('profe_ausencias').filter(a => a.hasta >= hoy).forEach(a => cubrenDe(a).forEach(c => {
+    for (let f = c.desde > hoy ? c.desde : hoy; f <= c.hasta && f <= fin; f = sumarDiasProfe(f, 1)) {
+      const dia = diaSemanaDe(f);
+      if (dia > 4 || cerrados[f] || !cubreDia(c, f)) continue;
+      const suyos = horarios.filter(h => mismoProfe(h.profe, a.profe) && diasDeHorario(h.dias).indexOf(dia) >= 0);
+      let franjas = suyos.map(h => ({ sede: h.sede, desde: h.desde, hasta: h.hasta }));
+      if (c.hora_desde) {
+        const h = suyos.find(x => x.desde < c.hora_hasta && c.hora_desde < x.hasta) || suyos[0] || horarios.find(x => mismoProfe(x.profe, a.profe));
+        franjas = [{ sede: h ? h.sede : '', desde: c.hora_desde, hasta: c.hora_hasta }];
+      }
+      franjas.forEach(x => {
+        const def = coberturaCalendarioDe(x.sede, c.profe);
+        if (!def) return;
+        const sede = GOOGLE_SEDES[x.sede] || x.sede;
+        out.push({ clave: ['cob', a.id, c.profe_dni, f, x.desde, x.hasta, x.sede].join('|'), def: def, fecha: f,
+          titulo: 'Cobertura: ' + c.profe.split(' ')[0] + ' cubre a ' + a.profe + (sede ? ' (' + sede + ')' : '') + ' de ' + x.desde + ' a ' + x.hasta,
+          descripcion: 'Cargado en PulsoMOVE (Vacaciones y reemplazos). Hoy te toca cubrir a ' + a.profe + ' de ' + x.desde + ' a ' + x.hasta + (sede ? ' en ' + sede : '') + '.',
+          lugar: sede ? 'MOVE - ' + sede : 'MOVE', desde: f + 'T' + x.desde + ':00-03:00', hasta: f + 'T' + x.hasta + ':00-03:00' });
+      });
+    }
+  }));
+  return out.sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+function coberturaGoogleTrabajos(deps) {
+  const hoy = deps.hoy(), deseados = coberturaGoogleDeseados(deps), hechos = deps.repo.leer('cobertura_google');
+  const quiero = {}, tengo = {};
+  deseados.forEach(d => { quiero[d.clave] = d; });
+  hechos.forEach(h => { tengo[h.clave] = true; });
+  const borrar = hechos.filter(h => h.fecha >= hoy && !quiero[h.clave]).map(h => ({ accion: 'borrar', fila: h }));
+  const crear = Object.keys(quiero).filter(k => !tengo[k]).map(k => ({ accion: 'crear', evento: quiero[k] }));
+  return borrar.concat(crear).slice(0, GOOGLE_MAX_POR_VUELTA);
+}
+
+function coberturaGoogleEjecutar(t, cal) {
+  try {
+    if (t.accion === 'borrar') {
+      cal.borrar(t.fila.calendario, t.fila.evento);
+      return { accion: t.accion, ok: true, clave: t.fila.clave };
+    }
+    const e = t.evento, calId = cal.resolver(e.def.calendario, e.def.descripcion || '');
+    const id = cal.buscar(calId, e.clave, e.fecha) || cal.crear(calId, { pulsoId: e.clave, titulo: e.titulo, descripcion: e.descripcion, lugar: e.lugar, desde: e.desde, hasta: e.hasta });
+    return { accion: t.accion, ok: true, clave: e.clave, fila: { clave: e.clave, calendario: calId, evento: id, fecha: e.fecha, titulo: e.titulo } };
+  } catch (err) {
+    return { accion: t.accion, ok: false, error: String((err && err.message) || err).slice(0, 150) };
+  }
+}
+
+// Anota lo hecho y olvida lo viejo (el evento pasado queda en el calendario). Se llama con el turno tomado.
+function coberturaGoogleAplicar(deps, resultados) {
+  const limite = sumarDiasProfe(deps.hoy(), -7);
+  let filas = deps.repo.leer('cobertura_google').filter(f => f.fecha >= limite);
+  resultados.filter(r => r.ok).forEach(r => {
+    filas = filas.filter(f => f.clave !== r.clave);
+    if (r.accion === 'crear') filas.push(r.fila);
+  });
+  deps.repo.escribir('cobertura_google', filas);
+  return { filas: resultados.filter(r => r.ok).length, errores: resultados.filter(r => !r.ok).length };
+}
+
+// Todo junto, sin turno: lo usan las pruebas
+function coberturaGoogleSincronizar(deps, cal) {
+  const trabajos = coberturaGoogleTrabajos(deps);
+  if (!trabajos.length) return { filas: 0, errores: 0 };
+  return coberturaGoogleAplicar(deps, trabajos.map(t => coberturaGoogleEjecutar(t, cal)));
+}

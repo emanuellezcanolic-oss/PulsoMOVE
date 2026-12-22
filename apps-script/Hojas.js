@@ -112,6 +112,8 @@ const COLUMNAS = {
            'ingreso', 'ingreso_en', 'ingreso_por', 'cafe'],   // el día del ingreso: «cargado» en MOVE y café ofrecido      // recordatorio 2 días antes por WhatsApp: '' | avisado | no_puede (03/12/2026)
   // Todos los socios de cada sede (de la API de MOVE, 03/12/2026): de acá sale la lista de las reevaluaciones. Sin DNI ni plata. La PC la reemplaza entera.
   socios_sede: ['socio_id', 'sede', 'nombre'],
+  // Eventos de cobertura ya escritos en Google (AgendaGoogle.js)
+  cobertura_google: ['clave', 'calendario', 'evento', 'fecha', 'titulo'],
   agenda_bloqueos: ['id', 'profe_dni', 'profe', 'sede', 'desde', 'hasta', 'nota', 'por_dni', 'en'],
   agenda_franjas: ['profe_dni', 'sede', 'dia', 'hora', 'tipo', 'origen', 'por_dni', 'en'],
   chat_conv: ['id', 'tipo', 'nombre', 'miembros', 'creada_por', 'creada', 'ultimo_ts'],
@@ -528,6 +530,7 @@ function agendaTraerDeGoogle(req, am) {
 // La tarea programada (cada 5 minutos). Las llamadas a Google van fuera del turno; solo anotar el resultado lo toma.
 function sincronizarAgendaGoogle() {
   try { controlAgendaSiToca(); } catch (e) { console.warn('PulsoMOVE control_agenda: ' + String((e && e.message) || e).slice(0, 200)); }
+  try { sincronizarCoberturasGoogle(); } catch (e) { console.warn('PulsoMOVE cobertura_google: ' + String((e && e.message) || e).slice(0, 200)); }
   const trabajos = agendaGoogleTrabajos(depsGoogle());
   if (!trabajos.length) return;
   const cal = calendarioGoogle();
@@ -539,6 +542,24 @@ function sincronizarAgendaGoogle() {
     const r = agendaGoogleAplicar(depsGoogle(), resultados);
     am.guardar();
     if (r.errores) console.warn('PulsoMOVE agenda_google con errores: ' + r.errores);
+  } finally {
+    am.soltarTurno();
+  }
+}
+
+// Las coberturas de vacaciones al calendario del que cubre. Igual que la agenda: Google fuera del turno, anotar adentro.
+function sincronizarCoberturasGoogle() {
+  const trabajos = coberturaGoogleTrabajos(depsGoogle());
+  if (!trabajos.length) return;
+  const cal = calendarioGoogle();
+  const resultados = trabajos.map(t => coberturaGoogleEjecutar(t, cal));
+  const am = ambienteGoogle();
+  if (!am.tomarTurno()) { console.warn('PulsoMOVE cobertura_google sin turno: se reintenta en la próxima vuelta'); return; }
+  try {
+    am.marcarDueno('cobertura_google');
+    const r = coberturaGoogleAplicar(depsGoogle(), resultados);
+    am.guardar();
+    if (r.errores) console.warn('PulsoMOVE cobertura_google con errores: ' + resultados.filter(x => !x.ok).map(x => x.error).join(' | ').slice(0, 300));
   } finally {
     am.soltarTurno();
   }

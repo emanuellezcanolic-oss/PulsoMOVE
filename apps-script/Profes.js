@@ -218,6 +218,7 @@ function profeTareas(req, deps) {
     out.agenda = agendaEquipo(usuario, usuarios, deps, hoy);
     out.agenda.ausencias = ausenciasActivas(deps, desdeLista(hoy)).map(vistaAusencia);
     out.agenda.recepcion = recepcionDelEquipo(usuarios);
+    out.agenda.reemplazos = reemplazosPosibles(usuarios);
     out.agenda.vacaciones = tablaVacaciones(deps.repo.leer('profe_ausencias'), out.agenda.profes.concat(out.agenda.recepcion), hoy);
     out.agenda.ausencias.forEach(a => a.cubren.forEach(c => { c.horas = horasDeCobertura(out.agenda.horarios, a.profe, c).horas; }));
     const cubrio = cubiertosPorDni(filas, mesDe(hoy));
@@ -1288,6 +1289,14 @@ function profesDelEquipo(usuarios) {
     .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
 }
 
+// Quién puede cubrir a un profe: los profes y también la dirección que no tiene tareas de recepción (Daniel, Emanuel 22/12/2026).
+// No los vuelve profes: no se les reparten planes ni sábados.
+function reemplazosPosibles(usuarios) {
+  const extra = usuarios.filter(u => esVerdad(u.activo) && tieneRol(u, 'admin') && !esProfe(u) && !tieneRol(u, 'recepcion'))
+    .map(u => ({ nombre: u.nombre, dni: u.dni, sede: u.sede }));
+  return profesDelEquipo(usuarios).concat(extra).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+}
+
 function horasSemanaDe(filas) {
   const min = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
   return Math.round(filas.reduce((s, x) => s + diasDeHorario(x.dias).length * (min(x.hasta) - min(x.desde)), 0) / 6) / 10;
@@ -1979,7 +1988,7 @@ function profeAusenciaGuardar(req, deps) {
     if (p) sedeEditable(usuario, p.sede);
     if (req.cubren != null) {
       if (!profes.some(x => x.dni === a.profe_dni) && req.cubren.length) falla('datos_invalidos');
-      ponerCubren(a, validarCubren(req.cubren, profes, a));
+      ponerCubren(a, validarCubren(req.cubren, reemplazosPosibles(usuarios), a));
     }
     if (req.pago != null) a.pago = a.tipo === 'vacaciones' ? '' : texto(req.pago);
     Object.assign(a, { por_dni: usuario.dni, en: new Date(deps.ahora()).toISOString() });
@@ -1994,7 +2003,7 @@ function profeAusenciaGuardar(req, deps) {
   if (!fechaIsoValida(desde) || !fechaIsoValida(hasta) || hasta < desde || hasta < desdeLista(deps.hoy()) || sumarDiasProfe(desde, 120) < hasta) falla('datos_invalidos');
   const pedidos = req.cubren != null ? req.cubren : (texto(req.reemplazo_dni) ? [{ profe_dni: req.reemplazo_dni }] : []);
   if (!profes.some(x => x.dni === p.dni) && pedidos.length) falla('datos_invalidos');
-  const cubren = validarCubren(pedidos, profes, { profe_dni: p.dni, desde, hasta });
+  const cubren = validarCubren(pedidos, reemplazosPosibles(usuarios), { profe_dni: p.dni, desde, hasta });
   if (filas.some(x => x.profe_dni === p.dni && x.desde <= hasta && desde <= x.hasta)) falla('ya_anotado');
   const a = { id: 'au-' + p.dni + '-' + desde, profe: p.nombre, profe_dni: p.dni, desde, hasta, tipo, pago: tipo === 'vacaciones' ? '' : texto(req.pago),
     nota: texto(req.nota).slice(0, 200), por_dni: usuario.dni, en: new Date(deps.ahora()).toISOString() };
