@@ -1333,3 +1333,11 @@ test('marcar y registrar uso cambian solo su fila (no reescriben la hoja entera)
   assert.equal(d.repo.hojas.uso.length, 1);
   assert.equal(d.repo.hojas.uso[0].activos, '1,2,3');
 });
+
+test('evaluaciones_cargadas cierra solo la «sin cargar» pendiente de esos socios', () => {
+  const t = (id, socio, tipo) => ({ id, socio_id: socio, tipo, estado: 'pendiente', sede: 'puelo', fecha: '2026-11-05', asignado_dni: '30123456' });
+  const d = entorno([usuario()], { tareas: [t('a', 'evalfalta-7', 'Evaluación sin cargar'), t('b', 'evalfalta-8', 'Evaluación sin cargar'), t('c', 'eval-7', 'Coordinar reevaluación')] });
+  assert.equal(pedir(d, { accion: 'evaluaciones_cargadas', clave: 'mala', socios: ['7'] }).ok, false);
+  assert.deepEqual(pedir(d, { accion: 'evaluaciones_cargadas', clave: 'clave-prueba', socios: ['7'] }).data, { cerradas: 1 });
+  assert.deepEqual(d.repo.hojas.tareas.map(x => x.estado), ['hecha', 'pendiente', 'pendiente']);
+});

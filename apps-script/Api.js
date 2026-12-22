@@ -1005,6 +1005,25 @@ function registrarVerificadas(tareas, cerrar, deps) {
   });
 }
 
+// La PC mira cada hora las «Evaluación sin cargar»: la que MOVE ya muestra se da por hecha sin esperar a las 6:00 (Emanuel, 22/12/2026).
+function evaluacionesCargadas(req, deps) {
+  exigirClave(req, deps);
+  if (!Array.isArray(req.socios)) falla('datos_invalidos');
+  const ids = {};
+  req.socios.forEach(i => { ids['evalfalta-' + texto(i)] = true; });
+  const ts = new Date(deps.ahora()).toISOString();
+  let n = 0;
+  deps.repo.leer('tareas').forEach((t, i) => {
+    if (t.estado !== 'pendiente' || !ids[t.socio_id] || String(t.tipo).indexOf('Evaluación sin cargar') !== 0) return;
+    t.estado = 'hecha';
+    t.fecha = deps.hoy();
+    t.hecha_en = ts;
+    deps.repo.actualizar('tareas', i, t);
+    n++;
+  });
+  return { cerradas: n };
+}
+
 // Corrige a quién le toca una tarea pendiente. No cambia fechas: no le suma atraso a nadie.
 function reasignarTareas(req, deps) {
   exigirClave(req, deps);
@@ -2016,6 +2035,7 @@ const ACCIONES = {
   profe_auditoria_marcadas: (r, d) => profeAuditoriaMarcadas(r, d),
   profe_por_verificar: (r, d) => profePorVerificar(r, d),
   verificar_profe: (r, d) => verificarProfe(r, d),
+  evaluaciones_cargadas: (r, d) => evaluacionesCargadas(r, d),
   cargar_profe_coordinacion: (r, d) => cargarProfeCoordinacion(r, d),
   cargar_profe_horarios: (r, d) => cargarProfeHorarios(r, d),
   cargar_profe_sabados: (r, d) => cargarProfeSabados(r, d),

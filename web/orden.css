@@ -190,3 +190,6 @@ section .boton.rojo { color: #141413; }
 .cal-detalle > div { margin-top: 8px; }
 .cal-detalle .cal-punto { margin-left: 0; }
 .cal-dia .cal-aus, .cal-dia .cal-aus small, .cal-dia .cal-aus b { white-space: normal; overflow-wrap: anywhere; }
+
+/* Evaluación sin cargar: el botón va a la vista, sin abrir la tarea (22/12/2026) */
+.ya-cargada { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 0 18px 14px; }

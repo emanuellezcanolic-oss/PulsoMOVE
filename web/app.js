@@ -636,6 +636,7 @@
         ${t.ultima_anotacion ? `<span class="nota">Última anotación: “${esc(t.ultima_anotacion)}”</span>` : ''}${historialSocio(t)}
         <span class="ir-marcar ${t.estado === 'hecha' ? 'lista' : ''}">${abierta ? 'Cerrar' : t.estado === 'hecha' ? '✓ Hecha' : 'Marcar'}</span>
       </button>
+      ${String(t.tipo).indexOf('Evaluación sin cargar') === 0 && t.estado !== 'hecha' ? `<div class="ya-cargada"><button type="button" class="boton verde" data-accion="eval-cargada" data-id="${esc(t.id)}">✓ Listo, ya está cargada</button><span class="nota">PulsoMOVE lo comprueba en MOVE. Si no aparece, la tarea vuelve.</span></div>` : ''}
       ${abierta ? formularioMarca(t) + formularioEspera(t) : ''}
     </article>`;
   }
@@ -5915,6 +5916,17 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       cliente.marcar({ tarea_id: t.id, abierta_en: new Date().toISOString(), canal: 'SIN CONTACTO', resultado: 'CORREGIDO', fecha: '', detalle: '' }).then(r => {
         if (r.descartadas && r.descartadas.length) { aviso(PulsoApi.mensaje(r.descartadas[0].error), true); el.disabled = false; return; }
         t.estado = 'hecha'; t.resultado_local = 'CORREGIDO'; render(); aviso('Listo: MOVE lo confirma mañana.'); E.ultimaMarca = Date.now(); revisarLogros();
+        cliente.llamar('mi_dia').then(d => { E.dia = d; if (!E.abierta) render(); }).catch(() => {});
+      }).catch(e => { el.disabled = false; falla(e); });
+    }
+    // «Evaluación sin cargar»: desaparece al toque; la PC la busca en MOVE cada hora y, si no está, vuelve (Emanuel, 22/12/2026)
+    else if (a === 'eval-cargada') {
+      const t = (E.tareas || []).find(x => x.id === el.dataset.id);
+      if (!t) return;
+      el.disabled = true;
+      cliente.marcar({ tarea_id: t.id, abierta_en: new Date().toISOString(), canal: 'SIN CONTACTO', resultado: 'SE HIZO', fecha: '', detalle: 'Ya está cargada en MOVE' }).then(r => {
+        if (r.descartadas && r.descartadas.length) { aviso(PulsoApi.mensaje(r.descartadas[0].error), true); el.disabled = false; return; }
+        t.estado = 'hecha'; t.resultado_local = 'SE HIZO'; E.abierta = null; render(); aviso('Listo: PulsoMOVE lo comprueba en MOVE.'); E.ultimaMarca = Date.now(); revisarLogros();
         cliente.llamar('mi_dia').then(d => { E.dia = d; if (!E.abierta) render(); }).catch(() => {});
       }).catch(e => { el.disabled = false; falla(e); });
     }
