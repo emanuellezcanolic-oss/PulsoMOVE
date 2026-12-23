@@ -1468,3 +1468,9 @@ dialog:has(.tal-visor) .dentro { padding: 0; gap: 0; height: 100%; }
 .aviso-mal { background: var(--rojo-claro); color: var(--rojo); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; }
 
 .tal-barra-acc { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Saludo de fin de año */
+dialog:has(.fiestas) { max-height: calc(100vh - 24px); }
+.fiestas { display: grid; gap: 10px; text-align: center; justify-items: center; }
+.fiestas p { margin: 0; }
+.fiestas img { max-width: 100%; max-height: 58vh; border-radius: 10px; }

@@ -953,6 +953,27 @@ function bloqueIdeas(D, cuantas) {
       d.querySelector('#cob-ok').addEventListener('click', () => { try { localStorage.setItem(clave, '1'); } catch (e) { /* nada */ } d.close(); });
     });
   }
+  // Saludo de fin de año a todo el equipo (Emanuel, 23/12/2026): hasta el 4/1, al abrir la app, una vez por día y 4 veces como mucho
+  const FIESTAS_HASTA = '2027-01-04', FIESTAS_VECES = 4;
+  let fiestasVisto = '';
+  function avisarFiestas(s) {
+    const d = new Date(), hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (hoy > FIESTAS_HASTA || fiestasVisto === s.nombre || document.querySelector('dialog')) return;
+    const clave = 'pulso_fiestas_2026_' + s.nombre;
+    try {
+      const dias = JSON.parse(localStorage.getItem(clave) || '[]');
+      if (dias.indexOf(hoy) >= 0 || dias.length >= FIESTAS_VECES) { fiestasVisto = s.nombre; return; }
+      localStorage.setItem(clave, JSON.stringify(dias.concat(hoy)));
+    } catch (e) { return; }
+    fiestasVisto = s.nombre;
+    const nombre = String(s.nombre || '').split(' ')[0];
+    dialogo(`<div class="fiestas"><h3>🎄 ¡Felices fiestas, ${esc(nombre)}!</h3>
+      <p>Gracias por todo lo que pusiste este año en MOVE. Que lo disfrutes mucho con los tuyos.</p>
+      <img src="web/fiestas-2026.jpg" alt="Tarjeta de The Move Club: ¡Feliz Navidad y felices fiestas! Gracias por sumar tu energía, tu dedicación y tu huella en cada entrenamiento. ¡Por un cierre increíble y un 2027 lleno de movimiento!">
+      <div class="botones"><button type="button" class="boton verde" id="fiestas-ok">¡Gracias!</button></div></div>`, v => {
+      v.querySelector('#fiestas-ok').addEventListener('click', () => v.close());
+    });
+  }
   function bandaTurnos() {
     const R = E.turnosAv && E.turnosAv.recepcion;
     if (!R || !tiene('recepcion')) return '';
@@ -4761,6 +4782,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const s = cliente.sesion();
     if (!s) { app.innerHTML = vistaLogin(); return; }
     if (s.debe_cambiar_pin) { app.innerHTML = vistaCambiarPin(); return; }
+    setTimeout(() => avisarFiestas(s));
     const disponibles = pestanasDisponibles().map(p => p[0]);
     if (disponibles.indexOf(E.vista) < 0) { E.vista = (!tiene('coordinador') && !tiene('admin') && disponibles.indexOf('hoy') >= 0 ? 'hoy' : (tiene('coordinador') || tiene('admin')) && !tiene('profe') && !tiene('recepcion') && disponibles.indexOf('sede') >= 0 ? 'sede' : disponibles[0]) || null; setTimeout(cargarVista); }
     const cuerpo = E.vista === 'hoy' ? vistaHoy() : E.vista === 'sede' ? vistaSede() : E.vista === 'admin' ? vistaAdmin() : E.vista === 'mes' ? vistaMes() : E.vista === 'rend' ? vistaRendimiento()
