@@ -192,7 +192,6 @@ function profeTareas(req, deps) {
     const aus = ausenciasActivas(deps, hoy);
     const mia = aus.find(a => a.profe_dni === usuario.dni && a.desde <= sumarDiasProfe(hoy, a.tipo === 'vacaciones' ? 30 : 14));   // las vacaciones se avisan con el mismo horizonte con que la PC adelanta los planes
     out.mio.ausencia = mia ? vistaAusencia(mia) : null;
-    out.mio.cubriendo = coberturaDe(usuario, deps, filas, hoy);
     out.mio.avisos_cubrir = avisosCubrirDe(usuario, usuarios, deps, hoy);
     out.mio.vacaciones = vacacionesDe(deps.repo.leer('profe_ausencias'), usuario.dni, hoy);
     out.mio.mediciones = medicionesDeProfe(deps, usuario, hoy, out.mio.tareas_mes);
@@ -256,7 +255,7 @@ function profeMarcar(req, deps) {
   const filas = deps.repo.leer('profe_tareas');
   const t = filas.find(x => x.id === texto(req.id) && x.estado !== 'cerrada');
   if (!t) falla('no_existe');
-  if (!puedeMarcarProfe(usuario, t, deps)) falla('prohibido');   // el reemplazo también puede (vacaciones)
+  if (!puedeMarcarProfe(usuario, t)) falla('prohibido');
   if (req.hecha === false) {
     t.estado = 'pendiente'; t.hecha_en = ''; t.hecha_dni = '';
   } else {
@@ -1804,8 +1803,8 @@ function membresiasDeProfe(deps, usuario) {
 
 // ---------- Vacaciones y reemplazos de los profes (Emanuel, 13/11/2026) ----------
 // Coordinación carga quién se va y quién lo cubre (uno o varios, cada uno con sus fechas, sus días de la semana y su franja
-// horaria; Emanuel, 26/11 y 22/12/2026). El reemplazo cubre las clases y el horario, no hace los planes del ausente (21/12/2026):
-// lo hecho queda a su nombre para liquidarle ese trabajo. Con o sin reemplazo, la PC adelanta los planes antes de irse y le reparte lo que queda a la vuelta. La comisión por renovaciones
+// horaria; Emanuel, 26/11 y 22/12/2026). El reemplazo cubre las clases y el horario; los planes y tareas
+// del ausente no le llegan ni los puede marcar (23/12/2026). Con o sin reemplazo, la PC adelanta los planes antes de irse y le reparte lo que queda a la vuelta. La comisión por renovaciones
 // se le sigue liquidando al profe aunque esté de vacaciones: son sus socios. Los sábados no se le asignan esos días.
 const TIPOS_AUSENCIA = ['vacaciones', 'licencia', 'otro'];
 const DIAS_AUSENCIA_ATRAS = 31;
@@ -2019,22 +2018,10 @@ function profeAusencias(req, deps) {
   return { ausencias: ausenciasActivas(deps, sumarDiasProfe(deps.hoy(), -DIAS_AUSENCIA_ATRAS)).map(vistaAusencia) };
 }
 
-// Lo que el reemplazo cubre hoy: los planes del profe ausente (de hoy y atrasados)
-function coberturaDe(usuario, deps, filas, hoy) {
-  return ausenciasActivas(deps, hoy).reduce((out, a) => {
-    const mias = cubrenDe(a).filter(c => cubreEl(c, usuario.dni, hoy));
-    if (!mias.length) return out;
-    const ag = agendaDeProfe(filas.filter(t => t.profe_dni === a.profe_dni), hoy);
-    return out.concat({ profe: a.profe, desde: a.desde, hasta: mias.map(c => c.hasta).sort().pop(), tipo: a.tipo,
-      franja: mias.map(franjaDe).filter(Boolean).join(' y '), hoy: ag.hoy, resumen: ag.resumen });
-  }, []);
-}
-
-// Puede marcar la tarea: es suya, es admin, o cubre hoy al profe de esa tarea
-function puedeMarcarProfe(usuario, t, deps) {
-  if ((esProfe(usuario) && t.profe_dni === usuario.dni) || tieneRol(usuario, 'admin')) return true;
-  const a = ausenteEl(deps.repo.leer('profe_ausencias'), t.profe_dni, deps.hoy());
-  return !!(a && cubrenDe(a).some(c => cubreEl(c, usuario.dni, deps.hoy())));
+// Puede marcar la tarea: es suya o es admin. Los planes y tareas de un profe o kine los hace solo él, aunque esté ausente:
+// el reemplazo cubre clases y horario (Emanuel, 23/12/2026). En recepción sí se hacen las tareas del otro.
+function puedeMarcarProfe(usuario, t) {
+  return (esProfe(usuario) && t.profe_dni === usuario.dni) || tieneRol(usuario, 'admin');
 }
 
 // Cuántos planes hizo cada uno cubriendo a otro en el mes: para liquidarle ese trabajo al reemplazo

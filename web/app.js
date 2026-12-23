@@ -1821,7 +1821,6 @@ function bloqueIdeas(D, cuantas) {
       ${resto.length ? `<section class="grupo"><h2>Para renovar hoy <span class="cuenta">${resto.length}</span></h2>${resto.map(t => tarjetaPlan(t, i++, true)).join('')}</section>`
         : (nuevos.length ? '' : '<div class="vacio">Hoy no tenés planes para renovar. 🎉</div>')}
       ${M.pendientes_socio && !M.pendientes_socio.abiertos.length ? PDS.bloqueProfe(M, E.planes.hoy) : ''}
-      ${bloqueCobertura(M)}
       ${bloqueAuditoria(M)}
       ${bloqueHechas(M)}
       ${bloqueRevisiones(M)}
@@ -2180,16 +2179,6 @@ function bloqueIdeas(D, cuantas) {
   }
 
   const diaCompleto = f => { const d = new Date(f + 'T12:00:00Z'); return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getUTCDay()] + ' ' + d.getUTCDate() + ' de ' + MESES[d.getUTCMonth()]; };
-
-  function bloqueCobertura(M) {
-    const C = M.cubriendo || [];
-    const conPlanes = C.filter(c => c.hoy.length);   // los planes de quien se va se adelantan antes de irse: el reemplazo no los hace (21/12/2026)
-    if (!conPlanes.length) return '';
-    let i = 500;
-    return conPlanes.map(c => `<section class="grupo cubriendo"><h2>🔁 Cubrís a ${esc(c.profe)} <span class="cuenta">${c.hoy.length}</span></h2>
-      <p class="intro-grupo">Está de ${esc((TIPO_AUS[c.tipo] || '').replace(/^\S+ /, '').toLowerCase())}. Lo cubrís hasta el ${esc(ddmm(c.hasta))}${c.franja ? ', de ' + esc(c.franja) : ''}. Lo que marques queda a tu nombre y se cuenta para tu liquidación.</p>
-      ${c.hoy.length ? c.hoy.map(t => tarjetaPlan(t, i++, true)).join('') : '<div class="vacio">Hoy no hay planes para renovar.</div>'}</section>`).join('');
-  }
 
   // parte: 'horarios' | 'sabados' | 'ausencias' (05/12/2026: cada cosa en su pantalla, Emanuel)
   function vistaAgendaEquipo(propia, parte) {

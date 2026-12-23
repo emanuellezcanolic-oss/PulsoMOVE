@@ -28,23 +28,17 @@ test('coordinación carga vacaciones con reemplazo; el reemplazo ve y marca los 
   // coordinación de otra sede también puede (Emanuel, 26/11/2026)
   const o = pedir(d, { accion: 'profe_ausencia_guardar', token: entrar(d, '20666777'), profe_dni: '20111222', desde: '2026-12-01', hasta: '2026-12-02' }).data.ausencia;
   pedir(d, { accion: 'profe_ausencia_guardar', token: tc, borrar: o.id });
-  // Belén ve su aviso; Enzo ve lo que cubre
+  // Belén ve su aviso; a Enzo no le llegan sus planes ni los puede marcar (Emanuel, 23/12/2026)
   assert.equal(pedir(d, { accion: 'profe_tareas', token: entrar(d, '20111222') }).data.mio.ausencia.reemplazo, 'Enzo Legammari');
   const te = entrar(d, '20333444');
-  const cub = pedir(d, { accion: 'profe_tareas', token: te }).data.mio.cubriendo;
-  assert.equal(cub.length, 1);
-  assert.equal(cub[0].hoy[0].socio_nombre, 'Ana');
-  // Enzo marca el plan de Belén: queda a su nombre
-  assert.equal(pedir(d, { accion: 'profe_marcar', token: te, id: 'pp-1' }).ok, true);
-  assert.equal(d.repo.hojas.profe_tareas.find(t => t.id === 'pp-1').hecha_dni, '20333444');
+  assert.equal(pedir(d, { accion: 'profe_tareas', token: te }).data.mio.cubriendo, undefined);
+  assert.equal(pedir(d, { accion: 'profe_marcar', token: te, id: 'pp-1' }).error, 'prohibido');
   const eq = pedir(d, { accion: 'profe_tareas', token: tc }).data.equipo;
-  assert.equal(eq.find(p => p.profe === 'Enzo Legammari').cubrio_mes, 1);
   assert.equal(eq.find(p => p.profe === 'Belen Juarez').ausente.tipo, 'vacaciones');
   // la PC las lee con la clave
   assert.equal(pedir(d, { accion: 'profe_ausencias', clave: PROPS.CLAVE_CARGA }).data.ausencias.length, 1);
   // borrar
   assert.equal(pedir(d, { accion: 'profe_ausencia_guardar', token: tc, borrar: a.id }).data.borrada, a.id);
-  assert.equal(pedir(d, { accion: 'profe_marcar', token: te, id: 'pp-1', hecha: false }).error, 'prohibido');   // ya no cubre
 });
 
 test('sin reemplazo nadie más marca; los sábados no se le asignan mientras está de vacaciones', () => {
@@ -96,17 +90,9 @@ test('dos profes cubren a uno, cada uno con sus días y su franja; avisa 5 días
   const antes = Object.assign({}, d, { hoy: () => '2026-11-18', ahora: () => Date.parse('2026-11-18T15:00:00Z') });
   const av = pedir(antes, { accion: 'profe_tareas', token: entrar(antes, '20333444') }).data.mio.avisos_cubrir;
   assert.deepEqual(av, [{ profe: 'Belén Juárez', sede: 'bolson', desde: '2026-11-23', hasta: '2026-11-27', hora_desde: '08:00', hora_hasta: '12:00', dias: [] }]);
-  // 23/11: Enzo cubre, Sol todavía no
+  // aunque cubran, ninguno marca los planes de Belén
   const lunes = Object.assign({}, d, { hoy: () => '2026-11-23', ahora: () => Date.parse('2026-11-23T15:00:00Z') });
-  assert.equal(pedir(lunes, { accion: 'profe_tareas', token: entrar(lunes, '20333444') }).data.mio.cubriendo.length, 1);
-  assert.equal(pedir(lunes, { accion: 'profe_tareas', token: entrar(lunes, '20777888') }).data.mio.cubriendo.length, 0);
-  assert.equal(pedir(lunes, { accion: 'profe_marcar', token: entrar(lunes, '20777888'), id: 'pp-1' }).error, 'prohibido');
-  // 26/11: los dos
-  const jueves = Object.assign({}, d, { hoy: () => '2026-11-26', ahora: () => Date.parse('2026-11-26T15:00:00Z') });
-  const cs = pedir(jueves, { accion: 'profe_tareas', token: entrar(jueves, '20777888') }).data.mio.cubriendo;
-  assert.equal(cs.length, 1);
-  assert.equal(cs[0].franja, '12:00 a 16:00');
-  assert.equal(pedir(jueves, { accion: 'profe_marcar', token: entrar(jueves, '20777888'), id: 'pp-1' }).ok, true);
+  assert.equal(pedir(lunes, { accion: 'profe_marcar', token: entrar(lunes, '20333444'), id: 'pp-1' }).error, 'prohibido');
   // se saca a todos: queda sin reemplazo
   const c = pedir(d, { accion: 'profe_ausencia_guardar', token: tc, id: a.id, cubren: [] }).data.ausencia;
   assert.deepEqual([c.reemplazo, c.reemplazo_dni, c.cubren.length], ['', '', 0]);
