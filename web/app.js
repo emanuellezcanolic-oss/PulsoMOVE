@@ -1062,7 +1062,8 @@ function bloqueIdeas(D, cuantas) {
 
   // Cartel grande para recepción (Emanuel, 11/12/2026): los turnos se cargan en PulsoMOVE, no en el calendario de Google
   function bannerAgendaPulso() {
-    if (!tiene('recepcion')) return '';
+    // Se muestra hasta el domingo 27/12; desde el lunes 28/12 ya no (Emanuel, 23/12/2026)
+    if (!tiene('recepcion') || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }) >= '2026-12-28') return '';
     return `<div class="banner-agenda-pulso" role="alert"><b>📣 ¡IMPORTANTE!</b><strong>Cargá la agenda desde PulsoMOVE, <u>no</u> desde el calendario de Google.</strong>
       <span>Reservá el turno en la solapa Calendario, con «➕ Reservar evaluación». Lo que se carga directo en Google no cuenta acá y después alguien tiene que pasarlo a mano.</span></div>`;
   }
