@@ -4474,12 +4474,11 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     return `<section id="banda-fichajes" class="fichajes">${F.filas.map(fila).join('')}${F.detenido ? `<p class="fichaje-detenido">⚠️ El control de fichaje está frenado desde las ${horaLocal(F.detenido)}: recepción no recibe los recordatorios. Revisá que la PC esté prendida.</p>` : ''}</section>`;
   }
   // Reservas sin QR: debajo del fichaje y plegable, para que no tape la lista del día.
+  // Tarjeta chica: acá va solo lo propio de ese socio; el consejo del mensaje se dice una vez, arriba.
   function textoReserva(r) {
-    const mensaje = 'Mandale un mensaje con interés genuino: preguntale si pasó algo, sin reproches.';
-    if (r.puede_escanear) return r.recordado ? `Se lo pediste a las ${horaLocal(r.recordado)}: esperando el QR.` : `Fijate si está en la sala y pedile que escanee: tiene hasta los 15 minutos. Si no está, ${mensaje.charAt(0).toLowerCase() + mensaje.slice(1)}`;
-    const profe = r.profe ? esc(r.profe) : 'su profe';
-    return r.termino ? `Si no vino, ${mensaje.charAt(0).toLowerCase() + mensaje.slice(1)}`
-      : `Ya no puede escanear. Si lo viste, ${profe} le da el presente. Si no vino, ${mensaje.charAt(0).toLowerCase() + mensaje.slice(1)}`;
+    if (r.puede_escanear) return r.recordado ? `Pedido ${horaLocal(r.recordado)}: esperando el QR.` : 'Si está, pedile que escanee (hasta los 15 min).';
+    if (r.termino) return 'La clase ya terminó.';
+    return `Ya no puede escanear. Si vino, ${r.profe ? esc(r.profe) : 'su profe'} le da el presente.`;
   }
   function bandaReservas() {
     const R = (E.fichajes && E.fichajes.reservas) || [];
@@ -4487,8 +4486,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const boton = (r, que, txt, claro) => `<button class="boton${claro ? ' claro' : ''}" data-accion="reserva" data-que="${que}" data-id="${esc(r.id)}">${txt}</button>`;
     const botones = r => (r.puede_escanear ? (r.recordado ? '' : boton(r, 'recordado', 'Está: le pedí que escanee')) + boton(r, 'contacto', 'No está: ya le escribí', true)
       : (r.termino ? '' : boton(r, 'profe', 'Ya le avisé al profe')) + boton(r, 'contacto', 'No vino: ya le escribí', !r.termino));
-    const fila = r => `<div class="fichaje"><div><b>${esc(r.socio)}</b><span>${esc(r.clase)} de las ${esc(r.hora)}. ${textoReserva(r)}</span><input class="reserva-detalle" data-id="${esc(r.id)}" maxlength="300" placeholder="Si ya te contó qué pasó, anotalo (opcional)" aria-label="Qué pasó con ${esc(r.socio)}"></div><div class="fichaje-botones">${botones(r)}</div></div>`;
-    return `<section id="banda-reservas" class="fichajes"><button class="reservas-titulo" data-accion="reservas-plegar" aria-expanded="${E.reservasPlegadas ? 'false' : 'true'}">Reservaron y no escanearon: ${R.length} <span>${E.reservasPlegadas ? 'Ver' : 'Ocultar'}</span></button>${E.reservasPlegadas ? '' : R.map(fila).join('')}</section>`;
+    const fila = r => `<div class="fichaje"><div><b>${esc(r.socio)}</b><span>${esc(r.clase)} de las ${esc(r.hora)}. ${textoReserva(r)}</span><input class="reserva-detalle" data-id="${esc(r.id)}" maxlength="300" placeholder="¿Qué pasó? (opcional)" aria-label="Qué pasó con ${esc(r.socio)}"></div><div class="fichaje-botones">${botones(r)}</div></div>`;
+    return `<section id="banda-reservas" class="fichajes"><button class="reservas-titulo" data-accion="reservas-plegar" aria-expanded="${E.reservasPlegadas ? 'false' : 'true'}">Reservaron y no escanearon: ${R.length} <span>${E.reservasPlegadas ? 'Ver' : 'Ocultar'}</span></button>${E.reservasPlegadas ? '' : `<p class="reservas-consejo">Si no vino, mandale un mensaje con interés genuino: preguntale si pasó algo, sin reproches.</p>${R.map(fila).join('')}`}</section>`;
   }
   // Las bandas de arriba (fichajes, reservas) se redibujan solas: si cambian de alto, la lista de tareas se corría sola.
   // Se guarda dónde estaba la primera tarjeta a la vista y se vuelve a ese lugar.

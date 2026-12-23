@@ -493,6 +493,16 @@ details.grupo summary h2 { display: inline; }
 .historial-socio .nota { display: block; margin-top: 4px; }
 .reserva-detalle { display: block; width: 100%; max-width: 480px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--linea); border-radius: 8px; font: inherit; font-size: 14px; box-sizing: border-box; }
 .reservas-titulo span { font-weight: 600; font-size: 13.5px; }
+/* Reservas sin QR: tarjetas chicas en cuadrícula, para que no tapen la lista del día */
+#banda-reservas:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+#banda-reservas > .reservas-titulo, #banda-reservas > .reservas-consejo { grid-column: 1 / -1; }
+.reservas-consejo { margin: 0; font-size: 13px; }
+#banda-reservas .fichaje { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; padding: 10px; }
+#banda-reservas .fichaje b { font-size: 14.5px; }
+#banda-reservas .fichaje span { display: block; font-size: 12.5px; }
+#banda-reservas .reserva-detalle { margin-top: 6px; padding: 6px 8px; font-size: 13px; }
+#banda-reservas .fichaje-botones { flex-direction: column; gap: 4px; }
+#banda-reservas .fichaje-botones .boton { width: 100%; min-height: 34px; padding: 6px 8px; font-size: 11.5px; letter-spacing: .02em; }
 .fichaje-detenido { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--hoja); border: 1px solid var(--linea); font-size: 13.5px; }
 
 /* ---------- PulsoMOVE Profes ---------- */
