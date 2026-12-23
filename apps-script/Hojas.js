@@ -493,6 +493,7 @@ function controlAgenda() {
     if (rel.usuarios) dr.repo.escribir('usuarios', gente);
     if (rel.tareas) dr.repo.escribir('tareas', lista);
     const r = agendaControlar(depsGoogle(), leidos);
+    agendaAvisarAusentes(depsGoogle());      // turnos que caen en vacaciones o licencia
     // lo que ya está resuelto se cierra solo; si algún calendario no se pudo leer no se cierra nada
     const cerradas = sinLeer ? 0 : agendaCerrarResueltas(depsGoogle(), leidos);
     am.guardar();

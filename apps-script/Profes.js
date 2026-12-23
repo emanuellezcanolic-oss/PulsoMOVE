@@ -1978,6 +1978,7 @@ function profeAusenciaGuardar(req, deps) {
     const p = todos.find(x => x.dni === a.profe_dni);
     if (p) sedeEditable(usuario, p.sede);
     deps.repo.escribir('profe_ausencias', filas.filter(x => x !== a));
+    if (typeof agendaAvisarAusentes === 'function') agendaAvisarAusentes(deps);
     return { borrada: a.id };
   }
   if (req.id) {
@@ -1992,6 +1993,7 @@ function profeAusenciaGuardar(req, deps) {
     if (req.pago != null) a.pago = a.tipo === 'vacaciones' ? '' : texto(req.pago);
     Object.assign(a, { por_dni: usuario.dni, en: new Date(deps.ahora()).toISOString() });
     deps.repo.escribir('profe_ausencias', filas);
+    if (typeof agendaAvisarAusentes === 'function') agendaAvisarAusentes(deps);
     return { ausencia: vistaAusencia(a) };
   }
   const p = todos.find(x => x.dni === normalizarDni(req.profe_dni));
@@ -2009,6 +2011,7 @@ function profeAusenciaGuardar(req, deps) {
   ponerCubren(a, cubren);
   filas.push(a);
   deps.repo.escribir('profe_ausencias', filas);
+  if (typeof agendaAvisarAusentes === 'function') agendaAvisarAusentes(deps);
   return { ausencia: vistaAusencia(a) };
 }
 

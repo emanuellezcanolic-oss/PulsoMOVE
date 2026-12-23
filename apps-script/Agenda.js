@@ -244,6 +244,8 @@ function agendaReprogramar(req, deps) {
   if (viejo.estado === 'cancelado') deps.repo.actualizar('agenda', filas.indexOf(viejo), viejo);
   deps.repo.agregar('agenda', nuevo);
   agendaCierraAlReservar(deps, nuevo);
+  if (typeof agendaAusenteResuelta === 'function') agendaAusenteResuelta(deps, viejo.id);
+  if (typeof agendaAvisarAusentes === 'function') agendaAvisarAusentes(deps);
   return { id: nuevo.id, fecha: nuevo.fecha, hora: nuevo.hora, profe: nuevo.profe };
 }
 
@@ -286,6 +288,7 @@ function agendaEstado(req, deps) {
   if (estado === 'cancelado' && t.google_evento) t.google_estado = 'pendiente';      // se borra del calendario del profe
   t.actualizado = new Date(deps.ahora()).toISOString();
   deps.repo.actualizar('agenda', filas.indexOf(t), t);
+  if (estado === 'cancelado' && typeof agendaAusenteResuelta === 'function') agendaAusenteResuelta(deps, t.id);
   return { id: t.id, estado: estado };
 }
 
@@ -381,6 +384,7 @@ function agendaBloqueoGuardar(req, deps) {
     if (!b) falla('no_encontrado');
     agendaBloqueoSede(usuario, b.sede);
     deps.repo.escribir('agenda_bloqueos', filas.filter(x => x !== b));
+    if (typeof agendaAvisarAusentes === 'function') agendaAvisarAusentes(deps);
     return { borrado: b.id };
   }
   const sede = texto(req.sede), dni = normalizarDni(req.profe_dni), desde = texto(req.desde), hasta = texto(req.hasta);
@@ -393,6 +397,7 @@ function agendaBloqueoGuardar(req, deps) {
     por_dni: usuario.dni, en: new Date(deps.ahora()).toISOString() };
   filas.push(b);
   deps.repo.escribir('agenda_bloqueos', filas);
+  if (typeof agendaAvisarAusentes === 'function') agendaAvisarAusentes(deps);
   const afectados = deps.repo.leer('agenda').filter(t => t.estado === 'agendado' && t.profe_dni === dni && t.fecha >= desde && t.fecha <= hasta && t.fecha >= deps.hoy())
     .map(t => ({ id: t.id, fecha: t.fecha, hora: t.hora, socio: t.socio_nombre, tipo: t.tipo }));
   return { id: b.id, afectados: afectados };

@@ -557,6 +557,17 @@
   // 549294412345 → +54 9 2944 12-345 (solo para leerlo; el enlace usa el número entero)
   const telefonoLindo = n => { const d = String(n || '').replace(/\D/g, ''); return d.length === 13 ? `+54 9 ${d.slice(3, 7)} ${d.slice(7)}` : d; };
 
+  // Turno en vacaciones de quien lo toma (Emanuel, 23/12/2026): reprogramar desde la tarjeta, verlo en el calendario o escribirle
+  const datosAusente = t => { const s = String(t.socio_id).slice(6), i = s.lastIndexOf('_'); return { id: s.slice(0, i), fecha: s.slice(i + 1) }; };
+  function bloqueAusente(t) {
+    if (String(t.socio_id).indexOf('agaus-') !== 0 || t.estado === 'hecha') return '';
+    const d = datosAusente(t);
+    const mensaje = `¡Hola ${String(t.socio_nombre).split(' ')[0]}! Te escribimos de MOVE por tu turno del ${d.fecha.slice(8, 10)}/${d.fecha.slice(5, 7)}: ${String(t.profe).split(' ')[0]} no va a estar ese día. ¿Buscamos otro día u horario?`;
+    return `<div class="ya-cargada"><button type="button" class="boton verde" data-accion="aus-reprogramar" data-id="${esc(t.id)}">📅 Reprogramar</button>
+      <button type="button" class="boton claro" data-accion="aus-ver" data-id="${esc(t.id)}">Ver en el calendario</button>
+      ${t.telefono ? `<a class="boton claro" href="https://wa.me/${esc(t.telefono)}?text=${encodeURIComponent(mensaje)}" target="_blank" rel="noopener">💬 Escribirle</a>` : ''}</div>`;
+  }
+
   // Seguimiento de consulta (Emanuel, 03/12/2026): nombre y apellido arriba y el celular a un toque; si falta, se agrega ahí mismo
   function bloqueContactoConsulta(t) {
     if (String(t.tipo).indexOf('Seguimiento de consulta') !== 0) return '';
@@ -636,6 +647,7 @@
         ${t.ultima_anotacion ? `<span class="nota">Última anotación: “${esc(t.ultima_anotacion)}”</span>` : ''}${historialSocio(t)}
         <span class="ir-marcar ${t.estado === 'hecha' ? 'lista' : ''}">${abierta ? 'Cerrar' : t.estado === 'hecha' ? '✓ Hecha' : 'Marcar'}</span>
       </button>
+      ${bloqueAusente(t)}
       ${String(t.tipo).indexOf('Evaluación sin cargar') === 0 && t.estado !== 'hecha' ? `<div class="ya-cargada"><button type="button" class="boton verde" data-accion="eval-cargada" data-id="${esc(t.id)}">✓ Listo, ya está cargada</button><span class="nota">PulsoMOVE lo comprueba en MOVE. Si no aparece, la tarea vuelve.</span></div>` : ''}
       ${abierta ? formularioMarca(t) + formularioEspera(t) : ''}
     </article>`;
@@ -5906,6 +5918,18 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         if (r.descartadas && r.descartadas.length) { aviso(PulsoApi.mensaje(r.descartadas[0].error), true); el.disabled = false; return; }
         t.estado = 'hecha'; t.resultado_local = 'CORREGIDO'; render(); aviso('Listo: MOVE lo confirma mañana.'); E.ultimaMarca = Date.now(); revisarLogros();
         cliente.llamar('mi_dia').then(d => { E.dia = d; if (!E.abierta) render(); }).catch(() => {});
+      }).catch(e => { el.disabled = false; falla(e); });
+    }
+    else if (a === 'aus-reprogramar' || a === 'aus-ver') {
+      const t = (E.tareas || []).find(x => x.id === el.dataset.id);
+      if (!t) return;
+      const d = datosAusente(t);
+      if (a === 'aus-ver') { E.calDia = d.fecha; E.calMes = d.fecha.slice(0, 7); E.calSede = t.sede; irA('cal'); return; }
+      el.disabled = true;
+      cliente.llamar('calendario_ver', { mes: d.fecha.slice(0, 7) }).then(C => {
+        el.disabled = false;
+        if (!(C.turnos || []).some(x => x.id === d.id)) { aviso('Ese turno ya cambió. Actualizá las tareas.', true); return; }
+        E.cal = C; dialogoReprogramar(d.id);
       }).catch(e => { el.disabled = false; falla(e); });
     }
     // «Evaluación sin cargar»: desaparece al toque; la PC la busca en MOVE cada hora y, si no está, vuelve (Emanuel, 22/12/2026)

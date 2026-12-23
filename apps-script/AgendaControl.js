@@ -117,6 +117,78 @@ function agendaControlar(deps, eventos) {
   return agendaControlAplicar(deps, agendaControlHallazgos(deps, eventos));
 }
 
+// ---------- Turnos de evaluación en vacaciones de quien los toma (Emanuel, 23/12/2026) ----------
+// Regla: si el profe o kinesiólogo de una evaluación de ingreso o reevaluación está ausente ese día (vacaciones, licencia o bloqueo),
+// la recepcionista de la sede (la del turno de esa hora) decide: reprogramar, pasársela a otro profesional o dejarla como está.
+const AUSENTE_PREFIJO = 'agaus-';
+const AUSENTE_QUE = { vacaciones: 'está de vacaciones' };
+
+function agendaAusentesHallazgos(deps) {
+  const hoy = deps.hoy();
+  const ausencias = deps.repo.leer('profe_ausencias').filter(a => a.hasta >= hoy);
+  const bloqueos = deps.repo.leer('agenda_bloqueos').filter(b => b.hasta >= hoy);
+  if (!ausencias.length && !bloqueos.length) return [];
+  const es = (x, t) => (x.profe_dni && t.profe_dni ? x.profe_dni === t.profe_dni : mismoProfe(x.profe, t.profe));
+  return deps.repo.leer('agenda')
+    .filter(t => t.estado === 'agendado' && t.fecha >= hoy && AGENDA_SEDES.indexOf(t.sede) >= 0 && (t.tipo === 'ingreso' || t.tipo === 'reevaluacion'))
+    .map(t => {
+      const a = ausencias.find(x => es(x, t) && x.desde <= t.fecha && t.fecha <= x.hasta);
+      const b = !a && bloqueos.find(x => es(x, t) && x.sede === t.sede && x.desde <= t.fecha && t.fecha <= x.hasta);
+      if (!a && !b) return null;
+      const cubre = a ? cubrenDe(a).filter(c => cubreDia(c, t.fecha)).map(c => c.profe) : [];
+      return { turno: t, id: AUSENTE_PREFIJO + ctlHash(t.id + '|' + t.fecha), que: a ? (AUSENTE_QUE[a.tipo] || 'está de licencia') : 'no está disponible', cubre: cubre };
+    })
+    .filter(Boolean)
+    .sort((x, y) => (x.turno.fecha + x.turno.hora).localeCompare(y.turno.fecha + y.turno.hora));
+}
+
+// Crea las tareas que faltan, reabre las que vuelven a valer y cierra las que ya no (se borraron las vacaciones o se movió el turno).
+function agendaAvisarAusentes(deps) {
+  const hallazgos = agendaAusentesHallazgos(deps);
+  const tareas = deps.repo.leer('tareas');
+  const hoy = deps.hoy(), ts = new Date(deps.ahora()).toISOString();
+  const vigentes = {};
+  hallazgos.forEach(h => { vigentes[h.id] = true; });
+  let nuevas = 0, cerradas = 0;
+  tareas.forEach((t, i) => {
+    if (String(t.id).indexOf(AUSENTE_PREFIJO) !== 0) return;
+    if (t.estado === 'pendiente' && !vigentes[t.id]) { t.estado = 'cerrada'; t.hecha_en = ts; cerradas++; deps.repo.actualizar('tareas', i, t); }
+    else if (t.estado === 'cerrada' && vigentes[t.id]) { t.estado = 'pendiente'; t.hecha_en = ''; t.fecha = hoy; t.pendiente_desde = hoy; nuevas++; deps.repo.actualizar('tareas', i, t); }
+  });
+  const ya = {};
+  tareas.forEach(t => { ya[t.id] = true; });
+  const faltan = hallazgos.filter(h => !ya[h.id]);
+  if (!faltan.length) return { nuevas: nuevas, cerradas: cerradas };
+  const usuarios = deps.repo.leer('usuarios');
+  faltan.forEach(h => {
+    const t = h.turno, r = recepcionistaPara(usuarios, t.sede, t.hora);
+    if (!r) return;
+    const dia = ctlFecha(t.fecha), quien = t.profe.split(' ')[0];
+    const tipo = t.tipo === 'ingreso' ? 'una evaluación de ingreso' : 'una reevaluación';
+    deps.repo.agregar('tareas', {
+      id: h.id, fecha: hoy, sede: t.sede, socio_id: AUSENTE_PREFIJO + t.id + '_' + t.fecha, socio_nombre: t.socio_nombre, profe: t.profe, tipo: CONTROL_TIPO, prioridad: '1',
+      situacion: t.socio_nombre + ' tiene ' + tipo + ' el ' + dia + ' a las ' + t.hora + ' con ' + t.profe + '. Ese día ' + quien + ' ' + h.que + '. ¿La reprogramás?',
+      accion: (h.cubre.length ? 'Cubre ' + h.cubre.join(' y ') + '. ' : '') + 'Tocá «Reprogramar» para cambiar el día o pasársela a otro profesional, y avisale a la persona. Si se hace igual como está, marcá la tarea como hecha.',
+      ultima_anotacion: '', asignado_dni: r.dni, pendiente_desde: hoy, estado: 'pendiente', hecha_en: '',
+      intro: 'El gimnasio tiene que seguir funcionando igual: confirmá que alguien la tome.', pasada: '', telefono: t.telefono || '',
+    });
+    nuevas++;
+  });
+  return { nuevas: nuevas, cerradas: cerradas };
+}
+
+// El turno se reprogramó o se canceló: la tarea queda hecha.
+function agendaAusenteResuelta(deps, turnoId) {
+  const marca = AUSENTE_PREFIJO + turnoId + '_';
+  deps.repo.leer('tareas').forEach((t, i) => {
+    if (t.estado !== 'pendiente' || String(t.socio_id).indexOf(marca) !== 0) return;
+    t.estado = 'hecha';
+    t.fecha = deps.hoy();
+    t.hecha_en = new Date(deps.ahora()).toISOString();
+    deps.repo.actualizar('tareas', i, t);
+  });
+}
+
 // ---------- Traer de Google lo que se cargó en Google (Emanuel, 11/12/2026: «solo por hoy, que lo haga el sistema y no recepción») ----------
 // Es la misma mirada que el control (turno de Google que no está en la Agenda) pero, en vez de dejar una tarea, carga el turno en la Agenda
 // como los importados del 02/12 (creado_por «importado»), con el id del evento de Google para que el control lo reconozca. No escribe nada en Google.
@@ -179,7 +251,7 @@ function agendaCerrarResueltas(deps, eventos) {
   const tareas = deps.repo.leer('tareas');
   const ts = new Date(deps.ahora()).toISOString();
   let n = 0;
-  tareas.forEach(t => { if (t.tipo === CONTROL_TIPO && t.estado === 'pendiente' && !vigentes[t.id]) { t.estado = 'cerrada'; t.hecha_en = ts; n++; } });
+  tareas.forEach(t => { if (t.tipo === CONTROL_TIPO && String(t.id).indexOf(AUSENTE_PREFIJO) !== 0 && t.estado === 'pendiente' && !vigentes[t.id]) { t.estado = 'cerrada'; t.hecha_en = ts; n++; } });
   if (n) deps.repo.escribir('tareas', tareas);
   return n;
 }
