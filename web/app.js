@@ -3291,8 +3291,11 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       form.addEventListener('change', () => guardarBorrador(form, claveBorrador));
       const salir = () => { guardarBorrador(form, claveBorrador); E.cierrePospuesto = Date.now() + 10 * 60000; d.close(); };
       d.querySelector('[data-ir]').onclick = salir;
-      d.addEventListener('cancel', ev => { ev.preventDefault(); salir(); });   // Escape
-      d.addEventListener('click', ev => { if (tocoAfuera(ev, d)) salir(); });
+      // En los últimos 15 minutos (o pasado el turno) un toque afuera o Escape no la cierran: a Keila se le cerraba sin darse cuenta (23/12/2026)
+      const sinQuererNo = () => { const f = minutosAlFin(); if (f === null || f > 15) salir(); };
+      d.addEventListener('cancel', ev => { ev.preventDefault(); sinQuererNo(); });   // Escape
+      d.addEventListener('close', () => d.remove());   // si el navegador la cierra igual, que no quede tapando el próximo intento
+      d.addEventListener('click', ev => { if (tocoAfuera(ev, d)) sinQuererNo(); });
       form.onsubmit = async ev => {
         ev.preventDefault();
         const f = new FormData(ev.target);
@@ -3401,6 +3404,13 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
   }
 
   // Al irse hay que cerrar la app: la PC es compartida y la sesión no puede quedar abierta con su usuario
+  function minutosAlFin() {
+    const D = E.dia;
+    if (!D || !D.hora_fin) return null;
+    const ahora = new Date(), [h, m] = D.hora_fin.split(':').map(Number);
+    return h * 60 + m - (ahora.getHours() * 60 + ahora.getMinutes());
+  }
+
   function turnoTerminando() {
     const D = E.dia;
     if (!D || !tiene('recepcion') || !D.hora_fin) return !!(D && D.cierre_hecho);
@@ -3482,6 +3492,8 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
         aviso(a.titulo + '. ' + a.cuerpo);
       }
     }
+    // El botón «Te falta el cierre» aparece solo, sin esperar a que toque algo
+    if (falta <= 30 && !D.cierre_hecho && !app.querySelector('.cerrar-app-fijo') && !document.querySelector('dialog')) render();
     if (D.cierre_hecho || Date.now() < E.cierrePospuesto) return;
     if (falta <= 15 && falta > -60) dialogoCierre();
   }
@@ -4824,7 +4836,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     }
     E.anclaId = null; E.anclaSaltear = null;
     E.vistaDibujada = E.vista;
-    app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (E.vista === 'hoy' && turnoTerminando() ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="cerrar-app">🚪 ${E.dia && E.dia.cierre_hecho ? 'Listo por hoy' : 'Se termina tu turno'}: cerrá la app antes de irte</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
+    app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (turnoTerminando() && (E.vista === 'hoy' || faltaElCierre()) ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="${faltaElCierre() ? 'hacer-cierre' : 'cerrar-app'}">${faltaElCierre() ? '⏰ Te falta el cierre: completalo antes de irte' : '🚪 Listo por hoy: cerrá la app antes de irte'}</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
     app.classList.toggle('sin-entrada', mismaVista);   // la entrada animada (sube 6 px) solo al cambiar de pantalla, no al tocar una tarjeta
     const sc = app.querySelector('.cal-scroll'); if (sc) sc.scrollTop = E.calScroll != null ? E.calScroll : Number(sc.dataset.ini) || 0;
     if (mismaVista) {
@@ -5512,7 +5524,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     if (a === 'salir') {
       const irse = () => { if (salirDeLaApp()) render(); };
       if (faltaElCierre()) recordarCierre(irse); else irse();
-    } else if (a === 'cerrar-app') cerrarApp();
+    } else if (a === 'hacer-cierre') { E.cierrePospuesto = 0; dialogoCierre(); }
+    else if (a === 'cerrar-app') cerrarApp();
     else if (a.indexOf('chat-') === 0) accionChat(a, el);
     else if (a.indexOf('ped-') === 0) await accionPedido(a, el);
     else if (a.indexOf('mej-') === 0) await accionMejora(a, el);
