@@ -64,7 +64,7 @@ Los turnos reservados antes de activarlo no se copian a Google. Cambiar un calen
 
 Bariloche (desde 02/12/2026): se reserva igual desde la Agenda. Solo Sol tiene calendario (`Sol`, que `movebariloche@gmail.com` debe compartir con «Hacer cambios en eventos»); los turnos de Camila, Hugo y Estefanía quedan `sin_calendario` hasta que se agregue su calendario en `AGENDA_CALENDARIOS`.
 
-El Bolsón (desde 02/12/2026): calendarios `Evaluaciones Belen`, `Evaluaciones Enzo`, `Sofi Bertinotti Evaluaciones` y el `Turnero Ema` sin descripción (el de Puelo lleva `LAGOPUELO`; en `AGENDA_CALENDARIOS` la descripción `'-'` significa «sin descripción»). Daniel El Khazen está mapeado a `Pacientes Nutri` pero solo recibe turnos cuando tenga rol `profe` y un horario en `profe_horarios`.
+El Bolsón (desde 02/12/2026): calendarios `Evaluaciones Belen`, `Evaluaciones Enzo`, `Sofi Bertinotti Evaluaciones` y el `Turnero Ema` sin descripción (el de Puelo lleva `LAGOPUELO`; en `AGENDA_CALENDARIOS` la descripción `'-'` significa «sin descripción»). Daniel El Khazen usa un solo calendario en las tres sedes (el principal de la cuenta de El Bolsón, «Daniel El Khazen») y se le puede dar turno a cualquier hora (`AGENDA_EXTERNOS`).
 
 ## Entrenamiento: atletas, planes y generador con IA (07/12/2026)
 

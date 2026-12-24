@@ -7,14 +7,19 @@
 //   crear(calId, {pulsoId, titulo, descripcion, desde, hasta}) → id del evento · borrar(calId, eventoId)
 
 // Calendario de cada profe. Se busca por nombre (y descripción si el nombre se repite): los ID no viajan en el repositorio.
+// Daniel tiene un solo calendario para las tres sedes (24/12/2026); es el principal de moveelbolson@ («Daniel El Khazen»), que él ve desde su mail.
+// soloEscribir: el control de la Agenda y la importación no lo leen.
+const CALENDARIO_DANIEL = { profe: ['Daniel El Khazen', 'Daniel'], calendario: 'moveelbolson@gmail.com', soloEscribir: true };
 const AGENDA_CALENDARIOS = {
   puelo: [
+    CALENDARIO_DANIEL,
     { profe: ['Javier Larramendy', 'Javi'], calendario: 'Turnero Javi' },
     { profe: ['Agustina Ostarriecht', 'Agus'], calendario: 'Turnero Agus' },
     { profe: ['Emanuel Lezcano', 'Emanuel'], calendario: 'Turnero Ema', descripcion: 'LAGOPUELO' },
   ],
   // Bariloche (02/12/2026): Sol (kinesiología). Desde el 05/12 también Camila, Hugo y Estefanía; todos editables para esta cuenta.
   bariloche: [
+    CALENDARIO_DANIEL,
     { profe: ['Sol Carballo', 'Sol'], calendario: 'Sol', descripcion: 'Kinesiologia' },
     // 05/12/2026: los otros tres ya compartieron su calendario con esta cuenta («Cami» es el calendario principal de movebariloche@gmail.com)
     { profe: ['Camila Romeo', 'Cami', 'Camila'], calendario: 'Cami' },
@@ -25,13 +30,12 @@ const AGENDA_CALENDARIOS = {
     { profe: ['Santiago'], calendario: 'Santiago' },
   ],
   // El Bolsón (02/12/2026). «Turnero Ema» existe dos veces (la de Puelo lleva LAGOPUELO): la de Bolsón es la que no tiene descripción ('-').
-  // Daniel El Khazen: su calendario sería «Pacientes Nutri»; todavía no recibe turnos porque no tiene horario en la sede (ver docs).
   bolson: [
     { profe: ['Belén Juárez', 'Belén', 'Belu'], calendario: 'Evaluaciones Belen' },
     { profe: ['Enzo Legammari', 'Enzo'], calendario: 'Evaluaciones Enzo' },
     { profe: ['Sofía Bertinotti', 'Sofi', 'Sofía'], calendario: 'Sofi Bertinotti Evaluaciones' },
     { profe: ['Emanuel Lezcano', 'Emanuel'], calendario: 'Turnero Ema', descripcion: '-' },
-    { profe: ['Daniel El Khazen', 'Daniel'], calendario: 'Pacientes Nutri' },
+    CALENDARIO_DANIEL,
   ],
 };
 const GOOGLE_TIPOS = { ingreso: 'Evaluación inicial', reevaluacion: 'Reevaluación' };
@@ -152,6 +156,8 @@ function agendaGoogleProbar(deps, cal) {
 // La hoja cobertura_google recuerda lo ya escrito: si la cobertura cambia o se quita, el evento se borra o se rehace.
 // El título empieza con «Cobertura:» para que el control de la Agenda no lo tome por un paciente.
 const COBERTURA_DIAS_ADELANTE = 45;
+const COBERTURA_REINTENTO_MS = 3600 * 1000;      // lo que falla (calendario sin permiso) se reintenta una vez por hora
+const AUSENCIA_GOOGLE = { vacaciones: 'Vacaciones', licencia: 'Licencia', otro: 'No disponible' };
 
 function coberturaCalendarioDe(sede, nombre) {
   const sedes = [sede].concat(Object.keys(AGENDA_CALENDARIOS).filter(s => s !== sede));
@@ -166,8 +172,9 @@ function coberturaCalendarioDe(sede, nombre) {
 function coberturaGoogleDeseados(deps) {
   const hoy = deps.hoy(), fin = sumarDiasProfe(hoy, COBERTURA_DIAS_ADELANTE);
   const horarios = deps.repo.leer('profe_horarios').map(filaHorario);
-  const cerrados = {};
-  deps.repo.leer('profe_feriados').forEach(f => { if (f.se_trabaja === 'no' && !esVerdad(f.borrado)) cerrados[f.fecha] = true; });
+  const cerrados = {}, abiertos = {};
+  deps.repo.leer('profe_feriados').forEach(f => { if (!esVerdad(f.borrado)) (f.se_trabaja === 'no' ? cerrados : abiertos)[f.fecha] = true; });
+  FERIADOS_SEMANA.forEach(f => { if (!abiertos[f]) cerrados[f] = true; });
   const out = [];
   deps.repo.leer('profe_ausencias').filter(a => a.hasta >= hoy).forEach(a => cubrenDe(a).forEach(c => {
     for (let f = c.desde > hoy ? c.desde : hoy; f <= c.hasta && f <= fin; f = sumarDiasProfe(f, 1)) {
@@ -183,23 +190,42 @@ function coberturaGoogleDeseados(deps) {
         const def = coberturaCalendarioDe(x.sede, c.profe);
         if (!def) return;
         const sede = GOOGLE_SEDES[x.sede] || x.sede;
-        out.push({ clave: ['cob', a.id, c.profe_dni, f, x.desde, x.hasta, x.sede].join('|'), def: def, fecha: f,
+        out.push({ clave: ['cob', a.id, c.profe_dni, f, x.desde, x.hasta, x.sede].concat(def.soloEscribir ? def.calendario : []).join('|'), def: def, fecha: f,
           titulo: 'Cobertura: ' + c.profe.split(' ')[0] + ' cubre a ' + a.profe + (sede ? ' (' + sede + ')' : '') + ' de ' + x.desde + ' a ' + x.hasta,
           descripcion: 'Cargado en PulsoMOVE (Vacaciones y reemplazos). Hoy te toca cubrir a ' + a.profe + ' de ' + x.desde + ' a ' + x.hasta + (sede ? ' en ' + sede : '') + '.',
           lugar: sede ? 'MOVE - ' + sede : 'MOVE', desde: f + 'T' + x.desde + ':00-03:00', hasta: f + 'T' + x.hasta + ':00-03:00' });
       });
     }
   }));
-  return out.sort((a, b) => a.fecha.localeCompare(b.fecha));
+  return ausenciasGoogleDeseadas(deps, hoy, fin).concat(out).sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+// Vacaciones y licencias en el calendario del que no está (Emanuel, 24/12/2026): un evento de día completo, sin nota ni motivo.
+// Salen de «Vacaciones y reemplazos» y de «Profe fuera»; si las dos dicen lo mismo de la misma persona, va una sola.
+function ausenciasGoogleDeseadas(deps, hoy, fin) {
+  const vigente = a => a.hasta >= hoy && a.desde <= fin;
+  const ausencias = deps.repo.leer('profe_ausencias').filter(vigente);
+  const fuera = deps.repo.leer('agenda_bloqueos').filter(vigente)
+    .filter(b => !ausencias.some(a => mismoProfe(a.profe, b.profe) && a.desde <= b.hasta && b.desde <= a.hasta));
+  return ausencias.map(a => ({ a: a, tipo: AUSENCIA_GOOGLE[a.tipo] || AUSENCIA_GOOGLE.otro }))
+    .concat(fuera.map(b => ({ a: b, tipo: AUSENCIA_GOOGLE.otro }))).map(x => {
+      const a = x.a, def = coberturaCalendarioDe('puelo', a.profe);      // Emanuel está en dos sedes: el de Lago Puelo
+      if (!def) return null;
+      return { clave: ['aus', a.id, a.desde, a.hasta, x.tipo, def.calendario].join('|'), def: def, fecha: a.hasta, diaCompleto: true,
+        titulo: x.tipo + ': ' + a.profe, descripcion: 'Cargado en PulsoMOVE.', lugar: 'MOVE', desde: a.desde, hasta: a.hasta };
+    }).filter(Boolean);
 }
 
 function coberturaGoogleTrabajos(deps) {
   const hoy = deps.hoy(), deseados = coberturaGoogleDeseados(deps), hechos = deps.repo.leer('cobertura_google');
-  const quiero = {}, tengo = {};
+  const quiero = {}, tengo = {}, fallados = {}, ahora = deps.ahora ? deps.ahora() : 0;
   deseados.forEach(d => { quiero[d.clave] = d; });
-  hechos.forEach(h => { tengo[h.clave] = true; });
-  const borrar = hechos.filter(h => h.fecha >= hoy && !quiero[h.clave]).map(h => ({ accion: 'borrar', fila: h }));
-  const crear = Object.keys(quiero).filter(k => !tengo[k]).map(k => ({ accion: 'crear', evento: quiero[k] }));
+  // una fila sin evento es un intento fallado: «calendario» guarda cuándo fue
+  hechos.forEach(h => { if (h.evento) tengo[h.clave] = true; else fallados[h.clave] = Number(String(h.calendario).replace('fallo:', '')) || 0; });
+  const borrar = hechos.filter(h => h.evento && h.fecha >= hoy && !quiero[h.clave]).map(h => ({ accion: 'borrar', fila: h }));
+  const faltan = Object.keys(quiero).filter(k => !tengo[k] && !(k in fallados && ahora - fallados[k] < COBERTURA_REINTENTO_MS));
+  // los que ya fallaron van al final, así no frenan a los nuevos
+  const crear = faltan.filter(k => !(k in fallados)).concat(faltan.filter(k => k in fallados)).map(k => ({ accion: 'crear', evento: quiero[k] }));
   return borrar.concat(crear).slice(0, GOOGLE_MAX_POR_VUELTA);
 }
 
@@ -210,10 +236,10 @@ function coberturaGoogleEjecutar(t, cal) {
       return { accion: t.accion, ok: true, clave: t.fila.clave };
     }
     const e = t.evento, calId = cal.resolver(e.def.calendario, e.def.descripcion || '');
-    const id = cal.buscar(calId, e.clave, e.fecha) || cal.crear(calId, { pulsoId: e.clave, titulo: e.titulo, descripcion: e.descripcion, lugar: e.lugar, desde: e.desde, hasta: e.hasta });
+    const id = cal.buscar(calId, e.clave, e.fecha) || cal.crear(calId, { pulsoId: e.clave, titulo: e.titulo, descripcion: e.descripcion, lugar: e.lugar, desde: e.desde, hasta: e.hasta, diaCompleto: !!e.diaCompleto });
     return { accion: t.accion, ok: true, clave: e.clave, fila: { clave: e.clave, calendario: calId, evento: id, fecha: e.fecha, titulo: e.titulo } };
   } catch (err) {
-    return { accion: t.accion, ok: false, error: String((err && err.message) || err).slice(0, 150) };
+    return { accion: t.accion, ok: false, error: String((err && err.message) || err).slice(0, 150), evento: t.evento };
   }
 }
 
@@ -224,6 +250,11 @@ function coberturaGoogleAplicar(deps, resultados) {
   resultados.filter(r => r.ok).forEach(r => {
     filas = filas.filter(f => f.clave !== r.clave);
     if (r.accion === 'crear') filas.push(r.fila);
+  });
+  resultados.filter(r => !r.ok && r.accion === 'crear').forEach(r => {
+    const e = r.evento;
+    filas = filas.filter(f => f.clave !== e.clave);
+    filas.push({ clave: e.clave, calendario: 'fallo:' + (deps.ahora ? deps.ahora() : 0), evento: '', fecha: e.fecha, titulo: e.titulo });
   });
   deps.repo.escribir('cobertura_google', filas);
   return { filas: resultados.filter(r => r.ok).length, errores: resultados.filter(r => !r.ok).length };

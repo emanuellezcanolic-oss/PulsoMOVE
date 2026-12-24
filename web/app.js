@@ -3953,7 +3953,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         <label class="campo">Sede<select name="sede">${sedes.map(s => `<option value="${esc(s)}" ${s === sede ? 'selected' : ''}>${esc(SEDES[s] || s)}</option>`).join('')}</select></label>
         <label class="campo">Qué es<select name="tipo"><option value="reevaluacion">Reevaluación (30 min · 1 punto)</option><option value="ingreso">Evaluación de ingreso (60 min · 2 puntos)</option></select></label>
         <label class="campo">Profe y hora<select name="hueco" required><option value="">Cargando…</option></select><span class="aclara" data-cupo></span></label>
-        <label class="campo" data-otra-hora hidden>Hora exacta <span class="opcional">(Santiago y la nutricionista pueden a cualquier hora)</span><input name="hora_libre" type="time" step="60"></label>
+        <label class="campo" data-otra-hora hidden>Hora exacta <span class="opcional">(Santiago, Daniel y la nutricionista pueden a cualquier hora)</span><input name="hora_libre" type="time" step="60"></label>
         <div class="ag-aviso" data-aviso-cupo role="alert" hidden></div>
         <label class="campo">Socio<input name="socio" autocomplete="off" required placeholder="Escribí el nombre"><span class="aclara" data-ayuda-socio></span></label>
         <div class="ag-sugs" data-sugs hidden></div>

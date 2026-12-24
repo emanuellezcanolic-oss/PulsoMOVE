@@ -57,8 +57,8 @@ test('de vacaciones o en feriado no se puede; el fin de semana tampoco', () => {
   assert.equal(javier(d), undefined);
   assert.equal(reservar(d, {}).error, 'sin_lugar');
   d.repo.hojas.profe_feriados = [{ fecha: LUNES, nombre: 'Feriado', se_trabaja: 'no', borrado: '' }];
-  assert.equal(ver(d).profes.length, 0);
-  assert.equal(pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: '2026-11-28', sede: 'puelo', tipo: 'ingreso' }).data.profes.length, 0);
+  assert.equal(ver(d).profes.filter(p => p.nombre !== 'Daniel El Khazen').length, 0);
+  assert.equal(pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: '2026-11-28', sede: 'puelo', tipo: 'ingreso' }).data.profes.filter(p => p.nombre !== 'Daniel El Khazen').length, 0);
 });
 
 test('quién puede qué; cancelar libera la hora; el calendario muestra el turno sin documentos', () => {
@@ -150,7 +150,7 @@ test('el resto del equipo sigue con sus franjas, horarios y cupo (no tienen hora
   assert.deepEqual(p.horas.map(h => h.hora), ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00']);
   assert.equal(reservar(d, { hora: '16:00' }).error, 'sin_lugar');      // fuera de su turno
   assert.equal(reservar(d, { hora: '09:15' }).error, 'datos_invalidos');      // ni «y cuarto»
-  assert.equal(pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: SABADO, sede: 'puelo', tipo: 'ingreso' }).data.profes.length, 0);      // sin fines de semana
+  assert.equal(pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: SABADO, sede: 'puelo', tipo: 'ingreso' }).data.profes.filter(p => p.nombre !== 'Daniel El Khazen').length, 0);      // sin fines de semana
   assert.equal(reservar(d, { fecha: SABADO }).error, 'sin_lugar');
   assert.equal(reservar(d, { hora: '08:00' }).ok, true);
   assert.equal(reservar(d, { hora: '08:00', socio_id: '2', socio_nombre: 'Beto Gil' }).error, 'sin_lugar');      // hora ocupada
@@ -206,4 +206,12 @@ test('coordinar una evaluación: con el turno en la Agenda la tarea queda hecha,
   assert.equal(L.manejar({ accion: 'cargar_tareas', clave: 'clave-prueba', fecha: '2026-11-27', tareas: [] }, d).ok, true);
   assert.deepEqual(t(), ['hecha', 'hecha', 'pendiente', 'hecha']);
   assert.equal(d.repo.leer('registro').filter(x => x.resultado === 'AGENDADA').length, 3);
+});
+
+test('Daniel: cualquier día y hora en las tres sedes (24/12/2026)', () => {
+  const d = entorno();
+  ['puelo', 'bariloche', 'bolson'].forEach(sede => {
+    const x = pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: '2026-11-28', sede: sede, tipo: 'ingreso' });
+    if (x.ok) assert.equal(x.data.profes.find(p => p.nombre === 'Daniel El Khazen').libre, true);
+  });
 });

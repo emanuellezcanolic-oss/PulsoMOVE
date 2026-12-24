@@ -34,9 +34,9 @@ test('la cobertura va al calendario del que cubre; Daniel usa el suyo aunque cub
   const t = tablas([cubre('Daniel El Khazen', '2'), cubre('Emanuel Lezcano', '3', { hora_desde: '07:00', hora_hasta: '13:00', hasta: '2026-12-23' })]);
   const d = deps(t), cal = calFalso();
   L.coberturaGoogleSincronizar(d, cal);
-  const ev = Object.values(cal.eventos).map(e => [e.calId, e.desde.slice(0, 16), e.hasta.slice(11, 16)]).sort();
-  assert.deepEqual(ev, [['cal-Pacientes Nutri', '2026-12-23T08:00', '15:00'], ['cal-Pacientes Nutri', '2026-12-24T08:00', '15:00'], ['cal-Turnero Ema', '2026-12-23T07:00', '13:00']]);
-  assert.match(Object.values(cal.eventos)[0].titulo, /^Cobertura: .* cubre a Javier Larramendy \(Lago Puelo\)/);
+  const ev = Object.values(cal.eventos).filter(e => !e.diaCompleto).map(e => [e.calId, e.desde.slice(0, 16), e.hasta.slice(11, 16)]).sort();
+  assert.deepEqual(ev, [['cal-Turnero Ema', '2026-12-23T07:00', '13:00'], ['cal-moveelbolson@gmail.com', '2026-12-23T08:00', '15:00'], ['cal-moveelbolson@gmail.com', '2026-12-24T08:00', '15:00']]);
+  assert.match(Object.values(cal.eventos).find(e => !e.diaCompleto).titulo, /^Cobertura: .* cubre a Javier Larramendy \(Lago Puelo\)/);
   assert.equal(L.coberturaGoogleSincronizar(d, cal).filas, 0);          // no se repite
 });
 
@@ -54,4 +54,31 @@ test('Daniel puede cubrir sin ser profe; recepción no', () => {
   const u = (nombre, roles) => ({ nombre: nombre, dni: nombre, sede: 'bolson', roles: roles, activo: 'true' });
   const lista = L.reemplazosPosibles([u('Daniel', 'admin'), u('Lucía', 'recepcion,coordinador,admin'), u('Javi', 'coordinador,profe')]).map(x => x.nombre);
   assert.deepEqual(Array.from(lista), ['Daniel', 'Javi']);
+});
+
+test('las vacaciones van al calendario del que no está, de día completo, y se borran si se quitan', () => {
+  const t = tablas([]);
+  t.profe_ausencias[0].tipo = 'vacaciones';
+  t.agenda_bloqueos = [{ id: 'bl-1', profe: 'Javier Larramendy', desde: '2026-12-24', hasta: '2026-12-24' },
+    { id: 'bl-2', profe: 'Daniel El Khazen', desde: '2026-12-28', hasta: '2026-12-29' }];
+  const d = deps(t), cal = calFalso();
+  L.coberturaGoogleSincronizar(d, cal);
+  const ev = Object.values(cal.eventos).map(e => [e.calId, e.titulo, e.desde, e.hasta, e.diaCompleto]).sort();
+  assert.deepEqual(ev, [['cal-Turnero Javi', 'Vacaciones: Javier Larramendy', '2026-12-23', '2026-12-25', true],
+    ['cal-moveelbolson@gmail.com', 'No disponible: Daniel El Khazen', '2026-12-28', '2026-12-29', true]]);
+  t.profe_ausencias = []; t.agenda_bloqueos = [];
+  L.coberturaGoogleSincronizar(d, cal);
+  assert.deepEqual(Object.keys(cal.eventos), []);
+});
+
+test('un calendario sin permiso se reintenta recién a la hora y no frena a los demás', () => {
+  const t = tablas([cubre('Daniel El Khazen', '2')]);
+  let ahora = 10000000;
+  const d = Object.assign(deps(t), { ahora: () => ahora }), cal = calFalso();
+  cal.resolver = nombre => { if (/moveelbolson/.test(nombre)) throw new Error('sin permiso'); return 'cal-' + nombre; };
+  assert.equal(L.coberturaGoogleSincronizar(d, cal).errores, 2);
+  assert.equal(Object.keys(cal.eventos).length, 1);          // las vacaciones de Javi salieron igual
+  assert.equal(L.coberturaGoogleSincronizar(d, cal).errores, 0);
+  ahora += 3600 * 1000;
+  assert.equal(L.coberturaGoogleSincronizar(d, cal).errores, 2);
 });

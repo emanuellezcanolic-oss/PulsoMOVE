@@ -19,8 +19,8 @@ const dia = (d, fecha) => pedir(d, RECE.dni, { accion: 'agenda_dia', fecha, sede
 
 test('el 8 de diciembre no se agendan evaluaciones', () => {
   const d = entorno('2026-12-01');
-  assert.equal(dia(d, '2026-12-08').profes.length, 0);
-  assert.equal(dia(d, '2026-12-09').profes.length, 1);
+  assert.equal(dia(d, '2026-12-08').profes.filter(p => p.nombre !== 'Daniel El Khazen').length, 0);
+  assert.equal(dia(d, '2026-12-09').profes.filter(p => p.nombre !== 'Daniel El Khazen').length, 1);
 });
 
 test('hoy no se ofrecen las horas que ya pasaron', () => {

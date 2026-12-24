@@ -422,6 +422,7 @@ function calendarioGoogle() {
   const buscarCal = id => { const c = CalendarApp.getCalendarById(id); if (!c) throw new Error('No se puede abrir el calendario (¿falta compartirlo con esta cuenta?)'); return c; };
   return {
     resolver: (nombre, descripcion) => {
+      if (nombre.indexOf('@') > 0) return buscarCal(nombre).getId();      // calendario principal de una cuenta: su id es el mail
       const cs = CalendarApp.getCalendarsByName(nombre).filter(c => !descripcion || (descripcion === '-' ? !c.getDescription() : c.getDescription() === descripcion));
       if (cs.length !== 1) throw new Error('Calendario «' + nombre + '»: se encontraron ' + cs.length + ' (tiene que ser uno)');
       return cs[0].getId();
@@ -433,7 +434,11 @@ function calendarioGoogle() {
       return ev ? ev.getId() : '';
     },
     crear: (calId, e) => {
-      const ev = buscarCal(calId).createEvent(e.titulo, new Date(e.desde), new Date(e.hasta), { description: e.descripcion, location: e.lugar });
+      const opciones = { description: e.descripcion, location: e.lugar };
+      // día completo (vacaciones): el último día va incluido y Google pide el siguiente; al mediodía para que no se corra la fecha
+      const mediodia = f => new Date(f + 'T12:00:00-03:00');
+      const ev = e.diaCompleto ? buscarCal(calId).createAllDayEvent(e.titulo, mediodia(e.desde), new Date(mediodia(e.hasta).getTime() + 86400000), opciones)
+        : buscarCal(calId).createEvent(e.titulo, new Date(e.desde), new Date(e.hasta), opciones);
       ev.setTag('pulso_id', e.pulsoId);
       return ev.getId();
     },
@@ -477,7 +482,7 @@ function controlAgenda() {
   const deps = depsGoogle(), cal = calendarioGoogle(), hoy = deps.hoy();
   const leidos = [];
   let sinLeer = 0;
-  Object.keys(AGENDA_CALENDARIOS).forEach(sede => AGENDA_CALENDARIOS[sede].forEach(def => {
+  Object.keys(AGENDA_CALENDARIOS).forEach(sede => AGENDA_CALENDARIOS[sede].filter(d => !d.soloEscribir).forEach(def => {
     try {
       const calId = cal.resolver(def.calendario, def.descripcion || '');
       leidos.push({ sede: sede, profe: def.profe[0], calId: calId, eventos: cal.listar(calId, hoy, sumarDiasProfe(hoy, CONTROL_DIAS_ADELANTE)) });
@@ -507,7 +512,7 @@ function controlAgenda() {
 function agendaTraerDeGoogle(req, am) {
   const deps = am.deps(), cal = calendarioGoogle(), hoy = deps.hoy();
   const leidos = [], fallas = [];
-  Object.keys(AGENDA_CALENDARIOS).forEach(sede => AGENDA_CALENDARIOS[sede].forEach(def => {
+  Object.keys(AGENDA_CALENDARIOS).forEach(sede => AGENDA_CALENDARIOS[sede].filter(d => !d.soloEscribir).forEach(def => {
     try {
       const calId = cal.resolver(def.calendario, def.descripcion || '');
       leidos.push({ sede: sede, profe: def.profe[0], calId: calId, eventos: cal.listar(calId, hoy, sumarDiasProfe(hoy, CONTROL_DIAS_ADELANTE)) });

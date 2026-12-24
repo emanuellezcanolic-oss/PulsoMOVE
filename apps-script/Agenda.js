@@ -14,7 +14,9 @@ const FRANJAS_COORD = ['no', 'evitar'];          // bloqueado, mejor no
 // El dni «1» es solo su identificador en la agenda. No tiene calendario de Google conectado ni tope de puntos.
 // Juana (nutri, Bariloche, 09/12/2026): sin usuario en la app, pero con su calendario «Juana» en la cuenta de Bariloche (AgendaGoogle.js). Horas distintas por día (horasPorDia).
 const AGENDA_EXTERNOS = [{ dni: '1', nombre: 'Santiago', sede: 'bariloche', dias: [1, 3], horas: ['08:30', '09:30', '10:30', '11:30'] },
-  { dni: '2', nombre: 'Juana', sede: 'bariloche', dias: [0, 4], horasPorDia: { 0: ['08:30', '09:30'], 4: ['10:30', '11:30'] } }];      // dias: 0 = lunes
+  { dni: '2', nombre: 'Juana', sede: 'bariloche', dias: [0, 4], horasPorDia: { 0: ['08:30', '09:30'], 4: ['10:30', '11:30'] } },
+  // Daniel (24/12/2026): abierto a cualquier hora en las tres sedes, sobre todo para cubrir.
+  { dni: '3', nombre: 'Daniel El Khazen', sede: 'bariloche', sedes: ['bolson', 'puelo'], dias: [], horas: [] }];      // dias: 0 = lunes
 // Ajustes de horas por tipo de turno (Emanuel, 10/12/2026). Lago Puelo: Javi y Agustina evalúan (ingreso y reevaluación) en toda su jornada; Emanuel, reevaluaciones en su turno
 // (lun, mié, vie 8 a 12) e ingresos de 7 a 8, de 12 a 13 o de 13 a 14. horas: solo esas; extra: además de las del turno; pref: la hora ideal (sale primera).
 const AGENDA_VENTANAS = { puelo: {
@@ -23,7 +25,7 @@ const AGENDA_VENTANAS = { puelo: {
 // Hora libre (Emanuel, 16/12/2026): Santiago (kine) y la nutricionista de Bariloche (Juana/Juliana) se arreglan solos. Se les puede agendar CUALQUIER día y hora
 // (también «y cuarto», fines de semana y feriados), ingreso o reevaluación, sin franjas ni horarios de la sede ni cupo ni «hora ocupada».
 // Solo se respetan sus vacaciones/licencias cargadas en «Profe fuera». Para sumar a alguien: agregar su nombre (o un alias) acá y que figure en AGENDA_EXTERNOS.
-const AGENDA_HORA_LIBRE = ['Santiago', 'Juana', 'Juliana'];
+const AGENDA_HORA_LIBRE = ['Santiago', 'Juana', 'Juliana', 'Daniel El Khazen'];
 function horaLibre(x) { return AGENDA_HORA_LIBRE.some(n => mismoProfe(n, x.nombre)); }
 const horaLibreValida = h => /^([01]\d|2[0-3]):[0-5]\d$/.test(h);
 const AGENDA_HORAS_SUGERIDAS = [].concat.apply([], [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map(n => [(n < 10 ? '0' : '') + n + ':00', (n < 10 ? '0' : '') + n + ':30']));      // lo que se muestra de entrada; se acepta cualquier otra
