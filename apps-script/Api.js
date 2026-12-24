@@ -1407,6 +1407,7 @@ function coberturaRecepcionDe(usuario, usuarios, tareas, hoy) {
 const COMPLETAR_DIAS_SIN_VENIR = 30;
 const COMPLETAR_SIN_CONTACTO_DIAS = 60;
 const MAS_TAREAS = 10;
+const MAS_CON_PENDIENTES = 3;      // con hasta estas pendientes puede pedir más: una que espera al profe no la puede frenar (Emanuel, 24/12/2026)
 
 function completarDia(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
@@ -1421,10 +1422,9 @@ function completarDia(req, deps) {
   const cuenta = tareas.filter(t => t.asignado_dni === usuario.dni && t.estado !== 'cerrada' && !esRecordatorio(t.tipo) && !seVerificaEnMove(t.tipo)
     && ((t.estado === 'pendiente' && String(t.fecha) <= hoy) || (t.estado === 'hecha' && fechaArgentina(t.hecha_en) === hoy))).length;
   // «Pedir más tareas» (Emanuel, 04/12/2026): quien se quedó sin tareas y quiere seguir las pide: hasta MAS_TAREAS más, con plazos más cortos. Siempre del turno de su profe.
-  // Solo si no le queda NINGUNA pendiente (Emanuel, 04/12/2026).
   const mas = req.mas === true;
   const esperas = mas ? esperasActivas(registro.filter(r => r.dni === usuario.dni), hoy) : null;
-  if (mas && tareas.some(t => t.asignado_dni === usuario.dni && t.estado === 'pendiente' && String(t.fecha) <= hoy && !esRecordatorio(t.tipo) && !seVerificaEnMove(t.tipo) && !enEspera(t, esperas))) return { nuevas: 0 };
+  if (mas && tareas.filter(t => t.asignado_dni === usuario.dni && t.estado === 'pendiente' && String(t.fecha) <= hoy && !esRecordatorio(t.tipo) && !seVerificaEnMove(t.tipo) && !enEspera(t, esperas)).length > MAS_CON_PENDIENTES) return { nuevas: 0 };
   const falta = mas ? MAS_TAREAS : metaDe(usuario, tareas, hoy) - cuenta;
   if (falta <= 0) return { nuevas: 0 };
   const limpio = id => String(id).replace(/^(antiguo|baja)-/, '');
@@ -1513,7 +1513,7 @@ function miDia(req, deps) {
     para_adelantar: suyas.filter(t => t.estado === 'pendiente' && String(t.fecha) > hoy).length, hora_inicio: usuario.hora_inicio || '',
     dias_sin_plan: Number(valores.dias_sin_plan_largo) || 0,
     cartel: cartelDe(usuario, deps), saludo: saludo(usuario.nombre, hora), puntos: calcularPuntos(valores), racha: racha,
-    hoy: { hechas: deHoy.hechas, pendientes: pendientes.length, atrasadas: atrasadas, mensajes: deHoy.mensajes, consultas: deHoy.consultas, meta: metaDe(usuario, tareas, hoy) },
+    hoy: { hechas: deHoy.hechas, pendientes: pendientes.length, atrasadas: atrasadas, mensajes: deHoy.mensajes, consultas: deHoy.consultas, meta: Math.min(metaDe(usuario, tareas, hoy), deHoy.hechas + pendientes.length) },      // no pedir más de lo que hay para hacer
     coach: mensajesCoach(valores, propios, { hoy: hoy, atrasadas: atrasadas, racha: racha }),
     ideas: ideasParaSumar({ valores: valores, objetivos: propios, fecha: hoy, hechoHoy: actividad.filter(a => a.dni === usuario.dni && fechaArgentina(a.ts) === hoy).reduce((o, a) => { o[a.tipo] = (o[a.tipo] || 0) + 1; return o; }, {}) }),
     avisos_condicion: tieneRol(usuario, 'recepcion') && usuario.sede ? avisosCondicionDe(usuario, usuarios, deps, 'recepcion') : [],

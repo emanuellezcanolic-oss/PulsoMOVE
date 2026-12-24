@@ -658,6 +658,7 @@
     return !esRecordatorio(t.tipo) && !esContactoExtra(t) && (t.estado === 'hecha' || String(t.fecha) <= E.hoy) && !(seVerificaEnMove(t.tipo) && t.estado !== 'hecha');
   }
 
+  const MAS_CON_PENDIENTES = 3;     // igual que en el servidor
   function panelDia(hechas, total, profes) {
     const D = E.dia;
     const semilla = Number(E.hoy.replace(/-/g, '')) + (cliente.sesion().nombre || '').length;
@@ -675,7 +676,8 @@
       ${D ? bloqueMotivacion(D) : ''}
       ${D && D.coach.length ? `<section class="coach">${D.coach.map(m => `<p class="${esc(m.tono)}">${m.tono === 'logro' ? '★' : '→'} ${esc(m.texto)}</p>`).join('')}</section>` : ''}
       ${profes.length ? `<section class="profes-hoy"><b>Profes de hoy en tu turno</b><p>Recordales que fichen con el QR al ingresar.</p>${profes.map(p => `<div><span>${esc(p.socio_nombre)}</span><em>${esc(String(p.situacion).replace('Primera clase a las ', ''))}</em></div>`).join('')}</section>` : ''}
-      ${E.paraAdelantar ? `<button class="boton adelantar ancho" data-accion="adelantar">${E.adelantar ? 'Ocultar las de los próximos días' : `⏩ Adelantar tareas (${E.paraAdelantar})`}</button>` : ''}
+      ${E.paraAdelantar ? `<button class="boton adelantar ancho" data-accion="adelantar">${E.adelantar ? 'Ocultar las de los próximos días' : `⏩ Adelantar tareas (${E.paraAdelantar})`}</button>`
+        : D && tiene('recepcion') && D.hoy.pendientes <= MAS_CON_PENDIENTES ? '<button class="boton adelantar ancho" data-accion="pedir-mas">➕ Quiero más tareas</button>' : ''}
       <button class="boton ancho" data-accion="registrar">Registrar mensaje, consulta o venta</button>
       <button class="boton claro ancho" data-accion="contacto-extra">➕ Contacto extra</button>
       <button class="boton claro ancho" data-accion="pds-anotar">📌 Pedido de un socio para su profe</button>
@@ -5895,7 +5897,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     else if (a === 'adelantar') {
       E.adelantar = !E.adelantar;
       // Al adelantar tienen que aparecer tareas NUEVAS (Emanuel, 04/12/2026): si no le queda ninguna pendiente, el servidor le suma extras (valen doble)
-      if (E.adelantar && E.dia && !E.dia.hoy.pendientes) {
+      if (E.adelantar && E.dia && E.dia.hoy.pendientes <= MAS_CON_PENDIENTES) {
         el.disabled = true;
         try {
           const x = await cliente.llamar('completar_dia', { mas: true });
