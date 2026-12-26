@@ -2147,6 +2147,7 @@ const ACCIONES = {
   precios_cargar_inicial: (r, d) => preciosCargarInicial(r, d),
   precios_editores_guardar: (r, d) => preciosEditoresGuardar(r, d),
   calendario_ver: (r, d) => calendarioVer(r, d),
+  mis_coberturas: (r, d) => misCoberturas(r, d),
   agenda_dia: (r, d) => agendaDia(r, d),
   agenda_socios: (r, d) => agendaSocios(r, d),
   cargar_socios_sede: (r, d) => cargarSociosSede(r, d),
@@ -2212,7 +2213,7 @@ const ACCIONES = {
 
 // Las pantallas que solo miran no esperan turno: un pedido trabado no las frena. Lista cerrada: lo que no esté acá espera.
 // Respaldo, bajadas y lo que usan los procesos de la PC siguen con turno porque necesitan los datos completos y sin cambios a mitad.
-const SOLO_LECTURA = ['panel_control', 'dia_recepcion', 'mis_tareas', 'mi_dia', 'contacto_extra_socios', 'sede', 'tareas_de', 'rendimiento', 'cierres_ver', 'profes_ver', 'fichajes_ver', 'usuarios_listar', 'servidor_ver', 'ocupacion_ver', 'profe_tareas', 'profe_estado', 'profe_planilla', 'profe_plan_extra_todos', 'liquidacion_ver', 'liqpro_ver', 'coberturas_ver', 'ranking_ver', 'ranking_profes', 'resumen_semanal', 'consultas_ver', 'pase_ver', 'chat_personas', 'chat_listar', 'chat_ver', 'chat_novedad', 'pedidos_mios', 'pedidos_ver', 'precios_ver', 'mejoras_mias', 'mejoras_ver', 'espera_ver', 'espera_mensaje', 'espera_historial', 'espera_candidatos', 'espera_beneficios_de', 'espera_metricas', 'socio_pendiente_socios', 'lectura', 'calendario_ver', 'agenda_dia', 'agenda_socios', 'agenda_franjas_ver', 'agenda_avisos', 'entr_atletas', 'entr_planes', 'entr_ia', 'entr_clave_estado', 'entr_clave_probar', 'entr_socios_move', 'entr_plantillas'];   // agenda_avisos solo lee (la web la pide en cada carga de Hoy): no tiene que hacer cola
+const SOLO_LECTURA = ['panel_control', 'dia_recepcion', 'mis_tareas', 'mi_dia', 'contacto_extra_socios', 'sede', 'tareas_de', 'rendimiento', 'cierres_ver', 'profes_ver', 'fichajes_ver', 'usuarios_listar', 'servidor_ver', 'ocupacion_ver', 'profe_tareas', 'profe_estado', 'profe_planilla', 'profe_plan_extra_todos', 'liquidacion_ver', 'liqpro_ver', 'coberturas_ver', 'ranking_ver', 'ranking_profes', 'resumen_semanal', 'consultas_ver', 'pase_ver', 'chat_personas', 'chat_listar', 'chat_ver', 'chat_novedad', 'pedidos_mios', 'pedidos_ver', 'precios_ver', 'mejoras_mias', 'mejoras_ver', 'espera_ver', 'espera_mensaje', 'espera_historial', 'espera_candidatos', 'espera_beneficios_de', 'espera_metricas', 'socio_pendiente_socios', 'lectura', 'calendario_ver', 'mis_coberturas', 'agenda_dia', 'agenda_socios', 'agenda_franjas_ver', 'agenda_avisos', 'entr_atletas', 'entr_planes', 'entr_ia', 'entr_clave_estado', 'entr_clave_probar', 'entr_socios_move', 'entr_plantillas'];   // agenda_avisos solo lee (la web la pide en cada carga de Hoy): no tiene que hacer cola
 const ESPERA_TURNO_MS = 20000;
 // Freno a los intentos de entrar: no pueden dejar a todas las sedes esperando turno
 const ACCIONES_ENTRADA = ['login', 'lectura_entrar'];

@@ -218,7 +218,8 @@ function profeTareas(req, deps) {
     out.agenda.ausencias = ausenciasActivas(deps, desdeLista(hoy)).map(vistaAusencia);
     out.agenda.recepcion = recepcionDelEquipo(usuarios);
     out.agenda.reemplazos = reemplazosPosibles(usuarios);
-    out.agenda.vacaciones = tablaVacaciones(deps.repo.leer('profe_ausencias'), out.agenda.profes.concat(out.agenda.recepcion), hoy);
+    out.agenda.direccion = direccionDelEquipo(usuarios);
+    out.agenda.vacaciones = tablaVacaciones(deps.repo.leer('profe_ausencias'), out.agenda.profes.concat(out.agenda.recepcion, out.agenda.direccion), hoy);
     out.agenda.ausencias.forEach(a => a.cubren.forEach(c => { c.horas = horasDeCobertura(out.agenda.horarios, a.profe, c).horas; }));
     const cubrio = cubiertosPorDni(filas, mesDe(hoy));
     const ausHoy = deps.repo.leer('profe_ausencias');
@@ -1288,12 +1289,23 @@ function profesDelEquipo(usuarios) {
     .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
 }
 
-// Quién puede cubrir a un profe: los profes y también la dirección que no tiene tareas de recepción (Daniel, Emanuel 22/12/2026).
+// Dirección sin tareas de profe ni de recepción (Daniel): puede cubrir a un profe (22/12/2026) y tener sus vacaciones (26/12/2026).
 // No los vuelve profes: no se les reparten planes ni sábados.
-function reemplazosPosibles(usuarios) {
-  const extra = usuarios.filter(u => esVerdad(u.activo) && tieneRol(u, 'admin') && !esProfe(u) && !tieneRol(u, 'recepcion'))
+function direccionDelEquipo(usuarios) {
+  return usuarios.filter(u => esVerdad(u.activo) && tieneRol(u, 'admin') && !esProfe(u) && !tieneRol(u, 'recepcion'))
     .map(u => ({ nombre: u.nombre, dni: u.dni, sede: u.sede }));
-  return profesDelEquipo(usuarios).concat(extra).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+}
+
+function reemplazosPosibles(usuarios) {
+  return profesDelEquipo(usuarios).concat(direccionDelEquipo(usuarios)).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+}
+
+// Lo que le toca a la dirección que cubre: la app se lo avisa en la pantalla que sea (Emanuel, 26/12/2026)
+function misCoberturas(req, deps) {
+  const { usuario, usuarios } = sesion(req, deps);
+  const hoy = deps.hoy();
+  const mia = ausenciasActivas(deps, hoy).find(a => a.profe_dni === usuario.dni && a.desde <= sumarDiasProfe(hoy, 30));
+  return { hoy: hoy, avisos_cubrir: avisosCubrirDe(usuario, usuarios, deps, hoy), ausencia: mia ? { desde: mia.desde, hasta: mia.hasta, tipo: mia.tipo } : null };
 }
 
 function horasSemanaDe(filas) {
@@ -1970,7 +1982,7 @@ function profeAusenciaGuardar(req, deps) {
   if (!tieneRol(usuario, 'admin') && !tieneRol(usuario, 'coordinador')) falla('prohibido');
   const filas = deps.repo.leer('profe_ausencias');
   const profes = profesDelEquipo(usuarios);
-  const todos = profes.concat(recepcionDelEquipo(usuarios));
+  const todos = profes.concat(recepcionDelEquipo(usuarios), direccionDelEquipo(usuarios));
   if (req.pago != null && PAGOS_AUSENCIA.indexOf(texto(req.pago)) < 0) falla('datos_invalidos');
   if (req.borrar) {
     const a = filas.find(x => x.id === texto(req.borrar));

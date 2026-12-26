@@ -2130,7 +2130,7 @@ function bloqueIdeas(D, cuantas) {
     const [anio, m] = mes.split('-').map(Number);
     const total = new Date(Date.UTC(anio, m, 0)).getUTCDate();
     const fechas = Array.from({ length: total }, (x, i) => mes + '-' + String(i + 1).padStart(2, '0'));
-    const gente = A.profes.concat(A.recepcion || []);
+    const gente = A.profes.concat(A.recepcion || [], A.direccion || []);
     const sedeDe = dni => (gente.find(p => p.dni === dni) || {}).sede || '';
     const esRec = dni => (A.recepcion || []).some(x => x.dni === dni);
     const delDia = f => {
@@ -2169,23 +2169,25 @@ function bloqueIdeas(D, cuantas) {
     const profes = A.profes.filter(p => sedes.indexOf(p.sede) >= 0);
     const recepcion = (A.recepcion || []).filter(p => sedes.indexOf(p.sede) >= 0);
     const esRecepcion = dni => (A.recepcion || []).some(x => x.dni === dni);
-    const deEstasSedes = a => { const p = A.profes.concat(A.recepcion || []).find(x => x.dni === a.profe_dni); return !p || sedes.indexOf(p.sede) >= 0; };
+    const direccion = A.direccion || [];   // Daniel: tiene vacaciones, pero no se le carga quién lo cubre y se ve en todas las sedes
+    const esDireccion = dni => direccion.some(x => x.dni === dni);
+    const deEstasSedes = a => { if (esDireccion(a.profe_dni)) return true; const p = A.profes.concat(A.recepcion || []).find(x => x.dni === a.profe_dni); return !p || sedes.indexOf(p.sede) >= 0; };
     const aus = (A.ausencias || []).filter(deEstasSedes);
     const edita = A.editables.length > 0;
     const fila = a => `<li class="${a.hasta < hoy ? 'pasada' : ''}" data-aus-id="${esc(a.id)}"><b>${esc(a.profe)}</b> · ${esc(TIPO_AUS[a.tipo] || a.tipo)} del ${esc(ddmm(a.desde))} al ${esc(ddmm(a.hasta))}${a.nota ? ` <small>(${esc(a.nota)})</small>` : ''}
       ${edita ? `<button class="enlace chico" data-accion="aus-borrar" data-id="${esc(a.id)}">quitar</button>` : ''}
       ${a.tipo !== 'vacaciones' ? (edita ? `<select class="aus-pago" data-accion="aus-pago" data-id="${esc(a.id)}" aria-label="¿Se paga?">${opcionesPago(a.pago)}</select>` : `<span class="aclara">${esc((PAGO_AUS.find(x => x[0] === a.pago) || PAGO_AUS[0])[1])}</span>`) : ''}
-      ${esRecepcion(a.profe_dni) ? '<div class="aclara">Recepción: quién la cubre se carga en Sede → Coberturas y cambios de turno.</div>' : a.cubren.length ? `<ul class="lista-cubren">${a.cubren.map((c, i) => `<li>🔁 <b>${esc(c.profe)}</b> ${esc(diasTxt(c))}, ${esc(franjaTxt(c))}${horasTxt(c)} ${edita && a.hasta >= hoy ? `<button class="enlace chico" data-accion="cubre-sacar" data-id="${esc(a.id)}" data-i="${i}">sacar</button>` : ''}</li>`).join('')}</ul>`
+      ${esDireccion(a.profe_dni) ? '' : esRecepcion(a.profe_dni) ? '<div class="aclara">Recepción: quién la cubre se carga en Sede → Coberturas y cambios de turno.</div>' : a.cubren.length ? `<ul class="lista-cubren">${a.cubren.map((c, i) => `<li>🔁 <b>${esc(c.profe)}</b> ${esc(diasTxt(c))}, ${esc(franjaTxt(c))}${horasTxt(c)} ${edita && a.hasta >= hoy ? `<button class="enlace chico" data-accion="cubre-sacar" data-id="${esc(a.id)}" data-i="${i}">sacar</button>` : ''}</li>`).join('')}</ul>`
         : '<div class="amarillo">Sin reemplazo: no se le agenda nada esos días.</div>'}
       ${sePisan(a.cubren) ? '<div class="amarillo">⚠️ Hay dos coberturas el mismo día y a la misma hora: se les paga a las dos. Si se repartieron el día, cargá la franja de cada una.</div>' : ''}
-      ${edita && a.hasta >= hoy && !esRecepcion(a.profe_dni) ? `<details class="agregar-cubre"><summary>+ Agregar quién lo cubre</summary>${filaCubre(A)}<button type="button" class="boton claro" data-accion="cubre-agregar" data-id="${esc(a.id)}">Agregar</button></details>` : ''}</li>`;
+      ${edita && a.hasta >= hoy && !esRecepcion(a.profe_dni) && !esDireccion(a.profe_dni) ? `<details class="agregar-cubre"><summary>+ Agregar quién lo cubre</summary>${filaCubre(A)}<button type="button" class="boton claro" data-accion="cubre-agregar" data-id="${esc(a.id)}">Agregar</button></details>` : ''}</li>`;
     return `<section class="grupo"><h2>🏖️ Vacaciones y reemplazos</h2>
       <p class="intro-grupo">Podés poner uno o varios profes para cubrir a uno, cada uno con sus fechas, sus días de la semana (por ejemplo, uno lunes, miércoles y viernes y otro martes y jueves) y su franja horaria. Más abajo, en esta misma pantalla, están las coberturas de un día suelto y los cambios de turno. Las horas de cada reemplazo (la franja cargada o, si la dejás vacía, el horario de quien falta, de lunes a viernes) se le suman solas a su liquidación a medida que pasan los días. Al que cubre le avisa la app desde 5 días antes: cubre las clases y el horario, no hace los planes del ausente. Quien se va de vacaciones tiene que dejar todo listo y al día antes de irse: los planes que vencen mientras no está se le adelantan y se reparten antes de su salida (más planes por día), haya o no quien lo cubra. En una licencia podés marcar si se paga (las vacaciones se pagan siempre); lo marcado como no retribuida se descuenta solo. Esos días no se le agenda nada: lo que vence a la vuelta se reparte cuando vuelve. La comisión por renovaciones se le liquida igual al profe: son sus socios. Esos sábados tampoco se le asignan.</p>
       ${calendarioAusencias(A, aus, sedes)}
       ${aus.length ? `<ul class="lista-aus">${aus.map(fila).join('')}</ul>` : '<p class="aclara">No hay vacaciones cargadas.</p>'}
       ${tablaVacacionesEquipo(A, sedes)}
       ${edita && (profes.length || recepcion.length) ? `<h3 class="sub-coord">Cargar vacaciones o licencia</h3><div class="form-aus">
-        <label>Quién falta<select data-aus="profe">${[['Profes y kinesiólogos', profes], ['Recepción', recepcion]].filter(g => g[1].length).map(([n, l]) => `<optgroup label="${n}">${l.map(p => `<option value="${esc(p.dni)}">${esc(p.nombre)} · ${esc(SEDES[p.sede] || p.sede)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+        <label>Quién falta<select data-aus="profe">${[['Profes y kinesiólogos', profes], ['Recepción', recepcion], ['Dirección', direccion]].filter(g => g[1].length).map(([n, l]) => `<optgroup label="${n}">${l.map(p => `<option value="${esc(p.dni)}">${esc(p.nombre)} · ${esc(SEDES[p.sede] || p.sede)}</option>`).join('')}</optgroup>`).join('')}</select></label>
         <label>Desde<input type="date" data-aus="desde" value="${esc(hoy)}"></label>
         <label>Hasta<input type="date" data-aus="hasta" value="${esc(hoy)}"></label>
         <label>Tipo<select data-aus="tipo"><option value="vacaciones">Vacaciones</option><option value="licencia">Licencia</option><option value="otro">Otro</option></select></label>
@@ -2207,10 +2209,27 @@ function bloqueIdeas(D, cuantas) {
       ${a.cubren.length ? `Te cubre ${a.cubren.map(c => `${esc(c.profe)} (${esc(diasTxt(c))}, ${esc(franjaTxt(c))})`).join(' y ')}.` : (ya ? 'No se te agenda nada: a la vuelta se te reparte lo pendiente.' : '')}${!ya && a.tipo === 'vacaciones' ? ' <b>Antes de irte dejá todo listo y al día:</b> evaluaciones, reevaluaciones y planes. Se te asignan parejo los planes que se te vencen hasta que vuelvas, por eso vas a tener más planes por día: adelantalos para dejar todo listo antes de las vacaciones.' : ''} Tu comisión por renovaciones se liquida igual.</div>`;
   }
 
+  // Dirección que cubre (Daniel) no tiene «Mis planes»: el aviso le sale arriba de la pantalla que esté mirando (26/12/2026)
+  function bandaMisCoberturas() {
+    if (!tiene('admin') || tiene('profe') || tiene('recepcion')) return '';
+    if (!E.misCubre || Date.now() - E.misCubre.pedido > 3600000) {
+      const antes = E.misCubre;
+      E.misCubre = { pedido: Date.now(), datos: antes && antes.datos };
+      cliente.llamar('mis_coberturas').then(d => { E.misCubre.datos = d; if (!E.abierta) render(); }).catch(() => {});
+    }
+    const d = E.misCubre.datos;
+    if (!d) return '';
+    const a = d.ausencia;
+    const mias = a ? `<div class="aviso-sabado" role="status"><span class="aviso-sabado-ico">🏖️</span><div><b>${a.tipo === 'vacaciones' ? 'Tus vacaciones' : 'Tu licencia'}</b><span>Del ${esc(diaCompleto(a.desde))} al ${esc(diaCompleto(a.hasta))}.</span></div></div>` : '';
+    return mias + avisoCubrir(d, d.hoy);
+  }
+
   // Aviso grande al que le toca cubrir: desde 5 días antes y mientras dura
-  function avisoCubrir(M) {
-    const hoy = E.planes.hoy;
-    return (M.avisos_cubrir || []).map(c => `<div class="aviso-sabado" role="status"><span class="aviso-sabado-ico">🔁</span><div><b>${c.desde <= hoy ? 'Hoy cubrís a ' + esc(c.profe) : 'Recordá: tenés que cubrir a ' + esc(c.profe)}</b>
+  function avisoCubrir(M, dia) {
+    const hoy = dia || E.planes.hoy;
+    const dsem = (new Date(hoy + 'T12:00:00Z').getUTCDay() + 6) % 7;   // 0 = lunes; en fin de semana o día que no le toca no dice «Hoy»
+    const tocaHoy = c => c.desde <= hoy && dsem < 5 && (!c.dias || !c.dias.length || c.dias.indexOf(dsem) >= 0);
+    return (M.avisos_cubrir || []).map(c => `<div class="aviso-sabado" role="status"><span class="aviso-sabado-ico">🔁</span><div><b>${tocaHoy(c) ? 'Hoy cubrís a ' + esc(c.profe) : 'Recordá: tenés que cubrir a ' + esc(c.profe)}</b>
       <span>${c.desde === c.hasta ? 'El ' + esc(diaCompleto(c.desde)) : 'Del ' + esc(diaCompleto(c.desde)) + ' al ' + esc(diaCompleto(c.hasta))}${esc(soloDias(c))}, ${c.hora_desde ? 'de ' + esc(c.hora_desde) + ' a ' + esc(c.hora_hasta) : 'en todo su horario'} · ${esc(SEDES[c.sede] || c.sede)}.</span></div></div>`).join('');
   }
 
@@ -4826,6 +4845,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), entre: ENT ? !ENT.cargado() : false, tal: TAL ? !TAL.cargado() : false, resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, precios: !E.precios, combos: !E.combos, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
     const mostrar = E.errorCarga && sinDatos ? `<div class="vacio" style="margin-top:18px"><p>${esc(E.errorCarga)}</p><p>La pantalla vuelve a intentarlo sola. Tus marcas no se pierden.</p><button class="boton" data-accion="reintentar">Reintentar ahora</button></div>` : cuerpo;
     const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() + bandaReservas() : E.vista === 'planes' ? bandaPedidos() : '';
+    const cubrir = bandaMisCoberturas();
     const sc0 = app.querySelector('.cal-scroll'); if (sc0) E.calScroll = sc0.scrollTop;
     // La pantalla no se corre al marcar ni al abrir una tarea (Emanuel, 03/12/2026): se guarda dónde estaba la primera tarjeta a la vista y, al redibujar, se vuelve a ese lugar
     const mismaVista = E.vistaDibujada === E.vista, y0 = window.scrollY;
@@ -4838,7 +4858,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     }
     E.anclaId = null; E.anclaSaltear = null;
     E.vistaDibujada = E.vista;
-    app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${mostrar}</main>` + (turnoTerminando() && (E.vista === 'hoy' || faltaElCierre()) ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="${faltaElCierre() ? 'hacer-cierre' : 'cerrar-app'}">${faltaElCierre() ? '⏰ Te falta el cierre: completalo antes de irte' : '🚪 Listo por hoy: cerrá la app antes de irte'}</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
+    app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${cubrir}${mostrar}</main>` + (turnoTerminando() && (E.vista === 'hoy' || faltaElCierre()) ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="${faltaElCierre() ? 'hacer-cierre' : 'cerrar-app'}">${faltaElCierre() ? '⏰ Te falta el cierre: completalo antes de irte' : '🚪 Listo por hoy: cerrá la app antes de irte'}</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
     app.classList.toggle('sin-entrada', mismaVista);   // la entrada animada (sube 6 px) solo al cambiar de pantalla, no al tocar una tarjeta
     const sc = app.querySelector('.cal-scroll'); if (sc) sc.scrollTop = E.calScroll != null ? E.calScroll : Number(sc.dataset.ini) || 0;
     if (mismaVista) {

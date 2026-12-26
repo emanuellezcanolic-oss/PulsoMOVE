@@ -82,3 +82,14 @@ test('un calendario sin permiso se reintenta recién a la hora y no frena a los 
   ahora += 3600 * 1000;
   assert.equal(L.coberturaGoogleSincronizar(d, cal).errores, 2);
 });
+
+test('Daniel: se le cargan vacaciones y la app le avisa a quién cubre, cuándo y dónde', () => {
+  const t = tablas([cubre('Daniel El Khazen', '2', { hora_desde: '08:00', hora_hasta: '09:00' })]);
+  t.usuarios = [{ nombre: 'Daniel El Khazen', dni: '2', sede: 'bolson', roles: 'admin', activo: 'true' }, { nombre: 'Javier Larramendy', dni: '1', sede: 'puelo', roles: 'profe', activo: 'true' }];
+  const d = deps(t);
+  const avisos = L.avisosCubrirDe(t.usuarios[0], t.usuarios, d, HOY);
+  assert.equal(avisos.length, 1);
+  assert.deepEqual([avisos[0].profe, avisos[0].sede, avisos[0].hora_desde, avisos[0].hora_hasta], ['Javier Larramendy', 'puelo', '08:00', '09:00']);
+  assert.deepEqual(Array.from(L.direccionDelEquipo(t.usuarios).map(x => x.nombre)), ['Daniel El Khazen']);
+});
+
