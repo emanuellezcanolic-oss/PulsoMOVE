@@ -1409,6 +1409,36 @@ const COMPLETAR_SIN_CONTACTO_DIAS = 60;
 const MAS_TAREAS = 10;
 const MAS_CON_PENDIENTES = 3;      // con hasta estas pendientes puede pedir más: una que espera al profe no la puede frenar (Emanuel, 24/12/2026)
 
+// El sábado es un día más para quien lo trabaja (Emanuel, 26/12/2026): la carga de la PC no arma ese día, así que acá recibe su apertura,
+// su cierre y socios hasta su meta, calculada con las horas del sábado. Trabaja quien tiene horas de sábado en Liquidación, o quien cubre.
+const HORAS_SABADO_SI_CUBRE = 4;
+
+function horasDeSabado(usuario, usuarios, tareas, hoy, deps) {
+  if (new Date(hoy + 'T12:00:00Z').getUTCDay() !== 6 || FERIADOS_SEMANA.indexOf(hoy) >= 0) return 0;
+  if (coberturasRecepcion(usuarios).some(c => c.titular.dni === usuario.dni && hoy >= c.desde && hoy <= c.hasta)) return 0;
+  return liqDiasDe(deps.repo.leer('liquidacion'), usuario.dni)[5] || (coberturaRecepcionDe(usuario, usuarios, tareas, hoy) ? HORAS_SABADO_SI_CUBRE : 0);
+}
+
+function metaDeHoy(usuario, tareas, hoy, horasSabado) {
+  const meta = metaDe(usuario, tareas, hoy), turno = horasDeTurno(usuario);
+  return horasSabado && turno ? Math.round(meta * horasSabado / turno) : meta;
+}
+
+function checklistDeSabado(usuario, tareas, hoy, deps) {
+  const faltan = [
+    ['apertura', 'Apertura de mi turno', 'Apertura del turno', '-1', 'Contar la caja y registrar · Revisar el inbox y las novedades · Recepción y baños en orden', 'Hacerlo al llegar'],
+    ['cierre', 'Cierre de mi turno', 'Cierre del turno', '95', 'Cerrar la caja · Baños y bolsas · Recepción ordenada · Dejar el posnet y los celulares enchufados: quedan todo el fin de semana sin usarse · Dejar las novedades en el inbox', 'Hacerlo antes de irte'],
+  ].filter(c => !tareas.some(t => t.asignado_dni === usuario.dni && t.tipo === c[2] && String(t.fecha).slice(0, 10) === hoy));
+  faltan.forEach(c => {
+    const socio = c[0] + '-' + usuario.dni + '-' + hoy;
+    deps.repo.agregar('tareas', {
+      id: hoy + '-' + usuario.sede + '-' + socio, fecha: hoy, sede: usuario.sede, socio_id: socio, socio_nombre: c[1], profe: '', tipo: c[2], prioridad: c[3],
+      situacion: c[4], accion: c[5], ultima_anotacion: '', asignado_dni: usuario.dni, pendiente_desde: hoy, estado: 'pendiente', hecha_en: '', intro: '',
+    });
+  });
+  return faltan.length;
+}
+
 function completarDia(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   const hoy = deps.hoy(), dia = new Date(hoy + 'T12:00:00Z').getUTCDay();
@@ -1417,7 +1447,11 @@ function completarDia(req, deps) {
   const movidas = aplicarCoberturas(tareas, usuarios, hoy);
   if (movidas) deps.repo.escribir('tareas', tareas);
   const cubierto = coberturasRecepcion(usuarios).some(c => c.titular.dni === usuario.dni && hoy >= c.desde && hoy <= c.hasta);      // de vacaciones: no sumarle nada
-  if (cubierto || dia === 0 || dia === 6 || FERIADOS_SEMANA.indexOf(hoy) >= 0) return movidas ? { nuevas: 0, movidas: movidas } : { nuevas: 0 };
+  const sabado = dia === 6 ? horasDeSabado(usuario, usuarios, tareas, hoy, deps) : 0;
+  const lista = sabado ? checklistDeSabado(usuario, tareas, hoy, deps) : 0;
+  // lo que cambió sin sumar socios va como «movidas»: la web recarga sin hablar de socios sumados
+  const sinNuevos = () => (movidas + lista ? { nuevas: 0, movidas: movidas + lista } : { nuevas: 0 });
+  if (cubierto || dia === 0 || (dia === 6 && !sabado) || FERIADOS_SEMANA.indexOf(hoy) >= 0) return sinNuevos();
   const registro = deps.repo.leer('registro');
   const cuenta = tareas.filter(t => t.asignado_dni === usuario.dni && t.estado !== 'cerrada' && !esRecordatorio(t.tipo) && !seVerificaEnMove(t.tipo)
     && ((t.estado === 'pendiente' && String(t.fecha) <= hoy) || (t.estado === 'hecha' && fechaArgentina(t.hecha_en) === hoy))).length;
@@ -1425,8 +1459,8 @@ function completarDia(req, deps) {
   const mas = req.mas === true;
   const esperas = mas ? esperasActivas(registro.filter(r => r.dni === usuario.dni), hoy) : null;
   if (mas && tareas.filter(t => t.asignado_dni === usuario.dni && t.estado === 'pendiente' && String(t.fecha) <= hoy && !esRecordatorio(t.tipo) && !seVerificaEnMove(t.tipo) && !enEspera(t, esperas)).length > MAS_CON_PENDIENTES) return { nuevas: 0 };
-  const falta = mas ? MAS_TAREAS : metaDe(usuario, tareas, hoy) - cuenta;
-  if (falta <= 0) return { nuevas: 0 };
+  const falta = mas ? MAS_TAREAS : metaDeHoy(usuario, tareas, hoy, sabado) - cuenta - lista;
+  if (falta <= 0) return sinNuevos();
   const limpio = id => String(id).replace(/^(antiguo|baja)-/, '');
   const filas = filasPlanilla(deps, hoy, usuarios);
   const aviso = deps.repo.leer('aviso_condicion');
@@ -1467,7 +1501,7 @@ function completarDia(req, deps) {
     accion: 'Mandale un audio corto: preguntale cómo anda, sin reproches ni cuotas, y ofrecele un turno.', ultima_anotacion: '', asignado_dni: usuario.dni,
     pendiente_desde: hoy, estado: 'pendiente', hecha_en: '', intro: '',
   }));
-  return { nuevas: elegidos.length + tomadas };
+  return elegidos.length + tomadas ? { nuevas: elegidos.length + tomadas } : sinNuevos();
 }
 
 function miDia(req, deps) {
@@ -1513,7 +1547,7 @@ function miDia(req, deps) {
     para_adelantar: suyas.filter(t => t.estado === 'pendiente' && String(t.fecha) > hoy).length, hora_inicio: usuario.hora_inicio || '',
     dias_sin_plan: Number(valores.dias_sin_plan_largo) || 0,
     cartel: cartelDe(usuario, deps), saludo: saludo(usuario.nombre, hora), puntos: calcularPuntos(valores), racha: racha,
-    hoy: { hechas: deHoy.hechas, pendientes: pendientes.length, atrasadas: atrasadas, mensajes: deHoy.mensajes, consultas: deHoy.consultas, meta: Math.min(metaDe(usuario, tareas, hoy), deHoy.hechas + pendientes.length) },      // no pedir más de lo que hay para hacer
+    hoy: { hechas: deHoy.hechas, pendientes: pendientes.length, atrasadas: atrasadas, mensajes: deHoy.mensajes, consultas: deHoy.consultas, meta: Math.min(metaDeHoy(usuario, tareas, hoy, horasDeSabado(usuario, usuarios, tareas, hoy, deps)), deHoy.hechas + pendientes.length) },      // no pedir más de lo que hay para hacer
     coach: mensajesCoach(valores, propios, { hoy: hoy, atrasadas: atrasadas, racha: racha }),
     ideas: ideasParaSumar({ valores: valores, objetivos: propios, fecha: hoy, hechoHoy: actividad.filter(a => a.dni === usuario.dni && fechaArgentina(a.ts) === hoy).reduce((o, a) => { o[a.tipo] = (o[a.tipo] || 0) + 1; return o; }, {}) }),
     avisos_condicion: tieneRol(usuario, 'recepcion') && usuario.sede ? avisosCondicionDe(usuario, usuarios, deps, 'recepcion') : [],

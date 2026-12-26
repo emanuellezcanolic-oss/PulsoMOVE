@@ -142,3 +142,29 @@ test('quien cubre a otra persona ve el cartel de cobertura solo ese día (Emanue
   const t2 = L.manejar({ accion: 'login', dni: KEILA.dni, pin: '4831' }, d2).data.token;
   assert.equal(L.manejar({ accion: 'mi_dia', token: t2 }, d2).data.cobertura, null);
 });
+
+test('el sábado, quien trabaja ese día recibe apertura y cierre una sola vez (Emanuel, 26/12/2026)', () => {
+  const RUBEN = usuario({ dni: '20000006', nombre: 'Rubén Prueba', roles: 'recepcion', sede: 'bariloche' });
+  const KEILA = usuario({ dni: '20000005', nombre: 'Keila Almada', roles: 'recepcion', sede: 'bariloche' });
+  const d = depsFalsas({ repo: repoFalso({ usuarios: [RUBEN, KEILA] }), hoy: '2026-12-26', ahora: Date.parse('2026-12-26T12:00:00Z') });
+  d.repo.hojas.liquidacion = [{ dni: RUBEN.dni, mes: 'horas', datos: JSON.stringify({ dias: [6, 6, 6, 6, 6, 4, 0] }) }];
+  const pedir = u => L.manejar({ accion: 'completar_dia', token: L.manejar({ accion: 'login', dni: u.dni, pin: '4831' }, d).data.token }, d).data;
+  assert.equal(pedir(KEILA).nuevas, 0);
+  assert.equal(d.repo.leer('tareas').length, 0);                              // no trabaja los sábados
+  assert.deepEqual(Object.assign({}, pedir(RUBEN)), { nuevas: 0, movidas: 2 });
+  pedir(RUBEN);
+  assert.deepEqual(d.repo.leer('tareas').map(t => t.tipo).join(), 'Apertura del turno,Cierre del turno');
+  assert.equal(d.repo.leer('tareas')[0].id, '2026-12-26-bariloche-apertura-20000006-2026-12-26');     // el mismo id que usa la PC
+});
+
+test('el sábado es un día más: suma socios hasta la meta de las horas del sábado (Emanuel, 26/12/2026)', () => {
+  const RUBEN = Object.assign(usuario({ dni: '20000006', nombre: 'Rubén Prueba', roles: 'recepcion', sede: 'bariloche' }), { hora_inicio: '15:00', hora_fin: '21:00' });
+  const d = depsFalsas({ repo: repoFalso({ usuarios: [RUBEN] }), hoy: '2026-12-26', ahora: Date.parse('2026-12-26T12:00:00Z') });
+  d.repo.hojas.liquidacion = [{ dni: RUBEN.dni, mes: 'horas', datos: JSON.stringify({ dias: [6, 6, 6, 6, 6, 4, 0] }) }];
+  d.repo.hojas.profe_planilla = Array.from({ length: 50 }, (x, i) => ({ socio_id: String(i + 1), nombre: 'Socio ' + i, sede: 'bariloche', condicion_auto: 'BAJA', vence: '2026-09-01' }));
+  const token = L.manejar({ accion: 'login', dni: RUBEN.dni, pin: '4831' }, d).data.token;
+  assert.equal(L.manejar({ accion: 'completar_dia', token }, d).data.nuevas, 18);        // meta de 4 h sin historial: 20, menos apertura y cierre
+  assert.equal(d.repo.leer('tareas').length, 20);
+  assert.equal(L.manejar({ accion: 'mi_dia', token }, d).data.hoy.meta, 20);
+  assert.equal(L.manejar({ accion: 'completar_dia', token }, d).data.nuevas, 0);
+});
