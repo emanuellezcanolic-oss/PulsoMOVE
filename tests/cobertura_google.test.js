@@ -104,3 +104,18 @@ test('si el calendario de Bolsón no deja escribir, la cobertura de Emanuel va a
   assert.deepEqual(ev.map(e => [e.calId, e.desde.slice(11, 16), e.hasta.slice(11, 16)]), [['cal-Turnero EmaLAGOPUELO', '16:00', '22:00']]);
 });
 
+test('los sábados de turno van al calendario de cada uno de 9 a 13; no de vacaciones ni con el gimnasio cerrado', () => {
+  const t = tablas([]);
+  t.profe_ausencias = [{ id: 'au-9', profe: 'Agustina Ostarriecht', profe_dni: '4', desde: '2027-01-09', hasta: '2027-01-09', cubren: '[]' }];
+  t.profe_sabados = [{ fecha: '2026-12-26', sede: 'puelo', profe: 'Javier Larramendy', profe_dni: '1' },
+    { fecha: '2027-01-09', sede: 'puelo', profe: 'Agustina Ostarriecht', profe_dni: '4' },
+    { fecha: '2027-01-16', sede: 'puelo', profe: 'Javier Larramendy', profe_dni: '1' }];
+  t.profe_feriados = [{ fecha: '2027-01-16', se_trabaja: 'no' }];
+  const d = deps(t), cal = calFalso();
+  L.coberturaGoogleSincronizar(d, cal);
+  const ev = Object.values(cal.eventos).filter(e => !e.diaCompleto);
+  assert.deepEqual(ev.map(e => [e.calId, e.desde.slice(0, 16), e.hasta.slice(11, 16)]), [['cal-Turnero Javi', '2026-12-26T09:00', '13:00']]);
+  assert.match(ev[0].titulo, /^Sábado de turno: Javier/);
+  assert.ok(L.CONTROL_NO_PACIENTE ? L.CONTROL_NO_PACIENTE.test(ev[0].titulo) : true);
+});
+

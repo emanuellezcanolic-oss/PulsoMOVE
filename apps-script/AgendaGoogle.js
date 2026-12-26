@@ -158,6 +158,9 @@ function agendaGoogleProbar(deps, cal) {
 // El título empieza con «Cobertura:» para que el control de la Agenda no lo tome por un paciente.
 const COBERTURA_DIAS_ADELANTE = 45;
 const COBERTURA_REINTENTO_MS = 3600 * 1000;      // lo que falla (calendario sin permiso) se reintenta una vez por hora
+// Sábados de turno (26/12/2026): el gimnasio abre de 9 a 13. Se escriben con más anticipación, hasta donde llega la rotación cargada.
+const SABADO_FRANJA = { desde: '09:00', hasta: '13:00' };
+const SABADO_DIAS_ADELANTE = 120;
 const AUSENCIA_GOOGLE = { vacaciones: 'Vacaciones', licencia: 'Licencia', otro: 'No disponible' };
 
 function coberturaCalendarioDe(sede, nombre) {
@@ -198,7 +201,7 @@ function coberturaGoogleDeseados(deps) {
       });
     }
   }));
-  return ausenciasGoogleDeseadas(deps, hoy, fin).concat(out).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  return ausenciasGoogleDeseadas(deps, hoy, fin).concat(out, sabadosGoogleDeseados(deps, hoy, cerrados)).sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
 // Vacaciones y licencias en el calendario del que no está (Emanuel, 24/12/2026): un evento de día completo, sin nota ni motivo.
@@ -215,6 +218,22 @@ function ausenciasGoogleDeseadas(deps, hoy, fin) {
       return { clave: ['aus', a.id, a.desde, a.hasta, x.tipo, def.calendario].join('|'), def: def, fecha: a.hasta, diaCompleto: true,
         titulo: x.tipo + ': ' + a.profe, descripcion: 'Cargado en PulsoMOVE.', lugar: 'MOVE', desde: a.desde, hasta: a.hasta };
     }).filter(Boolean);
+}
+
+// El sábado de cada uno, en su calendario. Si ese sábado está de vacaciones o el gimnasio no abre, no va (y se borra si ya estaba).
+function sabadosGoogleDeseados(deps, hoy, cerrados) {
+  const fin = sumarDiasProfe(hoy, SABADO_DIAS_ADELANTE);
+  const ausencias = deps.repo.leer('profe_ausencias');
+  return deps.repo.leer('profe_sabados').filter(s => s.profe && s.fecha >= hoy && s.fecha <= fin && !cerrados[s.fecha]
+    && !ausencias.some(a => mismoProfe(a.profe, s.profe) && a.desde <= s.fecha && s.fecha <= a.hasta)).map(s => {
+    const def = coberturaCalendarioDe(s.sede, s.profe);
+    if (!def) return null;
+    const sede = GOOGLE_SEDES[s.sede] || s.sede, x = SABADO_FRANJA;
+    return { clave: ['sab', s.fecha, s.sede, s.profe_dni, x.desde, x.hasta].join('|'), def: def, fecha: s.fecha,
+      titulo: 'Sábado de turno: ' + s.profe + ' (' + sede + ') de ' + x.desde + ' a ' + x.hasta,
+      descripcion: 'Cargado en PulsoMOVE (Horarios y sábados). Te toca trabajar este sábado en ' + sede + '.',
+      lugar: 'MOVE - ' + sede, desde: s.fecha + 'T' + x.desde + ':00-03:00', hasta: s.fecha + 'T' + x.hasta + ':00-03:00' };
+  }).filter(Boolean);
 }
 
 function coberturaGoogleTrabajos(deps) {

@@ -9,7 +9,7 @@ const CONTROL_DIAS_ADELANTE = 45;
 // Desde que recepción tiene el cartel «agendá en PulsoMOVE, no en Google» (Emanuel, 16/12/2026). Lo cargado antes, en Google o importado, no se pide.
 const CONTROL_DESDE = '2026-12-11';
 const ctlViejo = creado => !!creado && String(creado).slice(0, 10) < CONTROL_DESDE;
-const CONTROL_NO_PACIENTE = /cerrado|no agendar|no poner|no viene|cumple|hyrox|almuerzo|readaptaci|plantilla|reuni|feriado|libre|vacaciones|capacitaci|cobertura/i;
+const CONTROL_NO_PACIENTE = /cerrado|no agendar|no poner|no viene|cumple|hyrox|almuerzo|readaptaci|plantilla|reuni|feriado|libre|vacaciones|capacitaci|cobertura|s[aá]bado de turno/i;
 const CONTROL_SEDES_TXT = { puelo: /puelo/i, bolson: /bols[oó]n/i, bariloche: /bariloche/i };
 
 function ctlSinId(id) { return String(id || '').replace(/@google\.com$/, ''); }
