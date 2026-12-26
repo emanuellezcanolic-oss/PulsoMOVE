@@ -34,7 +34,8 @@ const AGENDA_CALENDARIOS = {
     { profe: ['Belén Juárez', 'Belén', 'Belu'], calendario: 'Evaluaciones Belen' },
     { profe: ['Enzo Legammari', 'Enzo'], calendario: 'Evaluaciones Enzo' },
     { profe: ['Sofía Bertinotti', 'Sofi', 'Sofía'], calendario: 'Sofi Bertinotti Evaluaciones' },
-    { profe: ['Emanuel Lezcano', 'Emanuel'], calendario: 'Turnero Ema', descripcion: '-' },
+    // Si ese no deja escribir, las coberturas van al de Lago Puelo (26/12/2026: faltaban en Google).
+    { profe: ['Emanuel Lezcano', 'Emanuel'], calendario: 'Turnero Ema', descripcion: '-', respaldo: { calendario: 'Turnero Ema', descripcion: 'LAGOPUELO' } },
     CALENDARIO_DANIEL,
   ],
 };
@@ -235,8 +236,15 @@ function coberturaGoogleEjecutar(t, cal) {
       cal.borrar(t.fila.calendario, t.fila.evento);
       return { accion: t.accion, ok: true, clave: t.fila.clave };
     }
-    const e = t.evento, calId = cal.resolver(e.def.calendario, e.def.descripcion || '');
-    const id = cal.buscar(calId, e.clave, e.fecha) || cal.crear(calId, { pulsoId: e.clave, titulo: e.titulo, descripcion: e.descripcion, lugar: e.lugar, desde: e.desde, hasta: e.hasta, diaCompleto: !!e.diaCompleto });
+    const e = t.evento;
+    const escribir = def => {
+      const calId = cal.resolver(def.calendario, def.descripcion || '');
+      const id = cal.buscar(calId, e.clave, e.fecha) || cal.crear(calId, { pulsoId: e.clave, titulo: e.titulo, descripcion: e.descripcion, lugar: e.lugar, desde: e.desde, hasta: e.hasta, diaCompleto: !!e.diaCompleto });
+      return { calId: calId, id: id };
+    };
+    let hecho;
+    try { hecho = escribir(e.def); } catch (err) { if (!e.def.respaldo) throw err; hecho = escribir(e.def.respaldo); }
+    const calId = hecho.calId, id = hecho.id;
     return { accion: t.accion, ok: true, clave: e.clave, fila: { clave: e.clave, calendario: calId, evento: id, fecha: e.fecha, titulo: e.titulo } };
   } catch (err) {
     return { accion: t.accion, ok: false, error: String((err && err.message) || err).slice(0, 150), evento: t.evento };

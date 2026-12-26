@@ -93,3 +93,14 @@ test('Daniel: se le cargan vacaciones y la app le avisa a quién cubre, cuándo 
   assert.deepEqual(Array.from(L.direccionDelEquipo(t.usuarios).map(x => x.nombre)), ['Daniel El Khazen']);
 });
 
+test('si el calendario de Bolsón no deja escribir, la cobertura de Emanuel va al de Lago Puelo, en su horario', () => {
+  const t = tablas([cubre('Emanuel Lezcano', '3', { hora_desde: '16:00', hora_hasta: '22:00', hasta: '2026-12-23' })]);
+  t.profe_horarios = [{ profe: 'Javier Larramendy', sede: 'bolson', dias: '0-4', desde: '13:30', hasta: '20:00' }];
+  const d = deps(t), cal = calFalso(), crear = cal.crear;
+  cal.resolver = (nombre, desc) => 'cal-' + nombre + desc;
+  cal.crear = (calId, e) => { if (calId === 'cal-Turnero Ema-') throw new Error('sin permiso'); return crear(calId, e); };
+  L.coberturaGoogleSincronizar(d, cal);
+  const ev = Object.values(cal.eventos).filter(e => !e.diaCompleto);
+  assert.deepEqual(ev.map(e => [e.calId, e.desde.slice(11, 16), e.hasta.slice(11, 16)]), [['cal-Turnero EmaLAGOPUELO', '16:00', '22:00']]);
+});
+
