@@ -1827,6 +1827,17 @@ function bloqueIdeas(D, cuantas) {
       ${L.map(s => `<div class="hecha-fila"><span><b>${esc(s.socio_nombre)}</b>${s.sede ? ' · ' + esc(SEDES[s.sede] || s.sede) : ''}</span></div>`).join('')}</details>`;
   }
 
+  // Cartel de fin de semana, hasta el 31/01/2027 (Emanuel, 26/12/2026)
+  function avisoFinde(hoy) {
+    if (hoy > '2027-01-31' || [0, 6].indexOf(new Date(hoy + 'T12:00:00Z').getUTCDay()) < 0) return '';
+    return '<div class="concentrado">📅 <span><b>Es fin de semana: no se asignan planes.</b> Si querés hacer alguno, revisá en la planilla quiénes tienen el plan vencido o vencen la semana que viene, traelos y adelantá. No es lo recomendado: MOVE recomienda hacer los planes durante la semana.</span></div>';
+  }
+
+  function avisoEnCola(r) {
+    if (!r.en_cola) return '';
+    return `<div class="concentrado">📌 <span><b>Te ${r.en_cola === 1 ? 'queda 1 plan pendiente' : 'quedan ' + r.en_cola + ' planes pendientes'} además de los de hoy.</b> Se muestran como mucho 10 por día, los más urgentes; el resto va apareciendo los próximos días.</span></div>`;
+  }
+
   function vistaPlanes() {
     if (!E.planes) return '<div class="cargando">Cargando tus planes…</div>';
     const M = E.planes.mio;
@@ -1852,7 +1863,9 @@ function bloqueIdeas(D, cuantas) {
       ${avisoTareasMes(M)}
       ${M.pendientes_socio && M.pendientes_socio.abiertos.length ? PDS.bloqueProfe(M, E.planes.hoy) : ''}
       <p class="bajada">Primero el socio nuevo, después los planes vencidos y después lo que está por vencer (en cada grupo, antes los que más vino con ese plan). Al repartir los días, los vencidos de quien ya pagó van adelante. El plan se cambia todos los meses.</p>
+      ${avisoFinde(E.planes.hoy)}
       ${bandaConcentrado(M)}
+      ${avisoEnCola(M.resumen)}
       ${nuevos.length ? `<section class="grupo"><h2>🆕 Plan nuevo, hoy <span class="cuenta">${nuevos.length}</span></h2>${nuevos.map(t => tarjetaPlan(t, i++, true)).join('')}</section>` : ''}
       ${resto.length ? `<section class="grupo"><h2>Para renovar hoy <span class="cuenta">${resto.length}</span></h2>${resto.map(t => tarjetaPlan(t, i++, true)).join('')}</section>`
         : (nuevos.length ? '' : '<div class="vacio">Hoy no tenés planes para renovar. 🎉</div>')}
@@ -5856,11 +5869,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       el.disabled = true;
       try {
         const r = await cliente.llamar('profe_otra_situacion', que === 'papel' ? { id, que } : que === 'vacaciones' ? { id, que, hasta: vuelve } : { id, que, profe: valor('data-otra-profe'), dni: valor('data-otra-rec') });
-        const M = E.planes && E.planes.mio;
-        if (M) { M.hoy = M.hoy.filter(x => x.id !== id); M.resumen.pendientes_hoy = Math.max(0, M.resumen.pendientes_hoy - 1); }
-        render();
-        if (M) M.hechas = [r.tarea].concat(M.hechas || []);
-        render();
+        await cargarVista();     // así aparece enseguida el socio que ocupa su lugar
         if (r.dia_completo) festejarDia(r);
         else aviso((que === 'papel' ? '📄 Anotado: tiene el plan en papel.' : que === 'vacaciones' ? `🏖 Anotado: vuelve a tu lista el ${ddmm(vuelve)}.` : `✅ Listo: le avisamos a ${r.recepcionista}.`) + (M && M.proximas.length ? ' Si querés, traé uno de los próximos con "Traerlo a hoy".' : ''));
       } catch (e) { el.disabled = false; aviso(PulsoApi.mensaje(e.codigo || e.message), true); }

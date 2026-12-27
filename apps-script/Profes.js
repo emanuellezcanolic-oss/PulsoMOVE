@@ -18,7 +18,14 @@ function sumarDiasProfe(iso, n) {
 
 // La carga del día reemplaza la agenda: lo que ya no viene es porque MOVE muestra el plan renovado (o el socio se fue).
 // Lo marcado por el profe se respeta mientras sea el mismo vencimiento; si cambió el vencimiento, es un ciclo nuevo.
-function fusionarProfeTareas(viejas, nuevas, hoy, ts) {
+// Un «Listo» que al día siguiente MOVE sigue sin mostrar vuelve a la lista; «en papel» no (Emanuel, 26/12/2026)
+const REABRIR_DESDE = '2026-12-26';   // lo marcado antes de que existiera la regla no se toca
+const NOTA_REABIERTO = '⚠️ Lo marcaste listo, pero MOVE sigue sin el plan nuevo';
+const TOPE_DIA_PROFE = 10;            // máximo de planes que se muestran por día; el resto queda en cola
+
+function fusionarProfeTareas(viejas, nuevas, hoy, ts, opciones) {
+  const op = opciones || {};
+  const renovados = op.renovados || [];
   const porId = {};
   viejas.forEach(v => { porId[v.id] = v; });
   const vistas = {};
@@ -33,11 +40,16 @@ function fusionarProfeTareas(viejas, nuevas, hoy, ts) {
     // de vacaciones: sigue fuera de la lista hasta el día de la vuelta
     const volvio = mismoCiclo && v.estado === 'vacaciones' && String(v.vuelve || '') <= hoy;
     const conserva = mismoCiclo && !volvio;
+    const marcada = conserva && v.estado === 'hecha' && v.hecha_dni ? fechaArgentina(v.hecha_en) : '';
+    const sinCargar = !!marcada && marcada < hoy && marcada >= REABRIR_DESDE && String(v.nota).indexOf(NOTA_COMPROBADO) < 0
+      && !renovados.some(x => String(x.socio_id) === String(n.socio_id) && String(x.fecha) >= sumarDiasProfe(marcada, -DIAS_MISMO_PLAN));
+    const yaReabierta = conserva && v.estado === 'pendiente' && String(v.nota).indexOf(NOTA_REABIERTO) === 0;
+    const desdeCuando = sinCargar ? (op.dia || hoy) : yaReabierta ? v.fecha : n.fecha;
     filas.push({
-      id: n.id, fecha: n.fecha, sede: n.sede, profe: n.profe, profe_dni: n.profe_dni, socio_id: n.socio_id, socio_nombre: n.socio_nombre,
-      tipo: n.tipo, accion: n.accion, vence: n.vence, alta: n.alta, vino_vencido: n.vino_vencido, vino_plan: n.vino_plan, creado: n.creado,
-      estado: conserva ? v.estado : 'pendiente', hecha_en: conserva ? v.hecha_en : '', hecha_dni: conserva ? v.hecha_dni : '',
-      nota: conserva ? v.nota : '', cargada: mismoCiclo && v.cargada ? v.cargada : hoy, cerrada_en: '', vuelve: conserva ? v.vuelve || '' : '',
+      id: n.id, fecha: desdeCuando < n.fecha ? desdeCuando : n.fecha, sede: n.sede, profe: n.profe, profe_dni: n.profe_dni, socio_id: n.socio_id, socio_nombre: n.socio_nombre,
+      tipo: n.tipo, accion: sinCargar || yaReabierta ? n.accion + ' · ' + NOTA_REABIERTO : n.accion, vence: n.vence, alta: n.alta, vino_vencido: n.vino_vencido, vino_plan: n.vino_plan, creado: n.creado,
+      estado: sinCargar ? 'pendiente' : conserva ? v.estado : 'pendiente', hecha_en: conserva && !sinCargar ? v.hecha_en : '', hecha_dni: conserva && !sinCargar ? v.hecha_dni : '',
+      nota: sinCargar ? NOTA_REABIERTO : conserva ? v.nota : '', cargada: mismoCiclo && v.cargada ? v.cargada : hoy, cerrada_en: '', vuelve: conserva ? v.vuelve || '' : '',
     });
   });
   const desde = sumarDiasProfe(hoy, -DIAS_GUARDAR_PROFE);
@@ -47,6 +59,8 @@ function fusionarProfeTareas(viejas, nuevas, hoy, ts) {
       if (String(v.cerrada_en).slice(0, 10) >= desde) filas.push(v);
       return;
     }
+    // de vacaciones: la PC ya no lo agenda (no ocupa lugar en el cupo), pero la marca queda hasta la vuelta para poder deshacerla
+    if (v.estado === 'vacaciones' && String(v.vuelve || '') > hoy) { filas.push(v); return; }
     cerradasN++;
     filas.push(Object.assign({}, v, { estado: 'cerrada', cerrada_en: ts, nota: v.estado === 'hecha' ? v.nota : (v.nota || 'Se cerró sola: MOVE ya no lo muestra pendiente') }));
   });
@@ -65,7 +79,8 @@ function cargarProfeTareas(req, deps) {
   }));
   const valida = t => t.id && fechaIsoValida(t.fecha) && SEDES.indexOf(t.sede) >= 0 && t.profe && t.socio_id && TIPOS_PROFE.indexOf(t.tipo) >= 0;
   if (!lista.every(valida)) falla('datos_invalidos');
-  const r = fusionarProfeTareas(deps.repo.leer('profe_tareas'), lista, hoy, new Date(deps.ahora()).toISOString());
+  const r = fusionarProfeTareas(deps.repo.leer('profe_tareas'), lista, hoy, new Date(deps.ahora()).toISOString(),
+    { renovados: Array.isArray(req.renovados) ? req.renovados : [], dia: fechaIsoValida(texto(req.dia)) ? texto(req.dia) : '' });
   deps.repo.escribir('profe_tareas', r.filas);
   return { nuevas: r.nuevas, cerradas: r.cerradas, total: lista.length };
 }
@@ -122,24 +137,35 @@ function numeroProfe(v) {
   return v === '' || v == null || isNaN(n) ? '' : String(Math.max(0, Math.round(n)));
 }
 
-// Orden para cambiar planes (Emanuel, 06/12/2026): el plan se cambia todos los meses.
-//   1º el socio nuevo · 2º los vencidos o sin plan (Emanuel, 15/12/2026) · dentro de cada grupo: el plan que más veces se
-//   hizo desde que se armó (más viejo y más usado), el que vence antes, el tipo de tarea y el día
+// Orden para cambiar planes (Emanuel, 23/12/2026): 1º quien pidió el cambio · 2º el socio nuevo · 3º vencidos o sin plan, primero
+//   el que más veces vino desde que venció y después el vencido hace más tiempo · 4º por vencer, el más próximo
 function ordenProfe(a, b) {
-  const nuevo = t => (t.tipo === 'Plan nuevo' ? 0 : 1);
+  const primero = t => (String(t.accion || '').indexOf('🙋') === 0 ? 0 : t.tipo === 'Plan nuevo' ? 1 : 2);
   const alDia = t => (ORDEN_TIPO_PROFE[t.tipo] >= ORDEN_TIPO_PROFE['Renovar plan'] ? 1 : 0);
-  const usos = t => Number(t.vino_plan) || 0;
+  const usos = t => Number(t.vino_vencido) || 0;
   const vence = t => String(t.vence || '9999-12-31');
-  return (nuevo(a) - nuevo(b)) || (alDia(a) - alDia(b)) || (usos(b) - usos(a)) || (vence(a) < vence(b) ? -1 : vence(a) > vence(b) ? 1 : 0)
+  return (primero(a) - primero(b)) || (alDia(a) - alDia(b)) || (usos(b) - usos(a)) || (vence(a) < vence(b) ? -1 : vence(a) > vence(b) ? 1 : 0)
     || (ORDEN_TIPO_PROFE[a.tipo] - ORDEN_TIPO_PROFE[b.tipo]) || (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
 }
 
 // Lo de un profe: hoy (lo del día y lo atrasado), los próximos días y cuánto lleva hecho.
-function agendaDeProfe(filas, hoy) {
+function agendaDeProfe(filas, hoy, cupo) {
   const hasta = sumarDiasProfe(hoy, DIAS_SEMANA_PROFE);
   const abiertas = filas.filter(t => t.estado !== 'cerrada');
-  const hoyLista = abiertas.filter(t => t.fecha <= hoy && (t.estado === 'pendiente' || (t.estado === 'hecha' && (String(t.hecha_en).slice(0, 10) === hoy || fechaArgentina(t.hecha_en) === hoy)))).sort(ordenProfe);
-  const proximas = abiertas.filter(t => t.fecha > hoy && t.fecha <= hasta && t.estado === 'pendiente').sort(ordenProfe);
+  let hoyLista = abiertas.filter(t => (t.estado === 'pendiente' && t.fecha <= hoy) || (t.estado === 'hecha' && (String(t.hecha_en).slice(0, 10) === hoy || fechaArgentina(t.hecha_en) === hoy))).sort(ordenProfe);
+  // El día pide siempre su cupo: si un lugar quedó libre (vacaciones, no es su socio, papel, ya hecho) entra otro socio (Emanuel, 23/12/2026).
+  // Solo en días en que la PC le puso planes: así no aparece nada en fines de semana, feriados ni ausencias.
+  const trae = filas.some(t => t.fecha === hoy) ? Math.max(0, Math.min(Number(cupo) || 0, TOPE_DIA_PROFE) - hoyLista.filter(t => !(t.estado === 'hecha' && (t.tipo === 'Plan extra' || String(t.id).indexOf('md-') === 0))).length) : 0;
+  const reemplazos = abiertas.filter(t => t.fecha > hoy && t.estado === 'pendiente')
+    .sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : ordenProfe(a, b))).slice(0, trae);
+  reemplazos.forEach(t => hoyLista.push(t));
+  hoyLista.sort(ordenProfe);
+  // tope por día: lo que no entra queda en cola y se avisa cuántos son (Emanuel, 26/12/2026)
+  const cuentan = hoyLista.filter(t => t.estado === 'hecha' && t.tipo !== 'Plan extra' && String(t.id).indexOf('md-') !== 0).length;
+  const porHacer = hoyLista.filter(t => t.estado === 'pendiente');
+  const enCola = porHacer.slice(Math.max(0, TOPE_DIA_PROFE - cuentan));
+  hoyLista = hoyLista.filter(t => enCola.indexOf(t) < 0);
+  const proximas = abiertas.filter(t => t.fecha > hoy && t.fecha <= hasta && t.estado === 'pendiente' && reemplazos.indexOf(t) < 0).sort(ordenProfe);
   const mes = hoy.slice(0, 7);
   const delMes = filas.filter(t => (t.estado === 'hecha' && fechaArgentina(t.hecha_en).slice(0, 7) === mes) || (t.estado === 'cerrada' && String(t.cerrada_en).slice(0, 7) === mes));
   return {
@@ -153,6 +179,7 @@ function agendaDeProfe(filas, hoy) {
       atrasadas: hoyLista.filter(t => t.estado === 'pendiente' && t.fecha < hoy).length,
       nuevos: hoyLista.filter(t => t.estado === 'pendiente' && t.tipo === 'Plan nuevo').length,
       proximas: proximas.length,
+      en_cola: enCola.length,
       en_agenda: abiertas.filter(t => t.estado === 'pendiente').length,
       hechas_mes: delMes.length,
       en_papel: filas.filter(t => t.estado === 'papel').length,
@@ -162,6 +189,13 @@ function agendaDeProfe(filas, hoy) {
 }
 
 // profe → lo suyo. coordinador → los profes de su sede. admin → la sede que pida (o todas).
+// Cuántos planes por día le tocan: lo calcula la PC cada mañana (tablero de coordinación)
+function cupoDeProfe(deps, filas) {
+  const nombre = (filas[0] || {}).profe;
+  const c = nombre ? coordinacionPorProfe(deps, '')[nombre] : null;
+  return c ? Number(c.cupo) || 0 : 0;
+}
+
 function profeTareas(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   const hoy = deps.hoy();
@@ -169,7 +203,8 @@ function profeTareas(req, deps) {
   const coordina = tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador');
   const out = { hoy: hoy };
   if (esProfe(usuario)) {
-    out.mio = agendaDeProfe(filas.filter(t => t.profe_dni === usuario.dni), hoy);
+    const mias = filas.filter(t => t.profe_dni === usuario.dni);
+    out.mio = agendaDeProfe(mias, hoy, cupoDeProfe(deps, mias));
     out.mio.reeval = reevalDeProfe(usuario, deps, hoy, usuarios);
     out.mio.sin_objetivo = sociosSinObjetivo(usuario, deps);
     out.mio.extra = sociosPlanExtra(usuario, deps);
@@ -231,7 +266,8 @@ function profeTareas(req, deps) {
     // el horario que se muestra es el de la app (lo edita coordinación), no el que calculó la PC a la mañana
     const horarioDe = n => out.agenda.horarios.filter(x => mismoProfe(x.profe, n));
     out.equipo = nombres.sort().map(n => {
-      const a = agendaDeProfe(deSede.filter(t => t.profe === n), hoy);
+      const suyas = deSede.filter(t => t.profe === n);
+      const a = agendaDeProfe(suyas, hoy, cupoDeProfe(deps, suyas));
       const dni = (deSede.find(t => t.profe === n && t.profe_dni) || {}).profe_dni;
       const dias = diasMes.filter(d => d.dni === dni);
       const aud = dni ? auditoriaDeProfe(dni, deps, hoy) : null;
@@ -790,7 +826,8 @@ function marcasDelDia(filas, dni, hoy) {
 // Se llama después de cada marca: si no queda nada pendiente para hoy, el día queda completo (una sola vez)
 function anotarDiaCompleto(usuario, filas, deps) {
   const hoy = deps.hoy();
-  const pendientes = filas.filter(t => t.profe_dni === usuario.dni && t.estado === 'pendiente' && t.fecha <= hoy);
+  const mias = filas.filter(t => t.profe_dni === usuario.dni);
+  const pendientes = agendaDeProfe(mias, hoy, cupoDeProfe(deps, mias)).hoy.filter(t => t.estado === 'pendiente');
   const marcas = marcasDelDia(filas, usuario.dni, hoy);
   if (pendientes.length || !marcas.length) return null;
   const dias = deps.repo.leer('profe_dias');
@@ -2316,7 +2353,15 @@ function cargarProfePlanilla(req, deps) {
 
 function profePlanillaEdiciones(req, deps) {
   exigirClave(req, deps);
-  return Object.assign({ filas: deps.repo.leer('profe_planilla_edit') }, planExtraParaPc(deps, deps.hoy()));
+  const hoy = deps.hoy();
+  // socios que un profe marcó «de vacaciones» y todavía no volvieron: la PC no les reserva lugar en el cupo del día
+  const vac = deps.repo.leer('profe_tareas').filter(t => t.estado === 'vacaciones' && String(t.vuelve || '') > hoy)
+    .map(t => ({ socio_id: t.socio_id, vuelve: t.vuelve }));
+  // «lo cambia el profe», anotado por recepción en el último mes: la PC lo pone primero
+  const desde = sumarDiasProfe(hoy, -30);
+  const cambios = deps.repo.leer('registro').filter(r => r.resultado === 'LO CAMBIA EL PROFE' && fechaArgentina(r.ts) >= desde)
+    .map(r => ({ socio_id: r.socio_id, ts: r.ts }));
+  return Object.assign({ filas: deps.repo.leer('profe_planilla_edit'), vacaciones_profe: vac, cambios_pedidos: cambios }, planExtraParaPc(deps, hoy));
 }
 
 // La última edición de cada campo, por socio (la hoja se lee en orden de llegada; a igual orden manda el ts más nuevo)

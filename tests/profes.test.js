@@ -51,7 +51,7 @@ test('orden para cambiar planes: un vencido va antes que uno por vencer aunque s
   assert.deepEqual(r.data.mio.hoy.map(t => t.socio_id), ['2', '1']);
 });
 
-test('orden para cambiar planes: nuevo, después el plan más usado, después el que vence antes (06/12/2026)', () => {
+test('orden para cambiar planes: nuevo, después el que más vino desde que venció, después el que vence antes (23/12/2026)', () => {
   const d = entorno();
   cargar(d, [
     tarea(1, { vence: '2026-11-05', vino_plan: '8', vino_vencido: '2' }),
@@ -61,7 +61,7 @@ test('orden para cambiar planes: nuevo, después el plan más usado, después el
     tarea(5, { vence: '2026-11-20' }),
   ]);
   const r = pedir(d, { accion: 'profe_tareas', token: entrar(d, '20111222') });
-  assert.deepEqual(r.data.mio.hoy.map(t => t.socio_id), ['4', '2', '3', '1', '5']);
+  assert.deepEqual(r.data.mio.hoy.map(t => t.socio_id), ['4', '2', '1', '3', '5']);
   const t2 = r.data.mio.hoy[1];
   assert.equal(t2.vino_plan, '21');
   assert.equal(t2.vino_vencido, '11');
