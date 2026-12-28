@@ -308,21 +308,31 @@ function vistaSede(req, deps) {
   const filasUso = ve ? deps.repo.leer('uso').filter(f => f.fecha === hoy) : [];
   const registro = ve ? deps.repo.leer('registro') : [];
   const diaSemana = new Date(hoy + 'T12:00:00Z').getUTCDay();
+  // Quién hace hoy el turno de quién (Emanuel, 28/12/2026): quien cubre toma también el horario de la otra persona
+  const cubiertasHoy = coberturasRecepcion(usuarios, deps.repo.leer('coberturas')).filter(c => hoy >= c.desde && hoy <= c.hasta && c.dias[diaSemana]);
+  const pila = u => String(u.nombre).split(' ')[0];
   const personas = equipo.map(u => {
     const suyas = tareas.filter(t => t.asignado_dni === u.dni);
+    const ausente = cubiertasHoy.find(c => c.titular.dni === u.dni);
+    const cubre = cubiertasHoy.filter(c => c.dias[diaSemana].dni === u.dni).map(c => c.titular);
     const hechas = suyas.filter(t => t.estado === 'hecha').map(t => fechaArgentina(t.hecha_en));
-    const inicio = aMinutoDelDia(u.hora_inicio), fin = aMinutoDelDia(u.hora_fin);
+    const turnos = [u].concat(cubre);
+    const minutos = (campo, elegir) => { const m = turnos.map(x => aMinutoDelDia(x[campo])).filter(x => x != null); return m.length ? elegir(...m) : null; };
+    const inicio = minutos('hora_inicio', Math.min), fin = minutos('hora_fin', Math.max);
     const enVivo = !ve ? {} : (() => {
       const ahora = minutoAhora(deps);
       const uso = usoDelDia(filasUso.filter(f => f.dni === u.dni), marcasDeTrabajo(registro, u.dni).filter(r => fechaArgentina(r.ts) === hoy), inicio, fin, ahora);
       const pendientes = suyas.filter(t => t.estado === 'pendiente' && String(t.fecha) <= hoy).length;
-      return { en_vivo: estadoEnVivo({ uso: uso, inicio: inicio, fin: fin, ahora: ahora, pendientes: pendientes, habil: diaSemana >= 1 && diaSemana <= 5 }), uso_hoy: uso };
+      const estado = ausente ? { color: 'gris', texto: 'No está: hoy la cubre ' + pila(ausente.dias[diaSemana]) }
+        : estadoEnVivo({ uso: uso, inicio: inicio, fin: fin, ahora: ahora, pendientes: pendientes, habil: diaSemana >= 1 && diaSemana <= 5 });
+      return { en_vivo: estado, uso_hoy: uso };
     })();
     return {
       ...enVivo,
+      cubre_a: cubre.map(pila),
       dni: u.dni, nombre: u.nombre, sede: u.sede, turno: u.turno,
       hechas_hoy: hechas.filter(f => f === hoy).length,
-      meta: metaDe(u, tareas, hoy),
+      meta: ausente ? 0 : metaDe(u, tareas, hoy),
       // "Pendientes" contaba también lo de los próximos días y daba más de 200: ahora va separado (Emanuel, 09/11/2026)
       pendientes_hoy: suyas.filter(t => t.estado === 'pendiente' && String(t.fecha) <= hoy).length,
       atrasadas: suyas.filter(t => t.estado === 'pendiente' && String(t.fecha) < hoy).length,
@@ -969,9 +979,11 @@ function cargarTareas(req, deps) {
   cerrar.forEach(c => { c.sede = sedeSegunMove(c, fichas) || c.sede; });
   const r = fusionarCargaDetalle(guardadas, nuevas, cerrar, fecha, promesasVigentes(deps.repo.leer('registro')));
   if (aplicarRelevos(usuarios, r.filas, fecha).usuarios) deps.repo.escribir('usuarios', usuarios);
-  aplicarCoberturas(r.filas, usuarios, fecha);
+  const coberturas = deps.repo.leer('coberturas');
+  aplicarCoberturas(r.filas, usuarios, fecha, coberturas);
   const guardia = guardiaResponsable(r.filas, usuarios, { dni: texto(req.encargada_online), ids: Array.isArray(req.online_ids) ? req.online_ids : [] });
-  const cubiertos = coberturasRecepcion(usuarios).map(c => ({ profe_dni: c.titular.dni, desde: c.desde, hasta: c.hasta }));
+  aplicarCoberturas(r.filas, usuarios, fecha, coberturas);      // la guardia online no puede devolverle tareas a quien está cubierta
+  const cubiertos = coberturasRecepcion(usuarios, coberturas).map(c => ({ profe_dni: c.titular.dni, desde: c.desde, hasta: c.hasta }));
   const viejas = ordenarViejas({ tareas: r.filas, registro: deps.repo.leer('registro'), actividad: deps.repo.leer('actividad'), usuarios: usuarios,
     ausencias: deps.repo.leer('profe_ausencias').concat(cubiertos), fecha: fecha });
   agendaCierraCoordinar(deps, r.filas, deps.repo.leer('agenda'));      // lo que ya tiene turno no vuelve a pedirse
@@ -1037,7 +1049,7 @@ function reasignarTareas(req, deps) {
       n++;
     });
   });
-  const cubiertas = aplicarCoberturas(tareas, deps.repo.leer('usuarios'), deps.hoy());
+  const cubiertas = aplicarCoberturas(tareas, deps.repo.leer('usuarios'), deps.hoy(), deps.repo.leer('coberturas'));
   deps.repo.escribir('tareas', tareas);
   return cubiertas ? { reasignadas: n, cubiertas: cubiertas } : { reasignadas: n };
 }
@@ -1333,7 +1345,7 @@ const COBERTURAS_RECEPCION = [
 ];
 const NO_ARRASTRAN_COBERTURA = /^(Apertura|Cierre|Profes de hoy)/;      // la de un día que ya pasó queda como está
 
-function coberturasRecepcion(usuarios) {
+function coberturasRecepcion(usuarios, cargadas) {
   const limpio = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   const recepcion = usuarios.filter(u => esVerdad(u.activo) && tieneRol(u, 'recepcion'));
   return COBERTURAS_RECEPCION.map(c => {
@@ -1341,7 +1353,25 @@ function coberturasRecepcion(usuarios) {
     const dias = {};
     Object.keys(c.dias).forEach(d => { const q = recepcion.find(u => limpio(u.nombre).indexOf(c.dias[d]) === 0); if (q) dias[d] = q; });
     return titular ? { titular: titular, sede: c.sede, desde: c.desde, hasta: c.hasta, dias: dias } : null;
-  }).filter(Boolean);
+  }).filter(Boolean).concat(coberturasAnotadas(usuarios, cargadas));
+}
+
+// Regla de Emanuel (28/12/2026): las tareas de una recepcionista las hace quien la cubre. Sale de lo anotado en
+// «Coberturas y cambios de turno» (hoja coberturas), un día por fila; si ese día hay dos, va la de más horas.
+function coberturasAnotadas(usuarios, cargadas) {
+  const recepcion = dni => usuarios.find(u => u.dni === dni && esVerdad(u.activo) && tieneRol(u, 'recepcion'));
+  const dia = {};
+  (cargadas || []).forEach(f => {
+    const fecha = String(f.fecha).slice(0, 10), titular = recepcion(f.titular_dni), quien = recepcion(f.cubre_dni), horas = Number(f.horas) || 0;
+    if (!titular || !quien || titular === quien) return;
+    const clave = titular.dni + '|' + fecha;
+    if (!dia[clave] || horas > dia[clave].horas) dia[clave] = { titular: titular, quien: quien, fecha: fecha, horas: horas };
+  });
+  return Object.keys(dia).map(k => {
+    const x = dia[k], dias = {};
+    dias[new Date(x.fecha + 'T12:00:00Z').getUTCDay()] = x.quien;
+    return { titular: x.titular, sede: x.titular.sede, desde: x.fecha, hasta: x.fecha, dias: dias };
+  });
 }
 
 // Relevos de recepción (Emanuel, 17/12/2026): desde esa fecha entra la persona nueva (ya cargada, inactiva), la que se va queda
@@ -1367,13 +1397,15 @@ function aplicarRelevos(usuarios, tareas, hoy) {
 }
 
 // Cambia las filas de `tareas`; devuelve cuántas movió (quien llama decide si guarda)
-function aplicarCoberturas(tareas, usuarios, hoy) {
-  let n = 0;
-  coberturasRecepcion(usuarios).forEach(c => {
+function aplicarCoberturas(tareas, usuarios, hoy, cargadas) {
+  const antes = tareas.map(t => t.asignado_dni + '|' + String(t.cubre || ''));
+  const fijas = coberturasRecepcion(usuarios);
+  fijas.forEach(c => {
     const reemplazos = Object.keys(c.dias).map(d => c.dias[d].dni);
     tareas.forEach(t => {
       if (t.estado !== 'pendiente' || t.sede !== c.sede) return;
-      const esDelTitular = t.asignado_dni === c.titular.dni || (t.cubre === c.titular.dni && reemplazos.indexOf(t.asignado_dni) >= 0);
+      // una tarea marcada es de quien dice la marca, aunque la tenga puesta otro titular de la lista
+      const esDelTitular = t.cubre ? t.cubre === c.titular.dni && (t.asignado_dni === c.titular.dni || reemplazos.indexOf(t.asignado_dni) >= 0) : t.asignado_dni === c.titular.dni;
       if (!esDelTitular) return;
       const fecha = String(t.fecha).slice(0, 10);
       if (fecha < hoy && NO_ARRASTRAN_COBERTURA.test(String(t.tipo))) return;
@@ -1384,21 +1416,51 @@ function aplicarCoberturas(tareas, usuarios, hoy) {
       if (t.asignado_dni === destino && String(t.cubre || '') === marca) return;
       t.asignado_dni = destino;
       t.cubre = marca;
-      n++;
     });
   });
-  return n;
+  if (cargadas) aplicarAnotadas(tareas, usuarios, hoy, cargadas, fijas);
+  return tareas.filter((t, i) => t.asignado_dni + '|' + String(t.cubre || '') !== antes[i]).length;
+}
+
+// Las anotadas valen en cualquier sede (lo online de Keila incluido). El fin de semana en el medio de una ausencia la tarea
+// queda con quien cubre; sin más días anotados (o si se borró la cobertura) vuelve a la titular.
+function aplicarAnotadas(tareas, usuarios, hoy, cargadas, fijas) {
+  const quienEl = {};
+  coberturasAnotadas(usuarios, cargadas).forEach(c => { (quienEl[c.titular.dni] = quienEl[c.titular.dni] || {})[c.desde] = c.dias[Object.keys(c.dias)[0]]; });
+  tareas.forEach(t => {
+    if (t.estado !== 'pendiente') return;
+    const titular = String(t.cubre || '') || t.asignado_dni;
+    const porFija = !!t.cubre && fijas.some(c => c.titular.dni === t.cubre && Object.keys(c.dias).some(d => c.dias[d].dni === t.asignado_dni));
+    const suyas = quienEl[titular];
+    if (!suyas && (!t.cubre || porFija)) return;
+    const fecha = String(t.fecha).slice(0, 10);
+    if (fecha < hoy && NO_ARRASTRAN_COBERTURA.test(String(t.tipo))) return;
+    const dia = fecha > hoy ? fecha : hoy;
+    const quien = suyas && suyas[dia];
+    if (quien) { t.asignado_dni = quien.dni; t.cubre = titular; return; }
+    if (!t.cubre || porFija) return;
+    const finde = [0, 6].indexOf(new Date(dia + 'T12:00:00Z').getUTCDay()) >= 0;
+    if (finde && suyas && Object.keys(suyas).some(f => f > dia && f <= sumarDias(dia, 4))) return;
+    t.asignado_dni = titular;
+    t.cubre = '';
+  });
 }
 
 // El cartel de quien cubre: hoy le toca, o le quedan tareas de esa persona
-function coberturaRecepcionDe(usuario, usuarios, tareas, hoy) {
+function coberturaRecepcionDe(usuario, usuarios, tareas, hoy, cargadas) {
   const dia = new Date(hoy + 'T12:00:00Z').getUTCDay();
-  const c = coberturasRecepcion(usuarios).find(x => hoy >= x.desde && hoy <= x.hasta && x.dias[dia] && x.dias[dia].dni === usuario.dni);
+  const c = coberturasRecepcion(usuarios, cargadas).find(x => hoy >= x.desde && hoy <= x.hasta && x.dias[dia] && x.dias[dia].dni === usuario.dni);
   if (!c) return null;
+  // lo anotado va un día por fila: se juntan los días seguidos (con un fin de semana en el medio) que le tocan con esa persona
+  const tramo = [c];
+  coberturasRecepcion(usuarios, cargadas).filter(x => x.titular.dni === c.titular.dni && x.desde > c.hasta && Object.keys(x.dias).some(d => x.dias[d].dni === usuario.dni))
+    .sort((a, b) => a.desde.localeCompare(b.desde)).forEach(x => { if (x.desde <= sumarDias(tramo[tramo.length - 1].hasta, 4)) tramo.push(x); });
+  const juntos = {};
+  tramo.forEach(x => Object.assign(juntos, x.dias));
   const NOMBRES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-  const mios = Object.keys(c.dias).filter(d => c.dias[d].dni === usuario.dni).map(d => NOMBRES[d]);
+  const mios = Object.keys(juntos).filter(d => juntos[d].dni === usuario.dni).map(d => NOMBRES[d]);
   return {
-    titular: c.titular.nombre.split(' ')[0], sede: c.sede, hasta: c.hasta, hoy: hoy,
+    titular: c.titular.nombre.split(' ')[0], sede: c.sede, hasta: tramo[tramo.length - 1].hasta, hoy: hoy,
     dias: mios.length > 1 ? mios.slice(0, -1).join(', ') + ' y ' + mios[mios.length - 1] : mios[0],
     tareas: tareas.filter(t => t.asignado_dni === usuario.dni && t.cubre === c.titular.dni && t.estado === 'pendiente' && String(t.fecha) <= hoy).length,
   };
@@ -1415,8 +1477,9 @@ const HORAS_SABADO_SI_CUBRE = 4;
 
 function horasDeSabado(usuario, usuarios, tareas, hoy, deps) {
   if (new Date(hoy + 'T12:00:00Z').getUTCDay() !== 6 || FERIADOS_SEMANA.indexOf(hoy) >= 0) return 0;
-  if (coberturasRecepcion(usuarios).some(c => c.titular.dni === usuario.dni && hoy >= c.desde && hoy <= c.hasta)) return 0;
-  return liqDiasDe(deps.repo.leer('liquidacion'), usuario.dni)[5] || (coberturaRecepcionDe(usuario, usuarios, tareas, hoy) ? HORAS_SABADO_SI_CUBRE : 0);
+  const cargadas = deps.repo.leer('coberturas');
+  if (coberturasRecepcion(usuarios, cargadas).some(c => c.titular.dni === usuario.dni && hoy >= c.desde && hoy <= c.hasta)) return 0;
+  return liqDiasDe(deps.repo.leer('liquidacion'), usuario.dni)[5] || (coberturaRecepcionDe(usuario, usuarios, tareas, hoy, cargadas) ? HORAS_SABADO_SI_CUBRE : 0);
 }
 
 function metaDeHoy(usuario, tareas, hoy, horasSabado) {
@@ -1444,9 +1507,10 @@ function completarDia(req, deps) {
   const hoy = deps.hoy(), dia = new Date(hoy + 'T12:00:00Z').getUTCDay();
   if (!tieneRol(usuario, 'recepcion') || !usuario.sede) return { nuevas: 0 };
   const tareas = deps.repo.leer('tareas');
-  const movidas = aplicarCoberturas(tareas, usuarios, hoy);
+  const cargadas = deps.repo.leer('coberturas');
+  const movidas = aplicarCoberturas(tareas, usuarios, hoy, cargadas);
   if (movidas) deps.repo.escribir('tareas', tareas);
-  const cubierto = coberturasRecepcion(usuarios).some(c => c.titular.dni === usuario.dni && hoy >= c.desde && hoy <= c.hasta);      // de vacaciones: no sumarle nada
+  const cubierto = coberturasRecepcion(usuarios, cargadas).some(c => c.titular.dni === usuario.dni && hoy >= c.desde && hoy <= c.hasta);      // de vacaciones: no sumarle nada
   const sabado = dia === 6 ? horasDeSabado(usuario, usuarios, tareas, hoy, deps) : 0;
   const lista = sabado ? checklistDeSabado(usuario, tareas, hoy, deps) : 0;
   // lo que cambió sin sumar socios va como «movidas»: la web recarga sin hablar de socios sumados
@@ -1543,7 +1607,7 @@ function miDia(req, deps) {
     medallas: medallas, volvieron: Number(valores.reenganches) || 0, prioritarias: pendientes.filter(t => nivelDeTarea(t) === 1).length,
     equipo: { hechas: deMiSede.filter(t => t.estado === 'hecha' && fechaArgentina(t.hecha_en) === hoy).length, faltan: deMiSede.filter(t => t.estado === 'pendiente' && String(t.fecha) <= hoy).length },
     roles: rolesDe(usuario), ocultas: ocultasSesion(usuario, deps),
-    cobertura: coberturaRecepcionDe(usuario, usuarios, tareas, hoy), siguiente: ordenadas[0] ? { nombre: ordenadas[0].socio_nombre, situacion: ordenadas[0].situacion } : null, ayer: anterior,
+    cobertura: coberturaRecepcionDe(usuario, usuarios, tareas, hoy, deps.repo.leer('coberturas')), siguiente: ordenadas[0] ? { nombre: ordenadas[0].socio_nombre, situacion: ordenadas[0].situacion } : null, ayer: anterior,
     para_adelantar: suyas.filter(t => t.estado === 'pendiente' && String(t.fecha) > hoy).length, hora_inicio: usuario.hora_inicio || '',
     dias_sin_plan: Number(valores.dias_sin_plan_largo) || 0,
     cartel: cartelDe(usuario, deps), saludo: saludo(usuario.nombre, hora), puntos: calcularPuntos(valores), racha: racha,

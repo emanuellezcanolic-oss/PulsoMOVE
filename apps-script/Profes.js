@@ -2562,7 +2562,9 @@ function profePlanilla(req, deps) {
   }
   const profeDni = comoEquipo ? normalizarDni(req.profe_dni) : usuario.dni;
   const todas = filasPlanilla(deps, hoy, usuarios);
-  const online = f => mismoProfe(usuario.nombre, ONLINE_RECEPCION) && f.condicion === 'ONLINE';      // lo online de todas las sedes lo atiende una sola persona
+  const atiendeOnline = mismoProfe(usuario.nombre, ONLINE_RECEPCION) || coberturasRecepcion(usuarios, deps.repo.leer('coberturas'))
+    .some(c => mismoProfe(c.titular.nombre, ONLINE_RECEPCION) && c.desde <= deps.hoy() && deps.hoy() <= c.hasta && Object.keys(c.dias).some(d => c.dias[d].dni === usuario.dni));
+  const online = f => atiendeOnline && f.condicion === 'ONLINE';      // lo online de todas las sedes lo atiende una sola persona
   const deSede = comoEquipo ? todas.filter(f => !sede || f.sede === sede || online(f)) : todas;
   const filas = deSede.filter(f => !profeDni || f.profe_dni === profeDni)
     .map(f => Object.assign(f, { editable: puedeEditarPlanilla(usuario, f, 'condicion'), puede_profe: puedeEditarPlanilla(usuario, f, 'profe_dni') }));

@@ -939,7 +939,7 @@ function bloqueIdeas(D, cuantas) {
   }
   // Reemplazo (Emanuel, 04 y 08/12/2026): quien trabaja en el lugar de otra persona ve el cartel, y una vez por día también como ventana
   function textoCobertura(c) {
-    return `Las tareas marcadas <b>«🔁 De ${esc(c.titular)}»</b> son del horario de ${esc(c.titular)} en ${esc(SEDES[c.sede] || c.sede)}: te tocan a vos porque estás cubriendo sus vacaciones los ${esc(c.dias)}, hasta el ${esc(ddmm(c.hasta))}. Cuentan como tuyas. Lo que no llegues a hacer pasa a quien cubra al día siguiente.`;
+    return `Estás cubriendo a ${esc(c.titular)}, así que hacés sus tareas: son las marcadas <b>«🔁 De ${esc(c.titular)}»</b>. Te tocan los ${esc(c.dias)}, hasta el ${esc(ddmm(c.hasta))}, y cuentan como tuyas.`;
   }
   function bandaCobertura() {
     const c = E.dia && E.dia.cobertura;
@@ -3885,7 +3885,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     const S = E.sede;
     const nombre = dni => (S.personas.find(p => p.dni === dni) || {}).nombre || 'Otra persona';
     const aclaracion = '<p class="bajada">“Le quedan hoy” son las de hoy y las que arrastra de días anteriores. “Próximos días” son las del resto de la semana, que todavía no le tocan.</p>';
-    const personas = S.personas.length ? aclaracion + `<div class="personas">${S.personas.map(p => `<div class="persona ${p.en_vivo ? 'vivo-' + esc(p.en_vivo.color) : ''}"><b>${esc(p.nombre)}</b><span class="turno">${esc(TURNOS[p.turno] || '')}</span>${p.en_vivo ? `<span class="en-vivo">${p.en_vivo.color === 'rojo' ? '🔴' : p.en_vivo.color === 'verde' ? '🟢' : '⚪'} ${esc(p.en_vivo.texto)}</span>` : ''}${p.uso_hoy && p.uso_hoy.con_senal ? `<span class="uso-hoy">Hoy: ${horas(p.uso_hoy.activo)} usando la app · ${horas(p.uso_hoy.completando)} completando</span>` : ''}
+    const personas = S.personas.length ? aclaracion + `<div class="personas">${S.personas.map(p => `<div class="persona ${p.en_vivo ? 'vivo-' + esc(p.en_vivo.color) : ''}"><b>${esc(p.nombre)}</b><span class="turno">${esc(TURNOS[p.turno] || '')}</span>${(p.cubre_a || []).length ? `<span class="de-cobertura">🔁 Cubre a ${esc(p.cubre_a.join(' y '))}: hace sus tareas</span>` : ''}${p.en_vivo ? `<span class="en-vivo">${p.en_vivo.color === 'rojo' ? '🔴' : p.en_vivo.color === 'verde' ? '🟢' : '⚪'} ${esc(p.en_vivo.texto)}</span>` : ''}${p.uso_hoy && p.uso_hoy.con_senal ? `<span class="uso-hoy">Hoy: ${horas(p.uso_hoy.activo)} usando la app · ${horas(p.uso_hoy.completando)} completando</span>` : ''}
         <div class="cifras"><div class="${p.meta && p.hechas_hoy >= p.meta ? 'bien' : ''}"><strong>${p.hechas_hoy}${p.meta ? '/' + p.meta : ''}</strong><span>Hechas hoy${p.meta ? ' · meta' : ''}</span></div><div class="${p.pendientes_hoy > 15 ? 'mal' : ''}"><strong>${p.pendientes_hoy}</strong><span>Le quedan hoy</span></div><div><strong>${p.hechas_semana}</strong><span>Hechas esta semana</span></div><div><strong>${p.proximos_dias}</strong><span>Próximos días</span></div></div>
         ${p.en_espera ? `<span class="aclara">Dejó ${p.en_espera} ${p.en_espera === 1 ? 'tarea' : 'tareas'} esperando una confirmación: no le cuentan como pendientes.</span>` : ''}
         ${p.esperan_move ? `<span class="aclara">Además tiene ${p.esperan_move} ${p.esperan_move === 1 ? 'tarea que espera' : 'tareas que esperan'} a MOVE: no le cuentan como pendientes.</span>` : ''}

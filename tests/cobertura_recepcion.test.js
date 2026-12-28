@@ -40,3 +40,42 @@ test('el cartel solo sale el día que le toca', () => {
   assert.equal(c.tareas, 1);
   assert.equal(L.coberturaRecepcionDe(AZ, U, filas, '2026-12-09'), null);
 });
+
+// Regla de Emanuel (28/12/2026): las tareas de una recepcionista las hace quien la cubre, según lo anotado en «Coberturas y cambios de turno»
+const KE = usuario({ dni: '40000004', nombre: 'Keila Prueba', roles: 'recepcion', sede: 'bariloche' });
+const RU = usuario({ dni: '40000005', nombre: 'Rubén Prueba', roles: 'recepcion', sede: 'bariloche' });
+const fila = fecha => ({ id: 'C-' + fecha, fecha, titular_dni: KE.dni, cubre_dni: RU.dni, horas: '7' });
+const deKe = o => t(Object.assign({ sede: 'bariloche', asignado_dni: KE.dni, fecha: '2026-12-28' }, o));
+
+test('regla 28/12: lo anotado en Coberturas mueve las tareas a quien cubre, de cualquier sede, y después vuelven', () => {
+  const filas = ['2026-12-31', '2027-01-04'].map(fila).concat(fila('2026-12-28'));
+  const propia = deKe({}), online = deKe({ sede: 'bolson' }), deRuben = deKe({ asignado_dni: RU.dni });
+  const tareas = [propia, online, deRuben], U2 = [KE, RU];
+  assert.equal(L.aplicarCoberturas(tareas, U2, '2026-12-28', filas), 2);
+  assert.deepEqual(tareas.map(x => x.asignado_dni), [RU.dni, RU.dni, RU.dni]);
+  assert.equal(online.cubre, KE.dni);
+  assert.equal(deRuben.cubre, '');
+  assert.equal(L.aplicarCoberturas(tareas, U2, '2026-12-28', filas), 0);
+  L.aplicarCoberturas(tareas, U2, '2027-01-02', filas);                 // sábado en el medio: quedan con quien cubre
+  assert.equal(propia.asignado_dni, RU.dni);
+  L.aplicarCoberturas(tareas, U2, '2027-01-05', filas);                 // volvió
+  assert.equal(propia.asignado_dni, KE.dni);
+  assert.equal(propia.cubre, '');
+  assert.equal(deRuben.asignado_dni, RU.dni);
+});
+
+test('regla 28/12: si se borra la cobertura, las tareas vuelven a la titular', () => {
+  const tarea = deKe({}), U2 = [KE, RU];
+  L.aplicarCoberturas([tarea], U2, '2026-12-28', [fila('2026-12-28')]);
+  L.aplicarCoberturas([tarea], U2, '2026-12-28', []);
+  assert.equal(tarea.asignado_dni, KE.dni);
+});
+
+test('regla 28/12: el cartel junta los días seguidos anotados', () => {
+  const U2 = [KE, RU], tarea = deKe({}), filas = ['2026-12-28', '2026-12-29', '2026-12-31', '2027-01-04'].map(fila);
+  L.aplicarCoberturas([tarea], U2, '2026-12-28', filas);
+  const c = L.coberturaRecepcionDe(RU, U2, [tarea], '2026-12-28', filas);
+  assert.equal(c.titular, 'Keila');
+  assert.equal(c.hasta, '2027-01-04');
+  assert.equal(c.tareas, 1);
+});

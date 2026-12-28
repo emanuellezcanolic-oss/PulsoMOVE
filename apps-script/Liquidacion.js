@@ -475,6 +475,7 @@ function coberturaGuardar(req, deps) {
   if (anterior) filas[filas.indexOf(anterior)] = fila;
   else filas.push(fila);
   deps.repo.escribir('coberturas', filas);
+  moverTareasCubiertas(usuarios, filas, deps);
   return { id: fila.id };
 }
 
@@ -496,7 +497,7 @@ function cargarCoberturas(req, deps) {
       descuenta: f.descuenta === false ? 'false' : 'true', motivo: 'Otro', nota: texto(f.nota).slice(0, 200), creado_por: 'PC', actualizado: ts });
     nuevas++;
   });
-  if (nuevas) deps.repo.escribir('coberturas', filas);
+  if (nuevas) { deps.repo.escribir('coberturas', filas); moverTareasCubiertas(usuarios, filas, deps); }
   return { nuevas: nuevas, repetidas: repetidas };
 }
 
@@ -507,8 +508,16 @@ function coberturaBorrar(req, deps) {
   if (!c) falla('no_encontrado');
   const u = dni => usuarios.find(x => x.dni === dni);
   if (!liqPuedeConCob(usuario, u(c.cubre_dni), u(c.titular_dni))) falla('prohibido');
-  deps.repo.escribir('coberturas', filas.filter(x => x.id !== c.id));
+  const quedan = filas.filter(x => x.id !== c.id);
+  deps.repo.escribir('coberturas', quedan);
+  moverTareasCubiertas(usuarios, quedan, deps);
   return {};
+}
+
+// Al anotar o borrar una cobertura, las tareas cambian de mano en el momento (Emanuel, 28/12/2026)
+function moverTareasCubiertas(usuarios, cargadas, deps) {
+  const tareas = deps.repo.leer('tareas');
+  if (aplicarCoberturas(tareas, usuarios, deps.hoy(), cargadas)) deps.repo.escribir('tareas', tareas);
 }
 
 // Auditoría de solo lectura para la PC (clave de carga): por persona, qué meses tienen datos de liquidación cargados. Sin montos.
