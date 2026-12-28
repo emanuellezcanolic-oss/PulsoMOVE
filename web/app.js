@@ -2728,12 +2728,18 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     </div>`;
   }
 
+  // Columnas de meses: los últimos 12 hasta el actual (en 2026 son enero–diciembre; en enero 2027, febrero 26–enero 27)
+  function plColMeses(hoy) {
+    const a = Number(hoy.slice(0, 4)), n = a * 12 + Number(hoy.slice(5, 7)) - 1;
+    const desde = Math.max(n - 11, 2026 * 12);
+    return Array.from({ length: 12 }, (_, k) => { const t = desde + k, y = Math.floor(t / 12), m = t % 12; return { clave: y + '-' + String(m + 1).padStart(2, '0'), m: MES_CORTO[m] + (y === a ? '' : ' ' + String(y).slice(2)) }; });
+  }
+
   function plFila(f, i, hoy, conProfe) {
     const dv = plDias(f.vence, hoy), dp = plDias(f.plan_proximo, hoy), de = plDias(f.ultima_eval, hoy);
-    const anio = hoy.slice(0, 4), mesHoy = hoy.slice(0, 7);
+    const mesHoy = hoy.slice(0, 7);
     const ep = PL_ESTADO_PLAN[f.plan_estado];
-    const meses = MES_CORTO.map((m, k) => {
-      const clave = anio + '-' + String(k + 1).padStart(2, '0');
+    const meses = plColMeses(hoy).map(({ clave, m }) => {
       const v = (f.meses || {})[clave];
       const x = plMes(v);
       return `<td class="pl-mes${x ? ' mes-' + x[0] : ''}${clave === mesHoy ? ' mes-actual' : ''}"${v ? ` title="${esc(m + ': ' + v)}"` : ''}>${x ? esc(x[1]) : ''}</td>`;
@@ -2766,7 +2772,6 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       if (!del.length) return '';
       return `<tr class="pl-grupo"><td colspan="${cols}"><span>${esc(titulo)} <small>${del.length}</small></span></td></tr>${del.map(f => plFila(f, ++n, hoy, conProfe)).join('')}`;
     }).join('');
-    const anio = hoy.slice(0, 4);
     const th = (c, txt, clase) => {
       const activo = orden && orden.c === c;
       const flecha = activo ? (orden.dir < 0 ? ' ▼' : ' ▲') : '';
@@ -2775,7 +2780,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     };
     return `<p class="aclara pl-cuenta">${filas.length} ${filas.length === 1 ? 'socio' : 'socios'} · tocá uno para ver su ficha y corregir la condición · tocá el título de una columna para ordenar</p>
       <div class="pl-envoltura"><table class="pl-tabla"><thead><tr>${th('socio', 'N° · Socio', 'pl-socio')}${th('condicion', 'Condición')}${th('vence', 'Vence')}${th('contacto', 'Últ. contacto')}${th('plan', 'Cambio de plan')}${th('eval', 'Evaluación')}
-      ${MES_CORTO.map((m, k) => th('mes:' + anio + '-' + String(k + 1).padStart(2, '0'), m, 'pl-mes')).join('')}${th('obs', 'Observaciones', 'pl-obs')}</tr></thead><tbody>${cuerpo}</tbody></table></div>`;
+      ${plColMeses(hoy).map(x => th('mes:' + x.clave, x.m, 'pl-mes')).join('')}${th('obs', 'Observaciones', 'pl-obs')}</tr></thead><tbody>${cuerpo}</tbody></table></div>`;
   }
 
   // Orden por columna (Emanuel 17/11): primer toque de mayor a menor, segundo de menor a mayor, tercero vuelve al
@@ -2837,11 +2842,11 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     const P = E.pl;
     const f = P && P.filas.find(x => x.socio_id === id);
     if (!f) return;
-    const hoy = P.hoy, anio = hoy.slice(0, 4);
+    const hoy = P.hoy;
     const dv = plDias(f.vence, hoy), dp = plDias(f.plan_proximo, hoy), de = plDias(f.ultima_eval, hoy), du = plDias(f.ultima_visita, hoy);
     const ep = PL_ESTADO_PLAN[f.plan_estado];
     const dato = (t, v, clase) => `<div class="${clase || ''}"><span>${t}</span><b>${v || '—'}</b></div>`;
-    const meses = MES_CORTO.map((m, k) => { const v = (f.meses || {})[anio + '-' + String(k + 1).padStart(2, '0')]; const x = plMes(v); return `<div class="pl-mes${x ? ' mes-' + x[0] : ''}" title="${esc(v || '')}"><small>${m}</small>${x ? esc(x[1]) : '·'}</div>`; }).join('');
+    const meses = plColMeses(hoy).map(({ clave, m }) => { const v = (f.meses || {})[clave]; const x = plMes(v); return `<div class="pl-mes${x ? ' mes-' + x[0] : ''}" title="${esc(v || '')}"><small>${m}</small>${x ? esc(x[1]) : '·'}</div>`; }).join('');
     const man = f.condicion_manual;
     const autoTxt = man ? 'vuelve a la que calcula la planilla' : f.condicion;
     const sel = man ? man.valor : '';
