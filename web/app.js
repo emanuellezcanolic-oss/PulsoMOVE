@@ -1078,6 +1078,7 @@ function bloqueIdeas(D, cuantas) {
     return `<div class="dos-columnas mis-tareas"><aside class="lado">${panelDia(hechas, delDia.length, profes)}</aside><div class="principal">
       <h1 class="titulo">${esc(tituloDia(E.hoy))} <span>·</span> hoy</h1>
       <p class="bajada">Ordenadas por prioridad. Tocá una tarea para marcarla.</p>
+      ${bannerPlanillaPulso()}
       ${bannerAgendaPulso()}
       ${datos}
       <div class="filtros">${chip('pendientes', 'Pendientes')}${chip('hechas', 'Hechas')}${chip('todas', 'Todas')}
@@ -1101,6 +1102,14 @@ function bloqueIdeas(D, cuantas) {
     if (!tiene('recepcion') || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }) >= '2026-12-28') return '';
     return `<div class="banner-agenda-pulso" role="alert"><b>📣 ¡IMPORTANTE!</b><strong>Cargá la agenda desde PulsoMOVE, <u>no</u> desde el calendario de Google.</strong>
       <span>Reservá el turno en la solapa Calendario, con «➕ Reservar evaluación». Lo que se carga directo en Google no cuenta acá y después alguien tiene que pasarlo a mano.</span></div>`;
+  }
+
+  // Cartel grande para recepción (Emanuel, 27/12/2026): la planilla de Pulso pasa a ser la oficial. Hasta el 31/01/2027.
+  function bannerPlanillaPulso() {
+    if (!tiene('recepcion') || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }) > '2027-01-31') return '';
+    return `<div class="banner-agenda-pulso" role="alert"><b>📣 ¡IMPORTANTE!</b><strong>Trabajá con la planilla de Pulso, <u>no</u> con el Excel. Va a ser la oficial.</strong>
+      <span>Anotá ahí la condición (activo, derivado, vacaciones, baja) y las observaciones de cada socio. Lo que haya que corregir te aparece acá, en «Corregir en la planilla de Pulso».</span>
+      <button class="boton" data-accion="vista" data-v="ppl">📋 Abrir la planilla</button></div>`;
   }
 
   // ---------- PulsoMOVE Profes: planes a renovar (Profes.js) ----------

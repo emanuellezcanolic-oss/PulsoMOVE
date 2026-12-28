@@ -227,3 +227,19 @@ test('cualquier socio de MOVE se puede elegir, también de baja o de otra sede (
   const ok = pedir(d, REC, { accion: 'socio_pendiente_anotar', socio_id: '900', que: 'Llamarlo', profe_dni: SOL.dni });
   assert.ok(ok.ok, JSON.stringify(ok));
 });
+
+test('la PC carga correcciones de planilla: van a la recepción de la sede y el turno, sin repetirse', () => {
+  const d = entorno();
+  const req = { accion: 'cargar_pendientes_recepcion', clave: PROPS.CLAVE_CARGA, de_dni: ADM.dni,
+    filas: [{ id: 'ps-aaa1', sede: 'bolson', socio_id: '1', socio_nombre: 'Socio 1', que: 'Planilla: confirmar condición', limite: '2026-11-27', turno: REC.turno }] };
+  assert.deepEqual(L.manejar(req, d).data, { cargadas: 1, repetidas: 0 });
+  assert.deepEqual(L.manejar(req, d).data, { cargadas: 0, repetidas: 1 });
+  const fila = d.repo.hojas.socio_pendientes[0];
+  assert.equal(fila.categoria, 'planilla');
+  assert.equal(fila.para, 'recepcion');
+  assert.equal(L.manejar({ ...req, clave: 'mala' }, d).ok, false);
+  const ven = pedir(d, REC, { accion: 'mi_dia' });
+  assert.ok(ven.ok, JSON.stringify(ven));
+  assert.equal(ven.data.pedidos_profes.abiertos.length, 1);
+});
+

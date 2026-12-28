@@ -2185,6 +2185,7 @@ const ACCIONES = {
   // Pendientes con socios (Pendientes.js)
   socio_pendiente_socios: (r, d) => socioPendienteSocios(r, d),
   socio_pendiente_anotar: (r, d) => socioPendienteAnotar(r, d),
+  cargar_pendientes_recepcion: (r, d) => cargarPendientesRecepcion(r, d),
   socio_pendiente_resolver: (r, d) => socioPendienteResolver(r, d),
   socio_pendiente_derivar: (r, d) => socioPendienteDerivar(r, d),
   // Entrenamiento: atletas, planes y la IA (Entrenamiento.js)

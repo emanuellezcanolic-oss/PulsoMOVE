@@ -21,6 +21,7 @@ const PS_CATEGORIAS = {
   cobro: { nombre: 'Cobro o renovación', socio: 'si' },
   sede: { nombre: 'Materiales, limpieza o algo de la sede', socio: 'no' },
   otro: { nombre: 'Otra cosa', socio: 'opcional' },
+  planilla: { nombre: 'Corregir la planilla', socio: 'opcional' },
 };
 
 // Lo que recepción resuelve cuenta como tarea hecha suya (Emanuel, 14/12/2026). Entra como «Contacto extra»: suma en las hechas
@@ -170,6 +171,35 @@ function socioPendienteSocios(req, deps) {
   const profes = usuarios.filter(u => esVerdad(u.activo) && esProfe(u) && (esProfe(usuario) || sedes[u.sede] || psCoordina(usuario))).map(u => ({ dni: u.dni, nombre: u.nombre, sede: u.sede }))
     .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   return { socios: psSociosDe(usuario, deps), profes: profes, anotados: anotados, soy_profe: esProfe(usuario), yo: usuario.dni, dias_aviso: PS_DIAS_AVISO };
+}
+
+// Correcciones que carga la PC con la clave (cruce de las planillas de Excel con Pulso, Emanuel 27/12/2026): una por socio,
+// para la recepción de la sede y el turno indicados. No duplica las que ya están cargadas (mismo id).
+function cargarPendientesRecepcion(req, deps) {
+  exigirClave(req, deps);
+  if (!Array.isArray(req.filas) || !req.filas.length) falla('datos_invalidos');
+  const usuarios = deps.repo.leer('usuarios');
+  const autor = usuarios.find(u => u.dni === normalizarDni(req.de_dni) && esVerdad(u.activo) && psCoordina(u));
+  if (!autor) falla('datos_invalidos');
+  const ya = {};
+  deps.repo.leer('socio_pendientes').forEach(p => { ya[p.id] = true; });
+  const ts = new Date(deps.ahora()).toISOString();
+  const nuevas = [];
+  req.filas.forEach(x => {
+    const f = {
+      id: texto(x && x.id), sede: texto(x && x.sede), socio_id: texto(x && x.socio_id), socio_nombre: texto(x && x.socio_nombre), profe_dni: '', profe_nombre: 'Recepción',
+      que: texto(x && x.que), limite: texto(x && x.limite), estado: 'pendiente', motivo: '', creado_ts: ts, creado_dni: autor.dni, creado_nombre: autor.nombre,
+      creado_rol: 'profe', derivado_de_dni: '', derivado_de_nombre: '', resuelto_ts: '', resuelto_dni: '', resuelto_nombre: '',
+      categoria: 'planilla', para: 'recepcion', turno: texto(x && x.turno),
+    };
+    if (!/^ps-[0-9a-z]+$/.test(f.id) || SEDES.indexOf(f.sede) < 0 || !f.socio_nombre || f.que.length < 3 || f.que.length > PS_QUE_MAX ||
+      (f.limite && !fechaIsoValida(f.limite)) || !psHayRecepcion(usuarios, f.sede, f.turno)) falla('datos_invalidos');
+    if (ya[f.id]) return;
+    ya[f.id] = true;
+    nuevas.push(f);
+  });
+  nuevas.forEach(f => deps.repo.agregar('socio_pendientes', f));
+  return { cargadas: nuevas.length, repetidas: req.filas.length - nuevas.length };
 }
 
 // profe_dni: a quién se le pide (cualquier profesional activo). Sin eso, para: 'yo' (lo hago yo) | 'dueno' (al profe dueño del socio).

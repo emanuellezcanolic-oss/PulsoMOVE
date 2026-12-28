@@ -86,14 +86,20 @@
     function bloqueRecepcion(R) {
       if (!R || !((R.abiertos || []).length || (R.resueltos_hoy || []).length)) return '';
       const abiertos = R.abiertos || [], hechos = R.resueltos_hoy || [];
+      // Las correcciones de planilla van aparte y de a 8, para que no tapen las tareas del día (27/12/2026)
+      const deProfes = abiertos.filter(p => p.categoria !== 'planilla'), planilla = abiertos.filter(p => p.categoria === 'planilla');
       const tarjetaRec = p => `<article class="pds-item${p.atrasado ? ' pds-atrasado' : ''}${p.vence_hoy ? ' pds-hoy' : ''}"><div class="pds-cab"><b>Pedido de ${esc(String(p.creado_nombre).split(' ')[0])}</b><span class="aclara">${esc(p.categoria_nombre)} · ${esc(dmy(p.desde))}${p.limite ? ' · para el ' + esc(dmy(p.limite)) : ''}</span></div>
         ${p.socio_nombre ? `<p class="pds-que"><b>${esc(p.socio_nombre)}</b></p>` : ''}<p class="pds-que">“${esc(p.que)}”</p>
         <div class="botones"><button class="boton verde" data-accion="pds-hecho" data-id="${esc(p.id)}">✅ Hecho</button>
           <button class="boton claro" data-accion="pds-no" data-id="${esc(p.id)}">No se pudo</button></div></article>`;
-      return `<section class="grupo pds pds-recepcion"><h2>📨 Pedidos de los profes <span class="cuenta">${abiertos.length || 'al día'}</span></h2>
-        ${abiertos.map(tarjetaRec).join('')}
+      const deLaPlanilla = !planilla.length ? '' : `<section class="grupo pds pds-recepcion"><h2>📋 Corregir en la planilla de Pulso <span class="cuenta">${planilla.length}</span></h2>
+        ${planilla.slice(0, 8).map(tarjetaRec).join('')}
+        ${planilla.length > 8 ? `<p class="aclara">Quedan ${planilla.length - 8} más: aparecen a medida que resolvés estas.</p>` : ''}</section>`;
+      if (!deProfes.length && !hechos.length) return deLaPlanilla;
+      return `<section class="grupo pds pds-recepcion"><h2>📨 Pedidos de los profes <span class="cuenta">${deProfes.length || 'al día'}</span></h2>
+        ${deProfes.map(tarjetaRec).join('')}
         ${hechos.length ? `<details class="catalogo"><summary>Resueltos hoy (${hechos.length})</summary>${hechos.map(p => `<div class="hecha-fila"><span><b>${esc(p.socio_nombre || p.categoria_nombre)}</b> · ${p.estado === 'hecho' ? '✅ Hecho' : '🚫 No se pudo: ' + esc(p.motivo)} · “${esc(p.que)}”</span>
-          <button class="boton claro" data-accion="pds-deshacer" data-id="${esc(p.id)}">Deshacer</button></div>`).join('')}</details>` : ''}</section>`;
+          <button class="boton claro" data-accion="pds-deshacer" data-id="${esc(p.id)}">Deshacer</button></div>`).join('')}</details>` : ''}</section>` + deLaPlanilla;
     }
 
     // ---------- El profe le pide algo a recepción ----------
