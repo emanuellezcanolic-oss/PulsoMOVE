@@ -182,7 +182,8 @@ function cargarPendientesRecepcion(req, deps) {
   const autor = usuarios.find(u => u.dni === normalizarDni(req.de_dni) && esVerdad(u.activo) && psCoordina(u));
   if (!autor) falla('datos_invalidos');
   const ya = {};
-  deps.repo.leer('socio_pendientes').forEach(p => { ya[p.id] = true; });
+  const abiertos = {};
+  deps.repo.leer('socio_pendientes').forEach(p => { ya[p.id] = true; if (p.estado === 'pendiente' && p.categoria === 'planilla' && p.socio_id) abiertos[p.socio_id] = true; });
   const ts = new Date(deps.ahora()).toISOString();
   const nuevas = [];
   req.filas.forEach(x => {
@@ -194,7 +195,8 @@ function cargarPendientesRecepcion(req, deps) {
     };
     if (!/^ps-[0-9a-z]+$/.test(f.id) || SEDES.indexOf(f.sede) < 0 || !f.socio_nombre || f.que.length < 3 || f.que.length > PS_QUE_MAX ||
       (f.limite && !fechaIsoValida(f.limite)) || !psHayRecepcion(usuarios, f.sede, f.turno)) falla('datos_invalidos');
-    if (ya[f.id]) return;
+    // el cotejo semanal (sin_duplicar) no vuelve a preguntar por un socio que ya tiene una tarjeta de planilla abierta
+    if (ya[f.id] || (req.sin_duplicar && abiertos[f.socio_id])) return;
     ya[f.id] = true;
     nuevas.push(f);
   });
