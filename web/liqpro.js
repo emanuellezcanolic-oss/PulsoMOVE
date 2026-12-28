@@ -37,10 +37,18 @@
 
   function crear(c) {
     const { cliente, E, esc, aviso, falla, dialogo, tiene, recargar, nombreMes } = c;
-    const L = { D: null, mes: '', dni: '', nuevaFila: '' };
+    const L = { D: null, mes: '', dni: '', nuevaFila: '', kine: false };
 
-    async function cargar() {
+    async function cargar(kine) {
+      // la misma grilla sirve para «Mi liquidación» y para la pestaña «Sesiones de kine» de recepción
+      if (kine != null && kine !== L.kine) { L.kine = kine; L.mes = ''; L.dni = ''; L.D = null; }
       const pedido = Object.assign({}, L.mes ? { mes: L.mes } : {});
+      if (L.kine) {
+        L.D = await cliente.llamar('kine_ver', pedido);
+        L.mes = L.D.mes;
+        if (!L.D.personas.some(p => p.dni === L.dni)) L.dni = (L.D.personas.find(p => p.sede === L.D.mi_sede) || L.D.personas[0] || {}).dni || '';
+        return;
+      }
       L.D = await cliente.llamar('liqpro_ver', pedido);
       L.mes = L.D.mes;
       if (L.D.personas.length === 1) L.dni = L.D.personas[0].dni;
@@ -262,10 +270,22 @@
       return `<div class="liqpro">${titulo}${vistaEquipo(D)}</div>`;
     }
 
+    // ---------- Pestaña «Sesiones de kine» (recepción) ----------
+    function vistaKine() {
+      const D = L.D;
+      if (!D || !L.kine) return '';
+      const p = persona();
+      const elegir = D.personas.map(x => `<button class="boton ${x.dni === L.dni ? 'verde' : 'claro'}" data-accion="lp-kine" data-dni="${esc(x.dni)}">${esc(x.nombre)}</button>`).join('');
+      const meses = selectorMes(D);
+      return `<div class="liqpro"><h1>🩺 Sesiones de kinesiología</h1><p class="aclara">Elegí el kinesiólogo y cargá cada sesión: paciente, día y tipo (SESIÓN 0, X1, X2, X3; «M» = sesión Move).</p>
+        ${meses}<div class="botones">${elegir}</div>
+        ${p ? `<h2>${esc(p.nombre)}</h2>${bloqueSesiones(p, D)}` : '<div class="vacio">No hay kinesiólogos cargados.</div>'}</div>`;
+    }
+
     // ---------- Acciones ----------
     function dialogoCelda(el) {
       const id = el.dataset.id || '', pac = el.dataset.pac, fecha = el.dataset.fecha, p = persona();
-      const tipos = L.D.sesion_tipos;
+      const tipos = p.sesiones.tipos;
       const d = dialogo(`<h3>${esc(pac)}</h3><p class="bajada" style="margin:0">${esc(ddmm(fecha))}</p>
         <form><label class="campo">Sesión<select name="tipo">${tipos.map(t => `<option${t === el.dataset.tipo ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
         <div class="botones"><button class="boton verde">Guardar</button>${id ? '<button type="button" class="boton claro" data-quitar>Quitar</button>' : ''}<button type="button" class="boton claro" data-cerrar>Cancelar</button></div></form>`);
@@ -296,6 +316,7 @@
     async function accion(a, el) {
       try {
         if (a === 'lp-mes') { L.mes = el.dataset.m; await refrescar(); }
+        else if (a === 'lp-kine') { L.dni = el.dataset.dni; L.nuevaFila = ''; if (recargar) recargar(true); }
         else if (a === 'lp-persona') { L.dni = el.dataset.dni; if (recargar) recargar(true); }
         else if (a === 'lp-volver') { L.dni = ''; if (recargar) recargar(true); }
         else if (a === 'lp-celda') dialogoCelda(el);
@@ -341,7 +362,7 @@
       } catch (e) { if (btn) btn.disabled = false; falla(e); }
     }
 
-    return { cargar, vista, accion, enviar, cargado: () => !!L.D, estado: L };
+    return { cargar, vista, vistaKine, accion, enviar, cargado: kine => !!L.D && L.kine === !!kine, estado: L };
   }
 
   raiz.PulsoLiqPro = { crear: crear, lista: lista, plata: plata };

@@ -399,3 +399,20 @@ test('una tarifa puede ser un porcentaje de un precio base (Emanuel, 05/12/2026)
   assert.equal(k2.liquidacion.sesiones.find(x => x.tipo === 'X1').monto, 8000, 'la propia (20%) manda sobre la del mes');
   assert.deepEqual(k2.edicion.tarifas, { X1: { pct: 20, base: 20000 } });
 });
+
+test('pestaña Sesiones de kine: recepción ve y carga las de cualquier kinesiólogo, sin montos; las anotaciones no se pagan', () => {
+  const d = base();
+  const tk = entrar(d, REC.dni);
+  const g = pedir(d, { accion: 'liqpro_sesion_guardar', token: tk, kine_dni: KI.dni, fecha: '2026-10-07', paciente: 'Paciente Uno', tipo: 'SESIÓN 0' });
+  assert.ok(g.ok, JSON.stringify(g));
+  assert.ok(pedir(d, { accion: 'liqpro_sesion_guardar', token: tk, kine_dni: KI.dni, fecha: '2026-10-08', paciente: 'Paciente Uno', tipo: 'DERIV. A RF' }).ok);
+  const v = pedir(d, { accion: 'kine_ver', token: tk, mes: '2026-10' });
+  assert.ok(v.ok, JSON.stringify(v));
+  assert.deepEqual(v.data.personas.map(p => p.nombre), ['Kina Kine']);
+  assert.equal(v.data.personas[0].sesiones.lista.length, 2);
+  assert.equal(v.data.personas[0].sesiones.resumen.reduce((a, r) => a + r.n, 0), 1, 'la derivación no cuenta como sesión');
+  assert.ok(!JSON.stringify(v.data).includes('7001'), 'sin tarifas');
+  assert.ok(pedir(d, { accion: 'liqpro_sesion_borrar', token: tk, id: g.data.id }).ok);
+  assert.equal(pedir(d, { accion: 'kine_ver', token: entrar(d, PA.dni) }).error, 'prohibido');
+  assert.equal(pedir(d, { accion: 'liqpro_sesion_guardar', token: tk, kine_dni: PA.dni, fecha: '2026-10-07', paciente: 'X Y', tipo: 'X1' }).error, 'prohibido', 'una profe común no es kine');
+});

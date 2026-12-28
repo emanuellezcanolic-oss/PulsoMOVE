@@ -274,6 +274,7 @@
     if (tiene('recepcion') || coord) p.push(['consultas', 'Consultas', coord ? 'Recepción' : 'Mi día'], ['pase', 'Pase de turno', coord ? 'Recepción' : 'Mi día']);
     if (tiene('recepcion') || coord) p.push(['espera', '⏳ Lista de espera', coord ? 'Recepción' : 'Mi día']);
     if (tiene('recepcion') || coord) p.push(['reservas', 'Reservas', coord ? 'Recepción' : 'Mi día']);
+    if (tiene('recepcion') || tiene('admin')) p.push(['kine', '🩺 Sesiones de kine', coord ? 'Recepción' : 'Mi día']);
     if (tiene('recepcion') || coord) p.push(['precios', '💲 Precios', coord ? 'Recepción' : 'Mi día'], ['combos', '🎁 Premio constancia', coord ? 'Recepción' : 'Mi día']);
     if (tiene('recepcion') || coord) p.push(['liq', 'Mis ingresos', coord ? 'Recepción' : 'Mi día']);
     if (tiene('profe') || coord) p.push(['liqpro', coord ? 'Liquidación (sin montos)' : '💰 Mi liquidación', coord ? 'Profes' : 'Mi día']);
@@ -308,6 +309,7 @@
     if (tiene('recepcion') || coord) p.push(['espera', '⏳ Lista de espera', OP]);
     // La ve recepción: es la que contesta "¿a qué hora hay menos gente?" (Emanuel, 09/11/2026)
     if (tiene('recepcion') || coord) p.push(['reservas', 'Reservas', OP]);
+    if (tiene('recepcion') || tiene('admin')) p.push(['kine', '🩺 Sesiones de kine', OP]);   // recepción carga las sesiones como en la planilla (27/12/2026)
     if (tiene('recepcion') || coord) p.push(['combos', '🎁 Premio constancia', OP]);   // combos del premio a la constancia: quién eligió y qué retiró (09/12/2026)
     if (tiene('recepcion') || coord) p.push(['precios', '💲 Precios', OP]);   // lista de precios con buscador; la edita solo quien admin designe (05/12/2026)
     if (coord) {
@@ -4473,7 +4475,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         E.liq = await cliente.llamar('liquidacion_ver', E.liqMes ? { mes: E.liqMes } : {});
         E.liqMes = E.liq.mes;
       } else if (E.vista === 'liqpro') {
-        await PLP.cargar();
+        await PLP.cargar(false);
+      } else if (E.vista === 'kine') {
+        await PLP.cargar(true);
       } else if (E.vista === 'entre') {
         if (ENT) await ENT.cargar();
       } else if (E.vista === 'tal') {
@@ -4848,6 +4852,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'entre' && ENT ? ENT.vista()
       : E.vista === 'infkine' && IK ? IK.vista()
       : E.vista === 'liqpro' ? PLP.vista()
+      : E.vista === 'kine' ? PLP.vistaKine()
       : E.vista === 'resumen' ? vistaResumen()
       : E.vista === 'consultas' ? vistaConsultas()
       : E.vista === 'pase' ? vistaPase()
@@ -4864,7 +4869,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'phor' || E.vista === 'psab' || E.vista === 'paus' ? (E.planes ? vistaAgendaEquipo(true, E.vista === 'psab' ? 'sabados' : E.vista === 'paus' ? 'ausencias' : 'horarios') : '<div class="cargando">Cargando…</div>')
       : E.vista === 'pliq' ? (E.planes ? `<h1 class="titulo">${tiene('admin') ? 'Comisiones y tareas del mes' : 'Tareas del mes'} <span>·</span> profes</h1>${vistaTareasMesCoord()}${tablaComisiones()}` : '<div class="cargando">Cargando…</div>')
       : '<div class="vacio">Tu usuario no tiene ninguna vista asignada. Avisale a Emanuel.</div>';
-    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(), entre: ENT ? !ENT.cargado() : false, tal: TAL ? !TAL.cargado() : false, resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, precios: !E.precios, combos: !E.combos, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
+    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(false), kine: !PLP.cargado(true), entre: ENT ? !ENT.cargado() : false, tal: TAL ? !TAL.cargado() : false, resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, precios: !E.precios, combos: !E.combos, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
     const mostrar = E.errorCarga && sinDatos ? `<div class="vacio" style="margin-top:18px"><p>${esc(E.errorCarga)}</p><p>La pantalla vuelve a intentarlo sola. Tus marcas no se pierden.</p><button class="boton" data-accion="reintentar">Reintentar ahora</button></div>` : cuerpo;
     const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() + bandaReservas() : E.vista === 'planes' ? bandaPedidos() : '';
     const cubrir = bandaMisCoberturas();

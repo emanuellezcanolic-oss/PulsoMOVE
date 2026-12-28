@@ -18,6 +18,8 @@
 
 const LP_FACTORES = [40, 41, 50, 60];                       // metas de los profes: horas × factor ÷ 30 (el nivel usa de la 2.ª en adelante)
 const LP_SESION_TIPOS = ['SESIÓN 0', 'X1', 'X1 M', 'X2', 'X2 M', 'X3', 'X3 M'];
+// Anotaciones de la grilla de kinesiología que no son una sesión: se cargan y se ven, no se pagan ni se cuentan (27/12/2026).
+const LP_SESION_MARCAS = ['DERIV. A RF', 'DERIV. PROFE'];
 const LP_SUMAN = ['Aguinaldo / extra', 'Horas extra / clases', 'Online', 'Coordinación', 'Informes', 'Otro'];
 const LP_RESTAN = ['Permiso no retribuido', 'Consumo staff', 'Fiado'];
 const LP_MULT_SABADO = 4;                                   // cada sábado trabajado vale 4 horas (planilla)
@@ -356,7 +358,7 @@ function lpBloqueSesiones(deps, dni, mes, cfg, verMontos) {
     const tarifa = lpTarifaMonto(tarifasP[t]);
     return verMontos ? { tipo: t, n: n, tarifa: tarifa, monto: tarifa == null ? 0 : Math.round(n * tarifa) } : { tipo: t, n: n };
   });
-  return { mes: mes, dias: liqDiasDelMes(mes), tipos: LP_SESION_TIPOS, lista: lista.map(lpVistaSesion), pacientes: pacientes.sort(), resumen: resumen,
+  return { mes: mes, dias: liqDiasDelMes(mes), tipos: LP_SESION_TIPOS.concat(LP_SESION_MARCAS), lista: lista.map(lpVistaSesion), pacientes: pacientes.sort(), resumen: resumen,
     sin_confirmar: lista.filter(s => s.estado === 'importada').length };
 }
 
@@ -564,13 +566,36 @@ function liqproReclamoResolver(req, deps) {
   return {};
 }
 
-// ---------- Sesiones: las carga o confirma cada kinesiólogo (admin, las de cualquiera) ----------
+// Pestaña «Sesiones de kine» (Emanuel, 27/12/2026): recepción carga las sesiones de cada kinesiólogo, como en la planilla. Sin montos.
+function kineSesionesVer(req, deps) {
+  const { usuario, usuarios } = sesion(req, deps);
+  if (!tieneRol(usuario, 'recepcion') && !tieneRol(usuario, 'admin')) falla('prohibido');
+  const hoy = deps.hoy();
+  const mes = liqMes(req.mes) || String(hoy).slice(0, 7);
+  const filas = lpFilas(deps);
+  const cfg = lpConfigDelMes(filas, mes);
+  const puede = (tieneRol(usuario, 'recepcion') || tieneRol(usuario, 'admin')) && (tieneRol(usuario, 'admin') || !lpLiquidada(deps, mes));
+  const personas = usuarios.filter(u => esVerdad(u.activo) && esProfe(u) && lpPersonaDelMes(filas, u.dni, mes).tipo === 'kine')
+    .sort((a, b) => String(a.sede).localeCompare(String(b.sede)) || String(a.nombre).localeCompare(String(b.nombre)))
+    .map(u => {
+      const b = lpBloqueSesiones(deps, u.dni, mes, cfg, false);
+      b.sin_confirmar = 0;      // confirmar lo importado es del kinesiólogo
+      return { dni: u.dni, nombre: u.nombre, sede: u.sede, propio: false, liquidacion: { sin_montos: true }, sesiones: b };
+    });
+  const meses = {};
+  deps.repo.leer('liqpro_sesiones').forEach(s => { meses[String(s.fecha).slice(0, 7)] = 1; });
+  meses[String(hoy).slice(0, 7)] = 1; meses[mes] = 1;
+  return { mes: mes, hoy: hoy, puede_editar: puede, personas: personas, meses: Object.keys(meses).sort(), mi_sede: usuario.sede };
+}
+
+// ---------- Sesiones: las carga o confirma cada kinesiólogo; recepción y admin, las de cualquiera ----------
 
 function lpKineObjetivo(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   const admin = tieneRol(usuario, 'admin');
-  if (!admin && !esProfe(usuario)) falla('prohibido');
-  const dni = admin && texto(req.kine_dni) ? normalizarDni(req.kine_dni) : usuario.dni;
+  const carga = admin || tieneRol(usuario, 'recepcion');
+  if (!carga && !esProfe(usuario)) falla('prohibido');
+  const dni = carga && texto(req.kine_dni) ? normalizarDni(req.kine_dni) : usuario.dni;
   const u = usuarios.find(x => x.dni === dni && esProfe(x));
   if (!u) falla('datos_invalidos');
   const filas = lpFilas(deps);
@@ -583,7 +608,7 @@ function liqproSesionGuardar(req, deps) {
   const fecha = liqFecha(req.fecha);
   const k = lpKineObjetivo(Object.assign({}, req, { mes: fecha ? fecha.slice(0, 7) : '' }), deps);
   const paciente = texto(req.paciente).slice(0, 60), tipo = texto(req.tipo);
-  if (!fecha || !paciente || LP_SESION_TIPOS.indexOf(tipo) < 0) falla('datos_invalidos');
+  if (!fecha || !paciente || LP_SESION_TIPOS.concat(LP_SESION_MARCAS).indexOf(tipo) < 0) falla('datos_invalidos');
   if (!k.admin && lpLiquidada(deps, fecha.slice(0, 7))) falla('liquidada');
   const todas = deps.repo.leer('liqpro_sesiones');
   if (todas.length >= LP_SESIONES_MAX * 10) falla('datos_invalidos');
@@ -605,7 +630,7 @@ function liqproSesionBorrar(req, deps) {
   const todas = deps.repo.leer('liqpro_sesiones');
   const s = todas.find(x => x.id === texto(req.id));
   if (!s) falla('no_encontrado');
-  if (!tieneRol(usuario, 'admin') && (s.kine_dni !== usuario.dni || lpLiquidada(deps, String(s.fecha).slice(0, 7)))) falla('prohibido');
+  if (!tieneRol(usuario, 'admin') && ((s.kine_dni !== usuario.dni && !tieneRol(usuario, 'recepcion')) || lpLiquidada(deps, String(s.fecha).slice(0, 7)))) falla('prohibido');
   deps.repo.escribir('liqpro_sesiones', todas.filter(x => x.id !== s.id));
   return {};
 }
