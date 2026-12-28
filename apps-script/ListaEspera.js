@@ -325,8 +325,8 @@ function leAcceso(usuario) {
   if (!tieneRol(usuario, 'recepcion') && !leEsCoord(usuario)) falla('prohibido');
 }
 
-function leVeSede(usuario, sede) {
-  return leEsCoord(usuario) || usuario.sede === sede;
+function leVeSede(usuario, sede, deps) {
+  return usuario.sede === sede || veTodasLasSedes(usuario, deps);
 }
 
 function leIso(deps) {
@@ -386,11 +386,11 @@ function esperaVer(req, deps) {
   leAcceso(usuario);
   const hoy = deps.hoy(), cfg = leConfig(deps), sedes = leSedes(cfg);
   const todas = leCargar(deps);
-  const visibles = todas.filter(p => leVeSede(usuario, p.sede));
-  const sedesVer = leEsCoord(usuario) ? Object.keys(sedes) : [usuario.sede];
+  const visibles = todas.filter(p => leVeSede(usuario, p.sede, deps));
+  const sedesVer = Object.keys(sedes).filter(s => leVeSede(usuario, s, deps));
   const lugares = {};
   sedesVer.forEach(s => Object.assign(lugares, leLugares(todas, s, hoy, cfg)));
-  const ofertas = deps.repo.leer('espera_ofertas').filter(o => leVeSede(usuario, o.sede) && o.estado === 'ofrecida');
+  const ofertas = deps.repo.leer('espera_ofertas').filter(o => leVeSede(usuario, o.sede, deps) && o.estado === 'ofrecida');
   return {
     hoy: hoy, es_coord: leEsCoord(usuario), mi_sede: usuario.sede, sedes: sedesVer.map(c => ({ clave: c, nombre: sedes[c] })),
     estados: LE_ESTADOS, estados_ayuda: LE_ESTADOS_AYUDA, datos_txt: LE_DATOS_TXT, franjas: LE_FRANJAS, mensajes: leMensajeCatalogo(),
@@ -406,7 +406,7 @@ function lePersonaVisible(req, deps, usuario) {
   const todas = leCargar(deps);
   const p = todas.find(x => x.id === texto(req.id));
   if (!p) falla('no_existe');
-  if (!leVeSede(usuario, p.sede)) falla('prohibido');
+  if (!leVeSede(usuario, p.sede, deps)) falla('prohibido');
   return { p: p, todas: todas };
 }
 
@@ -476,7 +476,7 @@ function esperaAlta(req, deps) {
   const cfg = leConfig(deps), sedes = leSedes(cfg), hoy = deps.hoy();
   const sede = leEsCoord(usuario) && texto(req.sede) ? texto(req.sede) : usuario.sede;
   if (!sedes[sede]) falla('datos_invalidos');
-  if (!leVeSede(usuario, sede)) falla('prohibido');
+  if (!leVeSede(usuario, sede, deps)) falla('prohibido');
   const nombre = texto(req.nombre).replace(/\s+/g, ' ').slice(0, 80);
   if (!leNombreCompleto(nombre)) falla('espera_nombre_incompleto');
   const celular = leCelularLibre(req.celular);
@@ -904,7 +904,7 @@ function esperaCandidatos(req, deps) {
   leAcceso(usuario);
   const cfg = leConfig(deps), sedes = leSedes(cfg), hoy = deps.hoy();
   const sede = leEsCoord(usuario) && texto(req.sede) ? texto(req.sede) : usuario.sede;
-  if (!sedes[sede] || !leVeSede(usuario, sede)) falla('prohibido');
+  if (!sedes[sede] || !leVeSede(usuario, sede, deps)) falla('prohibido');
   let franja = texto(req.franja);
   if (!LE_FRANJAS[franja]) franja = leFranjaDeSocio(deps, texto(req.socio_id));
   const todas = leCargar(deps);
@@ -948,7 +948,7 @@ function esperaOfertaResolver(req, deps) {
   let o = null, p = null;
   if (texto(req.oferta_id)) {
     o = ofertas.find(x => x.id === texto(req.oferta_id));
-    if (!o || !leVeSede(usuario, o.sede)) falla('no_existe');
+    if (!o || !leVeSede(usuario, o.sede, deps)) falla('no_existe');
     p = todas.find(x => x.id === o.persona_id);
   } else {
     lePersonaVisible(req, deps, usuario);
@@ -1014,7 +1014,7 @@ function esperaMetricas(req, deps) {
   if (!leEsCoord(usuario)) falla('prohibido');
   const hoy = deps.hoy(), cfg = leConfig(deps), sedes = leSedes(cfg);
   const todas = leCargar(deps), hist = deps.repo.leer('espera_hist'), benef = deps.repo.leer('espera_benef');
-  const porSede = Object.keys(sedes).map(s => {
+  const porSede = Object.keys(sedes).filter(s => leVeSede(usuario, s, deps)).map(s => {
     const ps = todas.filter(p => p.sede === s);
     const estados = {};
     Object.keys(LE_ESTADOS).forEach(e => { estados[e] = ps.filter(p => p.estado === e).length; });

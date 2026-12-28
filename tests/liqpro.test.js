@@ -187,12 +187,12 @@ test('cada profe ve solo su liquidación; la de otro está prohibida', () => {
   assert.ok(!json.includes('Ana Profe') && !json.includes('3571'), 'Beto no ve nada de Ana');
 });
 
-test('coordinación ve a todos pero sin un solo monto; recepción no entra', () => {
+test('coordinación ve a los de su sede, sin un solo monto; recepción no entra', () => {
   const d = base();
   d.repo.hojas.liqpro.push(fila('persona', '2026-10', PA.dni, { extras: [{ c: 'Aguinaldo / extra', m: 9876 }] }));
   const r = ver(d, COORD.dni);
   assert.ok(r.ok);
-  assert.equal(r.data.personas.length, 4);
+  assert.deepEqual(r.data.personas.map(p => p.dni), [PA.dni]);
   const json = JSON.stringify(r.data);
   ['3571', '101', '202', '303', '404', '9876', '1234', '7001', '4111', '1010', '5003'].forEach(n => assert.ok(!new RegExp('(^|\\D)' + n + '(\\D|$)').test(json), 'no debe aparecer ' + n));
   const a = r.data.personas.find(p => p.dni === PA.dni);
@@ -297,7 +297,7 @@ test('sesiones: la kinesióloga carga y borra las suyas; nadie más toca las de 
   // Kiko no ve las de Kina; admin sí
   assert.equal(ver(d, KI2.dni).data.personas[0].sesiones.lista.length, 0);
   assert.equal(ver(d, ADMIN.dni).data.personas.find(p => p.dni === KI.dni).sesiones.lista.length, 1);
-  assert.equal(ver(d, COORD.dni).data.personas.find(p => p.dni === KI.dni).sesiones.lista.length, 0, 'coordinación no ve pacientes');
+  assert.equal(ver(d, COORD.dni).data.personas.find(p => p.dni === KI.dni), undefined, 'coordinación de otra sede no la ve');
   // admin carga a nombre de Kina
   assert.ok(guardar({ kine_dni: KI.dni, fecha: '2026-10-14' }, entrar(d, ADMIN.dni)).ok);
   // importadas: confirmar
@@ -400,9 +400,13 @@ test('una tarifa puede ser un porcentaje de un precio base (Emanuel, 05/12/2026)
   assert.deepEqual(k2.edicion.tarifas, { X1: { pct: 20, base: 20000 } });
 });
 
-test('pestaña Sesiones de kine: recepción ve y carga las de cualquier kinesiólogo, sin montos; las anotaciones no se pagan', () => {
+test('pestaña Sesiones de kine: recepción ve y carga las del kinesiólogo de su sede, sin montos; las anotaciones no se pagan', () => {
   const d = base();
-  const tk = entrar(d, REC.dni);
+  d.repo.hojas.usuarios.push(usuario({ dni: '40000008', nombre: 'Recep Bari', roles: 'recepcion', sede: 'bariloche' }));
+  const otra = entrar(d, REC.dni);   // Bolsón: no ve ni carga las de Bariloche
+  assert.equal(pedir(d, { accion: 'liqpro_sesion_guardar', token: otra, kine_dni: KI.dni, fecha: '2026-10-07', paciente: 'Paciente Uno', tipo: 'SESIÓN 0' }).error, 'prohibido');
+  assert.deepEqual(pedir(d, { accion: 'kine_ver', token: otra, mes: '2026-10' }).data.personas, []);
+  const tk = entrar(d, '40000008');
   const g = pedir(d, { accion: 'liqpro_sesion_guardar', token: tk, kine_dni: KI.dni, fecha: '2026-10-07', paciente: 'Paciente Uno', tipo: 'SESIÓN 0' });
   assert.ok(g.ok, JSON.stringify(g));
   assert.ok(pedir(d, { accion: 'liqpro_sesion_guardar', token: tk, kine_dni: KI.dni, fecha: '2026-10-08', paciente: 'Paciente Uno', tipo: 'DERIV. A RF' }).ok);

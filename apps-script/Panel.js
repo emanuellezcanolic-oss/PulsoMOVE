@@ -44,7 +44,7 @@ function panelControl(req, deps) {
   const coord = coordinacionPorProfe(deps, '');
   const dia = ts => (ts ? fechaArgentina(ts) : '');
 
-  const personas = usuarios.filter(u => esVerdad(u.activo) && (esProfe(u) || tieneRol(u, 'recepcion'))).map(u => {
+  const personas = usuarios.filter(u => esVerdad(u.activo) && (esProfe(u) || tieneRol(u, 'recepcion')) && (veTodasLasSedes(usuario, deps) || u.sede === usuario.sede)).map(u => {
     const p = {
       dni: u.dni, nombre: u.nombre, sede: u.sede, turno: u.turno,
       rol: esProfe(u) ? (esKine(u.dni, liqpro) ? 'kine' : 'profe') : 'recepcion',

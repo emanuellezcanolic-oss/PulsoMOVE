@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const L = require('./cargar').cargar();
 const { repoFalso, depsFalsas, usuario } = require('./repo_falso');
 
-const LUCIA = usuario({ dni: '20555666', nombre: 'Lucía', roles: 'coordinador', sede: 'bolson' });
+const LUCIA = usuario({ dni: '20555666', nombre: 'Lucía', roles: 'coordinador,admin', sede: 'bolson' });
 const EMA = usuario({ dni: '20777888', nombre: 'Emanuel', roles: 'admin', sede: 'bolson' });
 const ANA = usuario({ dni: '30111111', nombre: 'Ana', roles: 'recepcion', sede: 'bolson' });
 const LUZ = usuario({ dni: '30222222', nombre: 'Luz', roles: 'recepcion', sede: 'bolson', turno: 'tarde' });

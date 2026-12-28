@@ -53,7 +53,7 @@ function mejorasVer(req, deps) {
   const { usuario } = sesion(req, deps);
   if (!mejoraEsCoord(usuario)) falla('prohibido');
   const orden = { nueva: 0, vista: 1, resuelta: 2, no_se_hace: 2 };
-  const todas = deps.repo.leer('mejoras').map(mejoraVista);
+  const todas = deps.repo.leer('mejoras').map(mejoraVista).filter(m => veTodasLasSedes(usuario, deps) || m.sede === usuario.sede);
   todas.sort((a, b) => (orden[a.estado] - orden[b.estado]) || (String(a.ts) < String(b.ts) ? 1 : -1));
   const cuenta = e => todas.filter(m => m.estado === e).length;
   return { mejoras: todas.slice(0, 300), nuevas: cuenta('nueva'), vistas: cuenta('vista'), total: todas.length };

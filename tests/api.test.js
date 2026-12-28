@@ -1232,8 +1232,8 @@ test('permisos: solo admin elige qué pestañas se ocultan, y llegan al entrar y
   assert.equal(pedir(d, { accion: 'usuario_permisos', token: rec, dni: '30123456', ocultas: [] }).error, 'prohibido');
   assert.equal(pedir(d, { accion: 'usuario_permisos', token: adm, dni: '30123456', ocultas: ['inventada'] }).error, 'datos_invalidos');
   assert.ok(pedir(d, { accion: 'usuario_permisos', token: adm, dni: '30123456', ocultas: ['reservas', 'liq'] }).ok);
-  assert.deepEqual(pedir(d, { accion: 'login', dni: '30123456', pin: '4831' }).data.ocultas, ['reservas', 'liq']);
-  assert.deepEqual(pedir(d, { accion: 'mi_dia', token: rec }).data.ocultas, ['reservas', 'liq']);
+  assert.deepEqual(pedir(d, { accion: 'login', dni: '30123456', pin: '4831' }).data.ocultas, ['reservas', 'liq', 'infkine']);   // el informe kinésico, solo kinesiólogos
+  assert.deepEqual(pedir(d, { accion: 'mi_dia', token: rec }).data.ocultas, ['reservas', 'liq', 'infkine']);
   assert.deepEqual(pedir(d, { accion: 'usuarios_listar', token: adm }).data.find(u => u.dni === '30123456').ocultas, ['reservas', 'liq']);
   // lo oculto tampoco se puede pedir por fuera de la pantalla
   assert.equal(pedir(d, { accion: 'ocupacion_ver', token: rec }).error, 'prohibido');

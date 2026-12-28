@@ -48,7 +48,7 @@ test('el aviso aparece desde el lunes de esa semana', () => {
   assert.equal(s.proximos.length, 2);
 });
 
-test('horarios: coordinación edita los de todas las sedes y el tablero usa los de la app', () => {
+test('horarios: coordinación ve los de su sede y el tablero usa los de la app', () => {
   const d = entorno();
   conTareas(d);
   pedir(d, { accion: 'cargar_profe_coordinacion', clave: PROPS.CLAVE_CARGA, hoy: '2026-11-11', filas: [{ profe: 'Belen Juarez', profe_dni: '20111222', sede: 'bolson', datos: JSON.stringify({ socios: 5, horas_semana: 30, horario: 'viejo' }) }] });
@@ -64,9 +64,9 @@ test('horarios: coordinación edita los de todas las sedes y el tablero usa los 
   const out = pedir(d, { accion: 'profe_tareas', token: tk }).data;
   const c = out.equipo.find(p => p.profe === 'Belen Juarez').coord;
   assert.equal(c.horas_semana, 36.5);
-  assert.equal(out.agenda.editables.slice().sort().join(), 'bariloche,bolson,puelo');
+  assert.equal(out.agenda.editables.slice().sort().join(), 'bolson');
   assert.equal(out.agenda.sede, '');
-  assert.equal(out.agenda.horarios.length, 3);
+  assert.equal(out.agenda.horarios.length, 2);   // solo los de El Bolsón
   assert.ok(out.agenda.profes.some(p => p.dni === '20333444'));
   // la PC ya no los pisa
   assert.deepEqual(pedir(d, { accion: 'cargar_profe_horarios', clave: PROPS.CLAVE_CARGA, filas: [{ profe: 'X', sede: 'bolson', dias: '0', desde: '08:00', hasta: '09:00' }] }).data, { filas: 0, ya_cargados: true });

@@ -274,7 +274,6 @@
     if (tiene('recepcion') || coord) p.push(['consultas', 'Consultas', coord ? 'Recepción' : 'Mi día'], ['pase', 'Pase de turno', coord ? 'Recepción' : 'Mi día']);
     if (tiene('recepcion') || coord) p.push(['espera', '⏳ Lista de espera', coord ? 'Recepción' : 'Mi día']);
     if (tiene('recepcion') || coord) p.push(['reservas', 'Reservas', coord ? 'Recepción' : 'Mi día']);
-    if (tiene('recepcion') || tiene('admin')) p.push(['kine', '🩺 Sesiones de kine', coord ? 'Recepción' : 'Mi día']);
     if (tiene('recepcion') || coord) p.push(['precios', '💲 Precios', coord ? 'Recepción' : 'Mi día'], ['combos', '🎁 Premio constancia', coord ? 'Recepción' : 'Mi día']);
     if (tiene('recepcion') || coord) p.push(['liq', 'Mis ingresos', coord ? 'Recepción' : 'Mi día']);
     if (tiene('profe') || coord) p.push(['liqpro', coord ? 'Liquidación (sin montos)' : '💰 Mi liquidación', coord ? 'Profes' : 'Mi día']);
@@ -309,7 +308,6 @@
     if (tiene('recepcion') || coord) p.push(['espera', '⏳ Lista de espera', OP]);
     // La ve recepción: es la que contesta "¿a qué hora hay menos gente?" (Emanuel, 09/11/2026)
     if (tiene('recepcion') || coord) p.push(['reservas', 'Reservas', OP]);
-    if (tiene('recepcion') || tiene('admin')) p.push(['kine', '🩺 Sesiones de kine', OP]);   // recepción carga las sesiones como en la planilla (27/12/2026)
     if (tiene('recepcion') || coord) p.push(['combos', '🎁 Premio constancia', OP]);   // combos del premio a la constancia: quién eligió y qué retiró (09/12/2026)
     if (tiene('recepcion') || coord) p.push(['precios', '💲 Precios', OP]);   // lista de precios con buscador; la edita solo quien admin designe (05/12/2026)
     if (coord) {
@@ -2265,7 +2263,7 @@ function bloqueIdeas(D, cuantas) {
     if (!A) return '<div class="vacio">No tenés acceso a los horarios del equipo.</div>';
     const hoy = E.planes.hoy;
     const sedes = Object.keys(SEDES).filter(k => (!E.agSede || E.agSede === k) && (A.editables.indexOf(k) >= 0 || tiene('admin')));
-    const filtro = `<div class="filtros">${[['', 'Todas las sedes']].concat(Object.keys(SEDES).map(k => [k, SEDES[k]])).map(([k, n]) => `<button class="chip" data-accion="ag-sede" data-s="${k}" aria-pressed="${(E.agSede || '') === k}">${esc(n)}</button>`).join('')}</div>`;
+    const filtro = A.editables.length === 1 && !tiene('admin') ? '' : `<div class="filtros">${[['', 'Todas las sedes']].concat(Object.keys(SEDES).map(k => [k, SEDES[k]])).map(([k, n]) => `<button class="chip" data-accion="ag-sede" data-s="${k}" aria-pressed="${(E.agSede || '') === k}">${esc(n)}</button>`).join('')}</div>`;
     const fechas = sabadosDesde(hoy, 2, 16);
     const desdeHoy = fechas[2];
     const celda = (f, sede) => {
@@ -2808,6 +2806,20 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     return d ? d * orden.dir : porNombre;
   }
 
+  // Las sesiones de kine viven dentro de la Planilla (28/12/2026): las ve el kinesiólogo, la recepción de su sede y administración
+  function puedeKine() {
+    const s = cliente.sesion() || {};
+    return (s.ocultas || []).indexOf('kine') < 0 && (tiene('recepcion') || tiene('admin') || !!s.es_kine);
+  }
+
+  function vistaPlanillaYKine() {
+    if (!puedeKine()) return vistaPlanilla();
+    const kine = E.plModo === 'kine';
+    const boton = (m, t) => `<button class="chip" data-accion="pl-modo" data-m="${m}" aria-pressed="${(E.plModo || '') === m}">${t}</button>`;
+    return `<div class="filtros">${boton('', '👥 Socios')}${boton('kine', '🩺 Sesiones de kine')}</div>`
+      + (kine ? (PLP.cargado(true) ? PLP.vistaKine() : '<div class="cargando">Cargando las sesiones…</div>') : vistaPlanilla());
+  }
+
   function vistaPlanilla() {
     const P = E.pl;
     if (!P) return '<div class="cargando">Cargando la planilla…</div>';
@@ -2815,7 +2827,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     const base = plBase();
     const hoy = P.hoy;
     const profeSel = equipo && P.profes.length ? `<select data-accion="pl-profe" aria-label="Profe"><option value="">Todos los profes (${P.filas.length})</option>${P.profes.map(p => `<option value="${esc(p.dni)}"${p.dni === E.plProfe ? ' selected' : ''}>${esc(p.nombre)} (${P.filas.filter(f => f.profe_dni === p.dni).length})</option>`).join('')}</select>` : '';
-    const sedes = equipo && (tiene('admin') || tiene('coordinador')) ? Object.keys(SEDES).map(k => `<button class="chip" data-accion="pl-sede" data-s="${k}" aria-pressed="${(E.plSede || '') === k}">${SEDES[k]}</button>`).join('') + `<button class="chip" data-accion="pl-sede" data-s="" aria-pressed="${!E.plSede}">Todas</button>` : '';
+    const sedes = equipo && P.ve_todas !== false && (tiene('admin') || tiene('coordinador')) ? Object.keys(SEDES).map(k => `<button class="chip" data-accion="pl-sede" data-s="${k}" aria-pressed="${(E.plSede || '') === k}">${SEDES[k]}</button>`).join('') + `<button class="chip" data-accion="pl-sede" data-s="" aria-pressed="${!E.plSede}">Todas</button>` : '';
     const elegido = equipo && E.plProfe ? (P.profes.find(p => p.dni === E.plProfe) || {}).nombre : '';
     const cupo = equipo ? (E.plProfe ? P.cupos[(base[0] || {}).sede] : null) : P.cupo;
     const filtro = E.plFiltro || 'todos';
@@ -4481,8 +4493,6 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         E.liqMes = E.liq.mes;
       } else if (E.vista === 'liqpro') {
         await PLP.cargar(false);
-      } else if (E.vista === 'kine') {
-        await PLP.cargar(true);
       } else if (E.vista === 'entre') {
         if (ENT) await ENT.cargar();
       } else if (E.vista === 'tal') {
@@ -4501,6 +4511,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         if (vistaPlanes === 'paus') cliente.llamar('coberturas_ver', {}).then(c => { E.cob = c; if (E.vista === 'paus') render(); }).catch(() => {});      // las coberturas de un día suelto, ahora junto a las vacaciones (22/12/2026)
         recordar(clavePlanes(vistaPlanes), E.planes);
         if (E.vista === 'planes') programarConsejos();
+      } else if (E.vista === 'ppl' && E.plModo === 'kine' && puedeKine()) {
+        await PLP.cargar(true);
       } else if (E.vista === 'ppl') {
         const coordina = tiene('coordinador') || tiene('admin') || tiene('recepcion');   // recepción: toda su sede
         const P = await cliente.llamar('profe_planilla', coordina ? (tiene('admin') ? { sede: E.plSede == null ? E.sedeElegida : E.plSede } : tiene('coordinador') ? { sede: E.plSede == null ? cliente.sesion().sede : E.plSede } : {}) : { mio: true });   // coordinación abre en su sede (más rápido) y elige «Todas» con un toque (05/12/2026)
@@ -4857,14 +4869,13 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'entre' && ENT ? ENT.vista()
       : E.vista === 'infkine' && IK ? IK.vista()
       : E.vista === 'liqpro' ? PLP.vista()
-      : E.vista === 'kine' ? PLP.vistaKine()
       : E.vista === 'resumen' ? vistaResumen()
       : E.vista === 'consultas' ? vistaConsultas()
       : E.vista === 'pase' ? vistaPase()
       : E.vista === 'chat' ? vistaChat()
       : E.vista === 'planes' ? vistaPlanes() : E.vista === 'profes' ? vistaProfes() : E.vista === 'pmes' ? vistaMesProfe()
       : E.vista === 'pres' ? vistaResumenProfes()
-      : E.vista === 'ppl' ? vistaPlanilla()
+      : E.vista === 'ppl' ? vistaPlanillaYKine()
       : E.vista === 'cal' ? bannerAgendaPulso() + PulsoCalendario.vista(E.cal, E.calSede || '', E.calDia, esc, E.calModo || 'semana', E.calOcultos || (E.calOcultos = (() => { try { const v = JSON.parse(localStorage.getItem('pulso_cal_ocultos') || '[]'); return Array.isArray(v) ? v : []; } catch (e3) { return []; } })()))
       : E.vista === 'ped' ? PulsoPedidos.vistaCoord(E.ped, E.pedForm, esc)
       : E.vista === 'combos' ? PulsoCombos.vista(E.combos, esc)
@@ -5654,6 +5665,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       const cuerpo = document.getElementById('pl-cuerpo');
       if (cuerpo && E.pl) cuerpo.innerHTML = plTabla(); else render();
     }
+    else if (a === 'pl-modo') { E.plModo = el.dataset.m; render(); cargarVista(); }
     else if (a === 'pl-sede') { E.plSede = el.dataset.s; E.plProfe = ''; E.pl = MEMORIA[clavePl()] || null; render(); cargarVista(); }
     else if (a === 'pl-excel') plExcel();
     else if (a === 'tmes-quitar') { el.closest('[data-tmes-fila]').remove(); }

@@ -51,7 +51,7 @@ function calendarioVer(req, deps) {
   const hoy = deps.hoy();
   const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(texto(req.mes)) ? texto(req.mes) : hoy.slice(0, 7);
   const finMes = mes + '-31';
-  return {
+  return calendarioSegunQuien({
     mes: mes, hoy: hoy,
     turnos: agendaDelMes(deps, mes, usuario, usuarios), agenda_sedes: AGENDA_SEDES,
     puede_reservar: agendaReserva(usuario), puede_franjas: agendaCoordina(usuario) || esProfe(usuario),
@@ -63,5 +63,5 @@ function calendarioVer(req, deps) {
       sabados: deps.repo.leer('profe_sabados'),
       feriados: feriadosVista(deps, mes + '-01', finMes),
     }),
-  };
+  }, usuario, deps);
 }

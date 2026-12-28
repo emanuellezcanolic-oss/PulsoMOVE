@@ -467,7 +467,7 @@ function agendaAvisos(req, deps) {
   const turnos = deps.repo.leer('agenda').filter(t => t.estado === 'agendado' && (t.tipo === 'ingreso' || t.tipo === 'reevaluacion'));
   const out = {};
   if (agendaReserva(usuario)) {
-    const propia = AGENDA_SEDES.indexOf(usuario.sede) >= 0 && !agendaCoordina(usuario) ? usuario.sede : '';
+    const propia = AGENDA_SEDES.indexOf(usuario.sede) >= 0 && !veTodasLasSedes(usuario, deps) ? usuario.sede : '';
     const lista = turnos.filter(t => t.fecha >= hoy && agendaFechaAviso(t.fecha) <= hoy && (!propia || t.sede === propia) && t.aviso !== 'avisado' && agendaLeToca(deps, usuarios, usuario, t))
       .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))
       .map(t => {

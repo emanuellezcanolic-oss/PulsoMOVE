@@ -184,8 +184,9 @@ function pedAsignados(p, usuarios, hechos, ciclo) {
 }
 
 function pedidosVer(req, deps) {
-  const { usuarios } = pedExigirCoord(req, deps);
+  const { usuario, usuarios } = pedExigirCoord(req, deps);
   const hoy = deps.hoy();
+  const mia = s => veTodasLasSedes(usuario, deps) || s === usuario.sede;
   const items = deps.repo.leer('pedidos_items');
   const hechos = deps.repo.leer('pedidos_hechos');
   const pedidos = pedActivos(deps).map(p => {
@@ -193,19 +194,19 @@ function pedidosVer(req, deps) {
     const ciclos = [];
     items.filter(i => i.pedido_id === p.id).forEach(i => { if (ciclos.indexOf(i.ciclo) < 0) ciclos.push(i.ciclo); });
     ciclos.sort().reverse();
-    const porSede = ciclo => SEDES.map(s => ({ sede: s, items: pedItemsDe(items, p.id, ciclo).filter(i => i.sede === s).map(i => pedVerItem(i, '')) })).filter(x => x.items.length);
+    const porSede = ciclo => SEDES.filter(mia).map(s => ({ sede: s, items: pedItemsDe(items, p.id, ciclo).filter(i => i.sede === s).map(i => pedVerItem(i, '')) })).filter(x => x.items.length);
     return {
       id: p.id, tipo: p.tipo, titulo: p.titulo, detalle: p.detalle, de_nombre: p.de_nombre, de_dni: p.de_dni, cierra: texto(p.cierra), avisar_dias: pedAvisarDias(p), repite: p.repite,
       para_roles: pedCsv(p.para_roles), para_sedes: pedCsv(p.para_sedes), para_dnis: pedCsv(p.para_dnis),
       estado: e.estado, ciclo: e.ciclo, desde: e.desde, faltan: e.faltan,
-      asignados: pedAsignados(p, usuarios, hechos, e.ciclo),
+      asignados: pedAsignados(p, usuarios.filter(u => mia(u.sede)), hechos, e.ciclo),
       por_sede: porSede(e.ciclo),
       anteriores: ciclos.filter(c => c !== e.ciclo).slice(0, 6).map(c => ({ ciclo: c, por_sede: porSede(c) })),
     };
   });
   const orden = { atrasado: 0, activo: 1, programado: 2, cerrado: 3 };
   pedidos.sort((a, b) => (orden[a.estado] - orden[b.estado]) || String(a.ciclo || '9999').localeCompare(String(b.ciclo || '9999')));
-  const personas = usuarios.filter(u => esVerdad(u.activo) && !pedEsCoord(u) && (tieneRol(u, 'recepcion') || tieneRol(u, 'profe')))
+  const personas = usuarios.filter(u => mia(u.sede) && esVerdad(u.activo) && !pedEsCoord(u) && (tieneRol(u, 'recepcion') || tieneRol(u, 'profe')))
     .map(u => ({ dni: u.dni, nombre: u.nombre, sede: u.sede, roles: rolesDe(u).filter(r => PEDIDO_ROLES.indexOf(r) >= 0) }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre));
   return { hoy: hoy, pedidos: pedidos, personas: personas };

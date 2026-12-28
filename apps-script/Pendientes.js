@@ -168,7 +168,7 @@ function socioPendienteSocios(req, deps) {
   const sedes = {};   // recepción elige entre los profes de sus sedes; un profe puede pedírselo a cualquiera
   psSociosDe(usuario, deps, true).forEach(s => { sedes[s.sede] = true; });   // las sedes salen de las planillas, no de todos los socios de MOVE
   if (usuario.sede) sedes[usuario.sede] = true;
-  const profes = usuarios.filter(u => esVerdad(u.activo) && esProfe(u) && (esProfe(usuario) || sedes[u.sede] || psCoordina(usuario))).map(u => ({ dni: u.dni, nombre: u.nombre, sede: u.sede }))
+  const profes = usuarios.filter(u => esVerdad(u.activo) && esProfe(u) && (esProfe(usuario) || sedes[u.sede] || veTodasLasSedes(usuario, deps))).map(u => ({ dni: u.dni, nombre: u.nombre, sede: u.sede }))
     .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   return { socios: psSociosDe(usuario, deps), profes: profes, anotados: anotados, soy_profe: esProfe(usuario), yo: usuario.dni, dias_aviso: PS_DIAS_AVISO };
 }

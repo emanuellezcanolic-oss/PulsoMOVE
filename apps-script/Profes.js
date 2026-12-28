@@ -283,6 +283,7 @@ function profeTareas(req, deps) {
     });
   }
   if (!out.mio && !out.equipo) falla('prohibido');
+  if (out.agenda && !veTodasLasSedes(usuario, deps)) recortarAgendaASede(out.agenda, usuario.sede, deps, hoy);
   return out;
 }
 
@@ -2556,12 +2557,13 @@ function profePlanilla(req, deps) {
   const comoEquipo = coordina && !req.mio;
   let sede = '';
   if (comoEquipo) {
-    sede = (tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador')) ? texto(req.sede) : usuario.sede;   // coordinación ve todas las sedes (Emanuel 04/12)
+    sede = veTodasLasSedes(usuario, deps) ? texto(req.sede) : usuario.sede;   // cada sede ve lo suyo (Emanuel 28/12)
     if (sede && SEDES.indexOf(sede) < 0) falla('datos_invalidos');
   }
   const profeDni = comoEquipo ? normalizarDni(req.profe_dni) : usuario.dni;
   const todas = filasPlanilla(deps, hoy, usuarios);
-  const deSede = comoEquipo ? todas.filter(f => !sede || f.sede === sede) : todas;
+  const online = f => mismoProfe(usuario.nombre, ONLINE_RECEPCION) && f.condicion === 'ONLINE';      // lo online de todas las sedes lo atiende una sola persona
+  const deSede = comoEquipo ? todas.filter(f => !sede || f.sede === sede || online(f)) : todas;
   const filas = deSede.filter(f => !profeDni || f.profe_dni === profeDni)
     .map(f => Object.assign(f, { editable: puedeEditarPlanilla(usuario, f, 'condicion'), puede_profe: puedeEditarPlanilla(usuario, f, 'profe_dni') }));
   // los profes que aparecen (para el selector de coordinación)
@@ -2569,7 +2571,7 @@ function profePlanilla(req, deps) {
   if (comoEquipo) deSede.forEach(f => { const k = f.profe_dni || ''; (profes[k] = profes[k] || { dni: k, nombre: f.profe_nombre || 'Sin profe', sede: f.sede, socios: 0 }).socios++; });
   const equipo = comoEquipo ? profesDelEquipo(usuarios).filter(p => !sede || p.sede === sede) : [];
   const cupoDe = s => CUPO_SEDE_PLANILLA[s] || null;
-  return { hoy: hoy, modo: comoEquipo ? 'equipo' : 'mio', sede: sede, profe_dni: profeDni,
+  return { hoy: hoy, ve_todas: veTodasLasSedes(usuario, deps), modo: comoEquipo ? 'equipo' : 'mio', sede: sede, profe_dni: profeDni,
     avisos: listarAvisosCondicion(filas, hoy, deps.avisoDesde || AVISO_CONDICION_DESDE, comoEquipo ? 'recepcion' : 'profe'),
     cupo: comoEquipo ? (sede ? cupoDe(sede) : null) : cupoDe(usuario.sede), cupos: CUPO_SEDE_PLANILLA,
     profes: Object.keys(profes).map(k => profes[k]).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))),

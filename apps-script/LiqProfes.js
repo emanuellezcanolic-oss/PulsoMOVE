@@ -364,9 +364,9 @@ function lpBloqueSesiones(deps, dni, mes, cfg, verMontos) {
 
 // ---------- Ver ----------
 
-function lpPersonasVisibles(usuario, usuarios) {
+function lpPersonasVisibles(usuario, usuarios, deps) {
   const profes = usuarios.filter(u => esVerdad(u.activo) && esProfe(u));
-  if (tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador')) return profes;
+  if (tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador')) return veTodasLasSedes(usuario, deps) ? profes : profes.filter(u => u.sede === usuario.sede || u.dni === usuario.dni);
   return esProfe(usuario) ? [usuario] : [];
 }
 
@@ -377,7 +377,7 @@ function lpReclamosDe(filas, dni, mes) {
 function liqproVer(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   const admin = tieneRol(usuario, 'admin'), coord = tieneRol(usuario, 'coordinador');
-  const visibles = lpPersonasVisibles(usuario, usuarios);
+  const visibles = lpPersonasVisibles(usuario, usuarios, deps);
   if (!visibles.length) falla('prohibido');
   const pedido = texto(req.dni) ? normalizarDni(req.dni) : '';
   if (pedido && !visibles.some(u => u.dni === pedido)) falla('prohibido');
@@ -569,18 +569,20 @@ function liqproReclamoResolver(req, deps) {
 // Pestaña «Sesiones de kine» (Emanuel, 27/12/2026): recepción carga las sesiones de cada kinesiólogo, como en la planilla. Sin montos.
 function kineSesionesVer(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
-  if (!tieneRol(usuario, 'recepcion') && !tieneRol(usuario, 'admin')) falla('prohibido');
   const hoy = deps.hoy();
   const mes = liqMes(req.mes) || String(hoy).slice(0, 7);
   const filas = lpFilas(deps);
   const cfg = lpConfigDelMes(filas, mes);
   const puede = (tieneRol(usuario, 'recepcion') || tieneRol(usuario, 'admin')) && (tieneRol(usuario, 'admin') || !lpLiquidada(deps, mes));
-  const personas = usuarios.filter(u => esVerdad(u.activo) && esProfe(u) && lpPersonaDelMes(filas, u.dni, mes).tipo === 'kine')
+  const esKineHoy = u => lpPersonaDelMes(filas, u.dni, mes).tipo === 'kine';
+  if (!tieneRol(usuario, 'recepcion') && !tieneRol(usuario, 'admin') && !(esProfe(usuario) && esKineHoy(usuario))) falla('prohibido');
+  const personas = usuarios.filter(u => esVerdad(u.activo) && esProfe(u) && esKineHoy(u) && veKine(usuario, u))
     .sort((a, b) => String(a.sede).localeCompare(String(b.sede)) || String(a.nombre).localeCompare(String(b.nombre)))
     .map(u => {
       const b = lpBloqueSesiones(deps, u.dni, mes, cfg, false);
-      b.sin_confirmar = 0;      // confirmar lo importado es del kinesiólogo
-      return { dni: u.dni, nombre: u.nombre, sede: u.sede, propio: false, liquidacion: { sin_montos: true }, sesiones: b };
+      const propio = u.dni === usuario.dni;
+      if (!propio) b.sin_confirmar = 0;      // confirmar lo importado es del kinesiólogo
+      return { dni: u.dni, nombre: u.nombre, sede: sedeDeKine(u), propio: propio, liquidacion: { sin_montos: true }, sesiones: b };
     });
   const meses = {};
   deps.repo.leer('liqpro_sesiones').forEach(s => { meses[String(s.fecha).slice(0, 7)] = 1; });
@@ -600,7 +602,7 @@ function lpKineObjetivo(req, deps) {
   if (!u) falla('datos_invalidos');
   const filas = lpFilas(deps);
   const mesRef = liqMes(req.mes) || lpPeriodoDe(deps.hoy());
-  if (lpPersonaDelMes(filas, dni, mesRef).tipo !== 'kine') falla('prohibido');
+  if (lpPersonaDelMes(filas, dni, mesRef).tipo !== 'kine' || !veKine(usuario, u)) falla('prohibido');
   return { usuario: usuario, admin: admin, dni: dni, usuarios: usuarios };
 }
 
@@ -626,10 +628,11 @@ function liqproSesionGuardar(req, deps) {
 }
 
 function liqproSesionBorrar(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
   const todas = deps.repo.leer('liqpro_sesiones');
   const s = todas.find(x => x.id === texto(req.id));
   if (!s) falla('no_encontrado');
+  if (!veKine(usuario, usuarios.find(u => u.dni === s.kine_dni) || { dni: s.kine_dni })) falla('prohibido');
   if (!tieneRol(usuario, 'admin') && ((s.kine_dni !== usuario.dni && !tieneRol(usuario, 'recepcion')) || lpLiquidada(deps, String(s.fecha).slice(0, 7)))) falla('prohibido');
   deps.repo.escribir('liqpro_sesiones', todas.filter(x => x.id !== s.id));
   return {};

@@ -250,13 +250,14 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
   function vista(C, sede, elegido, esc, modo, ocultos) {
     if (!C) return '<div class="cargando">Cargando…</div>';
     OCULTOS = ocultos || [];
+    if (C.solo) sede = '';   // el servidor ya mandó solo lo que le corresponde (28/12/2026)
     modo = modo || 'mes';
     const f = C.dias[elegido] ? elegido : (C.dias[C.hoy] ? C.hoy : C.mes + '-01');
-    const chips = [['', 'Todas las sedes']].concat(Object.keys(SEDES).map(k => [k, SEDES[k]]))
+    const chips = C.solo ? '' : [['', 'Todas las sedes']].concat(Object.keys(SEDES).map(k => [k, SEDES[k]]))
       .map(([k, n]) => `<button class="chip" data-accion="cal-sede" data-s="${k}" aria-pressed="${sede === k}">${n}</button>`).join('');
     const cabeza = `<h1 class="titulo">Calendario</h1>
       ${C.puede_franjas ? '<button class="boton claro" data-accion="cal-franjas">🕒 Horas para evaluar</button>' : ''}
-      <div class="filtros">${chips}</div>${panelProfes(C, sede, esc)}${barra(C, modo, f)}`;
+      ${chips ? `<div class="filtros">${chips}</div>` : ''}${panelProfes(C, sede, esc)}${barra(C, modo, f)}`;
     if (modo === 'mes') {
       return `${cabeza}<p class="bajada">Tocá un día para ver el detalle y reservar.</p>${grilla(C, sede, f, esc)}${detalle(C, sede, f, esc)}`;
     }

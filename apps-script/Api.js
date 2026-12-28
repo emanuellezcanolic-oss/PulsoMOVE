@@ -53,7 +53,7 @@ function exigirClave(req, deps) {
 
 // ---------- Qué ve cada persona (Emanuel, 26/11/2026) ----------
 // Por defecto cada una ve lo que le da su rol; acá se guarda solo lo que se le ocultó. A un admin no se le oculta nada.
-const PESTANAS_OCULTABLES = ['control', 'planes', 'pmes', 'ppl', 'mes', 'sede', 'rend', 'consultas', 'pase', 'espera', 'reservas', 'liq', 'liqpro', 'kine', 'pres', 'profes', 'phor', 'pliq', 'ped', 'chat', 'cal', 'entre', 'tal'];
+const PESTANAS_OCULTABLES = ['control', 'planes', 'pmes', 'ppl', 'mes', 'sede', 'rend', 'consultas', 'pase', 'espera', 'reservas', 'liq', 'liqpro', 'kine', 'pres', 'profes', 'phor', 'pliq', 'ped', 'chat', 'cal', 'entre', 'tal', 'infkine'];
 
 function ocultasDe(u, deps) {
   if (tieneRol(u, 'admin')) return [];
@@ -96,7 +96,7 @@ function login(req, deps) {
   return {
     token: crearToken(dni, ahora, deps.props.SECRETO_TOKEN, deps.hmac),
     nombre: u.nombre, sede: u.sede, turno: u.turno, roles: rolesDe(u),
-    debe_cambiar_pin: esVerdad(u.debe_cambiar_pin), ocultas: ocultasDe(u, deps),
+    debe_cambiar_pin: esVerdad(u.debe_cambiar_pin), ocultas: ocultasSesion(u, deps), es_kine: esKineHoy(u, deps),
   };
 }
 
@@ -1542,7 +1542,7 @@ function miDia(req, deps) {
     pedidos_profes: pedidosProfes,
     medallas: medallas, volvieron: Number(valores.reenganches) || 0, prioritarias: pendientes.filter(t => nivelDeTarea(t) === 1).length,
     equipo: { hechas: deMiSede.filter(t => t.estado === 'hecha' && fechaArgentina(t.hecha_en) === hoy).length, faltan: deMiSede.filter(t => t.estado === 'pendiente' && String(t.fecha) <= hoy).length },
-    roles: rolesDe(usuario), ocultas: ocultasDe(usuario, deps),
+    roles: rolesDe(usuario), ocultas: ocultasSesion(usuario, deps),
     cobertura: coberturaRecepcionDe(usuario, usuarios, tareas, hoy), siguiente: ordenadas[0] ? { nombre: ordenadas[0].socio_nombre, situacion: ordenadas[0].situacion } : null, ayer: anterior,
     para_adelantar: suyas.filter(t => t.estado === 'pendiente' && String(t.fecha) > hoy).length, hora_inicio: usuario.hora_inicio || '',
     dias_sin_plan: Number(valores.dias_sin_plan_largo) || 0,
