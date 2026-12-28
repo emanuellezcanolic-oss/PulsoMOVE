@@ -34,7 +34,7 @@ const AGENDA_CALENDARIOS = {
     { profe: ['Belén Juárez', 'Belén', 'Belu'], calendario: 'Evaluaciones Belen' },
     { profe: ['Enzo Legammari', 'Enzo'], calendario: 'Evaluaciones Enzo' },
     { profe: ['Sofía Bertinotti', 'Sofi', 'Sofía'], calendario: 'Sofi Bertinotti Evaluaciones' },
-    // Si ese no deja escribir, las coberturas van al de Lago Puelo (26/12/2026: faltaban en Google).
+    // Si ese no deja escribir, coberturas y evaluaciones van al de Lago Puelo (26/12 y 28/12/2026: faltaban en Google).
     { profe: ['Emanuel Lezcano', 'Emanuel'], calendario: 'Turnero Ema', descripcion: '-', respaldo: { calendario: 'Turnero Ema', descripcion: 'LAGOPUELO' } },
     CALENDARIO_DANIEL,
   ],
@@ -45,6 +45,12 @@ const GOOGLE_MINUTOS = { ingreso: 60, reevaluacion: 45 };
 const GOOGLE_SEDES = { puelo: 'Lago Puelo', bolson: 'El Bolsón', bariloche: 'Bariloche' };
 const GOOGLE_MAX_POR_VUELTA = 20;
 const GOOGLE_MAX_INTENTOS = 5;
+const GOOGLE_REINTENTO_MS = 3600 * 1000;      // lo que quedó en error sin crearse se vuelve a probar una vez por hora (28/12/2026)
+
+// Escribe en el calendario del profe y, si ese no deja, en su respaldo
+function googleConRespaldo(def, escribir) {
+  try { return escribir(def); } catch (e) { if (!def.respaldo) throw e; return escribir(def.respaldo); }
+}
 
 function agendaGoogleMarca(sede) { return AGENDA_CALENDARIOS[sede] ? 'pendiente' : ''; }
 
@@ -62,7 +68,13 @@ function agendaGoogleTrabajos(deps) {
   // También las agendadas en la app que nunca se enviaron (estado vacío) porque su profe todavía no tenía calendario (Santiago, 16/12/2026).
   // Las importadas desde Google (creado_por «importado») ya están en el calendario: esas no se tocan.
   const sinEnviar = f => !f.google_estado && f.estado === 'agendado' && !f.google_evento && !!f.creado_por && f.creado_por !== 'importado' && !!agendaCalendarioDe(f);
-  return deps.repo.leer('agenda').filter(f => (f.google_estado === 'pendiente' || sinEnviar(f)) && AGENDA_CALENDARIOS[f.sede]).slice(0, GOOGLE_MAX_POR_VUELTA).map(f => ({
+  // Las que quedaron en error sin llegar a crearse, de hoy en adelante: «google_calendario» guarda cuándo fue el último intento
+  const hoy = deps.hoy(), ahora = deps.ahora();
+  const reintentar = f => f.google_estado === 'error' && f.estado === 'agendado' && !f.google_evento && f.fecha >= hoy
+    && ahora - (Number(String(f.google_calendario || '').replace('fallo:', '')) || 0) >= GOOGLE_REINTENTO_MS;
+  const filas = deps.repo.leer('agenda').filter(f => AGENDA_CALENDARIOS[f.sede]);
+  // los reintentos van al final, así no frenan a los nuevos
+  return filas.filter(f => f.google_estado === 'pendiente' || sinEnviar(f)).concat(filas.filter(reintentar)).slice(0, GOOGLE_MAX_POR_VUELTA).map(f => ({
     id: f.id, fila: f, def: agendaCalendarioDe(f),
     accion: f.estado === 'cancelado' ? (f.google_evento ? 'borrar' : 'nada') : (f.estado === 'agendado' ? (!f.google_evento ? 'crear' : f.creado_por !== 'importado' ? 'actualizar' : 'nada') : 'nada'),
   }));
@@ -84,17 +96,20 @@ function agendaGoogleEjecutar(t, cal) {
       return { id: t.id, accion: t.accion, ok: true, visto: f.actualizado };
     }
     if (!t.def) return { id: t.id, accion: t.accion, ok: false, sin_calendario: true, error: 'No hay calendario cargado para ' + f.profe };
-    const calId = cal.resolver(t.def.calendario, t.def.descripcion || '');
-    // si una vuelta anterior creó el evento y no llegó a anotarlo, se reconoce por su marca y no se duplica
-    const evento = cal.buscar(calId, f.id, f.fecha) || cal.crear(calId, {
-      pulsoId: f.id,
-      titulo: titulo,
-      descripcion: descripcion,
-      lugar: 'MOVE - ' + (GOOGLE_SEDES[f.sede] || f.sede),
-      desde: f.fecha + 'T' + f.hora + ':00-03:00',
-      hasta: agendaGoogleHasta(f.fecha, f.hora, GOOGLE_MINUTOS[f.tipo] || 60),
+    const hecho = googleConRespaldo(t.def, def => {
+      const calId = cal.resolver(def.calendario, def.descripcion || '');
+      // si una vuelta anterior creó el evento y no llegó a anotarlo, se reconoce por su marca y no se duplica
+      const evento = cal.buscar(calId, f.id, f.fecha) || cal.crear(calId, {
+        pulsoId: f.id,
+        titulo: titulo,
+        descripcion: descripcion,
+        lugar: 'MOVE - ' + (GOOGLE_SEDES[f.sede] || f.sede),
+        desde: f.fecha + 'T' + f.hora + ':00-03:00',
+        hasta: agendaGoogleHasta(f.fecha, f.hora, GOOGLE_MINUTOS[f.tipo] || 60),
+      });
+      return { calId: calId, evento: evento };
     });
-    return { id: t.id, accion: t.accion, ok: true, evento: evento, calendario: calId, visto: f.actualizado };
+    return { id: t.id, accion: t.accion, ok: true, evento: hecho.evento, calendario: hecho.calId, visto: f.actualizado };
   } catch (e) {
     return { id: t.id, accion: t.accion, ok: false, error: String((e && e.message) || e).slice(0, 150) };
   }
@@ -124,6 +139,7 @@ function agendaGoogleAplicar(deps, resultados) {
       f.google_intentos = String(n);
       f.google_estado = n >= GOOGLE_MAX_INTENTOS ? 'error' : 'pendiente';
       f.google_error = r.error;
+      if (f.google_estado === 'error' && !f.google_evento) f.google_calendario = 'fallo:' + deps.ahora();
     }
   });
   if (cambios) deps.repo.escribir('agenda', filas);
@@ -269,8 +285,7 @@ function coberturaGoogleEjecutar(t, cal) {
       const id = cal.buscar(calId, e.clave, e.fecha) || cal.crear(calId, { pulsoId: e.clave, titulo: e.titulo, descripcion: e.descripcion, lugar: e.lugar, desde: e.desde, hasta: e.hasta, diaCompleto: !!e.diaCompleto });
       return { calId: calId, id: id };
     };
-    let hecho;
-    try { hecho = escribir(e.def); } catch (err) { if (!e.def.respaldo) throw err; hecho = escribir(e.def.respaldo); }
+    const hecho = googleConRespaldo(e.def, escribir);
     const calId = hecho.calId, id = hecho.id;
     return { accion: t.accion, ok: true, clave: e.clave, fila: { clave: e.clave, calendario: calId, evento: id, fecha: e.fecha, titulo: e.titulo } };
   } catch (err) {

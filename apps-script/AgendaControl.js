@@ -62,7 +62,9 @@ function agendaControlHallazgos(deps, eventos) {
       const otraSede = Object.keys(CONTROL_SEDES_TXT).find(s => s !== c.sede && CONTROL_SEDES_TXT[s].test(e.titulo));
       // un evento creado en Google antes del cartel no se pide (salvo que sea un turno de la app que cambió de horario)
       if (ctlViejo(e.creado) && (otraSede || !fila)) return;
-      if (otraSede) {
+      // lo escribió PulsoMOVE en el calendario de respaldo (Emanuel evalúa en El Bolsón y queda en el de Lago Puelo): está bien donde está
+      const propio = !!fila && ctlSinId(fila.google_evento) === ctlSinId(e.id) && fila.sede === otraSede;
+      if (otraSede && !propio) {
         agregar('otra_sede|' + ctlSinId(e.id) + '|' + e.fecha + e.hora, c.sede, e.fecha, e.hora, c.profe, e.titulo,
           'El turno «' + e.titulo + '» (' + ctlFecha(e.fecha) + ' a las ' + e.hora + ') está en el calendario de ' + c.profe + ' de ' + (GOOGLE_SEDES[c.sede] || c.sede) + ', pero el título nombra otra sede.',
           'Pasalo al calendario del profesional que corresponde de la otra sede (o avisale a quien lo cargó) y borralo de este calendario. Después marcá esta tarea como hecha.');

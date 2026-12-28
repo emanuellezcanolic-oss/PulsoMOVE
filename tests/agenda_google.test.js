@@ -225,3 +225,52 @@ test('la franja ocupada termina bien aunque pase de la hora y nunca pasa de medi
   assert.equal(L.agendaGoogleHasta('2026-12-04', '17:30', 45), '2026-12-04T18:15:00-03:00');
   assert.equal(L.agendaGoogleHasta('2026-12-04', '23:00', 60), '2026-12-04T23:59:00-03:00');
 });
+
+// Emanuel en El Bolsón (28/12/2026): «Turnero Ema» sin descripción es de solo lectura y sus evaluaciones no llegaban a Google
+const EMA = usuario({ dni: '20777888', nombre: 'Emanuel Lezcano', roles: 'profe', sede: 'bolson' });
+function emaBolson(extra) {
+  const d = entorno();
+  d.repo.hojas.agenda = [Object.assign({ id: 'ag-e1', tipo: 'ingreso', sede: 'bolson', fecha: LUNES, hora: '21:00', profe: EMA.nombre, profe_dni: EMA.dni,
+    socio_nombre: 'Ana Paz', estado: 'agendado', creado_por: RECE.dni, creado: '2026-12-26', google_estado: 'pendiente' }, extra)];
+  const cal = calendario(), crear = cal.crear;
+  cal.crear = (calId, e) => { if (calId === 'cal-otro') throw new Error('Acción no permitida'); return crear(calId, e); };
+  return { d, cal };
+}
+
+test('si el calendario de Bolsón no deja escribir, la evaluación va al de Lago Puelo', () => {
+  const { d, cal } = emaBolson();
+  assert.deepEqual(L.agendaGoogleSincronizar(d, cal), { filas: 1, errores: 0 });
+  assert.equal(cal.eventos[0].calId, 'cal-ema');
+  assert.equal(cal.eventos[0].titulo, 'Ana Paz - Evaluación inicial (El Bolsón)');
+  assert.deepEqual([fila(d, 'ag-e1').google_estado, fila(d, 'ag-e1').google_calendario], ['ok', 'cal-ema']);
+});
+
+test('las que ya habían quedado en error se vuelven a probar solas; las pasadas y canceladas no', () => {
+  const error = { google_estado: 'error', google_intentos: '5', google_error: 'Acción no permitida' };
+  const { d, cal } = emaBolson(error);
+  d.repo.hojas.agenda.push(Object.assign({}, d.repo.hojas.agenda[0], { id: 'ag-viejo', fecha: '2026-11-20' }),
+    Object.assign({}, d.repo.hojas.agenda[0], { id: 'ag-cancel', estado: 'cancelado' }));
+  assert.deepEqual(L.agendaGoogleSincronizar(d, cal), { filas: 1, errores: 0 });
+  assert.deepEqual([cal.eventos.length, fila(d, 'ag-e1').google_estado, fila(d, 'ag-e1').google_error], [1, 'ok', '']);
+});
+
+test('lo que sigue en error espera una hora antes de reintentar', () => {
+  const d = entorno(), cal = calendario();
+  const id = reservar(d, {}).data.id;
+  cal.falla = true;
+  for (let i = 0; i < 5; i++) L.agendaGoogleSincronizar(d, cal);
+  assert.equal(L.agendaGoogleTrabajos(d).length, 0);
+  const antes = d.ahora();
+  d.ahora = () => antes + 3600 * 1000;
+  cal.falla = false;
+  L.agendaGoogleSincronizar(d, cal);
+  assert.equal(fila(d, id).google_estado, 'ok');
+});
+
+test('el control no pide mover la evaluación de Bolsón que PulsoMOVE puso en el calendario de Lago Puelo', () => {
+  const { d, cal } = emaBolson();
+  L.agendaGoogleSincronizar(d, cal);
+  const e = cal.eventos[0];
+  const leido = [{ sede: 'puelo', profe: EMA.nombre, calId: 'cal-ema', eventos: [{ id: e.id, titulo: e.titulo, fecha: LUNES, hora: '21:00', creado: '2026-12-26' }] }];
+  assert.deepEqual(L.agendaControlHallazgos(d, leido).filter(h => h.clave.indexOf('otra_sede') === 0), []);
+});
