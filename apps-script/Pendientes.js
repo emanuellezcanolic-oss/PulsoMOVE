@@ -58,7 +58,7 @@ function psVeRecepcion(u, p, usuarios, hoy, cargadas) {
 
 // Lo de recepción: lo abierto y lo resuelto hoy. Solo lee.
 function psDeRecepcion(usuario, usuarios, deps, hoy) {
-  const cargadas = deps.repo.leer('coberturas');
+  const cargadas = recepcionCubierta(deps);
   const mias = deps.repo.leer('socio_pendientes').filter(p => psVeRecepcion(usuario, p, usuarios, hoy, cargadas));
   return {
     abiertos: mias.filter(p => p.estado === 'pendiente').sort(psOrden).map(p => psVista(p, hoy)),
@@ -272,7 +272,7 @@ function socioPendienteResolver(req, deps) {
   const filas = deps.repo.leer('socio_pendientes');
   const p = filas.find(x => x.id === texto(req.id));
   if (!p) falla('no_existe');
-  if (p.profe_dni !== usuario.dni && !tieneRol(usuario, 'admin') && !psVeRecepcion(usuario, p, usuarios, deps.hoy(), deps.repo.leer('coberturas'))) falla('prohibido');
+  if (p.profe_dni !== usuario.dni && !tieneRol(usuario, 'admin') && !psVeRecepcion(usuario, p, usuarios, deps.hoy(), recepcionCubierta(deps))) falla('prohibido');
   const resultado = texto(req.resultado);
   if (PS_ESTADOS.indexOf(resultado) < 0) falla('datos_invalidos');
   const hoy = deps.hoy();

@@ -233,6 +233,34 @@ function liqCoberturasConGoce(coberturas, ausencias) {
     ? Object.assign({}, c, { descuenta: 'false' }) : c);
 }
 
+// Lo anotado a mano en Coberturas más lo que sale de «Vacaciones y reemplazos» cuando falta una recepcionista
+// (Emanuel, 28/12/2026). De lunes a viernes; en horas, la franja cargada o las del día de quien falta (feriado: 0).
+// No descuenta nada acá: lo que no se paga se descuenta por la licencia. Si ese día ya está anotado a mano, vale eso.
+function recepcionCubierta(deps) {
+  const filas = deps.repo.leer('coberturas');
+  const usuarios = deps.repo.leer('usuarios');
+  const soloRecepcion = {};
+  recepcionDelEquipo(usuarios).forEach(u => { soloRecepcion[u.dni] = 1; });
+  const ausencias = deps.repo.leer('profe_ausencias').filter(a => soloRecepcion[a.profe_dni]);
+  if (!ausencias.length) return filas;
+  const liq = deps.repo.leer('liquidacion');
+  const minutos = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  const aMano = {};
+  filas.forEach(f => { aMano[f.titular_dni + '|' + String(f.fecha).slice(0, 10)] = 1; });
+  const out = filas.slice();
+  ausencias.forEach(a => cubrenDe(a).forEach(c => {
+    const dias = liqDiasDe(liq, a.profe_dni);
+    for (let f = c.desde; f <= c.hasta; f = sumarDiasProfe(f, 1)) {
+      const dia = diaSemanaDe(f);
+      if (dia > 4 || !cubreDia(c, f) || aMano[a.profe_dni + '|' + f]) continue;
+      const horas = FERIADOS_SEMANA.indexOf(f) >= 0 ? 0 : c.hora_desde ? (minutos(c.hora_hasta) - minutos(c.hora_desde)) / 60 : Number(dias[dia]) || 0;
+      out.push({ id: 'V|' + a.id + '|' + c.profe_dni + '|' + f + (c.hora_desde || ''), fecha: f, titular_dni: a.profe_dni, cubre_dni: c.profe_dni,
+        horas: String(liqRedondeo(horas, 2)), descuenta: 'false', motivo: a.tipo === 'vacaciones' ? 'Vacaciones' : 'Licencia', nota: '' });
+    }
+  }));
+  return out;
+}
+
 // Licencias sin goce de recepción: descuenta las horas previstas de cada día. Si ese día ya se descontó con una cobertura, no se repite.
 // `dias` del resultado son todos los días de vacaciones o licencia del mes (para no contarlos como "días sin QR").
 function liqAusenciasDe(ausencias, dni, mes, horasPorDia, yaDescontados) {
@@ -274,7 +302,7 @@ function liquidacionVer(req, deps) {
   const qr = deps.repo.leer('liq_qr');
   const rendimiento = deps.repo.leer('rendimiento');
   const ausencias = deps.repo.leer('profe_ausencias');
-  const coberturas = liqCoberturasConGoce(deps.repo.leer('coberturas'), ausencias);
+  const coberturas = liqCoberturasConGoce(recepcionCubierta(deps), ausencias);
   const yaDescontados = dni => coberturas.filter(c => c.titular_dni === dni && c.descuenta !== 'false').map(c => c.fecha);
   const ausDe = (dni, m) => liqAusenciasDe(ausencias, dni, m, liqDiasDe(filas, dni), yaDescontados(dni));
   const nombreDe = dni => ((usuarios.find(u => u.dni === dni) || {}).nombre) || 'Otra persona';
@@ -441,8 +469,8 @@ function coberturasVer(req, deps) {
   const dnis = {};
   equipo.forEach(u => { dnis[u.dni] = 1; });
   const nombreDe = dni => ((usuarios.find(u => u.dni === dni) || {}).nombre) || '';
-  const lista = liqCoberturasConGoce(deps.repo.leer('coberturas'), deps.repo.leer('profe_ausencias')).filter(c => texto(c.fecha).slice(0, 7) === mes && (dnis[c.cubre_dni] || dnis[c.titular_dni]))
-    .map(c => ({ id: c.id, fecha: c.fecha, titular_dni: c.titular_dni, titular: nombreDe(c.titular_dni), cubre_dni: c.cubre_dni, cubre: nombreDe(c.cubre_dni), horas: Number(c.horas) || 0, descuenta: c.descuenta !== 'false', motivo: c.motivo, nota: c.nota }))
+  const lista = liqCoberturasConGoce(recepcionCubierta(deps), deps.repo.leer('profe_ausencias')).filter(c => texto(c.fecha).slice(0, 7) === mes && Number(c.horas) > 0 && (dnis[c.cubre_dni] || dnis[c.titular_dni]))
+    .map(c => ({ id: c.id, fecha: c.fecha, titular_dni: c.titular_dni, titular: nombreDe(c.titular_dni), cubre_dni: c.cubre_dni, cubre: nombreDe(c.cubre_dni), horas: Number(c.horas) || 0, descuenta: c.descuenta !== 'false', motivo: c.motivo, nota: c.nota, de_vacaciones: String(c.id).indexOf('V|') === 0 }))
     .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
   return { mes: mes, hoy: hoy, coberturas: lista, motivos: LIQ_MOTIVOS_COB, personas: equipo.map(u => ({ dni: u.dni, nombre: u.nombre, sede: u.sede, dias: liqDiasDe(filas, u.dni) })) };
 }
@@ -475,7 +503,7 @@ function coberturaGuardar(req, deps) {
   if (anterior) filas[filas.indexOf(anterior)] = fila;
   else filas.push(fila);
   deps.repo.escribir('coberturas', filas);
-  moverTareasCubiertas(usuarios, filas, deps);
+  moverTareasCubiertas(usuarios, deps);
   return { id: fila.id };
 }
 
@@ -497,7 +525,7 @@ function cargarCoberturas(req, deps) {
       descuenta: f.descuenta === false ? 'false' : 'true', motivo: 'Otro', nota: texto(f.nota).slice(0, 200), creado_por: 'PC', actualizado: ts });
     nuevas++;
   });
-  if (nuevas) { deps.repo.escribir('coberturas', filas); moverTareasCubiertas(usuarios, filas, deps); }
+  if (nuevas) { deps.repo.escribir('coberturas', filas); moverTareasCubiertas(usuarios, deps); }
   return { nuevas: nuevas, repetidas: repetidas };
 }
 
@@ -510,14 +538,14 @@ function coberturaBorrar(req, deps) {
   if (!liqPuedeConCob(usuario, u(c.cubre_dni), u(c.titular_dni))) falla('prohibido');
   const quedan = filas.filter(x => x.id !== c.id);
   deps.repo.escribir('coberturas', quedan);
-  moverTareasCubiertas(usuarios, quedan, deps);
+  moverTareasCubiertas(usuarios, deps);
   return {};
 }
 
 // Al anotar o borrar una cobertura, las tareas cambian de mano en el momento (Emanuel, 28/12/2026)
-function moverTareasCubiertas(usuarios, cargadas, deps) {
+function moverTareasCubiertas(usuarios, deps) {
   const tareas = deps.repo.leer('tareas');
-  if (aplicarCoberturas(tareas, usuarios, deps.hoy(), cargadas)) deps.repo.escribir('tareas', tareas);
+  if (aplicarCoberturas(tareas, usuarios, deps.hoy(), recepcionCubierta(deps))) deps.repo.escribir('tareas', tareas);
 }
 
 // Auditoría de solo lectura para la PC (clave de carga): por persona, qué meses tienen datos de liquidación cargados. Sin montos.

@@ -181,12 +181,19 @@ function coberturaGoogleDeseados(deps) {
   deps.repo.leer('profe_feriados').forEach(f => { if (!esVerdad(f.borrado)) (f.se_trabaja === 'no' ? cerrados : abiertos)[f.fecha] = true; });
   FERIADOS_SEMANA.forEach(f => { if (!abiertos[f]) cerrados[f] = true; });
   const out = [];
+  const usuarios = deps.repo.leer('usuarios');
   deps.repo.leer('profe_ausencias').filter(a => a.hasta >= hoy).forEach(a => cubrenDe(a).forEach(c => {
     for (let f = c.desde > hoy ? c.desde : hoy; f <= c.hasta && f <= fin; f = sumarDiasProfe(f, 1)) {
       const dia = diaSemanaDe(f);
       if (dia > 4 || cerrados[f] || !cubreDia(c, f)) continue;
       const suyos = horarios.filter(h => mismoProfe(h.profe, a.profe) && diasDeHorario(h.dias).indexOf(dia) >= 0);
       let franjas = suyos.map(h => ({ sede: h.sede, desde: h.desde, hasta: h.hasta }));
+      if (!suyos.length && !c.hora_desde) {      // recepción: no tiene horario de profe, se usa el de su usuario
+        const u = usuarios.find(x => x.dni === a.profe_dni) || {};
+        const d = aMinutoDelDia(u.hora_inicio), h = aMinutoDelDia(u.hora_fin);
+        const hora = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+        if (d != null && h != null) franjas = [{ sede: u.sede, desde: hora(d), hasta: hora(h) }];
+      }
       if (c.hora_desde) {
         const h = suyos.find(x => x.desde < c.hora_hasta && c.hora_desde < x.hasta) || suyos[0] || horarios.find(x => mismoProfe(x.profe, a.profe));
         franjas = [{ sede: h ? h.sede : '', desde: c.hora_desde, hasta: c.hora_hasta }];

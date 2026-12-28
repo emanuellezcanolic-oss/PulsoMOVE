@@ -79,3 +79,35 @@ test('regla 28/12: el cartel junta los días seguidos anotados', () => {
   assert.equal(c.hasta, '2027-01-04');
   assert.equal(c.tareas, 1);
 });
+
+// Emanuel, 28/12/2026: Lucía no podía poner a Rubén cubriendo a Keila en «Vacaciones y reemplazos»
+const { repoFalso, depsFalsas } = require('./repo_falso');
+const conVacaciones = () => {
+  const COORD = usuario({ dni: '40000006', nombre: 'Coordina Prueba', roles: 'recepcion,coordinador,admin', sede: 'bolson' });
+  const repo = repoFalso({ usuarios: [KE, RU, COORD], tareas: [deKe({})] });
+  return { repo, deps: depsFalsas({ repo, hoy: '2026-12-28' }), COORD };
+};
+
+test('regla 28/12: a una recepcionista se le carga quién la cubre en Vacaciones; de ahí salen las tareas, las horas y el cartel', () => {
+  const { repo, deps, COORD } = conVacaciones();
+  L.sesion = () => ({ usuario: COORD, usuarios: repo.leer('usuarios') });
+  const r = L.profeAusenciaGuardar({ profe_dni: KE.dni, desde: '2026-12-28', hasta: '2027-01-03', tipo: 'vacaciones', cubren: [{ profe_dni: RU.dni }] }, deps);
+  assert.equal(r.ausencia.reemplazo, 'Rubén Prueba');
+  assert.equal(repo.leer('tareas')[0].asignado_dni, RU.dni);      // en el momento
+  const filas = L.recepcionCubierta(deps);
+  assert.deepEqual(filas.map(f => f.fecha), ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01']);
+  assert.equal(filas[0].horas, '6');
+  assert.equal(filas[4].horas, '0');                              // feriado: no suma horas, las tareas igual las tiene Rubén
+  assert.ok(filas.every(f => f.titular_dni === KE.dni && f.cubre_dni === RU.dni && f.descuenta === 'false'));
+  assert.equal(L.liqCoberturasDe(filas, RU.dni, '2026-12').ajuste, 24);
+  L.profeAusenciaGuardar({ borrar: r.ausencia.id }, deps);
+  assert.equal(repo.leer('tareas')[0].asignado_dni, KE.dni);
+  assert.equal(L.recepcionCubierta(deps).length, 0);
+});
+
+test('regla 28/12: la franja cargada manda en las horas y lo anotado a mano ese día no se repite', () => {
+  const { repo, deps } = conVacaciones();
+  repo.escribir('profe_ausencias', [{ id: 'a', profe: KE.nombre, profe_dni: KE.dni, desde: '2026-12-28', hasta: '2026-12-29', tipo: 'vacaciones', cubren: JSON.stringify([{ profe: RU.nombre, profe_dni: RU.dni, desde: '2026-12-28', hasta: '2026-12-29', hora_desde: '08:00', hora_hasta: '11:30' }]) }]);
+  repo.escribir('coberturas', [fila('2026-12-29')]);
+  assert.deepEqual(L.recepcionCubierta(deps).map(f => f.fecha + ' ' + f.horas), ['2026-12-29 7', '2026-12-28 3.5']);
+});

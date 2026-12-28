@@ -389,7 +389,7 @@ function cargarSociosMove(req, deps) {
   // las tareas pendientes siguen la sede y el profe que MOVE muestra hoy
   const tareas = deps.repo.leer('tareas'), usuarios = deps.repo.leer('usuarios');
   if (aplicarMove(tareas, fichasDeMove(filas, usuarios), usuarios)) {
-    aplicarCoberturas(tareas, usuarios, deps.hoy(), deps.repo.leer('coberturas'));
+    aplicarCoberturas(tareas, usuarios, deps.hoy(), recepcionCubierta(deps));
     deps.repo.escribir('tareas', tareas);
   }
   return { filas: filas.length, descartadas: descartadas };

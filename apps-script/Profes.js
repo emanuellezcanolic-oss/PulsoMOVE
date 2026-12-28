@@ -255,7 +255,12 @@ function profeTareas(req, deps) {
     out.agenda.reemplazos = reemplazosPosibles(usuarios);
     out.agenda.direccion = direccionDelEquipo(usuarios);
     out.agenda.vacaciones = tablaVacaciones(deps.repo.leer('profe_ausencias'), out.agenda.profes.concat(out.agenda.recepcion, out.agenda.direccion), hoy);
-    out.agenda.ausencias.forEach(a => a.cubren.forEach(c => { c.horas = horasDeCobertura(out.agenda.horarios, a.profe, c).horas; }));
+    const deRecepcion = recepcionCubierta(deps);
+    out.agenda.ausencias.forEach(a => a.cubren.forEach(c => {
+      c.horas = out.agenda.recepcion.some(x => x.dni === a.profe_dni)
+        ? liqRedondeo(deRecepcion.filter(f => f.titular_dni === a.profe_dni && f.cubre_dni === c.profe_dni && f.fecha >= c.desde && f.fecha <= c.hasta).reduce((t, f) => t + (Number(f.horas) || 0), 0), 2)
+        : horasDeCobertura(out.agenda.horarios, a.profe, c).horas;
+    }));
     const cubrio = cubiertosPorDni(filas, mesDe(hoy));
     const ausHoy = deps.repo.leer('profe_ausencias');
     const tmHoy = tareasDelMes(deps, mesDe(hoy));
@@ -1954,10 +1959,16 @@ function tablaVacaciones(ausencias, personas, hoy) {
     .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
 }
 
-// Recepcionistas que no son profes: se les anotan vacaciones y licencias (su reemplazo va en Sede → Coberturas)
+// Recepcionistas que no son profes: se les anotan vacaciones y licencias, y quién las cubre
 function recepcionDelEquipo(usuarios) {
   return usuarios.filter(u => esVerdad(u.activo) && tieneRol(u, 'recepcion') && !esProfe(u)).map(u => ({ nombre: u.nombre, dni: u.dni, sede: u.sede }))
     .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+}
+
+// A un profe lo cubren profes o dirección; a una recepcionista, otra recepcionista (Emanuel, 28/12/2026)
+function quienesCubren(usuarios, ausenteDni) {
+  if (profesDelEquipo(usuarios).some(x => x.dni === ausenteDni)) return reemplazosPosibles(usuarios);
+  return recepcionDelEquipo(usuarios).some(x => x.dni === ausenteDni) ? recepcionDelEquipo(usuarios).concat(direccionDelEquipo(usuarios)) : [];
 }
 
 function validarCubren(lista, profes, a) {
@@ -2028,6 +2039,7 @@ function profeAusenciaGuardar(req, deps) {
     const p = todos.find(x => x.dni === a.profe_dni);
     if (p) sedeEditable(usuario, p.sede);
     deps.repo.escribir('profe_ausencias', filas.filter(x => x !== a));
+    moverTareasCubiertas(usuarios, deps);
     if (typeof agendaAvisarAusentes === 'function') agendaAvisarAusentes(deps);
     return { borrada: a.id };
   }
@@ -2036,13 +2048,11 @@ function profeAusenciaGuardar(req, deps) {
     if (!a) falla('no_existe');
     const p = todos.find(x => x.dni === a.profe_dni);
     if (p) sedeEditable(usuario, p.sede);
-    if (req.cubren != null) {
-      if (!profes.some(x => x.dni === a.profe_dni) && req.cubren.length) falla('datos_invalidos');
-      ponerCubren(a, validarCubren(req.cubren, reemplazosPosibles(usuarios), a));
-    }
+    if (req.cubren != null) ponerCubren(a, validarCubren(req.cubren, quienesCubren(usuarios, a.profe_dni), a));
     if (req.pago != null) a.pago = a.tipo === 'vacaciones' ? '' : texto(req.pago);
     Object.assign(a, { por_dni: usuario.dni, en: new Date(deps.ahora()).toISOString() });
     deps.repo.escribir('profe_ausencias', filas);
+    moverTareasCubiertas(usuarios, deps);
     if (typeof agendaAvisarAusentes === 'function') agendaAvisarAusentes(deps);
     return { ausencia: vistaAusencia(a) };
   }
@@ -2053,14 +2063,14 @@ function profeAusenciaGuardar(req, deps) {
   const tipo = TIPOS_AUSENCIA.indexOf(texto(req.tipo)) >= 0 ? texto(req.tipo) : 'vacaciones';
   if (!fechaIsoValida(desde) || !fechaIsoValida(hasta) || hasta < desde || hasta < desdeLista(deps.hoy()) || sumarDiasProfe(desde, 120) < hasta) falla('datos_invalidos');
   const pedidos = req.cubren != null ? req.cubren : (texto(req.reemplazo_dni) ? [{ profe_dni: req.reemplazo_dni }] : []);
-  if (!profes.some(x => x.dni === p.dni) && pedidos.length) falla('datos_invalidos');
-  const cubren = validarCubren(pedidos, reemplazosPosibles(usuarios), { profe_dni: p.dni, desde, hasta });
+  const cubren = validarCubren(pedidos, quienesCubren(usuarios, p.dni), { profe_dni: p.dni, desde, hasta });
   if (filas.some(x => x.profe_dni === p.dni && x.desde <= hasta && desde <= x.hasta)) falla('ya_anotado');
   const a = { id: 'au-' + p.dni + '-' + desde, profe: p.nombre, profe_dni: p.dni, desde, hasta, tipo, pago: tipo === 'vacaciones' ? '' : texto(req.pago),
     nota: texto(req.nota).slice(0, 200), por_dni: usuario.dni, en: new Date(deps.ahora()).toISOString() };
   ponerCubren(a, cubren);
   filas.push(a);
   deps.repo.escribir('profe_ausencias', filas);
+  moverTareasCubiertas(usuarios, deps);
   if (typeof agendaAvisarAusentes === 'function') agendaAvisarAusentes(deps);
   return { ausencia: vistaAusencia(a) };
 }
@@ -2562,7 +2572,7 @@ function profePlanilla(req, deps) {
   }
   const profeDni = comoEquipo ? normalizarDni(req.profe_dni) : usuario.dni;
   const todas = filasPlanilla(deps, hoy, usuarios);
-  const atiendeOnline = mismoProfe(usuario.nombre, ONLINE_RECEPCION) || coberturasRecepcion(usuarios, deps.repo.leer('coberturas'))
+  const atiendeOnline = mismoProfe(usuario.nombre, ONLINE_RECEPCION) || coberturasRecepcion(usuarios, recepcionCubierta(deps))
     .some(c => mismoProfe(c.titular.nombre, ONLINE_RECEPCION) && c.desde <= deps.hoy() && deps.hoy() <= c.hasta && Object.keys(c.dias).some(d => c.dias[d].dni === usuario.dni));
   const online = f => atiendeOnline && f.condicion === 'ONLINE';      // lo online de todas las sedes lo atiende una sola persona
   const deSede = comoEquipo ? todas.filter(f => !sede || f.sede === sede || online(f)) : todas;
