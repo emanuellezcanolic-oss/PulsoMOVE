@@ -119,3 +119,13 @@ test('los sábados de turno van al calendario de cada uno de 9 a 13; no de vacac
   assert.ok(L.CONTROL_NO_PACIENTE ? L.CONTROL_NO_PACIENTE.test(ev[0].titulo) : true);
 });
 
+
+test('regla 28/12: vacaciones y coberturas cargadas con meses de anticipación también van a Google', () => {
+  const t = tablas([cubre('Daniel El Khazen', '2', { desde: '2027-02-15', hasta: '2027-02-16' })]);
+  Object.assign(t.profe_ausencias[0], { tipo: 'vacaciones', desde: '2027-02-15', hasta: '2027-02-16' });
+  const d = deps(t), cal = calFalso();
+  L.coberturaGoogleSincronizar(d, cal);
+  const titulos = Object.values(cal.eventos).map(e => e.titulo);
+  assert.equal(titulos.filter(x => /^Vacaciones: /.test(x)).length, 1);
+  assert.equal(titulos.filter(x => /^Cobertura: /.test(x)).length, 2);
+});

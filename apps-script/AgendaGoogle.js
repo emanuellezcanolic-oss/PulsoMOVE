@@ -156,7 +156,8 @@ function agendaGoogleProbar(deps, cal) {
 // Cada día y franja que alguien cubre a un profe ausente queda como evento en el calendario de Google del que cubre.
 // La hoja cobertura_google recuerda lo ya escrito: si la cobertura cambia o se quita, el evento se borra o se rehace.
 // El título empieza con «Cobertura:» para que el control de la Agenda no lo tome por un paciente.
-const COBERTURA_DIAS_ADELANTE = 45;
+// Regla de Emanuel (28/12/2026): todas las coberturas y vacaciones tienen que estar en Google, también las cargadas con meses de anticipación
+const COBERTURA_DIAS_ADELANTE = 365;
 const COBERTURA_REINTENTO_MS = 3600 * 1000;      // lo que falla (calendario sin permiso) se reintenta una vez por hora
 // Sábados de turno (26/12/2026): el gimnasio abre de 9 a 13. Se escriben con más anticipación, hasta donde llega la rotación cargada.
 const SABADO_FRANJA = { desde: '09:00', hasta: '13:00' };
