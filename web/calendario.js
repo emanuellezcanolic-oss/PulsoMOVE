@@ -148,13 +148,24 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
     return `<button class="cal-ev${estado}" data-accion="cal-evento" data-id="${esc(t.id)}" style="top:${top}px;height:${alto}px;left:calc(${e.col * ancho}% + 1px);width:calc(${ancho}% - 3px);background:${color}" title="${esc(t.hora + ' ' + t.socio + ' · ' + (TIPOS[t.tipo] || t.tipo) + ' · ' + t.profe + (t.agendo ? ' · agendó ' + t.agendo : ''))}"><b>${esc(t.hora)}</b> ${esc(t.socio)}<span>${TIPOS[t.tipo] || esc(t.tipo)}${conProfe ? ' · ' + esc(String(t.profe).split(' ')[0]) : ''}${ESTADOS[t.estado] ? ' ' + ESTADOS[t.estado] : ''}</span>${t.agendo ? `<span>Agendó ${esc(t.agendo.split(' ')[0])}</span>` : ''}</button>`;
   }
 
-  function columna(C, f, turnos, trabajo, h0, h1, sede, colorDe, esc, conProfe) {
-    const evs = ubicar(turnos.map(t => ({ t: t, ini: hm(t.hora), fin: hm(t.hora) + durDe(t) })));
+  // Las coberturas se ven como un bloque en su horario, en Día y en Semana (Emanuel, 28/12/2026: no le aparecía que tenía que cubrir)
+  const coberturasDe = (C, sede, f) => (C.dias[f] ? delDia(C.dias[f], sede).trabajan : []).filter(x => x.cubre && x.desde && !oculto(x.nombre));
+
+  function bloqueCobertura(e, f, color, h0, esc) {
+    const x = e.c, ancho = 100 / e.cols;
+    const top = (e.ini - h0 * 60) * PX / 60, alto = Math.max((e.fin - e.ini) * PX / 60 - 2, 20);
+    const texto = x.nombre.split(' ')[0] + ' cubre a ' + x.cubre.split(' ')[0];
+    return `<button class="cal-ev cal-ev-cubre" data-accion="cal-nav" data-modo="dia" data-d="${f}" style="top:${top}px;height:${alto}px;left:calc(${e.col * ancho}% + 1px);width:calc(${ancho}% - 3px);background:${color};border:2px dashed #fff" title="${esc(x.desde + ' a ' + x.hasta + ' · ' + texto)}"><b>🔁 ${esc(x.desde)}</b> ${esc(texto)}<span>hasta ${esc(x.hasta)}</span></button>`;
+  }
+
+  function columna(C, f, turnos, trabajo, h0, h1, sede, colorDe, esc, conProfe, cubre) {
+    const evs = ubicar(turnos.map(t => ({ t: t, ini: hm(t.hora), fin: hm(t.hora) + durDe(t) }))
+      .concat((cubre || []).map(c => ({ c: c, ini: hm(c.desde), fin: hm(c.hasta) }))));
     const fondo = (trabajo || []).map(x => `<div class="cal-turno-bg" style="top:${(hm(x.desde) - h0 * 60) * PX / 60}px;height:${(hm(x.hasta) - hm(x.desde)) * PX / 60}px"></div>`).join('');
     const ahora = new Date();
     const linea = f === C.hoy && ahora.getHours() >= h0 && ahora.getHours() < h1
       ? `<div class="cal-ahora" style="top:${(ahora.getHours() * 60 + ahora.getMinutes() - h0 * 60) * PX / 60}px"></div>` : '';
-    return `<div class="cal-col${f === C.hoy ? ' hoy' : ''}${trabajo ? ' con-turnos' : ''}" data-accion="cal-hueco" data-f="${f}" data-s="${esc(sede || '')}" style="height:${(h1 - h0) * PX}px">${fondo}${evs.map(e => bloqueEvento(e, colorDe(e.t.profe), h0, esc, conProfe)).join('')}${linea}</div>`;
+    return `<div class="cal-col${f === C.hoy ? ' hoy' : ''}${trabajo ? ' con-turnos' : ''}" data-accion="cal-hueco" data-f="${f}" data-s="${esc(sede || '')}" style="height:${(h1 - h0) * PX}px">${fondo}${evs.map(e => e.c ? bloqueCobertura(e, f, colorDe(e.c.nombre), h0, esc) : bloqueEvento(e, colorDe(e.t.profe), h0, esc, conProfe)).join('')}${linea}</div>`;
   }
 
   function eje(h0, h1) {
@@ -182,7 +193,7 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
     const [h0, h1] = rango(C, fechas, sede), color = colores(C);
     const cab = fechas.map(x => `<button class="cal-cab-dia${x === C.hoy ? ' hoy' : ''}${x === f ? ' elegido' : ''}" data-accion="cal-nav" data-modo="dia" data-d="${x}"><small>${DIAS[diaSemana(x)]}</small><b>${Number(x.slice(8))}</b></button>`);
     const extra = fechas.map(x => `<div class="cal-dia-celda">${C.dias[x] ? chipsAusentes(delDia(C.dias[x], sede), esc) : ''}</div>`);
-    const cols = fechas.map(x => columna(C, x, turnosDe(C, sede, x), null, h0, h1, sede, color, esc, true));
+    const cols = fechas.map(x => columna(C, x, turnosDe(C, sede, x), null, h0, h1, sede, color, esc, true, coberturasDe(C, sede, x)));
     return armar(cols, cab, extra, h0, h1);
   }
 
@@ -202,7 +213,7 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
     if (!cols.length) return `<p class="vacio">${OCULTOS.length ? 'No hay nadie para mostrar con los profesionales tildados.' : 'Nadie tiene horario ni evaluaciones este día.'}</p>${aviso}`;
     const [h0, h1] = rango(C, [f], sede), color = colores(C);
     const cab = cols.map(c => `<div class="cal-cab-prof"><i style="background:${color(c.nombre)}"></i>${esc(c.nombre.split(' ')[0])}<small>${c.trabajo.length ? c.trabajo.map(x => x.desde + '–' + x.hasta).join(' · ') : ''}</small></div>`);
-    const html = cols.map(c => columna(C, f, c.turnos, c.trabajo.length ? c.trabajo : null, h0, h1, sede, () => color(c.nombre), esc, false));
+    const html = cols.map(c => columna(C, f, c.turnos, c.trabajo.length ? c.trabajo : null, h0, h1, sede, () => color(c.nombre), esc, false, coberturasDe(C, sede, f).filter(x => mismo(x.nombre, c.nombre))));
     return armar(html, cab, aviso ? [`<div class="cal-dia-celda" style="grid-column: 2 / -1">${chipsAusentes(d, esc)}</div>`] : null, h0, h1);
   }
 
