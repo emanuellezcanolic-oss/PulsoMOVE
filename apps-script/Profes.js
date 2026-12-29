@@ -2399,6 +2399,33 @@ function volvioDeVacaciones(fila, edicion, hoy) {
   return fechaIsoValida(visita) && desde && visita > desde && visita <= hoy ? visita : '';
 }
 
+// Lo que recepción marca en una tarjeta pasa solo a la condición de la planilla (Emanuel, 29/12/2026), para no cargarlo dos veces.
+// «Vacaciones» (con las mismas reglas que en la planilla) · «Baja», solo si el plan ya venció · «Volvió», saca las vacaciones o la baja puestas a mano.
+// Devuelve el aviso para dejar en la nota cuando no se pudo pasar; '' si no hay nada que decir.
+const MOTIVO_NO_PASO = { vac_vencida: 'venció hace más de 7 días', vac_larga: 'son más de 60 días desde el vencimiento', datos_invalidos: 'la fecha de vuelta no sirve' };
+function planillaDesdeTarjeta(deps, usuario, socio, marca) {
+  const res = marca.resultado;
+  if (!socio || ['VACACIONES', 'BAJA', 'VOLVIÓ'].indexOf(res) < 0) return '';
+  const fila = (deps.repo.buscar('profe_planilla', 'socio_id', socio)[0] || {}).fila;
+  if (!fila) return '';
+  const edicion = (ultimasEdicionesPlanilla(deps.repo.buscar('profe_planilla_edit', 'socio_id', socio).map(x => x.fila))[socio] || {}).condicion;
+  const hoy = deps.hoy();
+  const actual = condicionEfectiva(fila, edicion, hoy).condicion;
+  const poner = (valor, hasta, desde) => deps.repo.agregar('profe_planilla_edit', { socio_id: socio, campo: 'condicion', valor: valor, hasta: hasta || '',
+    vence_al_editar: fila.vence || '', ts: new Date(deps.ahora()).toISOString(), dni: usuario.dni, desde: desde || '' });
+  if (res === 'VACACIONES') {
+    const previa = edicion && { valor: edicion.valor, ts: edicion.ts, quien: edicion.dni === 'planilla' ? 'planilla vieja' : '' };
+    const motivo = motivoVacacionesInvalidas(usuario, Object.assign({}, fila, { condicion_manual: previa }), marca.fecha, hoy);
+    if (motivo) return '⚠ No pasó a la planilla: ' + (MOTIVO_NO_PASO[motivo] || motivo);
+    poner('VACACIONES', marca.fecha, actual === 'VACACIONES' && edicion && fechaIsoValida(edicion.desde) ? edicion.desde : hoy);
+  } else if (res === 'BAJA') {
+    if (actual !== 'BAJA' && actual !== 'LIBERADO' && fechaIsoValida(fila.vence) && fila.vence < hoy) poner('BAJA');
+  } else if (edicion && edicion.dni !== 'planilla' && (edicion.valor === 'VACACIONES' || edicion.valor === 'BAJA')) {
+    poner('');      // vuelve a la condición automática
+  }
+  return '';
+}
+
 // Regla de la condición (la misma en el servidor y en la pantalla): manda la edición mientras siga vigente.
 // Con 'hasta', hasta ese día inclusive; sin 'hasta', mientras MOVE no cambie el vencimiento que había al editarla.
 // Unas vacaciones cargadas para más adelante ('desde' futuro) todavía no mandan.

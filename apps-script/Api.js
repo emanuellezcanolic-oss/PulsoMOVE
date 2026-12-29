@@ -183,6 +183,8 @@ function marcar(req, deps) {
     const enAgenda = deps.repo.leer('agenda').some(x => x.sede === t.sede && String(x.fecha) === marca.fecha && String(x.socio_id) === socioN && x.estado !== 'cancelado');
     if (!enAgenda) marca.detalle = (marca.detalle ? marca.detalle + ' · ' : '') + '⚠ No figura en la Agenda ese día';
   }
+  const aviso = planillaDesdeTarjeta(deps, usuario, idDeSocio(t.socio_id), marca);
+  if (aviso) marca.detalle = (marca.detalle ? marca.detalle + ' · ' : '') + aviso;
   const ts = new Date(deps.ahora()).toISOString();
   const abierta = Date.parse(texto(req.abierta_en));
   const segundos = isNaN(abierta) ? null : Math.round((deps.ahora() - abierta) / 1000);
@@ -252,6 +254,8 @@ function contactoExtra(req, deps) {
   if (!origen) falla('no_existe');
   const nombre = planilla ? planilla.nombre : suya.socio_nombre;
   const sede = planilla ? planilla.sede : suya.sede;
+  const aviso = planillaDesdeTarjeta(deps, usuario, socio, marca);
+  if (aviso) marca.detalle = (marca.detalle ? marca.detalle + ' · ' : '') + aviso;
   const ts = new Date(deps.ahora()).toISOString();
   const id = 'ce-' + idMarca;
   deps.repo.agregar('tareas', {

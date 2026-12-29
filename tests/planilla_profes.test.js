@@ -296,3 +296,33 @@ test('planilla: vacaciones con desde y hasta estimado; el pack de 3 meses cuenta
   // plan de 1 mes: cuenta el año calendario
   assert.equal(L.resumenVacaciones({ plan_meses: '1', vence: '2026-11-30' }, [{ campo: 'condicion', valor: 'VACACIONES', dni: '1', desde: '2026-03-01', hasta: '2026-03-08', ts: '2026-02-28T12:00:00Z' }], [], '2026-11-16').usados, 7);
 });
+
+// Lo que recepción marca en la tarjeta pasa solo a la planilla (Emanuel, 29/12/2026)
+function marcarTarjeta(d, socio, resultado, fecha, detalle) {
+  const n = String((d.repo.hojas.tareas || []).length + 1);
+  (d.repo.hojas.tareas = d.repo.hojas.tareas || []).push({ id: 't' + n, fecha: HOY, sede: 'bolson', socio_id: 'baja-' + socio, socio_nombre: 'Socio ' + socio,
+    tipo: 'Vence', asignado_dni: RECE.dni, estado: 'pendiente', pendiente_desde: HOY });
+  return pedir(d, { accion: 'marcar', token: entrar(d, RECE.dni), id_marca: 'm' + n, tarea_id: 't' + n, canal: 'MP', resultado, fecha: fecha || '', detalle: detalle || '' });
+}
+const enPlanilla = (d, socio) => ver(d, ADMIN.dni).data.filas.find(f => f.socio_id === socio);
+
+test('tarjeta: «Vacaciones» y «Volvió» cambian la condición en la planilla', () => {
+  const d = entorno();
+  assert.equal(marcarTarjeta(d, '1', 'VACACIONES', '2026-12-10').ok, true);
+  assert.equal(enPlanilla(d, '1').condicion, 'VACACIONES');
+  assert.equal(marcarTarjeta(d, '1', 'VOLVIÓ').ok, true);
+  assert.equal(enPlanilla(d, '1').condicion, 'ACTIVO');
+});
+
+test('tarjeta: «Baja» pasa a la planilla solo si el plan ya venció; si no entran las vacaciones, queda dicho', () => {
+  const d = entorno();
+  marcarTarjeta(d, '1', 'BAJA', '', 'Se muda');                      // vence 30/11: todavía tiene plan
+  assert.equal(enPlanilla(d, '1').condicion, 'ACTIVO');
+  d.repo.hojas.profe_planilla[0].vence = '2026-11-12';
+  marcarTarjeta(d, '1', 'BAJA', '', 'Se muda');
+  assert.equal(enPlanilla(d, '1').condicion, 'BAJA');
+  d.repo.hojas.profe_planilla[1].vence = '2026-10-01';               // venció hace más de 7 días: vacaciones fuera de plazo
+  marcarTarjeta(d, '2', 'VACACIONES', '2026-12-10');
+  assert.notEqual(enPlanilla(d, '2').condicion, 'VACACIONES');
+  assert.match(d.repo.leer('registro').slice(-1)[0].detalle, /No pasó a la planilla/);
+});
