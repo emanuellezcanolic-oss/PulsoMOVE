@@ -2155,6 +2155,7 @@ const ACCIONES = {
   profe_estado: (r, d) => profeEstado(r, d),
   cargar_profe_planilla: (r, d) => cargarProfePlanilla(r, d),
   profe_planilla_ediciones: (r, d) => profePlanillaEdiciones(r, d),
+  planilla_vacaciones_tarjetas: (r, d) => planillaVacacionesDeTarjetas(r, d),
   profe_planilla: (r, d) => profePlanilla(r, d),
   profe_planilla_editar: (r, d) => profePlanillaEditar(r, d),
   // Liquidación de recepción (Liquidacion.js)

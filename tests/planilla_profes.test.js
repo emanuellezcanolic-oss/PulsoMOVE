@@ -326,3 +326,21 @@ test('tarjeta: «Baja» pasa a la planilla solo si el plan ya venció; si no ent
   assert.notEqual(enPlanilla(d, '2').condicion, 'VACACIONES');
   assert.match(d.repo.leer('registro').slice(-1)[0].detalle, /No pasó a la planilla/);
 });
+
+test('las vacaciones marcadas en tarjetas antes se copian una vez: solo vigentes y sin pisar lo decidido después (29/12/2026)', () => {
+  const d = entorno();
+  d.repo.hojas.registro = [];
+  const marca = (socio, ts, resultado, fecha) => d.repo.hojas.registro.push({ id_marca: socio + ts + resultado, ts: ts + 'T12:00:00.000Z', socio_id: socio, dni: RECE.dni, resultado, fecha_resultado: fecha || '' });
+  marca('1', '2026-11-10', 'VACACIONES', '2026-12-05');      // vigente; volvió a escanear el 14 → no
+  marca('2', '2026-11-15', 'VACACIONES', '2026-12-05');      // vigente → sí
+  marca('3', '2026-11-15', 'VACACIONES', '2026-11-16');      // vuelve hoy → no
+  marca('4', '2026-11-05', 'VACACIONES', '2026-12-05');      // después marcó Volvió → no
+  marca('4', '2026-11-06', 'VOLVIÓ');
+  d.repo.hojas.profe_planilla[1].ultima_visita = '2026-11-14';
+  const correr = aplicar => pedir(d, { accion: 'planilla_vacaciones_tarjetas', clave: PROPS.CLAVE_CARGA, aplicar });
+  assert.deepEqual(correr().data.socios, ['2']);
+  assert.notEqual(enPlanilla(d, '2').condicion, 'VACACIONES');      // sin «aplicar» no toca nada
+  assert.deepEqual(correr(true).data.socios, ['2']);
+  assert.equal(enPlanilla(d, '2').condicion, 'VACACIONES');
+  assert.deepEqual(correr(true).data.socios, []);
+});

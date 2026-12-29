@@ -2426,6 +2426,37 @@ function planillaDesdeTarjeta(deps, usuario, socio, marca) {
   return '';
 }
 
+// Por única vez, desde la PC (Emanuel, 29/12/2026): las vacaciones marcadas en tarjetas antes de que pasaran solas. Solo las que siguen vigentes:
+// la última marca del socio es «Vacaciones», vuelve después de hoy, no escaneó el QR desde entonces y nadie cambió la condición después.
+// Sin «aplicar» solo dice cuáles son.
+function planillaVacacionesDeTarjetas(req, deps) {
+  exigirClave(req, deps);
+  const hoy = deps.hoy();
+  const ultima = {};
+  deps.repo.leer('registro').forEach(r => {
+    const socio = idDeSocio(r.socio_id);
+    if (!socio || ['VACACIONES', 'VOLVIÓ', 'RESERVA'].indexOf(r.resultado) < 0) return;
+    if (!ultima[socio] || String(r.ts) >= String(ultima[socio].ts)) ultima[socio] = r;
+  });
+  const filas = {};
+  deps.repo.leer('profe_planilla').forEach(f => { filas[f.socio_id] = f; });
+  const eds = ultimasEdicionesPlanilla(deps.repo.leer('profe_planilla_edit'));
+  const socios = [];
+  Object.keys(ultima).forEach(socio => {
+    const r = ultima[socio], fila = filas[socio], e = eds[socio] && eds[socio].condicion;
+    const vuelve = texto(r.fecha_resultado), marcado = fechaLocalDe(r.ts);
+    if (r.resultado !== 'VACACIONES' || !fila || !fechaIsoValida(vuelve) || vuelve <= hoy || String(fila.ultima_visita || '') > marcado) return;
+    if (e && e.dni !== 'planilla' && String(e.ts) >= String(r.ts)) return;
+    if (condicionEfectiva(fila, e, hoy).condicion === 'VACACIONES') return;
+    // las reglas se miran como el día en que se marcó
+    if (motivoVacacionesInvalidas({ roles: 'recepcion' }, fila, vuelve, marcado)) return;
+    socios.push(socio);
+    if (req.aplicar === true) deps.repo.agregar('profe_planilla_edit', { socio_id: socio, campo: 'condicion', valor: 'VACACIONES', hasta: vuelve,
+      vence_al_editar: fila.vence || '', ts: new Date(deps.ahora()).toISOString(), dni: r.dni, desde: marcado });
+  });
+  return { socios: socios.sort() };
+}
+
 // Regla de la condición (la misma en el servidor y en la pantalla): manda la edición mientras siga vigente.
 // Con 'hasta', hasta ese día inclusive; sin 'hasta', mientras MOVE no cambie el vencimiento que había al editarla.
 // Unas vacaciones cargadas para más adelante ('desde' futuro) todavía no mandan.
