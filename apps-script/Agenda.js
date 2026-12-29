@@ -14,9 +14,8 @@ const FRANJAS_COORD = ['no', 'evitar'];          // bloqueado, mejor no
 // El dni «1» es solo su identificador en la agenda. No tiene calendario de Google conectado ni tope de puntos.
 // Juana (nutri, Bariloche, 09/12/2026): sin usuario en la app, pero con su calendario «Juana» en la cuenta de Bariloche (AgendaGoogle.js). Horas distintas por día (horasPorDia).
 const AGENDA_EXTERNOS = [{ dni: '1', nombre: 'Santiago', sede: 'bariloche', dias: [1, 3], horas: ['08:30', '09:30', '10:30', '11:30'] },
-  { dni: '2', nombre: 'Juana', sede: 'bariloche', dias: [0, 4], horasPorDia: { 0: ['08:30', '09:30'], 4: ['10:30', '11:30'] } },
-  // Daniel (24/12/2026): abierto a cualquier hora en las tres sedes, sobre todo para cubrir.
-  { dni: '3', nombre: 'Daniel El Khazen', sede: 'bariloche', sedes: ['bolson', 'puelo'], dias: [], horas: [] }];      // dias: 0 = lunes
+  { dni: '2', nombre: 'Juana', sede: 'bariloche', dias: [0, 4], horasPorDia: { 0: ['08:30', '09:30'], 4: ['10:30', '11:30'] } }];      // dias: 0 = lunes
+// Daniel no evalúa: solo hace reemplazos (Emanuel, 29/12/2026).
 // Ajustes de horas por tipo de turno (Emanuel, 10/12/2026). Lago Puelo: Javi y Agustina evalúan (ingreso y reevaluación) en toda su jornada; Emanuel, reevaluaciones en su turno
 // (lun, mié, vie 8 a 12) e ingresos de 7 a 8, de 12 a 13 o de 13 a 14. horas: solo esas; extra: además de las del turno; pref: la hora ideal (sale primera).
 const AGENDA_VENTANAS = { puelo: {
@@ -25,7 +24,7 @@ const AGENDA_VENTANAS = { puelo: {
 // Hora libre (Emanuel, 16/12/2026): Santiago (kine) y la nutricionista de Bariloche (Juana/Juliana) se arreglan solos. Se les puede agendar CUALQUIER día y hora
 // (también «y cuarto», fines de semana y feriados), ingreso o reevaluación, sin franjas ni horarios de la sede ni cupo ni «hora ocupada».
 // Solo se respetan sus vacaciones/licencias cargadas en «Profe fuera». Para sumar a alguien: agregar su nombre (o un alias) acá y que figure en AGENDA_EXTERNOS.
-const AGENDA_HORA_LIBRE = ['Santiago', 'Juana', 'Juliana', 'Daniel El Khazen'];
+const AGENDA_HORA_LIBRE = ['Santiago', 'Juana', 'Juliana'];
 function horaLibre(x) { return AGENDA_HORA_LIBRE.some(n => mismoProfe(n, x.nombre)); }
 const horaLibreValida = h => /^([01]\d|2[0-3]):[0-5]\d$/.test(h);
 const AGENDA_HORAS_SUGERIDAS = [].concat.apply([], [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map(n => [(n < 10 ? '0' : '') + n + ':00', (n < 10 ? '0' : '') + n + ':30']));      // lo que se muestra de entrada; se acepta cualquier otra
@@ -47,6 +46,14 @@ function horasDe(desde, hasta) {
   const m = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
   const out = [];
   for (let n = Math.ceil(m(desde) / 60); (n + 1) * 60 <= m(hasta); n++) out.push(hh(n));
+  return out;
+}
+
+// Las horas de una cobertura cuentan desde que empieza, también «y media» (09:30 a 10:30 → 09:30)
+function horasDeFranjaCubierta(desde, hasta) {
+  const m = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  const out = [];
+  for (let t = Math.ceil(m(desde) / 30) * 30; t + 60 <= m(hasta); t += 60) out.push(hh(Math.floor(t / 60)).slice(0, 3) + (t % 60 ? '30' : '00'));
   return out;
 }
 
@@ -99,8 +106,11 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
     const usados = propios.filter(t => t.sede === sede).reduce((a, t) => a + (AGENDA_TIPOS[t.tipo] || { puntos: 1 }).puntos, 0);
     // si el profe marcó horas para ese día, solo esas; si no marcó nada, las de su turno
     const vent = ((AGENDA_VENTANAS[sede] || {})[tipo] || []).filter(x => mismoProfe(x.profe, p.nombre))[0];
-    const delTurno = elegidas.length ? elegidas.map(f => f.hora) : [].concat.apply([], trabaja.map(t => horasDe(t.desde, t.hasta)));
-    const base = vent && vent.horas ? (trabaja.length ? vent.horas : []) : vent && vent.extra && trabaja.length ? delTurno.concat(vent.extra) : delTurno;
+    // Mientras cubre a alguien (vacaciones o licencia) se le suman esas horas, aunque tenga horas marcadas; al terminar se van solas (Emanuel, 29/12/2026)
+    const propio = trabaja.filter(t => !t.cubre);
+    const cubriendo = [].concat.apply([], trabaja.filter(t => t.cubre).map(t => horasDeFranjaCubierta(t.desde, t.hasta)));
+    const delTurno = elegidas.length ? elegidas.map(f => f.hora) : [].concat.apply([], propio.map(t => horasDe(t.desde, t.hasta)));
+    const base = (vent && vent.horas ? (propio.length ? vent.horas : []) : vent && vent.extra && propio.length ? delTurno.concat(vent.extra) : delTurno).concat(cubriendo);
     const bloqueada = h => mias.some(f => f.hora === h && f.tipo === 'no');
     // el cupo es una recomendación (Emanuel, 08/12/2026): se puede reservar igual y recepción ve el aviso
     const horas = base.filter((h, i) => base.indexOf(h) === i && h > yaPaso && !bloqueada(h) && !propios.some(t => t.hora === h))

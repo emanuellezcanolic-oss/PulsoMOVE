@@ -208,10 +208,22 @@ test('coordinar una evaluación: con el turno en la Agenda la tarea queda hecha,
   assert.equal(d.repo.leer('registro').filter(x => x.resultado === 'AGENDADA').length, 3);
 });
 
-test('Daniel: cualquier día y hora en las tres sedes (24/12/2026)', () => {
+test('Daniel solo hace reemplazos: no se ofrece ni se le puede agendar una evaluación (29/12/2026)', () => {
   const d = entorno();
   ['puelo', 'bariloche', 'bolson'].forEach(sede => {
-    const x = pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: '2026-11-28', sede: sede, tipo: 'ingreso' });
-    if (x.ok) assert.equal(x.data.profes.find(p => p.nombre === 'Daniel El Khazen').libre, true);
+    const x = pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: LUNES, sede: sede, tipo: 'ingreso' });
+    assert.equal(x.data.profes.filter(p => p.nombre === 'Daniel El Khazen').length, 0, sede);
   });
+  assert.equal(reservar(d, { profe_dni: '3' }).error, 'sin_lugar');
+});
+
+test('quien cubre suma las horas que cubre, aunque tenga horas marcadas; al terminar se van (29/12/2026)', () => {
+  const d = entorno();      // Javier 08 a 15, Agus 15 a 22
+  d.repo.hojas.agenda_franjas = [{ profe_dni: PROFE.dni, sede: 'puelo', dia: 0, hora: '12:00', tipo: 'p1', origen: 'profe' }];
+  d.repo.hojas.profe_ausencias = [{ id: 'v', profe: 'Agus Sol', profe_dni: OTRO.dni, desde: LUNES, hasta: LUNES, tipo: 'vacaciones',
+    cubren: JSON.stringify([{ profe: 'Javier Luna', profe_dni: PROFE.dni, desde: '2026-11-27', hasta: LUNES, hora_desde: '16:00', hora_hasta: '18:00' }, { profe: 'Javier Luna', profe_dni: PROFE.dni, desde: '2026-11-27', hasta: LUNES, hora_desde: '18:30', hora_hasta: '19:30' }]) }];
+  assert.deepEqual(javier(d).horas.map(h => h.hora), ['12:00', '16:00', '17:00', '18:30']);      // la cobertura que empieza «y media» también
+  assert.equal(reservar(d, { hora: '17:00' }).ok, true);
+  d.repo.hojas.profe_ausencias[0].hasta = d.repo.hojas.profe_ausencias[0].desde = '2026-11-27';
+  assert.deepEqual(javier(d).horas.map(h => h.hora), ['12:00']);
 });
