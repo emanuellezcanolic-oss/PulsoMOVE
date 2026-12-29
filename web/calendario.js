@@ -80,7 +80,7 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
       const t = d.trabajan.filter(x => x.sede === s), sab = d.sabado.filter(x => x.sede === s), cob = d.coberturas.filter(x => x.sede === s);
       if (!t.length && !sab.length && !cob.length) return;
       bloques.push(`<h3>${SEDES[s]}</h3><ul>${
-        t.map(x => `<li><b>${esc(x.nombre)}</b> · ${franja(x)}${x.cubre ? ` <span class="cal-cubre">cubre a ${esc(x.cubre)}</span>` : ''}</li>`).join('')
+        t.map(x => `<li><b>${esc(x.nombre)}</b> · ${franja(x)}${x.cubre ? ` <span class="cal-cubre">${x.clase ? 'clase guiada (' + esc(x.clase) + '), ' : ''}cubre a ${esc(x.cubre)}</span>` : ''}</li>`).join('')
       }${sab.map(x => `<li><b>${esc(x.nombre)}</b> · sábado${x.ausente ? ' <span class="amarillo">está ausente: hay que cambiarlo</span>' : ''}</li>`).join('')
       }${cob.map(x => `<li>🔁 <b>${esc(x.cubre)}</b>${x.titular ? ' cubre a ' + esc(x.titular) : ' hace horas extra'} · ${String(x.horas).replace('.', ',')} h</li>`).join('')}</ul>`);
     });
@@ -154,7 +154,7 @@ const turnosDe = (C, sede, f) => (C.turnos || []).filter(t => t.fecha === f && d
   function bloqueCobertura(e, f, color, h0, esc) {
     const x = e.c, ancho = 100 / e.cols;
     const top = (e.ini - h0 * 60) * PX / 60, alto = Math.max((e.fin - e.ini) * PX / 60 - 2, 20);
-    const texto = x.nombre.split(' ')[0] + ' cubre a ' + x.cubre.split(' ')[0];
+    const texto = x.nombre.split(' ')[0] + (x.clase ? ' da clase, cubre a ' : ' cubre a ') + x.cubre.split(' ')[0];
     return `<button class="cal-ev cal-ev-cubre" data-accion="cal-nav" data-modo="dia" data-d="${f}" style="top:${top}px;height:${alto}px;left:calc(${e.col * ancho}% + 1px);width:calc(${ancho}% - 3px);background:${color};border:2px dashed #fff" title="${esc(x.desde + ' a ' + x.hasta + ' · ' + texto)}"><b>🔁 ${esc(x.desde)}</b> ${esc(texto)}<span>hasta ${esc(x.hasta)}</span></button>`;
   }
 

@@ -2061,7 +2061,8 @@ function bloqueIdeas(D, cuantas) {
   // ---------- Vacaciones y reemplazos (Emanuel, 13/11/2026) ----------
   const TIPO_AUS = { vacaciones: '🏖️ Vacaciones', licencia: '🩹 Licencia', otro: '📌 Ausencia' };
   const nombreCorto = n => String(n || '').split(' ')[0];
-  const franjaTxt = c => (c.hora_desde ? 'de ' + c.hora_desde + ' a ' + c.hora_hasta : 'todo su horario');
+  const claseTxt = c => (c.tipo === 'clase' ? ' · clase guiada' + (c.clase ? ': ' + c.clase : '') : '');
+  const franjaTxt = c => (c.hora_desde ? 'de ' + c.hora_desde + ' a ' + c.hora_hasta : 'todo su horario') + claseTxt(c);
   const DIAS_COBRA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes'];
   const soloDias = c => (c.dias && c.dias.length && c.dias.length < 5 ? ' · solo ' + c.dias.map(i => DIAS_COBRA[i]).join(', ') : '');
   const diasTxt = c => (c.desde === c.hasta ? 'el ' + ddmm(c.desde) : 'del ' + ddmm(c.desde) + ' al ' + ddmm(c.hasta)) + soloDias(c);
@@ -2078,6 +2079,7 @@ function bloqueIdeas(D, cuantas) {
       <span class="dias-chk" role="group" aria-label="Días de la semana en que cubre (sin tildar: todos)">${DIAS_LETRA.slice(0, 5).map((l, i) => `<label title="${DIAS_COBRA[i]}"><input type="checkbox" data-c="dia" value="${i}"><span>${l}</span></label>`).join('')}</span>
       <label>Desde las<input type="time" data-c="hora_desde"></label>
       <label>Hasta las<input type="time" data-c="hora_hasta"></label>
+      ${de === 'recepcion' ? '' : '<label>Qué cubre<select data-c="tipo"><option value="">La sala (se puede evaluar)</option><option value="clase">Clase guiada (no se evalúa)</option></select></label><label>Qué clase <span class="opcional">(opcional)</span><input type="text" data-c="clase" maxlength="40" placeholder="Adultos"></label>'}
       <button type="button" class="chip" data-accion="cubre-quitar-fila" title="Quitar esta fila">✕</button></div>`;
   }
 
@@ -2088,8 +2090,10 @@ function bloqueIdeas(D, cuantas) {
       const v = k => f.querySelector('[data-c="' + k + '"]').value;
       const c = { profe_dni: v('profe'), desde: v('desde'), hasta: v('hasta'), hora_desde: v('hora_desde'), hora_hasta: v('hora_hasta'),
         dias: Array.from(f.querySelectorAll('[data-c="dia"]:checked')).map(x => Number(x.value)) };
+      if ((f.querySelector('[data-c="tipo"]') || {}).value === 'clase') Object.assign(c, { tipo: 'clase', clase: v('clase').trim() });
       if (!c.profe_dni) { if (c.desde || c.hasta || c.hora_desde || c.hora_hasta || c.dias.length) { aviso('Elegí quién cubre en cada fila.', true); return null; } continue; }
       if (!c.hora_desde !== !c.hora_hasta || (c.hora_desde && c.hora_desde >= c.hora_hasta)) { aviso('La franja horaria necesita las dos horas, y "desde" antes que "hasta". Dejá las dos vacías si cubre todo el horario.', true); return null; }
+      if (c.tipo === 'clase' && !c.hora_desde) { aviso('Para una clase guiada cargá a qué hora es.', true); return null; }
       out.push(c);
     }
     return out;
@@ -2202,7 +2206,7 @@ function bloqueIdeas(D, cuantas) {
     const fila = a => `<li class="${a.hasta < hoy ? 'pasada' : ''}" data-aus-id="${esc(a.id)}"><b>${esc(a.profe)}</b> · ${esc(TIPO_AUS[a.tipo] || a.tipo)} del ${esc(ddmm(a.desde))} al ${esc(ddmm(a.hasta))}${a.nota ? ` <small>(${esc(a.nota)})</small>` : ''}
       ${edita ? `<button class="enlace chico" data-accion="aus-borrar" data-id="${esc(a.id)}">quitar</button>` : ''}
       ${a.tipo !== 'vacaciones' ? (edita ? `<select class="aus-pago" data-accion="aus-pago" data-id="${esc(a.id)}" aria-label="¿Se paga?">${opcionesPago(a.pago)}</select>` : `<span class="aclara">${esc((PAGO_AUS.find(x => x[0] === a.pago) || PAGO_AUS[0])[1])}</span>`) : ''}
-      ${esDireccion(a.profe_dni) ? '' : a.cubren.length ? `<ul class="lista-cubren">${a.cubren.map((c, i) => `<li>🔁 <b>${esc(c.profe)}</b> ${esc(diasTxt(c))}, ${esc(franjaTxt(c))}${horasTxt(c)} ${edita && a.hasta >= hoy ? `<button class="enlace chico" data-accion="cubre-sacar" data-id="${esc(a.id)}" data-i="${i}">sacar</button>` : ''}</li>`).join('')}</ul>`
+      ${esDireccion(a.profe_dni) ? '' : a.cubren.length ? `<ul class="lista-cubren">${a.cubren.map((c, i) => `<li>🔁 <b>${esc(c.profe)}</b> ${esc(diasTxt(c))}, ${esc(franjaTxt(c))}${horasTxt(c)} ${edita && a.hasta >= hoy && !esRecepcion(a.profe_dni) && c.hora_desde ? `<button class="enlace chico" data-accion="cubre-clase" data-id="${esc(a.id)}" data-i="${i}">${c.tipo === 'clase' ? 'es la sala' : 'es clase guiada'}</button> ` : ''}${edita && a.hasta >= hoy ? `<button class="enlace chico" data-accion="cubre-sacar" data-id="${esc(a.id)}" data-i="${i}">sacar</button>` : ''}</li>`).join('')}</ul>`
         : esRecepcion(a.profe_dni) ? '<div class="amarillo">Sin reemplazo: sus tareas quedan sin hacer. Elegí quién la cubre.</div>' : '<div class="amarillo">Sin reemplazo: no se le agenda nada esos días.</div>'}
       ${sePisan(a.cubren) ? '<div class="amarillo">⚠️ Hay dos coberturas el mismo día y a la misma hora: se les paga a las dos. Si se repartieron el día, cargá la franja de cada una.</div>' : ''}
       ${edita && a.hasta >= hoy && !esDireccion(a.profe_dni) ? `<details class="agregar-cubre"><summary>+ Agregar quién lo cubre</summary>${filaCubre(A, esRecepcion(a.profe_dni) ? 'recepcion' : 'profe')}<button type="button" class="boton claro" data-accion="cubre-agregar" data-id="${esc(a.id)}">Agregar</button></details>` : ''}</li>`;
@@ -2255,7 +2259,7 @@ function bloqueIdeas(D, cuantas) {
     const dsem = (new Date(hoy + 'T12:00:00Z').getUTCDay() + 6) % 7;   // 0 = lunes; en fin de semana o día que no le toca no dice «Hoy»
     const tocaHoy = c => c.desde <= hoy && dsem < 5 && (!c.dias || !c.dias.length || c.dias.indexOf(dsem) >= 0);
     return (M.avisos_cubrir || []).map(c => `<div class="aviso-sabado" role="status"><span class="aviso-sabado-ico">🔁</span><div><b>${tocaHoy(c) ? 'Hoy cubrís a ' + esc(c.profe) : 'Recordá: tenés que cubrir a ' + esc(c.profe)}</b>
-      <span>${c.desde === c.hasta ? 'El ' + esc(diaCompleto(c.desde)) : 'Del ' + esc(diaCompleto(c.desde)) + ' al ' + esc(diaCompleto(c.hasta))}${esc(soloDias(c))}, ${c.hora_desde ? 'de ' + esc(c.hora_desde) + ' a ' + esc(c.hora_hasta) : 'en todo su horario'} · ${esc(SEDES[c.sede] || c.sede)}.</span></div></div>`).join('');
+      <span>${c.desde === c.hasta ? 'El ' + esc(diaCompleto(c.desde)) : 'Del ' + esc(diaCompleto(c.desde)) + ' al ' + esc(diaCompleto(c.hasta))}${esc(soloDias(c))}, ${c.hora_desde ? 'de ' + esc(c.hora_desde) + ' a ' + esc(c.hora_hasta) : 'en todo su horario'}${esc(claseTxt(c))} · ${esc(SEDES[c.sede] || c.sede)}.</span></div></div>`).join('');
   }
 
   const diaCompleto = f => { const d = new Date(f + 'T12:00:00Z'); return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getUTCDay()] + ' ' + d.getUTCDate() + ' de ' + MESES[d.getUTCMonth()]; };
@@ -5708,13 +5712,15 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         aviso('✅ Guardado. Desde mañana a las 6:00 el reparto ya lo tiene en cuenta.');
       } catch (e) { el.disabled = false; aviso(e.codigo === 'datos_invalidos' ? 'Revisá quién cubre: sus días tienen que estar dentro de la ausencia y no puede cubrirse a sí mismo.' : PulsoApi.mensaje(e.codigo || e.message), true); }
     }
-    else if (a === 'cubre-agregar' || a === 'cubre-sacar') {
+    else if (a === 'cubre-agregar' || a === 'cubre-sacar' || a === 'cubre-clase') {
       const au = (E.planes.agenda.ausencias || []).find(x => x.id === el.dataset.id);
       if (!au) return;
       let cubren, antes = null;
       if (a === 'cubre-sacar') {
         cubren = au.cubren.filter((c, i) => i !== Number(el.dataset.i));
         antes = au.cubren.slice();
+      } else if (a === 'cubre-clase') {
+        cubren = au.cubren.map((c, i) => (i !== Number(el.dataset.i) ? c : Object.assign({}, c, { tipo: c.tipo === 'clase' ? '' : 'clase', clase: c.clase || '' })));
       } else {
         const nuevos = leerCubren(el.closest('.agregar-cubre'));
         if (!nuevos) return;

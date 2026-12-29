@@ -91,9 +91,13 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
   if ((cal.feriado && cal.feriado.se_trabaja === 'no') || (!abierto && FERIADOS_SEMANA.indexOf(fecha) >= 0)) return cerrado('Feriado: ese día no se trabaja.');
   const franjas = deps.repo.leer('agenda_franjas').filter(f => f.sede === sede && Number(f.dia) === dia);
   const equipo = profesDelEquipo(usuarios);
+  const min = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
   const profes = equipo.map(p => {
     const suyo = n => mismoProfe(n, p.nombre);
-    const trabaja = cal.trabajan.filter(t => t.sede === sede && suyo(t.nombre));
+    const trabaja = cal.trabajan.filter(t => t.sede === sede && suyo(t.nombre) && !t.clase);
+    // mientras da una clase guiada no evalúa, en ninguna sede (Emanuel, 29/12/2026)
+    const clases = cal.trabajan.filter(t => t.clase && suyo(t.nombre));
+    const enClase = h => clases.some(t => min(h) < min(t.hasta) && min(t.desde) < min(h) + 60);
     const ausente = cal.ausentes.some(a => suyo(a.nombre));
     if (bloqueos.some(b => b.profe_dni === p.dni && b.desde <= fecha && fecha <= b.hasta)) return null;      // vacaciones o licencia cargadas desde recepción
     const mias = franjas.filter(f => f.profe_dni === p.dni);
@@ -113,7 +117,7 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
     const base = (vent && vent.horas ? (propio.length ? vent.horas : []) : vent && vent.extra && propio.length ? delTurno.concat(vent.extra) : delTurno).concat(cubriendo);
     const bloqueada = h => mias.some(f => f.hora === h && f.tipo === 'no');
     // el cupo es una recomendación (Emanuel, 08/12/2026): se puede reservar igual y recepción ve el aviso
-    const horas = base.filter((h, i) => base.indexOf(h) === i && h > yaPaso && !bloqueada(h) && !propios.some(t => t.hora === h))
+    const horas = base.filter((h, i) => base.indexOf(h) === i && h > yaPaso && !bloqueada(h) && !enClase(h) && !propios.some(t => t.hora === h))
       .sort().map(h => {
         const e = elegidas.find(f => f.hora === h);
         return { hora: h, pref: e ? e.tipo : (vent && (vent.pref || []).indexOf(h) >= 0 ? 'p1' : 'turno'), evitar: mias.some(f => f.hora === h && f.tipo === 'evitar') };

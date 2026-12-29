@@ -1982,7 +1982,11 @@ function validarCubren(lista, profes, a) {
     const crudos = Array.isArray(x && x.dias) ? x.dias.map(Number) : [];
     if (crudos.some(n => !(n >= 0 && n <= 4 && Math.floor(n) === n))) falla('datos_invalidos');
     const dias = crudos.filter((n, i) => crudos.indexOf(n) === i).sort();
-    return { profe: p.nombre, profe_dni: p.dni, desde, hasta, hora_desde: hd, hora_hasta: hh, dias: dias.length === 5 ? [] : dias };
+    // Clase guiada (Emanuel, 29/12/2026): no es cubrir la sala, así que a esa hora no se puede evaluar. Necesita el horario.
+    const tipo = texto(x && x.tipo);
+    if (['', 'clase'].indexOf(tipo) < 0 || (tipo === 'clase' && !hd)) falla('datos_invalidos');
+    const fila = { profe: p.nombre, profe_dni: p.dni, desde, hasta, hora_desde: hd, hora_hasta: hh, dias: dias.length === 5 ? [] : dias };
+    return tipo ? Object.assign(fila, { tipo: tipo, clase: texto(x.clase).slice(0, 40) }) : fila;
   }).sort((x, y) => (x.desde + x.hora_desde < y.desde + y.hora_desde ? -1 : 1));
 }
 
@@ -2002,7 +2006,8 @@ function avisosCubrirDe(usuario, usuarios, deps, hoy) {
   ausenciasActivas(deps, hoy).forEach(a => {
     const sede = (usuarios.find(u => u.dni === a.profe_dni) || {}).sede || '';
     cubrenDe(a).filter(c => c.profe_dni === usuario.dni && c.hasta >= hoy && c.desde <= pronto)
-      .forEach(c => out.push({ profe: a.profe, sede, desde: c.desde, hasta: c.hasta, hora_desde: c.hora_desde, hora_hasta: c.hora_hasta, dias: c.dias || [] }));
+      .forEach(c => out.push(Object.assign({ profe: a.profe, sede, desde: c.desde, hasta: c.hasta, hora_desde: c.hora_desde, hora_hasta: c.hora_hasta, dias: c.dias || [] },
+        c.tipo === 'clase' ? { tipo: c.tipo, clase: c.clase } : {})));
   });
   return out.sort((x, y) => (x.desde < y.desde ? -1 : 1));
 }

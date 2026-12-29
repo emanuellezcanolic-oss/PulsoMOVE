@@ -25,7 +25,7 @@ function calendarioDias(d) {
     // quien cubre aparece en la franja que cubre: la cargada o, si no se cargó, la de quien falta
     if (dia <= 4) del.forEach(a => cubrenDe(a).filter(c => cubreDia(c, f)).forEach(c => {
       const suyos = horarios.filter(h => mismoProfe(h.profe, a.profe) && diasDeHorario(h.dias).indexOf(dia) >= 0);
-      if (c.hora_desde) trabajan.push({ nombre: c.profe, sede: (suyos[0] || {}).sede || sedesDe(a.profe, a.profe_dni)[0] || '', desde: c.hora_desde, hasta: c.hora_hasta, cubre: a.profe });
+      if (c.hora_desde) trabajan.push({ nombre: c.profe, sede: (suyos[0] || {}).sede || sedesDe(a.profe, a.profe_dni)[0] || '', desde: c.hora_desde, hasta: c.hora_hasta, cubre: a.profe, ...(c.tipo === 'clase' ? { clase: c.clase || 'clase guiada' } : {}) });
       else suyos.forEach(h => trabajan.push({ nombre: c.profe, sede: h.sede, desde: h.desde, hasta: h.hasta, cubre: a.profe }));
     }));
     trabajan.sort((a, b) => String(a.sede).localeCompare(String(b.sede)) || String(a.desde).localeCompare(String(b.desde)) || String(a.nombre).localeCompare(String(b.nombre)));

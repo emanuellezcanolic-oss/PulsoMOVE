@@ -218,8 +218,9 @@ function coberturaGoogleDeseados(deps) {
         const def = coberturaCalendarioDe(x.sede, c.profe);
         if (!def) return;
         const sede = GOOGLE_SEDES[x.sede] || x.sede;
-        out.push({ clave: ['cob', a.id, c.profe_dni, f, x.desde, x.hasta, x.sede].concat(def.soloEscribir ? def.calendario : []).join('|'), def: def, fecha: f,
-          titulo: 'Cobertura: ' + c.profe.split(' ')[0] + ' cubre a ' + a.profe + (sede ? ' (' + sede + ')' : '') + ' de ' + x.desde + ' a ' + x.hasta,
+        const clase = c.tipo === 'clase' ? (c.clase ? 'la clase de ' + c.clase : 'la clase guiada') : '';
+        out.push({ clave: ['cob', a.id, c.profe_dni, f, x.desde, x.hasta, x.sede].concat(def.soloEscribir ? def.calendario : [], clase || []).join('|'), def: def, fecha: f,
+          titulo: 'Cobertura: ' + c.profe.split(' ')[0] + (clase ? ' da ' + clase + ' (cubre a ' + a.profe + ')' : ' cubre a ' + a.profe) + (sede ? ' (' + sede + ')' : '') + ' de ' + x.desde + ' a ' + x.hasta,
           descripcion: 'Cargado en PulsoMOVE (Vacaciones y reemplazos). Hoy te toca cubrir a ' + a.profe + ' de ' + x.desde + ' a ' + x.hasta + (sede ? ' en ' + sede : '') + '.',
           lugar: sede ? 'MOVE - ' + sede : 'MOVE', desde: f + 'T' + x.desde + ':00-03:00', hasta: f + 'T' + x.hasta + ':00-03:00' });
       });
