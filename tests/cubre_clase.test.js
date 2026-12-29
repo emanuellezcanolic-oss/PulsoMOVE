@@ -56,3 +56,11 @@ test('el calendario dice que es una clase', () => {
   const dia = L.calendarioDias({ mes: '2027-01', usuarios: [EMA, ENZO], horarios: d.repo.hojas.profe_horarios.map(L.filaHorario), ausencias: d.repo.hojas.profe_ausencias, coberturas: [], sabados: [], feriados: [] })[LUNES];
   assert.equal(dia.trabajan.find(t => t.cubre).clase, 'Adultos');
 });
+
+test('desde la PC se marca como clase una cobertura ya cargada, solo las filas pedidas', () => {
+  const d = entorno();
+  d.props.CLAVE_CARGA = 'x';
+  const id = guardar(d, [{ profe_dni: EMA.dni, hora_desde: '08:00', hora_hasta: '09:00' }, SALA]).data.ausencia.id;
+  L.cubreMarcarClasePc({ clave: 'x', id: id, profe: 'Emanuel Lezcano', horas: ['08:00'] }, d);
+  assert.deepEqual(horas(d, 'bolson'), ['16:00', '17:00']);
+});

@@ -2030,6 +2030,17 @@ function vistaAusencia(a) {
   return { id: a.id, profe: a.profe, profe_dni: a.profe_dni, desde: a.desde, hasta: a.hasta, tipo: a.tipo, reemplazo: a.reemplazo, reemplazo_dni: a.reemplazo_dni, cubren: cubrenDe(a), pago: a.pago || '', nota: a.nota };
 }
 
+// Desde la PC (29/12/2026): marcar como clase guiada filas ya cargadas, por quién cubre y a qué hora empieza.
+function cubreMarcarClasePc(req, deps) {
+  exigirClave(req, deps);
+  const filas = deps.repo.leer('profe_ausencias'), a = filas.find(x => x.id === texto(req.id));
+  if (!a || !Array.isArray(req.horas)) falla('no_existe');
+  const cubren = cubrenDe(a), marcadas = cubren.filter(c => mismoProfe(c.profe, texto(req.profe)) && req.horas.indexOf(c.hora_desde) >= 0);
+  marcadas.forEach(c => Object.assign(c, { tipo: 'clase', clase: texto(req.clase).slice(0, 40) }));
+  if (marcadas.length) { ponerCubren(a, cubren); deps.repo.escribir('profe_ausencias', filas); }
+  return { marcadas: marcadas.length };
+}
+
 // Coordinación: agregar una ausencia, cambiar quiénes la cubren (id + cubren) o si se paga (id + pago), o borrarla (borrar: id)
 function profeAusenciaGuardar(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);

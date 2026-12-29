@@ -2059,6 +2059,7 @@ const ACCIONES = {
   reasignar_tareas: reasignarTareas,
   beneficios_autorizar: (r, d) => beneficiosAutorizar(r, d),
   cargar_coberturas: (r, d) => cargarCoberturas(r, d),
+  cubre_marcar_clase: (r, d) => cubreMarcarClasePc(r, d),
   bajar_registro: bajarRegistro,
   usuarios_resumen: usuariosResumen,
   sede: vistaSede,
