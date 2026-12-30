@@ -594,6 +594,14 @@
           borrar: id => { delete guardados[id]; },
         };
       })(),
+      archivosChat: (() => {
+        const guardados = {}; let n = 0;
+        return {
+          guardar: (nombre, mime, base64) => { const id = 'CAPTURA' + (++n); guardados[id] = { mime, base64 }; return id; },
+          leer: id => { if (!guardados[id]) throw new Error('No existe'); return guardados[id]; },
+          borrar: id => { delete guardados[id]; },
+        };
+      })(),
       avisoDesde: '2000-01-01',   // en la práctica el aviso se ve desde hoy, no desde el 30/11
 
     };

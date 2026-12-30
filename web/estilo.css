@@ -562,8 +562,16 @@ details.grupo summary h2 { display: inline; }
 .chat-ref { display: inline-block; font-size: 11.5px; background: var(--naranja-claro); color: var(--naranja); border-radius: 6px; padding: 1px 6px; margin: 2px 0; }
 .chat-leido { align-self: flex-end; margin: 0; }
 .chat-redactar { display: grid; gap: 6px; margin-top: 10px; }
+.chat-adjuntar { cursor: pointer; justify-self: start; display: inline-flex; align-items: center; }
+.chat-previa { display: flex; align-items: flex-end; gap: 8px; }
+.chat-previa[hidden] { display: none; }
+.chat-previa img { max-height: 120px; max-width: 60%; border-radius: 8px; border: 1px solid var(--linea); }
+.chat-img { cursor: zoom-in; margin: 3px 0; }
+.chat-img img { display: block; max-width: 100%; max-height: 220px; border-radius: 8px; }
+.chat-img.grande { cursor: zoom-out; }
+.chat-img.grande img { max-height: none; width: 100%; }
 .chat-redactar input, .chat-redactar textarea, .chat-buscar { width: 100%; border: 1px solid var(--linea); border-radius: 8px; padding: 9px 10px; font: inherit; background: var(--hoja); }
-.chat-fila { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+.chat-fila { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: end; }
 .chat-form { display: grid; gap: 10px; background: var(--hoja); border: 1px solid var(--linea); border-radius: var(--radio); padding: 12px; margin-bottom: 10px; }
 .chat-personas { display: grid; gap: 4px; max-height: 240px; overflow-y: auto; }
 .chat-persona { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border: 1px solid var(--linea); border-radius: 8px; cursor: pointer; }

@@ -4996,6 +4996,70 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   const ROL_CHAT = { recepcion: 'Recepción', profe: 'Profe', coordinador: 'Coordinación', admin: 'Administración', supervision: 'Supervisión' };
   const SEDE_CHAT = { bolson: 'El Bolsón', puelo: 'Lago Puelo', bariloche: 'Bariloche' };
   E.chat = null; E.chatAbierta = null; E.chatConv = null; E.chatNuevo = false; E.chatSumar = false; E.chatPersonas = null; E.chatBorrador = ''; E.chatSinLeer = 0;
+  // Capturas (30/12/2026): la que está por enviarse y las ya bajadas
+  E.chatImagen = ''; E.chatImgs = {};
+
+  const chatPrevia = () => `<div class="chat-previa"${E.chatImagen ? '' : ' hidden'}><img alt="Captura para enviar"${E.chatImagen ? ` src="${E.chatImagen}"` : ''}><button type="button" class="boton claro chico" data-accion="chat-quitar">✕ Quitar</button></div>`;
+  const chatAdjuntar = '<label class="boton claro chat-adjuntar" title="Agregar captura o foto">📷<input type="file" accept="image/*" data-chat-archivo hidden></label>';
+
+  function chatPonerImagen(dato) {
+    E.chatImagen = dato;
+    app.querySelectorAll('.chat-previa').forEach(p => {
+      p.hidden = !dato;
+      const img = p.querySelector('img');
+      if (dato) img.src = dato; else img.removeAttribute('src');
+    });
+  }
+
+  // Se achica en el aparato antes de mandarla: una captura de 3 MB queda en menos de 500 KB y sube rápido
+  function chatLeerImagen(archivo) {
+    if (!archivo || archivo.type.indexOf('image/') !== 0) return;
+    const url = URL.createObjectURL(archivo);
+    const img = new Image();
+    img.onload = () => {
+      let lado = 1600, dato = '';
+      do {
+        const k = Math.min(1, lado / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+        const g = cv.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+        g.drawImage(img, 0, 0, cv.width, cv.height);
+        dato = cv.toDataURL('image/jpeg', 0.75);
+        lado = Math.round(lado * 0.75);
+      } while (dato.length > 650000 && lado > 300);
+      URL.revokeObjectURL(url);
+      chatPonerImagen(dato);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); aviso('No se pudo leer esa imagen.', true); };
+    img.src = url;
+  }
+
+  app.addEventListener('change', ev => {
+    if (!ev.target.matches('[data-chat-archivo]')) return;
+    chatLeerImagen(ev.target.files[0]);
+    ev.target.value = '';
+  });
+  document.addEventListener('paste', ev => {
+    if (E.vista !== 'chat' || !app.querySelector('[data-chat-texto]') || !ev.clipboardData) return;
+    const item = [...ev.clipboardData.items].find(i => i.type.indexOf('image/') === 0);
+    if (!item) return;
+    ev.preventDefault();
+    chatLeerImagen(item.getAsFile());
+  });
+
+  // Las capturas se bajan una sola vez, después de dibujar los mensajes
+  async function chatBajarImagenes() {
+    const id = E.chatAbierta;
+    const faltan = ((E.chatConv && E.chatConv.mensajes) || []).filter(m => m.imagen && E.chatImgs[m.id] === undefined);
+    for (const m of faltan) {
+      E.chatImgs[m.id] = '';
+      try { E.chatImgs[m.id] = (await cliente.llamar('chat_imagen', { id, msg: m.id })).datos; } catch (e) { delete E.chatImgs[m.id]; continue; }
+      const hueco = app.querySelector(`[data-chat-img="${m.id}"]`);
+      if (hueco) hueco.innerHTML = `<img src="${E.chatImgs[m.id]}" alt="Captura">`;
+    }
+  }
+  const chatCaptura = m => (m.imagen ? `<div class="chat-img" data-chat-img="${esc(m.id)}" data-accion="chat-ampliar">${E.chatImgs[m.id] ? `<img src="${E.chatImgs[m.id]}" alt="Captura">` : '<span class="nota">Cargando captura…</span>'}</div>` : '');
 
   function chatCuando(ts) {
     const d = new Date(ts);
@@ -5044,7 +5108,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
           <p class="nota">Elegí a quién. Con una persona es un chat de a dos; con dos o más, un grupo.</p>
           ${E.chatPersonas ? chatElegir() : '<p class="nota">Cargando…</p>'}
           <label class="campo chat-nombre-grupo" hidden>Nombre del grupo (opcional)<input name="nombre" maxlength="40" placeholder="Ej. Bolsón mañana"></label>
-          <label class="campo">Mensaje<textarea name="texto" rows="3" maxlength="1000" required data-chat-texto placeholder="Escribí acá"></textarea></label>
+          <label class="campo">Mensaje<textarea name="texto" rows="3" maxlength="1000" data-chat-texto placeholder="Escribí acá, o pegá una captura"></textarea></label>
+          ${chatPrevia()}${chatAdjuntar}
           <button class="boton ancho verde">Enviar</button>
         </form>${privacidad}`;
     }
@@ -5059,12 +5124,13 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         ${E.chatSumar ? `<form data-form="chat-sumar" class="chat-form" autocomplete="off">${E.chatPersonas ? chatElegir(c.miembros.map(m => m.pid)) : '<p class="nota">Cargando…</p>'}<div class="botones"><button class="boton verde">Sumar</button><button type="button" class="boton claro" data-accion="chat-sumar">Cancelar</button></div></form>` : ''}
         <div class="chat-msgs" role="log">
           ${c.hay_mas ? '<p class="nota">Se muestran los últimos mensajes.</p>' : ''}
-          ${c.mensajes.map(m => `<div class="chat-msg ${m.mio ? 'mio' : 'otro'}">${m.mio ? '' : `<b>${esc(m.de)}</b>`}${m.ref ? `<span class="chat-ref">Sobre ${esc(m.ref)}</span>` : ''}<p>${esc(m.texto)}</p><time>${esc(chatCuando(m.ts))}</time></div>`).join('') || '<p class="nota">Todavía no hay mensajes.</p>'}
+          ${c.mensajes.map(m => `<div class="chat-msg ${m.mio ? 'mio' : 'otro'}">${m.mio ? '' : `<b>${esc(m.de)}</b>`}${m.ref ? `<span class="chat-ref">Sobre ${esc(m.ref)}</span>` : ''}${chatCaptura(m)}${m.texto ? `<p>${esc(m.texto)}</p>` : ''}<time>${esc(chatCuando(m.ts))}</time></div>`).join('') || '<p class="nota">Todavía no hay mensajes.</p>'}
           ${leyeron.length ? `<p class="nota chat-leido">Leído por ${esc(leyeron.join(', '))}</p>` : ''}
         </div>
         <form data-form="chat-enviar" class="chat-redactar" autocomplete="off">
           <input name="ref" maxlength="80" placeholder="Sobre un socio (opcional)" aria-label="Sobre un socio">
-          <div class="chat-fila"><textarea name="texto" rows="2" maxlength="1000" required data-chat-texto placeholder="Escribí un mensaje">${esc(E.chatBorrador)}</textarea><button class="boton verde">Enviar</button></div>
+          ${chatPrevia()}
+          <div class="chat-fila">${chatAdjuntar}<textarea name="texto" rows="2" maxlength="1000" data-chat-texto placeholder="Escribí o pegá una captura">${esc(E.chatBorrador)}</textarea><button class="boton verde">Enviar</button></div>
         </form>${privacidad}`;
     }
     const lista = E.chat || [];
@@ -5077,7 +5143,13 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       ${privacidad}`;
   }
 
+  // Después de cada dibujo de la pantalla se completan las capturas que falten
+  new MutationObserver(() => { if (E.vista === 'chat' && E.chatConv && app.querySelector('.chat-img')) chatBajarImagenes(); }).observe(app, { childList: true, subtree: true });
+
   async function accionChat(a, el) {
+    if (a === 'chat-quitar') { chatPonerImagen(''); return; }
+    if (a === 'chat-ampliar') { el.classList.toggle('grande'); return; }
+    if (['chat-abrir', 'chat-volver', 'chat-nuevo'].indexOf(a) >= 0) E.chatImagen = '';
     if (a === 'chat-abrir') { E.chatAbierta = el.dataset.id; E.chatConv = null; E.chatBorrador = ''; E.chatSumar = false; render(); try { await cargarChat(); } catch (e) { falla(e); } render(); }
     else if (a === 'chat-volver') { E.chatAbierta = null; E.chatConv = null; E.chatNuevo = false; E.chatSumar = false; E.chatBorrador = ''; render(); try { await cargarChat(); render(); } catch (e) { /* queda lo que había */ } }
     else if (a === 'chat-nuevo') { E.chatNuevo = true; render(); try { await cargarChat(); render(); } catch (e) { falla(e); } }
@@ -5093,14 +5165,17 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       if (tipo === 'chat-nuevo') {
         if (!para.length) { aviso('Elegí al menos a una persona.', true); return; }
         btn.disabled = true;
-        const r = await cliente.llamar('chat_enviar', { para, texto, nombre: String(f.get('nombre') || '').trim() });
+        if (!texto && !E.chatImagen) { aviso('Escribí algo o agregá una captura.', true); return; }
+        btn.disabled = true;
+        const r = await cliente.llamar('chat_enviar', { para, texto, imagen: E.chatImagen, nombre: String(f.get('nombre') || '').trim() });
+        E.chatImagen = '';
         E.chatNuevo = false; E.chatAbierta = r.id; E.chatConv = null; E.chatBorrador = '';
         await cargarChat();
       } else if (tipo === 'chat-enviar') {
-        if (!texto) return;
+        if (!texto && !E.chatImagen) return;
         btn.disabled = true;
-        await cliente.llamar('chat_enviar', { id: E.chatAbierta, texto, ref: String(f.get('ref') || '').trim() });
-        E.chatBorrador = '';
+        await cliente.llamar('chat_enviar', { id: E.chatAbierta, texto, imagen: E.chatImagen, ref: String(f.get('ref') || '').trim() });
+        E.chatBorrador = ''; E.chatImagen = '';
         await cargarChat();
       } else if (tipo === 'chat-sumar') {
         if (!para.length) { aviso('Elegí a quién sumar.', true); return; }
@@ -5202,7 +5277,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       if (nuevo || alAbrir) avisarMensajeNuevo(alAbrir);
       if (E.vista === 'chat') {
         const tx = app.querySelector('[data-chat-texto]');
-        if (JSON.stringify(E.chat) !== antes && (!tx || !tx.value)) render();
+        if (JSON.stringify(E.chat) !== antes && (!tx || !tx.value) && !E.chatImagen) render();
       } else {
         const b = app.querySelector('.pestanas [data-v="chat"]');
         if (b) b.innerHTML = chatEtiqueta();

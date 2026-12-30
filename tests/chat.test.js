@@ -126,3 +126,28 @@ test('el aviso liviano cuenta lo que llega, se borra al leer y no se mezcla entr
   assert.equal(pedir(d, { accion: 'chat_novedad', token: entrar(d, '30123456') }).data.sin_leer, 2);   // la otra persona del grupo sigue con lo suyo
   assert.equal(pedir(d, { accion: 'chat_novedad', token: 'falso' }).error, 'sin_sesion');
 });
+
+const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+
+test('una captura se manda sin texto y la ve solo quien participa', () => {
+  const d = entorno();
+  const a = entrar(d, '20111222'), b = entrar(d, '20333444'), ajeno = entrar(d, '20555666');
+  const e = pedir(d, { accion: 'chat_enviar', token: a, para: [pid(d, 'Kine Dos', '20111222')], texto: '', imagen: PNG });
+  assert.ok(e.ok, JSON.stringify(e));
+  assert.equal(pedir(d, { accion: 'chat_listar', token: b }).data.conversaciones[0].ultimo.texto, '📷 Captura');
+  const m = pedir(d, { accion: 'chat_ver', token: b, id: e.data.id }).data.mensajes[0];
+  assert.equal(m.imagen, true);                                   // a la pantalla no le llega el id del archivo
+  assert.equal(pedir(d, { accion: 'chat_imagen', token: b, id: e.data.id, msg: m.id }).data.datos, PNG);
+  assert.equal(pedir(d, { accion: 'chat_imagen', token: ajeno, id: e.data.id, msg: m.id }).error, 'no_existe');
+});
+
+test('no entra cualquier cosa como captura ni un mensaje vacío', () => {
+  const d = entorno();
+  const a = entrar(d, '20111222');
+  const para = [pid(d, 'Kine Dos', '20111222')];
+  ['data:text/html;base64,PGI+', 'https://ejemplo.com/a.png', 'data:image/png;base64,' + 'A'.repeat(800000)].forEach(imagen => {
+    assert.equal(pedir(d, { accion: 'chat_enviar', token: a, para, texto: 'x', imagen }).error, 'datos_invalidos');
+  });
+  assert.equal(pedir(d, { accion: 'chat_enviar', token: a, para, texto: '' }).error, 'datos_invalidos');
+});
+

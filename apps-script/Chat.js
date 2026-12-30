@@ -8,6 +8,8 @@ const CHAT_MAX_NOMBRE = 40;
 const CHAT_MAX_REF = 80;            // "sobre quién" (nombre de un socio): texto corto, para acordarse de qué se habla
 const CHAT_MESES_GUARDAR = 12;
 const CHAT_VER_MENSAJES = 100;      // los más nuevos; lo anterior sigue guardado pero no se baja
+const CHAT_MAX_IMAGEN = 700000;     // caracteres en base64 (~500 KB): la pantalla ya la achica antes de mandarla
+const CHAT_IMAGEN = /^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+\/]+={0,2})$/;
 
 // Las personas se muestran con un código propio del chat: el DNI es el usuario de entrada y no tiene por qué verlo todo el equipo.
 function chatPid(dni, deps) {
@@ -71,7 +73,7 @@ function chatListar(req, deps) {
       id: c.id, tipo: c.tipo,
       nombre: c.tipo === 'directo' ? chatNombreDe(otros[0], usuarios) : (c.nombre || otros.map(d => chatNombreDe(d, usuarios).split(' ')[0]).join(', ')),
       personas: otros.length + 1,
-      ultimo: u ? { texto: u.texto.slice(0, 80), ts: u.ts, mio: u.dni === usuario.dni, de: u.nombre } : null,
+      ultimo: u ? { texto: u.texto.slice(0, 80) || '📷 Captura', ts: u.ts, mio: u.dni === usuario.dni, de: u.nombre } : null,
       sin_leer: sin[c.id] || 0, orden: u ? u.ts : c.creada,
     };
   }).sort((a, b) => (a.orden < b.orden ? 1 : -1));
@@ -92,7 +94,7 @@ function chatVer(req, deps) {
     nombre: conv.tipo === 'directo' ? chatNombreDe(otros[0], usuarios) : (conv.nombre || otros.map(d => chatNombreDe(d, usuarios).split(' ')[0]).join(', ')),
     miembros: miembros.map(d => ({ pid: chatPid(d, deps), nombre: chatNombreDe(d, usuarios), yo: d === usuario.dni, leyo: lect[d] || '' })),
     hay_mas: todos.length > CHAT_VER_MENSAJES,
-    mensajes: todos.slice(-CHAT_VER_MENSAJES).map(m => ({ id: m.id, ts: m.ts, de: m.nombre, mio: m.dni === usuario.dni, texto: m.texto, ref: m.ref })),
+    mensajes: todos.slice(-CHAT_VER_MENSAJES).map(m => ({ id: m.id, ts: m.ts, de: m.nombre, mio: m.dni === usuario.dni, texto: m.texto, ref: m.ref, imagen: !!m.imagen })),
   };
 }
 
@@ -165,6 +167,9 @@ function chatPurgar(deps) {
   convs.forEach(c => { if ((c.ultimo_ts || c.creada) < corte) viejas[c.id] = true; });
   const n = Object.keys(viejas).length;
   if (!n) return 0;
+  deps.repo.leer('chat_msg').filter(m => viejas[m.conv_id] && m.imagen).forEach(m => {
+    try { deps.archivosChat.borrar(m.imagen); } catch (e) { /* ya no estaba */ }
+  });
   deps.repo.escribir('chat_conv', convs.filter(c => !viejas[c.id]));
   deps.repo.escribir('chat_msg', deps.repo.leer('chat_msg').filter(m => !viejas[m.conv_id]));
   deps.repo.escribir('chat_lect', deps.repo.leer('chat_lect').filter(l => !viejas[l.conv_id]));
@@ -189,7 +194,10 @@ function chatResolver(req, usuarios, yo, deps) {
 function chatEnviar(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   const cuerpo = texto(req.texto);
-  if (!cuerpo || cuerpo.length > CHAT_MAX_TEXTO) falla('datos_invalidos');
+  const captura = texto(req.imagen);
+  if ((!cuerpo && !captura) || cuerpo.length > CHAT_MAX_TEXTO) falla('datos_invalidos');
+  const partes = captura ? CHAT_IMAGEN.exec(captura) : null;
+  if (captura && (captura.length > CHAT_MAX_IMAGEN || !partes)) falla('datos_invalidos');
   const ref = texto(req.ref);
   if (ref.length > CHAT_MAX_REF) falla('datos_invalidos');
   const convs = deps.repo.leer('chat_conv');
@@ -212,13 +220,27 @@ function chatEnviar(req, deps) {
       convs.push(conv);
     }
   }
+  const id = 'cm-' + deps.aleatorio(5);
+  // Primero la imagen: si Drive falla no queda un mensaje sin ella ni un grupo vacío
+  const imagen = partes ? deps.archivosChat.guardar('chat-' + id + (partes[1] === 'image/png' ? '.png' : '.jpg'), partes[1], partes[2]) : '';
   conv.ultimo_ts = ahora;
   deps.repo.escribir('chat_conv', convs);
-  deps.repo.agregar('chat_msg', { id: 'cm-' + deps.aleatorio(5), conv_id: conv.id, ts: ahora, dni: usuario.dni, nombre: usuario.nombre, texto: cuerpo, ref: ref });
+  deps.repo.agregar('chat_msg', { id: id, conv_id: conv.id, ts: ahora, dni: usuario.dni, nombre: usuario.nombre, texto: cuerpo, ref: ref, imagen: imagen });
   chatAvisarA(deps, chatMiembrosDe(conv).filter(d => d !== usuario.dni), ahora);
   chatMarcarLeido(deps, conv.id, usuario.dni);
   chatPurgar(deps);
   return { id: conv.id };
+}
+
+// La captura de un mensaje, solo para quien participa en esa conversación. El archivo sale de la hoja, no de lo que mande la pantalla.
+function chatImagen(req, deps) {
+  const { usuario } = sesion(req, deps);
+  const conv = chatConvDeEllos(deps, usuario.dni, req.id);
+  const m = deps.repo.leer('chat_msg').find(x => x.id === texto(req.msg) && x.conv_id === conv.id);
+  if (!m || !m.imagen) falla('no_existe');
+  let a;
+  try { a = deps.archivosChat.leer(m.imagen); } catch (e) { falla('no_existe'); }
+  return { datos: 'data:' + a.mime + ';base64,' + a.base64 };
 }
 
 // Suma gente a un grupo. Cualquiera del grupo puede; un chat de a dos no se convierte en grupo (se abre uno nuevo).

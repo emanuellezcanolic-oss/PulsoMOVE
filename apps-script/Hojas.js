@@ -117,7 +117,7 @@ const COLUMNAS = {
   agenda_bloqueos: ['id', 'profe_dni', 'profe', 'sede', 'desde', 'hasta', 'nota', 'por_dni', 'en'],
   agenda_franjas: ['profe_dni', 'sede', 'dia', 'hora', 'tipo', 'origen', 'por_dni', 'en'],
   chat_conv: ['id', 'tipo', 'nombre', 'miembros', 'creada_por', 'creada', 'ultimo_ts'],
-  chat_msg: ['id', 'conv_id', 'ts', 'dni', 'nombre', 'texto', 'ref'],
+  chat_msg: ['id', 'conv_id', 'ts', 'dni', 'nombre', 'texto', 'ref', 'imagen'],   // imagen: id del archivo en Drive (capturas, 30/12/2026)
   chat_lect: ['conv_id', 'dni', 'ts'],
   chat_aviso: ['dni', 'sin_leer', 'ts'],
   // Pedidos de coordinación (Pedidos.js): tareas sueltas y listas con fecha de cierre. para_* separados por coma; los artículos y las marcas
@@ -293,6 +293,27 @@ function autorizarDrive() {
   Logger.log('Listo. Carpeta privada de documentos: ' + carpeta.getUrl());
 }
 
+// Las capturas que se mandan por el chat (30/12/2026): otra carpeta privada de la cuenta dueña. Solo se sirve lo que esté adentro.
+function archivosDelChat(p) {
+  const carpeta = () => {
+    const id = p.getProperty('CARPETA_CHAT');
+    if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* la borraron: se crea otra */ } }
+    const nueva = DriveApp.createFolder('PulsoMOVE · Capturas del chat (privada)');
+    p.setProperty('CARPETA_CHAT', nueva.getId());
+    return nueva;
+  };
+  const propio = id => {
+    const f = DriveApp.getFileById(id), c = p.getProperty('CARPETA_CHAT'), padres = f.getParents();
+    while (padres.hasNext()) if (padres.next().getId() === c) return f;
+    throw new Error('Archivo fuera de la carpeta del chat');
+  };
+  return {
+    guardar: (nombre, mime, base64) => carpeta().createFile(Utilities.newBlob(Utilities.base64Decode(base64), mime, nombre)).getId(),
+    leer: id => { const b = propio(id).getBlob(); return { mime: b.getContentType(), base64: Utilities.base64Encode(b.getBytes()) }; },
+    borrar: id => { propio(id).setTrashed(true); },
+  };
+}
+
 function depsGoogle() {
   const p = propiedades();
   return {
@@ -329,6 +350,7 @@ function depsGoogle() {
         if (archivoEnCarpetaTalentos(p, f)) f.setTrashed(true);
       },
     },
+    archivosChat: archivosDelChat(p),
     // Salida a internet, solo para la IA. Devuelve el estado y el cuerpo tal cual, también en los errores (un 429 trae cuánto esperar).
     http: (url, o) => {
       const r = UrlFetchApp.fetch(url, { method: o.method, headers: o.headers, payload: o.body, contentType: 'application/json', muteHttpExceptions: true });

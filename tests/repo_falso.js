@@ -42,6 +42,7 @@ function depsFalsas({ repo, ahora = 1_800_000_000_000, hoy = '2026-11-09' } = {}
     props: { ...PROPS },
     // Drive de mentira: lo guardado queda en un objeto para poder mirarlo (y se borra de verdad al «borrar»)
     archivos: archivosFalsos(),
+    archivosChat: archivosFalsos(),
   };
   return deps;
 }
