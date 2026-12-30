@@ -271,7 +271,7 @@ function profeTareas(req, deps) {
     const coord = coordinacionPorProfe(deps, sede);
     // REGLA FIJA (Emanuel, 30/12/2026): cada profe es de su sede. Hacerle planes a un profe de otra sede (Belén o Enzo a Hugo, a pedido)
     // no lo mueve de sede. No cambiar sin que Emanuel lo pida; la cuida tests/tablero_sede.test.js.
-    // El tablero guarda a cada profe en una sola fila: quien trabaja en dos sedes (por usuario u horarios) sale con los números de ambas.
+    // El único que trabaja en dos sedes es Emanuel (el admin): Bolsón y Lago Puelo. Sale en las dos con los números de ambas.
     const coordTodas = sede ? coordinacionPorProfe(deps, '') : coord;
     const diasMes = deps.repo.leer('profe_dias').filter(d => String(d.fecha).slice(0, 7) === hoy.slice(0, 7));
     out.agenda = agendaEquipo(usuario, usuarios, deps, hoy);
@@ -295,10 +295,12 @@ function profeTareas(req, deps) {
     out.pendientes_socio_atrasados = psAtrasados(deps, hoy, sede);
     // el horario que se muestra es el de la app (lo edita coordinación), no el que calculó la PC a la mañana
     const horarioDe = n => out.agenda.horarios.filter(x => mismoProfe(x.profe, n));
-    // En una sede va solo quien trabaja ahí (su usuario o sus horarios). Los socios que tienen profe de otra sede se listan aparte.
+    // Cada profe va en la sede de su usuario; solo al admin le cuentan además sus horarios. Los socios con profe de otra sede van aparte.
     const trabajaEn = n => {
       if (!sede) return true;
-      const sedesDe = usuarios.filter(u => esProfe(u) && mismoProfe(u.nombre, n)).map(u => u.sede).concat(horarioDe(n).map(h => h.sede));
+      const suyos = usuarios.filter(u => esProfe(u) && mismoProfe(u.nombre, n));
+      const porHorario = !suyos.length || suyos.some(u => tieneRol(u, 'admin'));   // sin usuario, lo único que se sabe es el horario
+      const sedesDe = suyos.map(u => u.sede).concat(porHorario ? horarioDe(n).map(h => h.sede) : []);
       return !sedesDe.length || sedesDe.indexOf(sede) >= 0;   // de quien no se sabe nada, se muestra
     };
     out.de_otra_sede = nombres.filter(n => !trabajaEn(n)).sort().map(n => {

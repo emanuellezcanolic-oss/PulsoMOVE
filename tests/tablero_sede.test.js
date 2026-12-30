@@ -36,3 +36,16 @@ test('hacerle un plan a un socio de un profe de otra sede no mueve a nadie de se
   assert.deepEqual(ver('bariloche'), ['Hugo Barilo']);
   assert.deepEqual(ver('bolson'), ['Belén Bolsón']);
 });
+
+test('solo Emanuel (admin y profe) trabaja en dos sedes: un horario cargado a otro profe en otra sede no lo suma ahí', () => {
+  const JEFE = usuario({ dni: '20999000', nombre: 'Jefe Profe', sede: 'bolson', roles: 'admin,profe' });
+  const horario = (p, sede) => ({ profe: p.nombre, sede, dias: '1-5', desde: '09:00', hasta: '13:00' });
+  const d = depsFalsas({ repo: repoFalso({ usuarios: [HUGO, JEFE], profe_horarios: [horario(HUGO, 'bolson'), horario(JEFE, 'puelo')] }), hoy: '2026-12-30', ahora: Date.parse('2026-12-30T15:00:00Z') });
+  L.manejar({ accion: 'cargar_profe_tareas', clave: PROPS.CLAVE_CARGA, hoy: '2026-12-30', tareas: [
+    tarea('pp-1', 'bolson', HUGO, 'Socio Uno'), tarea('pp-2', 'bolson', JEFE, 'Socia Dos'), tarea('pp-3', 'puelo', JEFE, 'Socio Tres'), tarea('pp-4', 'bariloche', HUGO, 'Socio Barilo')] }, d);
+  const token = L.manejar({ accion: 'login', dni: JEFE.dni, pin: '4831' }, d).data.token;
+  const ver = sede => L.manejar({ accion: 'profe_tareas', token, sede }, d).data.equipo.map(p => p.profe);
+  assert.deepEqual(ver('bolson'), ['Jefe Profe']);
+  assert.deepEqual(ver('puelo'), ['Jefe Profe']);
+  assert.deepEqual(ver('bariloche'), ['Hugo Barilo']);
+});
