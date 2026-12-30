@@ -17,7 +17,7 @@ html[data-cargando]::before { content: ''; position: fixed; z-index: 2000; top: 
 @media (prefers-reduced-motion: reduce) { html[data-cargando]::before { animation: none; width: 100%; opacity: .6; } }
 
 /* H1 y H3: migas «dónde estoy» y hora del dato */
-header.barra .donde { max-width: 1280px; margin: 0 auto; width: 100%; padding: 4px 16px 8px; display: flex; justify-content: space-between; gap: 12px; align-items: baseline; font-size: 13px; color: var(--gris); }
+header.barra .donde { max-width: var(--ancho, 2200px); margin: 0 auto; width: 100%; padding: 4px 16px 8px; display: flex; justify-content: space-between; gap: 12px; align-items: baseline; font-size: 13px; color: var(--gris); }
 header.barra .donde .ruta b { color: var(--tinta); font-weight: 700; }
 header.barra .donde i { font-style: normal; opacity: .6; padding: 0 2px; }
 header.barra .donde .estado-datos { font-size: 12px; white-space: nowrap; }

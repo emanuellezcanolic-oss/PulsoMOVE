@@ -193,3 +193,18 @@ section .boton.rojo { color: #141413; }
 
 /* Evaluación sin cargar: el botón va a la vista, sin abrir la tarea (22/12/2026) */
 .ya-cargada { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 0 18px 14px; }
+
+/* Pantalla completa: en «Tus planes», evaluaciones y coberturas van al costado derecho (Emanuel, 30/12/2026) */
+.dos-columnas > .derecha { min-width: 0; display: grid; gap: 10px; align-content: start; }
+.dos-columnas > .derecha > * { margin-top: 0; margin-bottom: 0; }
+@media (max-width: 899px) { .dos-columnas > .derecha { order: -2; } }
+@media (min-width: 1000px) {
+  .dos-columnas.con-derecha { grid-template-areas: "lado derecha" "lado principal"; grid-template-rows: auto 1fr; }
+  .con-derecha > .lado { grid-area: lado; }
+  .con-derecha > .derecha { grid-area: derecha; }
+  .con-derecha > .principal { grid-area: principal; }
+}
+@media (min-width: 1500px) {
+  .dos-columnas.con-derecha { grid-template-columns: 340px minmax(0, 1fr) 360px; grid-template-areas: "lado principal derecha"; grid-template-rows: auto; }
+  .con-derecha > .derecha { position: sticky; top: 118px; max-height: calc(100vh - 134px); overflow-y: auto; scrollbar-width: thin; }
+}

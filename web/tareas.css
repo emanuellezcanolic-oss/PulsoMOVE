@@ -1,5 +1,5 @@
 /* Rediseño de «Mis tareas»: más grande, números del día, filas con botón claro y avisos compactos */
-.contenedor.ancho-tareas { max-width: 1320px; }
+.contenedor.ancho-tareas { max-width: var(--ancho, 2200px); }
 
 /* avisos: juntos, en dos columnas, sin franjas apiladas */
 .avisos-juntos { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 10px; margin: 14px 0 6px; align-items: stretch; }
