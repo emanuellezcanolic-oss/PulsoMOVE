@@ -7,6 +7,23 @@ function veTodasLasSedes(usuario, deps) {
   return tieneRol(usuario, 'admin') || (tieneRol(usuario, 'coordinador') && lectTodas(usuario, deps));
 }
 
+// «Responsable de sede» (Emanuel, 30/12/2026): coordina y ve todo lo de SU sede, nada de las otras y nada de dinero.
+function esResponsableDeSede(u, deps) {
+  return tieneRol(u, 'coordinador') && !veTodasLasSedes(u, deps);
+}
+
+// Las sedes que puede ver o tocar: todas (administración o «todas las sedes»), la suya y las que hoy está cubriendo.
+function sedeMia(usuario, sede, usuarios, deps) {
+  if (veTodasLasSedes(usuario, deps) || sede === usuario.sede) return true;
+  return coberturasRecepcion(usuarios, recepcionCubierta(deps)).some(c => c.titular.sede === sede && c.desde <= deps.hoy() && deps.hoy() <= c.hasta
+    && Object.keys(c.dias).some(d => c.dias[d].dni === usuario.dni));
+}
+
+// La lista de precios: quien atiende recepción, administración y quien administración designe para editarla.
+function vePrecios(u, deps) {
+  return tieneRol(u, 'recepcion') || tieneRol(u, 'admin') || tieneRol(u, 'supervision') || preEditores(deps).indexOf(u.dni) >= 0;
+}
+
 // La sede donde atiende cada kinesiólogo cuando no es la de su usuario (quien además es profe en otra sede).
 const KINE_SEDE = { 'Emanuel Lezcano': 'puelo' };
 
@@ -22,6 +39,7 @@ function esKineHoy(u, deps) {
 // Las pestañas que no ve: las que le ocultó administración y, si no es kinesiólogo, el informe kinésico (y las sesiones de kine si tampoco es recepción).
 function ocultasSesion(u, deps) {
   const ocultas = ocultasDe(u, deps).slice();
+  if (!vePrecios(u, deps) && ocultas.indexOf('precios') < 0) ocultas.push('precios');
   if (esKineHoy(u, deps)) return ocultas;
   if (ocultas.indexOf('infkine') < 0) ocultas.push('infkine');
   if (!tieneRol(u, 'recepcion') && !tieneRol(u, 'admin') && ocultas.indexOf('kine') < 0) ocultas.push('kine');

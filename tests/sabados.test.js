@@ -11,6 +11,7 @@ const RECE = usuario({ dni: '20999000', nombre: 'Recepción', roles: 'recepcion'
 
 function entorno(hoy = '2026-11-11') {
   const d = depsFalsas({ repo: repoFalso({ usuarios: [PROFE, OTRO, COORD, ADMIN, RECE] }), hoy, ahora: Date.parse(hoy + 'T15:00:00Z') });
+  d.repo.hojas.lectura = [{ dni: COORD.dni, activa: 'true', todas: 'true' }];      // coordina todas las sedes (una responsable de sede: visibilidad.test.js)
   return d;
 }
 const pedir = (d, req) => L.manejar(req, d);
@@ -50,6 +51,7 @@ test('el aviso aparece desde el lunes de esa semana', () => {
 
 test('horarios: coordinación ve los de su sede y el tablero usa los de la app', () => {
   const d = entorno();
+  d.repo.hojas.lectura = [];      // acá, responsable de sede
   conTareas(d);
   pedir(d, { accion: 'cargar_profe_coordinacion', clave: PROPS.CLAVE_CARGA, hoy: '2026-11-11', filas: [{ profe: 'Belen Juarez', profe_dni: '20111222', sede: 'bolson', datos: JSON.stringify({ socios: 5, horas_semana: 30, horario: 'viejo' }) }] });
   const tk = entrar(d, '20555666');
@@ -57,7 +59,7 @@ test('horarios: coordinación ve los de su sede y el tablero usa los de la app',
   assert.equal(r.horas_semana, 36.5);
   assert.equal(r.horario, 'El Bolsón: lun a vie 07:00 a 13:30 · El Bolsón: sáb 08:00 a 12:00');
   assert.equal(pedir(d, { accion: 'profe_horarios_guardar', token: tk, profe: 'Belén Juárez', sede: 'bolson', filas: [{ dias: '0-4', desde: '13:00', hasta: '09:00' }] }).error, 'datos_invalidos');
-  assert.equal(pedir(d, { accion: 'profe_horarios_guardar', token: tk, profe: 'Javi', sede: 'puelo', filas: [] }).ok, true);
+  assert.equal(pedir(d, { accion: 'profe_horarios_guardar', token: tk, profe: 'Javi', sede: 'puelo', filas: [] }).error, 'prohibido', 'responsable de sede: solo la suya (30/12/2026)');
   assert.equal(pedir(d, { accion: 'profe_horarios_guardar', token: entrar(d, '20111222'), profe: 'Javi', sede: 'puelo', filas: [] }).error, 'prohibido');
   // el admin puede cualquier sede
   assert.equal(pedir(d, { accion: 'profe_horarios_guardar', token: entrar(d, '20777888'), profe: 'Javier Larramendy', sede: 'puelo', filas: [{ dias: '0-4', desde: '08:00', hasta: '15:00' }] }).data.horas_semana, 35);

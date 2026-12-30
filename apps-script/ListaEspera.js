@@ -346,21 +346,15 @@ function leHist(deps, personaId, usuario, tipo, extra) {
     nombre: usuario ? usuario.nombre : '', tipo: tipo, mensaje_clave: '', resultado: '', detalle: '', verif: '', verif_ts: '' }, extra || {}));
 }
 
-// Dueño del contacto: el que tenga puesto la persona; si no, la recepcionista activa de la sede que trabaja en su franja
-function leDueno(p, usuarios) {
-  if (p.contacto_dni) {
-    const u = usuarios.find(x => x.dni === p.contacto_dni && esVerdad(x.activo));
-    if (u) return u;
-  }
-  const rec = usuarios.filter(u => esVerdad(u.activo) && tieneRol(u, 'recepcion') && u.sede === p.sede)
-    .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
-  const f = leFranjasDe(p)[0] || 'manana';
-  return rec.find(u => u.turno === f) || rec[0] || null;
+// Dueño del contacto (Puerta.js): el que tenga puesto la persona; si no, la de la sede en su franja. Ausente → quien la cubre.
+function leDueno(p, pu) {
+  const puesto = p.contacto_dni && pu.usuarios.find(x => x.dni === p.contacto_dni && esVerdad(x.activo));
+  return (puesto && pu.efectiva(puesto)) || pu.duenoDe({ sede: p.sede, turno: leFranjasDe(p)[0] || 'manana' }).u;
 }
 
-function leVistaPersona(p, hoy, cfg, usuarios, lugares) {
+function leVistaPersona(p, hoy, cfg, pu, lugares) {
   const mejor = leMejorLugar(lugares[p.id]);
-  const dueno = leDueno(p, usuarios);
+  const dueno = leDueno(p, pu);
   return {
     id: p.id, sede: p.sede, sede_interes: p.sede_interes, fecha_alta: p.fecha_alta, prioridad: lePrio(p), nombre: p.nombre, celular: p.celular,
     horario_texto: p.horario_texto, franjas: leFranjasDe(p), observaciones: p.observaciones, estado: p.estado, derivacion: p.derivacion,
@@ -390,11 +384,12 @@ function esperaVer(req, deps) {
   const sedesVer = Object.keys(sedes).filter(s => leVeSede(usuario, s, deps));
   const lugares = {};
   sedesVer.forEach(s => Object.assign(lugares, leLugares(todas, s, hoy, cfg)));
+  const pu = puerta(deps, usuarios);
   const ofertas = deps.repo.leer('espera_ofertas').filter(o => leVeSede(usuario, o.sede, deps) && o.estado === 'ofrecida');
   return {
     hoy: hoy, es_coord: leEsCoord(usuario), mi_sede: usuario.sede, sedes: sedesVer.map(c => ({ clave: c, nombre: sedes[c] })),
     estados: LE_ESTADOS, estados_ayuda: LE_ESTADOS_AYUDA, datos_txt: LE_DATOS_TXT, franjas: LE_FRANJAS, mensajes: leMensajeCatalogo(),
-    personas: visibles.map(p => leVistaPersona(p, hoy, cfg, usuarios, lugares)),
+    personas: visibles.map(p => leVistaPersona(p, hoy, cfg, pu, lugares)),
     ofertas: ofertas.map(o => ({ id: o.id, persona_id: o.persona_id, vence_ts: o.vence_ts, franja: o.franja })),
     equipo: leEsCoord(usuario) ? leEquipoContacto(usuarios) : [],
     beneficios: cfg.beneficios.filter(b => b.activo).map(b => ({ clave: b.clave, titulo: b.titulo })),
@@ -491,7 +486,7 @@ function esperaAlta(req, deps) {
   const igual = todas.find(p => p.sede === sede && p.celular === celular && p.estado !== 'ingreso');
   if (igual) {
     const lugares = leLugares(todas, sede, hoy, cfg);
-    return { duplicado: leVistaPersona(igual, hoy, cfg, usuarios, lugares) };
+    return { duplicado: leVistaPersona(igual, hoy, cfg, puerta(deps, usuarios), lugares) };
   }
   if (!franjas.length) falla('espera_sin_franja');   // después del duplicado: si ya está anotada, eso es lo que importa
   const p = lePersonaVacia();
@@ -500,7 +495,7 @@ function esperaAlta(req, deps) {
     horario_texto: horario, franjas: franjas.join(','), observaciones: texto(req.observaciones).slice(0, 300), estado: consent ? 'esperando' : 'nuevo',
     origen: texto(req.origen).slice(0, 40) || 'mostrador', referido_por: texto(req.referido_por).slice(0, 80), cargada: hoy, creado_por: usuario.dni,
     consentimiento_fecha: consent ? hoy : '', consentimiento_canal: consent ? 'mostrador' : '' });
-  p.contacto_dni = (leDueno(p, usuarios) || {}).dni || '';
+  p.contacto_dni = (puerta(deps, usuarios).duenoDe({ sede: p.sede, turno: leFranjasDe(p)[0] || 'manana' }).titular || {}).dni || '';
   todas.push(p);
   leHist(deps, p.id, usuario, 'alta', { detalle: 'Alta en el momento · prioridad ' + prioridad + (p.referido_por ? ' · referido por ' + p.referido_por : '') });
   leAplicarPasesReferidos(deps, todas, usuario, cfg);
@@ -508,7 +503,7 @@ function esperaAlta(req, deps) {
   const lugares = leLugares(todas, sede, hoy, cfg);
   const mejor = leMejorLugar(lugares[p.id]);
   const m = leArmarMensaje('alta_mostrador', p, { recepcionista: usuario.nombre, sedes: sedes, franja: mejor ? mejor.franja : '' });
-  return { persona: leVistaPersona(p, hoy, cfg, usuarios, lugares), mensaje: m };
+  return { persona: leVistaPersona(p, hoy, cfg, puerta(deps, usuarios), lugares), mensaje: m };
 }
 
 // ---------- Editar ----------
@@ -548,10 +543,10 @@ function esperaActualizar(req, deps) {
     } else nuevo = v.slice(0, k === 'observaciones' ? 300 : 120);
     if (p[k] !== nuevo) { cambios.push(k + ': ' + (p[k] || '—') + ' → ' + (nuevo || '—')); p[k] = nuevo; if (k === 'estado') { p.estado_ts = leIso(deps); if (nuevo === 'esperando' || nuevo === 'reconfirmo') { p.ultima_respuesta = hoy; p.intentos = '0'; p.recon_n = '0'; } } }
   });
-  if (!cambios.length) return { persona: leVistaPersona(p, hoy, cfg, usuarios, leLugares(todas, p.sede, hoy, cfg)) };
+  if (!cambios.length) return { persona: leVistaPersona(p, hoy, cfg, puerta(deps, usuarios), leLugares(todas, p.sede, hoy, cfg)) };
   leHist(deps, p.id, usuario, 'edicion', { detalle: cambios.join(' · ').slice(0, 300) + (texto(req.motivo) ? ' · ' + texto(req.motivo).slice(0, 120) : '') });
   leGuardar(deps, todas);
-  return { persona: leVistaPersona(p, hoy, cfg, usuarios, leLugares(todas, p.sede, hoy, cfg)) };
+  return { persona: leVistaPersona(p, hoy, cfg, puerta(deps, usuarios), leLugares(todas, p.sede, hoy, cfg)) };
 }
 
 // Pase discrecional: solo coordinación, con motivo, queda registrado
@@ -567,7 +562,7 @@ function esperaPase(req, deps) {
   p.pases = JSON.stringify(pases);
   leHist(deps, p.id, usuario, 'pase', { detalle: 'Pase discrecional +' + Math.floor(lugares) + ' lugares: ' + motivo });
   leGuardar(deps, todas);
-  return { persona: leVistaPersona(p, hoy, cfg, usuarios, leLugares(todas, p.sede, hoy, cfg)) };
+  return { persona: leVistaPersona(p, hoy, cfg, puerta(deps, usuarios), leLugares(todas, p.sede, hoy, cfg)) };
 }
 
 // ---------- Resultado de un contacto ----------
@@ -618,7 +613,7 @@ function esperaResultado(req, deps) {
   leHist(deps, p.id, usuario, 'contacto', { verif: 'pendiente', mensaje_clave: clave, resultado: resultado, detalle: ((tipo ? tipo + ' · ' : '') + texto(req.nota)).slice(0, 300) });
   leCerrarReabiertas(deps, p.id);
   leGuardar(deps, todas);
-  return { persona: leVistaPersona(p, hoy, cfg, usuarios, leLugares(todas, p.sede, hoy, cfg)) };
+  return { persona: leVistaPersona(p, hoy, cfg, puerta(deps, usuarios), leLugares(todas, p.sede, hoy, cfg)) };
 }
 
 // 3 intentos sin respuesta y más de 90 días desde la última señal de vida: PAUSA (no se archiva ni se borra; se reactiva a mano)
@@ -801,8 +796,9 @@ function esperaHoy(req, deps) {
   // Reabiertas por evidencia que contradice lo marcado
   const reabiertas = {};
   hist.filter(h => h.tipo === 'verificacion' && h.verif === 'reabierta').forEach(h => { reabiertas[h.persona_id] = h.detalle; });
+  const pu = puerta(deps, usuarios);
   todas.filter(p => p.sede === miSede && leEnFila(p)).forEach(p => {
-    const dueno = leDueno(p, usuarios);
+    const dueno = leDueno(p, pu);
     if (!dueno || dueno.dni !== usuario.dni) return;
     if (actividad[p.id]) return;                                   // 1 acción por persona por día
     const faltan = leFaltanDatos(p);
@@ -964,7 +960,7 @@ function esperaOfertaResolver(req, deps) {
   leHist(deps, p.id, usuario, 'oferta', { resultado: resultado, detalle: texto(req.nota).slice(0, 300) });
   leGuardar(deps, todas);
   const { usuarios } = sesion(req, deps);
-  return { persona: leVistaPersona(p, hoy, cfg, usuarios, leLugares(todas, p.sede, hoy, cfg)) };
+  return { persona: leVistaPersona(p, hoy, cfg, puerta(deps, usuarios), leLugares(todas, p.sede, hoy, cfg)) };
 }
 
 // ---------- Beneficios ----------

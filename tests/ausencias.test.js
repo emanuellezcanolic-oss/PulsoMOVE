@@ -25,7 +25,9 @@ test('coordinación carga vacaciones con reemplazo; el reemplazo ve y marca los 
   assert.equal(a.reemplazo, 'Enzo Legammari');
   // se superpone: no
   assert.equal(pedir(d, { accion: 'profe_ausencia_guardar', token: tc, profe_dni: '20111222', desde: '2026-11-20', hasta: '2026-11-30' }).error, 'ya_anotado');
-  // coordinación de otra sede también puede (Emanuel, 26/11/2026)
+  // otra sede solo con «todas las sedes»; una responsable de sede, no (Emanuel, 30/12/2026)
+  assert.equal(pedir(d, { accion: 'profe_ausencia_guardar', token: entrar(d, '20666777'), profe_dni: '20111222', desde: '2026-12-01', hasta: '2026-12-02' }).error, 'prohibido');
+  d.repo.hojas.lectura = [{ dni: OTRA.dni, activa: 'true', todas: 'true' }];
   const o = pedir(d, { accion: 'profe_ausencia_guardar', token: entrar(d, '20666777'), profe_dni: '20111222', desde: '2026-12-01', hasta: '2026-12-02' }).data.ausencia;
   pedir(d, { accion: 'profe_ausencia_guardar', token: tc, borrar: o.id });
   // Belén ve su aviso; a Enzo no le llegan sus planes ni los puede marcar (Emanuel, 23/12/2026)

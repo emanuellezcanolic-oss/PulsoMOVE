@@ -78,7 +78,7 @@
     const tilde = (v, arr) => (arr.indexOf(v) >= 0 ? ' checked' : '');
     const personas = ['bariloche', 'bolson', 'puelo'].map(s => {
       const ps = V.personas.filter(p => p.sede === s);
-      return ps.length ? `<div class="ped-grupo-sede"><b>${esc(SEDES[s])}</b>${ps.map(p => `<label class="ped-check"><input type="checkbox" name="dni" value="${esc(p.dni)}"${tilde(p.dni, b.para_dnis)}> ${esc(p.nombre)} <small>${p.roles.map(r => esc(ROLES[r] || r)).join(' · ')}</small></label>`).join('')}</div>` : '';
+      return ps.length ? `<div class="ped-grupo-sede"><b>${esc(SEDES[s])}</b>${ps.map(p => `<label class="ped-check"><input type="checkbox" name="dni" value="${esc(p.dni)}"${tilde(p.dni, b.para_dnis)}> ${esc(p.nombre)} <small>${p.roles.map(r => esc(r === 'coordinador' && p.responsable ? 'Responsable de sede' : ROLES[r] || r)).join(' · ')}</small></label>`).join('')}</div>` : '';
     }).join('');
     return `<section class="grupo ped-form"><h2>${b.id ? '✏️ Editar pedido' : '➕ Nuevo pedido'}</h2>
       <form data-form="ped-guardar" data-id="${esc(b.id || '')}">

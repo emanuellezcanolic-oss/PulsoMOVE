@@ -19,7 +19,7 @@ function preEditores(deps) {
 
 function preExigirLector(req, deps) {
   const s = sesion(req, deps);
-  if (!(tieneRol(s.usuario, 'recepcion') || tieneRol(s.usuario, 'coordinador') || tieneRol(s.usuario, 'admin') || tieneRol(s.usuario, 'supervision'))) falla('prohibido');
+  if (!vePrecios(s.usuario, deps)) falla('prohibido');      // coordinar sin atender recepción no muestra precios (Emanuel, 30/12/2026)
   return s;
 }
 

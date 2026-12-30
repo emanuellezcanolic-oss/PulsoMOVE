@@ -5,7 +5,7 @@ const L = require('./cargar').cargar();
 const { repoFalso, depsFalsas, usuario } = require('./repo_falso');
 
 const EMA = usuario({ dni: '30111222', nombre: 'Emanuel Lezcano', roles: 'admin,profe', sede: 'bolson' });
-const RECE = usuario({ dni: '20555666', nombre: 'Lucía Coronado', roles: 'recepcion', sede: 'bolson' });
+const RECE = usuario({ dni: '20555666', nombre: 'Lucía Coronado', roles: 'recepcion,admin', sede: 'bolson' });
 const MIERCOLES = '2026-12-09';
 
 function entorno() {

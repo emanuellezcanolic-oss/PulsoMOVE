@@ -39,6 +39,8 @@ test('recepción ve solo los socios autorizados de su sede', () => {
 
 test('coordinación elige la sede; recepción no puede mirar otra', () => {
   const d = entorno();
+  assert.equal(pedir(d, { accion: 'beneficios_combos', token: entrar(d, COORD.dni), sede: 'bariloche' }).data.sede, 'bolson', 'responsable de sede: solo la suya');
+  d.repo.hojas.lectura = [{ dni: COORD.dni, activa: 'true', todas: 'true' }];
   const c = pedir(d, { accion: 'beneficios_combos', token: entrar(d, COORD.dni), sede: 'bariloche' }).data;
   assert.equal(c.sede, 'bariloche');
   assert.equal(c.sedes.length, 3);

@@ -12,6 +12,7 @@ const LUNES = '2026-11-30';
 
 function entorno() {
   const d = depsFalsas({ repo: repoFalso({ usuarios: [CAMI, SOL, JAVI, RECE, COORD] }), hoy: '2026-11-27', ahora: Date.parse('2026-11-27T15:00:00Z') });
+  d.repo.hojas.lectura = [{ dni: COORD.dni, activa: 'true', todas: 'true' }];      // coordina todas las sedes
   d.repo.hojas.profe_horarios = [
     { profe: 'Camila Paz', sede: 'bariloche', dias: '0-4', desde: '07:00', hasta: '12:00' },
     { profe: 'Sol Carballo', sede: 'bariloche', dias: '0-4', desde: '09:00', hasta: '13:00' },
@@ -19,7 +20,7 @@ function entorno() {
   return d;
 }
 const pedir = (d, dni, req) => L.manejar(Object.assign({ token: L.manejar({ accion: 'login', dni, pin: '4831' }, d).data.token }, req), d);
-const ver = (d, sede) => pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: LUNES, sede, tipo: 'reevaluacion' }).data;
+const ver = (d, sede) => pedir(d, COORD.dni, { accion: 'agenda_dia', fecha: LUNES, sede, tipo: 'reevaluacion' }).data;
 const reservar = (d, extra) => pedir(d, RECE.dni, Object.assign({ accion: 'agenda_guardar', fecha: LUNES, sede: 'bariloche', tipo: 'reevaluacion', hora: '09:00', profe_dni: CAMI.dni, socio_id: '1', socio_nombre: 'Ana Paz' }, extra));
 
 test('Bariloche ofrece solo sus profes, con las horas de su turno', () => {

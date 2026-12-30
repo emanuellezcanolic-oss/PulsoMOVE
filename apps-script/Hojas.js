@@ -151,6 +151,8 @@ const COLUMNAS = {
   permisos: ['dni', 'ocultas', 'actualizado', 'por_dni'],
   // Quién puede consultar en solo lectura (Lectura.js). version sube al quitarlo: lo anterior deja de servir
   lectura: ['dni', 'activa', 'version', 'actualizado', 'por_dni', 'todas'],
+  // Tarjetas que no se supo a quién mandar (Puerta.js, 30/12/2026): fueron a la de por defecto y la PC le pregunta a Emanuel
+  tarjeta_duda: ['id', 'ts', 'clase', 'sede', 'socio_nombre', 'dni'],
   garantia: ['id', 'ts', 'sede', 'socio_id', 'socio_nombre', 'profe', 'motivo', 'registra_dni', 'estado', 'decide_dni',
              'comentario', 'decidido_en'],
 };

@@ -153,20 +153,23 @@ function agendaDia(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   if (!agendaReserva(usuario)) falla('prohibido');
   const p = agendaPedido(req, deps);
+  agendaExigirSede(usuario, p.sede, usuarios, deps);
   return agendaDisponibles(deps, usuarios, p.fecha, p.sede, p.tipo, texto(req.reprograma));      // al reprogramar, el turno que se mueve no ocupa su propia hora
 }
 
 function agendaSocios(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
   if (!agendaReserva(usuario)) falla('prohibido');
   const vistos = {}, out = [];
-  const sede = texto(req.sede);      // la de la reserva; sin sede, los de todas las que tienen agenda
+  const sede = texto(req.sede);      // la de la reserva; sin sede, los de todas las que puede ver
+  if (sede) agendaExigirSede(usuario, sede, usuarios, deps);
+  const mias = AGENDA_SEDES.filter(s => sedeMia(usuario, s, usuarios, deps));
   // todos los socios de la sede (hoja socios_sede, de la API de MOVE); si todavía no se cargó, los de las planillas de los profes
   const todos = deps.repo.leer('socios_sede');
   const fuente = todos.length ? todos : deps.repo.leer('profe_planilla');
   fuente.forEach(f => {
     const id = texto(f.socio_id);
-    if (!id || vistos[id] || !texto(f.nombre) || AGENDA_SEDES.indexOf(f.sede) < 0 || (sede && f.sede !== sede)) return;
+    if (!id || vistos[id] || !texto(f.nombre) || mias.indexOf(f.sede) < 0 || (sede && f.sede !== sede)) return;
     vistos[id] = true;
     out.push({ socio_id: id, nombre: texto(f.nombre) });
   });
@@ -207,6 +210,7 @@ function agendaGuardar(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   if (!agendaReserva(usuario)) falla('prohibido');
   const p = agendaPedido(req, deps);
+  agendaExigirSede(usuario, p.sede, usuarios, deps);
   const hora = texto(req.hora), dni = normalizarDni(req.profe_dni);
   const socioId = texto(req.socio_id).slice(0, 20), nombre = texto(req.socio_nombre).slice(0, 80);
   const externo = AGENDA_EXTERNOS.find(x => x.dni === dni);
@@ -240,6 +244,7 @@ function agendaReprogramar(req, deps) {
   const filas = deps.repo.leer('agenda');
   const viejo = filas.find(x => x.id === texto(req.id));
   if (!viejo) falla('no_encontrado');
+  agendaExigirSede(usuario, viejo.sede, usuarios, deps);
   if (viejo.estado !== 'agendado' && viejo.estado !== 'no_vino') falla('datos_invalidos');
   const p = agendaPedido({ fecha: req.fecha, sede: viejo.sede, tipo: viejo.tipo }, deps);
   const hora = texto(req.hora), dni = normalizarDni(req.profe_dni);
@@ -270,11 +275,12 @@ function agendaReprogramar(req, deps) {
 
 // Corregir nombre, celular o nota de un turno mal cargado (Emanuel, 17/12/2026). Día, hora y profe se cambian con «Reprogramar».
 function agendaCorregir(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
   if (!agendaReserva(usuario)) falla('prohibido');
   const filas = deps.repo.leer('agenda');
   const i = filas.findIndex(x => x.id === texto(req.id)), t = filas[i];
   if (!t || t.estado === 'cancelado') falla('no_existe');
+  agendaExigirSede(usuario, t.sede, usuarios, deps);
   const nombre = texto(req.socio_nombre).replace(/\s+/g, ' ').trim().slice(0, 80);
   if (nombre.length < 3) falla('datos_invalidos');
   if (texto(req.telefono).trim()) {
@@ -293,13 +299,16 @@ function agendaCorregir(req, deps) {
 
 // Cancelar lo hace quien reserva; «hecho» y «no vino» también el profe del turno
 function agendaEstado(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
   const estado = texto(req.estado);
   if (AGENDA_ESTADOS.indexOf(estado) < 0) falla('datos_invalidos');
   const filas = deps.repo.leer('agenda');
   const t = filas.find(x => x.id === texto(req.id));
   if (!t) falla('no_encontrado');
-  if (!agendaReserva(usuario) && !(t.profe_dni === usuario.dni && estado !== 'cancelado')) falla('prohibido');
+  if (!(t.profe_dni === usuario.dni && estado !== 'cancelado')) {      // el profe marca los suyos, sea la sede que sea
+    if (!agendaReserva(usuario)) falla('prohibido');
+    agendaExigirSede(usuario, t.sede, usuarios, deps);
+  }
   const cerrado = t.estado === 'hecho' || t.estado === 'no_vino';
   if (estado === 'agendado' && !cerrado) falla('datos_invalidos');      // solo se deshace «hecho» o «no vino»
   if ((estado === 'hecho' || estado === 'no_vino') && t.fecha > deps.hoy()) falla('datos_invalidos');
@@ -319,6 +328,8 @@ function agendaFranjasVer(req, deps) {
   // la sede: la pedida; si no, la propia (si tiene agenda) o la primera
   const pedida = texto(req.sede);
   const sede = AGENDA_SEDES.indexOf(pedida) >= 0 ? pedida : (AGENDA_SEDES.indexOf(usuario.sede) >= 0 ? usuario.sede : AGENDA_SEDES[0]);
+  if (coord) agendaExigirSede(usuario, sede, usuarios, deps);
+  const sedes = coord ? AGENDA_SEDES.filter(s => sedeMia(usuario, s, usuarios, deps)) : AGENDA_SEDES;
   // los de la sede: por su horario cargado o por su usuario
   const horarios = deps.repo.leer('profe_horarios').map(filaHorario).filter(h => h.sede === sede);
   const deSede = p => p.sede === sede || horarios.some(h => mismoProfe(h.profe, p.nombre));
@@ -327,7 +338,7 @@ function agendaFranjasVer(req, deps) {
   const dni = normalizarDni(req.profe_dni) || (propio ? usuario.dni : (profes[0] || {}).dni);
   if (!profes.some(p => p.dni === dni)) falla('prohibido');
   return {
-    coord: coord, profe_dni: dni, sede: sede, sedes: AGENDA_SEDES, profes: profes.map(p => ({ dni: p.dni, nombre: p.nombre })),
+    coord: coord, profe_dni: dni, sede: sede, sedes: sedes, profes: profes.map(p => ({ dni: p.dni, nombre: p.nombre })),
     franjas: deps.repo.leer('agenda_franjas').filter(f => f.profe_dni === dni && f.sede === sede).map(f => ({ dia: Number(f.dia), hora: f.hora, tipo: f.tipo, origen: f.origen })),
   };
 }
@@ -340,6 +351,7 @@ function agendaFranjasGuardar(req, deps) {
   if (!profesDelEquipo(usuarios).some(p => p.dni === dni)) falla('datos_invalidos');
   // cada capa la escribe su dueño: el profe sus preferencias, coordinación sus bloqueos (y puede ayudar a cargar las del profe)
   if (!coord && !(dni === usuario.dni && origen === 'profe')) falla('prohibido');
+  if (dni !== usuario.dni) agendaExigirSede(usuario, sede, usuarios, deps);
   const validos = origen === 'coord' ? FRANJAS_COORD : FRANJAS_PROFE;
   const nuevas = req.franjas.map(x => ({ dia: Number(x && x.dia), hora: texto(x && x.hora), tipo: texto(x && x.tipo) }));
   if (!nuevas.every(x => x.dia >= 0 && x.dia <= 4 && horaEntera(x.hora) && validos.indexOf(x.tipo) >= 0)) falla('datos_invalidos');
@@ -369,9 +381,14 @@ function agendaFranjasCargar(req, deps) {
 // Es solo de la agenda: no toca liquidación ni el reparto de tareas (eso sigue en las ausencias de coordinación).
 const AGENDA_BLOQUEO_MAX_DIAS = 120;
 
-function agendaBloqueoSede(usuario, sede) {
+function agendaBloqueoSede(usuario, sede, usuarios, deps) {
   if (AGENDA_SEDES.indexOf(sede) < 0) falla('datos_invalidos');
-  if (!agendaCoordina(usuario) && usuario.sede !== sede) falla('prohibido');      // recepción, solo su sede
+  agendaExigirSede(usuario, sede, usuarios, deps);
+}
+
+// Cada una reserva y toca la agenda de su sede (o la que está cubriendo); todas, administración (Emanuel, 30/12/2026)
+function agendaExigirSede(usuario, sede, usuarios, deps) {
+  if (!sedeMia(usuario, sede, usuarios, deps)) falla('prohibido');
 }
 
 function agendaProfesDeSede(deps, usuarios, sede) {
@@ -401,13 +418,13 @@ function agendaBloqueoGuardar(req, deps) {
   if (req.borrar) {
     const b = filas.find(x => x.id === texto(req.borrar));
     if (!b) falla('no_encontrado');
-    agendaBloqueoSede(usuario, b.sede);
+    agendaBloqueoSede(usuario, b.sede, usuarios, deps);
     deps.repo.escribir('agenda_bloqueos', filas.filter(x => x !== b));
     if (typeof agendaAvisarAusentes === 'function') agendaAvisarAusentes(deps);
     return { borrado: b.id };
   }
   const sede = texto(req.sede), dni = normalizarDni(req.profe_dni), desde = texto(req.desde), hasta = texto(req.hasta);
-  agendaBloqueoSede(usuario, sede);
+  agendaBloqueoSede(usuario, sede, usuarios, deps);
   const profe = agendaProfesDeSede(deps, usuarios, sede).find(p => p.dni === dni);
   if (!profe) falla('datos_invalidos');
   if (!fechaIsoValida(desde) || !fechaIsoValida(hasta) || hasta < desde || hasta < deps.hoy() || sumarDiasProfe(desde, AGENDA_BLOQUEO_MAX_DIAS) < hasta) falla('datos_invalidos');
@@ -473,20 +490,11 @@ function agendaMensajeAviso(t) {
   return saludo + que + ' con ' + t.profe + ', profesional de MOVE,' + cuando + '. ¿Nos confirmás si vas a poder venir? Si no podés, avisanos y te damos otro horario. ¡Te esperamos!';
 }
 
-// Quién de recepción tiene el aviso o el ingreso de un turno: la persona de ESA sede que está trabajando a la hora del turno
-// (la misma regla que «Coordinar reevaluación», recepcionistaPara). Antes se miraba el turno del profe por su primera franja del día y a Ara,
-// de la mañana, le llegaba la reevaluación de las 21:00 con Agustina, que tiene una franja de 13 a 14 (Emanuel, 21/12/2026).
+// Quién de recepción tiene el aviso o el ingreso de un turno: lo dice la puerta (Puerta.js), por la sede y la hora del turno.
 // Solo quien no es de recepción (coordinación o admin sin puesto) ve todo; una coordinadora que también es recepcionista ve solo lo suyo.
-function agendaLeToca(deps, usuarios, usuario, t, coberturas) {
+function agendaLeToca(deps, usuarios, usuario, t, p) {
   if (agendaCoordina(usuario) && !tieneRol(usuario, 'recepcion')) return true;
-  let dueño = recepcionistaPara(usuarios, t.sede, t.hora);
-  // si hoy no está, le toca a quien la cubre (misma regla que sus tareas)
-  if (dueño) {
-    const hoy = deps.hoy(), dia = new Date(hoy + 'T12:00:00Z').getUTCDay();
-    const c = (coberturas || coberturasRecepcion(usuarios, deps.repo.leer('coberturas'))).find(x => x.titular.dni === dueño.dni && hoy >= x.desde && hoy <= x.hasta && x.dias[dia]);
-    if (c) dueño = c.dias[dia];
-  }
-  return !dueño || dueño.dni === usuario.dni;
+  return (p || puerta(deps, usuarios)).esMia(usuario, { sede: t.sede, hora: t.hora, socio_id: t.socio_id });
 }
 
 const agendaHoraAhora = deps => new Date(deps.ahora() - 3 * 3600 * 1000).toISOString().slice(11, 16);
@@ -495,8 +503,9 @@ const agendaHoraAhora = deps => new Date(deps.ahora() - 3 * 3600 * 1000).toISOSt
 function agendaPorAvisar(deps, usuarios, usuario, turnos) {
   const hoy = deps.hoy();
   const propia = AGENDA_SEDES.indexOf(usuario.sede) >= 0 && !veTodasLasSedes(usuario, deps) ? usuario.sede : '';
-  const coberturas = coberturasRecepcion(usuarios, deps.repo.leer('coberturas'));      // se leen una sola vez
-  return turnos.filter(t => t.fecha >= hoy && agendaFechaAviso(t.fecha) <= hoy && (!propia || t.sede === propia) && t.aviso !== 'avisado' && agendaLeToca(deps, usuarios, usuario, t, coberturas))
+  const p = puerta(deps, usuarios);      // una sola vez para todos los turnos
+  const sedes = propia ? p.sedesDe(usuario) : null;
+  return turnos.filter(t => t.fecha >= hoy && agendaFechaAviso(t.fecha) <= hoy && (!sedes || sedes.indexOf(t.sede) >= 0) && t.aviso !== 'avisado' && agendaLeToca(deps, usuarios, usuario, t, p))
     .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
 }
 
@@ -541,14 +550,14 @@ function agendaAvisos(req, deps) {
 
 // Recepción anota qué pasó con el aviso. «celular» solo se pide cuando no está (reevaluaciones): queda guardado en el turno.
 function agendaAviso(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
   if (!agendaReserva(usuario)) falla('prohibido');
   const resultado = texto(req.resultado);
   if (['avisado', 'no_puede', ''].indexOf(resultado) < 0) falla('datos_invalidos');
   const filas = deps.repo.leer('agenda');
   const t = filas.find(x => x.id === texto(req.id));
   if (!t || t.estado !== 'agendado') falla('no_encontrado');
-  if (!agendaCoordina(usuario) && AGENDA_SEDES.indexOf(usuario.sede) >= 0 && t.sede !== usuario.sede) falla('prohibido');
+  if (AGENDA_SEDES.indexOf(usuario.sede) >= 0) agendaExigirSede(usuario, t.sede, usuarios, deps);
   if (req.celular) {
     const cel = leCelularLibre(req.celular);
     if (!cel) falla('celular_invalido');
@@ -571,7 +580,7 @@ function agendaActividad(deps, usuario, tipo, t) {
 
 // El día del ingreso: «cargado» = lo recibió y lo cargó en MOVE; «cafe» = si se lo ofreció y si lo tomó (tomo | no_quiso | no_ofrecido). Solo el día del turno.
 function agendaIngreso(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
   if (!agendaReserva(usuario)) falla('prohibido');
   const paso = texto(req.paso);
   if (['cargado', 'cafe'].indexOf(paso) < 0) falla('datos_invalidos');
@@ -579,7 +588,7 @@ function agendaIngreso(req, deps) {
   const t = filas.find(x => x.id === texto(req.id));
   if (!t || t.tipo !== 'ingreso' || t.estado === 'cancelado') falla('no_encontrado');
   if (t.fecha !== deps.hoy()) falla('datos_invalidos');
-  if (!agendaCoordina(usuario) && AGENDA_SEDES.indexOf(usuario.sede) >= 0 && t.sede !== usuario.sede) falla('prohibido');
+  if (AGENDA_SEDES.indexOf(usuario.sede) >= 0) agendaExigirSede(usuario, t.sede, usuarios, deps);
   const ts = new Date(deps.ahora()).toISOString();
   if (paso === 'cargado') { t.ingreso = 'cargado'; t.ingreso_en = ts; t.ingreso_por = usuario.dni; }
   else {

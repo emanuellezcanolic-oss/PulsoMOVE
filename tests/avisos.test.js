@@ -48,8 +48,8 @@ test('aviso: empieza el 30/11/2026 (antes no aparece nada)', () => {
 
 test('aviso: quiénes entran (vencidos, sin renovar, sin condición a mano) y a quién le llega', () => {
   const d = entorno();
-  assert.deepEqual(ids(avisosDe(d, '20999000')), ['1', '2', '5']);          // recepción de Bolsón: la sede entera
-  assert.deepEqual(ids(avisosDe(d, '20999002')), ['1', '2', '5']);          // y las dos recepcionistas ven lo mismo
+  assert.deepEqual(ids(avisosDe(d, '20999000')), ['1', '2', '5']);          // cada socio lo pregunta UNA sola (30/12/2026)
+  assert.deepEqual(ids(avisosDe(d, '20999002')), []);                       // la otra no ve los mismos
   assert.deepEqual(ids(avisosDe(d, '20999001')), ['6']);                    // Puelo, lo suyo
   assert.deepEqual(ids(avisosProfe(d, '20111222')), ['1', '2']);            // el profe, sus socios
   assert.deepEqual(ids(avisosProfe(d, '20333444')), ['5']);
@@ -94,7 +94,7 @@ test('aviso "Renueva": fecha obligatoria (hasta 10 días), silencia hasta esa fe
   assert.equal(ok.ok, true);
   // desaparece para recepción y para el profe
   assert.deepEqual(ids(avisosDe(d, '20999000')), ['5']);
-  assert.deepEqual(ids(avisosDe(d, '20999002')), ['5']);
+  assert.deepEqual(ids(avisosDe(d, '20999002')), []);
   assert.deepEqual(ids(avisosProfe(d, '20111222')), []);
   // NO cambia la condición automática: solo queda la nota en la ficha
   const f = ficha(d, '20111222', '1');

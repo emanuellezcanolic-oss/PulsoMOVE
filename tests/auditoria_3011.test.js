@@ -11,6 +11,7 @@ const AFUERA = usuario({ dni: '20999000', nombre: 'Belen Rios', roles: 'coordina
 
 function entorno(hoy, hora) {
   const d = depsFalsas({ repo: repoFalso({ usuarios: [PROFE, RECE, AFUERA] }), hoy: hoy, ahora: Date.parse(hoy + 'T' + (hora || '12:00') + ':00Z') });
+  d.repo.hojas.lectura = [{ dni: AFUERA.dni, activa: 'true', todas: 'true' }];      // como Belén: todas las sedes
   d.repo.hojas.profe_horarios = [{ profe: 'Javier Luna', sede: 'puelo', dias: '0-4', desde: '08:00', hasta: '15:00' }];
   return d;
 }

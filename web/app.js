@@ -649,6 +649,7 @@
       </button>
       ${bloqueAusente(t)}
       ${String(t.tipo).indexOf('Evaluación sin cargar') === 0 && t.estado !== 'hecha' ? `<div class="ya-cargada"><button type="button" class="boton verde" data-accion="eval-cargada" data-id="${esc(t.id)}">✓ Listo, ya está cargada</button><span class="nota">PulsoMOVE lo comprueba en MOVE. Si no aparece, la tarea vuelve.</span></div>` : ''}
+      ${String(t.tipo).indexOf('Revisar profesor') === 0 && t.estado !== 'hecha' ? `<div class="ya-cargada"><button type="button" class="boton verde" data-accion="hice-en-move" data-id="${esc(t.id)}">✓ Ya lo cambié en MOVE</button><span class="nota">Mañana MOVE lo confirma: si sigue igual, la tarea vuelve a aparecer.</span></div>` : ''}
       ${abierta ? formularioMarca(t) + formularioEspera(t) : ''}
     </article>`;
   }
@@ -2343,7 +2344,7 @@ function bloqueIdeas(D, cuantas) {
     };
     return `${propia ? '' : '<button class="chip" data-accion="agenda-cerrar">← Volver a los profes</button>'}
       <h1 class="titulo">${parte === 'ausencias' ? 'Vacaciones y reemplazos' : parte === 'sabados' ? 'Sábados y feriados' : parte === 'horarios' ? 'Horarios' : 'Horarios, sábados y vacaciones'} <span>·</span> profes y kinesiólogos</h1>
-      <p class="bajada">${parte === 'ausencias' ? 'Quién se va, hasta cuándo y quién lo cubre. Lo que cubre cada reemplazo se le suma solo en su liquidación.' : parte === 'sabados' ? 'Lo carga coordinación, en todas las sedes. A cada profe le aparece un aviso grande en "Mis planes" desde el lunes de la semana en que le toca el sábado.' : 'Los días y el horario en que cada profe está en la sede. Lo carga coordinación.'}</p>
+      <p class="bajada">${parte === 'ausencias' ? 'Quién se va, hasta cuándo y quién lo cubre. Lo que cubre cada reemplazo se le suma solo en su liquidación.' : parte === 'sabados' ? (tiene('admin') || !(cliente.sesion() || {}).responsable ? 'Lo carga coordinación, en todas las sedes.' : 'Lo carga la responsable de sede, en su sede.') + ' A cada profe le aparece un aviso grande en "Mis planes" desde el lunes de la semana en que le toca el sábado.' : 'Los días y el horario en que cada profe está en la sede. ' + ((cliente.sesion() || {}).responsable ? 'Lo carga la responsable de sede.' : 'Lo carga coordinación.')}</p>
       ${filtro}
       ${!parte || parte === 'sabados' ? `<section class="grupo"><h2>🗓️ Quién trabaja cada sábado</h2>
         <p class="intro-grupo">Se arma solo: en cada sede rotan los profes de turno (mañana, tarde y noche; en Lago Puelo, los dos), y cada sábado le toca a quien hace más tiempo que no va. Se completa todas las mañanas para los próximos 4 meses. Podés cambiar cualquier sábado: se guarda al elegir. Si un sábado es feriado, te preguntamos si se trabaja.</p>
@@ -2743,8 +2744,9 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
   function plBase() {
     const P = E.pl;
     if (!P) return [];
-    return P.filas.filter(f => !E.plProfe || f.profe_dni === E.plProfe);
+    return plBloque(P).filter(f => !E.plProfe || f.profe_dni === E.plProfe);
   }
+  const plBloque = P => P.filas.filter(f => !!f.aparte === !!E.plOnline);      // «MOVE Online» (online de otras sedes) no se mezcla con los profes de la sede
   function plVisibles() {
     const sinTildes = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     const hoy = E.pl.hoy, q = sinTildes(E.plBusca).trim();
@@ -2871,7 +2873,9 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     const equipo = P.modo === 'equipo';
     const base = plBase();
     const hoy = P.hoy;
-    const profeSel = equipo && P.profes.length ? `<select data-accion="pl-profe" aria-label="Profe"><option value="">Todos los profes (${P.filas.length})</option>${P.profes.map(p => `<option value="${esc(p.dni)}"${p.dni === E.plProfe ? ' selected' : ''}>${esc(p.nombre)} (${P.filas.filter(f => f.profe_dni === p.dni).length})</option>`).join('')}</select>` : '';
+    const profeSel = equipo && P.profes.length ? `<select data-accion="pl-profe" aria-label="Profe"><option value="">Todos los profes (${plBloque(P).length})</option>${P.profes.map(p => [p, plBloque(P).filter(f => f.profe_dni === p.dni).length]).filter(x => x[1]).map(([p, n]) => `<option value="${esc(p.dni)}"${p.dni === E.plProfe ? ' selected' : ''}>${esc(p.nombre)} (${n})</option>`).join('')}</select>` : '';
+    const nOnline = P.filas.filter(f => f.aparte).length;
+    const bloques = nOnline || E.plOnline ? `<div class="filtros"><button class="chip" data-accion="pl-online" data-o="" aria-pressed="${!E.plOnline}">🏠 Mi sede <small>${P.filas.length - nOnline}</small></button><button class="chip" data-accion="pl-online" data-o="1" aria-pressed="${!!E.plOnline}">🌐 MOVE Online <small>${nOnline}</small></button></div>` : '';
     const sedes = equipo && P.ve_todas !== false && (tiene('admin') || tiene('coordinador')) ? Object.keys(SEDES).map(k => `<button class="chip" data-accion="pl-sede" data-s="${k}" aria-pressed="${(E.plSede || '') === k}">${SEDES[k]}</button>`).join('') + `<button class="chip" data-accion="pl-sede" data-s="" aria-pressed="${!E.plSede}">Todas</button>` : '';
     const elegido = equipo && E.plProfe ? (P.profes.find(p => p.dni === E.plProfe) || {}).nombre : '';
     const cupo = equipo ? (E.plProfe ? P.cupos[(base[0] || {}).sede] : null) : P.cupo;
@@ -2881,7 +2885,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     const marcado = k => (k === 'todos' ? !sel.length : sel.indexOf(k) >= 0);
     return `<h1 class="titulo">📋 Planilla <span>·</span> ${esc(equipo ? (elegido || (P.sede ? SEDES[P.sede] : 'todas las sedes')) : 'tus socios')}</h1>
       <p class="bajada">Como la planilla de siempre, pero se arma sola con lo que muestra MOVE${P.cargada ? ` (datos del ${esc(plFecha(P.cargada))})` : ''}. La condición y las observaciones se pueden corregir desde la ficha del socio.</p>
-      ${sedes || profeSel ? `<div class="filtros">${sedes}${profeSel}</div>` : ''}
+      ${bloques}${sedes || profeSel ? `<div class="filtros">${sedes}${profeSel}</div>` : ''}
       ${tiene('profe') || tiene('recepcion') ? '' : bloqueAvisosCondicion(P.avisos, 'pl')}
       ${plContadores(base, hoy, cupo)}
       <div class="filtros pl-filtros">${PL_FILTROS.filter(([k]) => ['mal_move', 'nombre', 'bajas_mes'].indexOf(k) < 0 || cuenta(k) || marcado(k)).map(([k, t]) => `<button class="chip${k === 'mal_move' || k === 'nombre' ? ' chip-mal' : ''}" data-accion="pl-filtro" data-f="${k}" aria-pressed="${marcado(k)}">${esc(t)} <small>${cuenta(k)}</small></button>`).join('')}</div>
@@ -3131,8 +3135,8 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     }).join('');
     const dato = (t, val, sub) => `<div class="dato"><strong>${val}</strong><span>${esc(t)}</span>${sub ? `<em>${esc(sub)}</em>` : ''}</div>`;
     const ventas = !propia && v.cajas != null ? `<section class="bloque"><div class="bloque-cab"><h2>Lo que pasó por su caja</h2></div><div class="datos">
-        ${dato('Cobros de planes', plata(v.cobros_plan_monto), (v.cobros_plan || 0) + ' cobros')}
-        ${dato('Mostrador', plata(v.mostrador_monto), (v.mostrador || 0) + ' ventas')}
+        ${v.cobros_plan_monto == null ? dato('Cobros de planes', v.cobros_plan || 0) : dato('Cobros de planes', plata(v.cobros_plan_monto), (v.cobros_plan || 0) + ' cobros')}
+        ${v.mostrador_monto == null ? dato('Ventas de mostrador', v.mostrador || 0) : dato('Mostrador', plata(v.mostrador_monto), (v.mostrador || 0) + ' ventas')}
         ${dato('Renovaciones', v.renovaciones || 0)}
         ${dato('Bar y snacks', v.bar || 0)}
         ${dato('Recovery', v.recovery || 0)}
@@ -3207,7 +3211,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
         <td class="pos">${i + 1}</td><td><b>${esc(x.nombre)}</b><br><span class="profe">${esc(TURNOS[x.turno] || '')}</span></td>
         <td><span class="sello ${c}">${nota(P.total)}</span></td>
         ${P.grupos.map(g => `<td class="num">${nota(g.puntaje)}</td>`).join('')}
-        <td class="num">${v.nuevos || 0}</td><td class="num">${plata(v.mostrador_monto)}</td><td class="num">${v.tareas_total ? Math.round((v.tareas_pct || 0) * 100) + '%' : '—'}</td></tr>`;
+        <td class="num">${v.nuevos || 0}</td><td class="num">${v.mostrador_monto == null ? (v.mostrador || 0) : plata(v.mostrador_monto)}</td><td class="num">${v.tareas_total ? Math.round((v.tareas_pct || 0) * 100) + '%' : '—'}</td></tr>`;
     }).join('');
     return `${chipsRend()}<div class="filtros">${selector}</div><div class="filtros">${selectorMes(R)}</div>
       <h1 class="titulo">Rendimiento <span>·</span> ${nombreMes(R.mes)}</h1>
@@ -3804,6 +3808,8 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     const periodo = E.ventasPeriodo || 'mes';
     const filas = filtrarPeriodo(todas, S.hoy, periodo);
     const t = sumarVentas(filas);
+    const montos = S.ve_montos !== false;      // la plata, solo administración: el resto ve cantidades (30/12/2026)
+    const $ = html => (montos ? html : '');
     const dato = (n, val, sub) => `<div class="dato"><strong>${val}</strong><span>${esc(n)}</span>${sub ? `<em>${esc(sub)}</em>` : ''}</div>`;
     const grupo = clave => { const m = {}; filas.forEach(f => { (m[f[clave]] = m[f[clave]] || []).push(f); }); return m; };
     const porPersona = grupo('nombre'), porDia = grupo('fecha');
@@ -3812,17 +3818,17 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     return `<section class="grupo"><h2>💰 Ventas de la sede</h2>
       <div class="filtros">${PERIODOS_VENTA.map(([k, n]) => `<button class="chip" data-accion="ventas-periodo" data-p="${k}" aria-pressed="${periodo === k}">${n}</button>`).join('')}</div>
       <section class="bloque"><div class="datos">
-        ${dato('Entró en total', plata(t.planes_monto + t.mostrador_monto))}
-        ${dato('Por planes', plata(t.planes_monto), t.planes + ' cobros')}
-        ${dato('Por mostrador', plata(t.mostrador_monto), t.mostrador + ' ventas')}
+        ${$(dato('Entró en total', plata(t.planes_monto + t.mostrador_monto)))}
+        ${montos ? dato('Por planes', plata(t.planes_monto), t.planes + ' cobros') : dato('Cobros de planes', t.planes)}
+        ${montos ? dato('Por mostrador', plata(t.mostrador_monto), t.mostrador + ' ventas') : dato('Ventas de mostrador', t.mostrador)}
         ${dato('Renovaciones', t.renovaciones)}${dato('Socios nuevos', t.nuevos)}${dato('Planes de 3 meses o más', t.largos)}
-        ${dato('Efectivo', plata(t.efectivo))}${dato('Transferencia', plata(t.transferencia))}${dato('Mercado Pago', plata(t.mercadopago))}${dato('Tarjeta', plata(t.otros_medios))}
+        ${$(dato('Efectivo', plata(t.efectivo)) + dato('Transferencia', plata(t.transferencia)) + dato('Mercado Pago', plata(t.mercadopago)) + dato('Tarjeta', plata(t.otros_medios)))}
       </div></section>
       <div class="tablero-columnas">
         <section class="bloque"><div class="bloque-cab"><h2>Qué se vendió</h2></div>${barrasProductos(t)}${t.sin_clasificar ? `<p class="aclara">${t.sin_clasificar} ventas con un texto que no se pudo reconocer en la caja.</p>` : ''}</section>
-        <section class="bloque"><div class="bloque-cab"><h2>Por persona</h2></div><div class="envoltura-tabla"><table class="tabla compacta"><thead><tr><th>Quién</th><th>Planes</th><th>Renov.</th><th>Mostrador</th><th>Total</th></tr></thead><tbody>${personas.map(([n, x]) => `<tr><td>${esc(n)}</td><td class="num">${x.planes}</td><td class="num">${x.renovaciones}</td><td class="num">${x.mostrador}</td><td class="num"><b>${plata(x.planes_monto + x.mostrador_monto)}</b></td></tr>`).join('')}</tbody></table></div></section>
+        <section class="bloque"><div class="bloque-cab"><h2>Por persona</h2></div><div class="envoltura-tabla"><table class="tabla compacta"><thead><tr><th>Quién</th><th>Planes</th><th>Renov.</th><th>Mostrador</th>${$('<th>Total</th>')}</tr></thead><tbody>${personas.map(([n, x]) => `<tr><td>${esc(n)}</td><td class="num">${x.planes}</td><td class="num">${x.renovaciones}</td><td class="num">${x.mostrador}</td>${$(`<td class="num"><b>${plata(x.planes_monto + x.mostrador_monto)}</b></td>`)}</tr>`).join('')}</tbody></table></div></section>
       </div>
-      <section class="bloque"><div class="bloque-cab"><h2>Día por día</h2></div><div class="envoltura-tabla"><table class="tabla compacta"><thead><tr><th>Día</th><th>Entró</th><th>Qué se vendió</th></tr></thead><tbody>${dias.map(d => { const x = sumarVentas(porDia[d]); return `<tr><td>${ddmm(d)}</td><td class="num"><b>${plata(x.planes_monto + x.mostrador_monto)}</b></td><td>${esc(queVendio(x))}</td></tr>`; }).join('')}</tbody></table></div>
+      <section class="bloque"><div class="bloque-cab"><h2>Día por día</h2></div><div class="envoltura-tabla"><table class="tabla compacta"><thead><tr><th>Día</th>${$('<th>Entró</th>')}<th>Qué se vendió</th></tr></thead><tbody>${dias.map(d => { const x = sumarVentas(porDia[d]); return `<tr><td>${ddmm(d)}</td>${$(`<td class="num"><b>${plata(x.planes_monto + x.mostrador_monto)}</b></td>`)}<td>${esc(queVendio(x))}</td></tr>`; }).join('')}</tbody></table></div>
       <p class="aclara">Sale de las cajas de MOVE y se actualiza cada mañana. Cada venta cuenta para quien abrió esa caja. Para que se reconozca, hay que escribir en la caja qué se vendió.</p></section></section>`;
   }
   // Lo que vendió cada persona, día por día. En su propia vista no hay plata: el backend no la manda.
@@ -4453,9 +4459,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   // ---------- Carga de datos ----------
 
   // Si le cambiaron los permisos con la sesión abierta, las pestañas se ponen al día solas
-  function actualizarRoles(roles) {
+  function actualizarRoles(roles, responsable) {
     const s = cliente.sesion();
-    if (s && roles && roles.join() !== (s.roles || []).join()) cliente.guardarSesion(Object.assign(s, { roles: roles }));
+    if (s && roles && (roles.join() !== (s.roles || []).join() || !!responsable !== !!s.responsable)) cliente.guardarSesion(Object.assign(s, { roles: roles, responsable: !!responsable }));
   }
 
   function actualizarOcultas(ocultas) {
@@ -4503,7 +4509,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         const [r, dia] = await Promise.all([cliente.llamar('mis_tareas', E.adelantar ? { adelantar: true } : {}), cliente.llamar('mi_dia')]);
         E.paraAdelantar = r.para_adelantar || 0;
         E.dia = dia;
-        actualizarRoles(E.dia.roles);
+        actualizarRoles(E.dia.roles, E.dia.responsable);
         actualizarOcultas(E.dia.ocultas);
         if (E.dia.cartel && !E.dia.cartel.visto) cartelInicio(E.dia.cartel.clave);
         avisarCobertura();
@@ -4998,7 +5004,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     return d.toDateString() === new Date().toDateString() ? hora : ddmmDe(ts) + ' ' + hora;
   }
 
-  const chatRoles = p => (p.roles || []).map(r => ROL_CHAT[r]).filter(Boolean).join(' · ');
+  const chatRoles = p => (p.roles || []).map(r => (r === 'coordinador' && p.responsable ? 'Responsable de sede' : ROL_CHAT[r])).filter(Boolean).join(' · ');
   const chatPersona = p => `${esc(p.nombre)}<small>${esc([chatRoles(p), SEDE_CHAT[p.sede]].filter(Boolean).join(' · '))}</small>`;
 
   async function cargarChat() {
@@ -5718,7 +5724,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       if (cuerpo && E.pl) cuerpo.innerHTML = plTabla(); else render();
     }
     else if (a === 'pl-modo') { E.plModo = el.dataset.m; render(); cargarVista(); }
-    else if (a === 'pl-sede') { E.plSede = el.dataset.s; E.plProfe = ''; E.pl = MEMORIA[clavePl()] || null; render(); cargarVista(); }
+    else if (a === 'pl-online') { E.plOnline = !!el.dataset.o; E.plProfe = ''; render(); }
+    else if (a === 'pl-sede') { E.plOnline = false; E.plSede = el.dataset.s; E.plProfe = ''; E.pl = MEMORIA[clavePl()] || null; render(); cargarVista(); }
     else if (a === 'pl-excel') plExcel();
     else if (a === 'tmes-quitar') { el.closest('[data-tmes-fila]').remove(); }
     else if (a === 'tmes-agregar') { app.querySelector('.tmes-editor').insertAdjacentHTML('beforeend', app.querySelector('#tpl-tmes').innerHTML); }

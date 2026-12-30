@@ -98,10 +98,11 @@ function agendaControlAplicar(deps, hallazgos) {
   tareas.forEach(t => { ya[t.id] = true; });
   const hoy = deps.hoy();
   let nuevas = 0, sinRecepcion = 0;
+  const p = puerta(deps, usuarios);
   hallazgos.forEach(h => {
     const id = 'agctl-' + ctlHash(h.clave);
     if (ya[id] || nuevas >= CONTROL_MAX_POR_VUELTA) return;
-    const r = recepcionistaPara(usuarios, h.sede, h.hora);
+    const r = p.duenoDe({ sede: h.sede, hora: h.hora }).titular;
     if (!r) { sinRecepcion++; return; }
     ya[id] = true;
     nuevas++;
@@ -162,8 +163,9 @@ function agendaAvisarAusentes(deps) {
   const faltan = hallazgos.filter(h => !ya[h.id]);
   if (!faltan.length) return { nuevas: nuevas, cerradas: cerradas };
   const usuarios = deps.repo.leer('usuarios');
+  const p = puerta(deps, usuarios);
   faltan.forEach(h => {
-    const t = h.turno, r = recepcionistaPara(usuarios, t.sede, t.hora);
+    const t = h.turno, r = p.duenoDe({ sede: t.sede, hora: t.hora, socio_id: t.socio_id }).titular;
     if (!r) return;
     const dia = ctlFecha(t.fecha), quien = t.profe.split(' ')[0];
     const tipo = t.tipo === 'ingreso' ? 'una evaluación de ingreso' : 'una reevaluación';

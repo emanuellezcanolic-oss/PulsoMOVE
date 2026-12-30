@@ -38,7 +38,7 @@ function chatPersonas(req, deps) {
   const { usuario, usuarios } = sesion(req, deps);
   return {
     personas: usuarios.filter(u => esVerdad(u.activo) && u.dni !== usuario.dni)
-      .map(u => ({ pid: chatPid(u.dni, deps), nombre: u.nombre, sede: u.sede, roles: rolesDe(u) }))
+      .map(u => ({ pid: chatPid(u.dni, deps), nombre: u.nombre, sede: u.sede, roles: rolesDe(u), responsable: esResponsableDeSede(u, deps) }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre)),
   };
 }

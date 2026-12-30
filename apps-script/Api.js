@@ -96,7 +96,7 @@ function login(req, deps) {
   return {
     token: crearToken(dni, ahora, deps.props.SECRETO_TOKEN, deps.hmac),
     nombre: u.nombre, sede: u.sede, turno: u.turno, roles: rolesDe(u),
-    debe_cambiar_pin: esVerdad(u.debe_cambiar_pin), ocultas: ocultasSesion(u, deps), es_kine: esKineHoy(u, deps),
+    debe_cambiar_pin: esVerdad(u.debe_cambiar_pin), ocultas: ocultasSesion(u, deps), es_kine: esKineHoy(u, deps), responsable: esResponsableDeSede(u, deps),
   };
 }
 
@@ -359,7 +359,7 @@ function vistaSede(req, deps) {
   const destinos = usuarios.filter(u => esVerdad(u.activo) && (tieneRol(u, 'recepcion') || tieneRol(u, 'coordinador') || tieneRol(u, 'admin')))
     .map(u => ({ dni: u.dni, nombre: u.nombre, sede: u.sede }))
     .sort((a, b) => (a.sede === sede ? 0 : 1) - (b.sede === sede ? 0 : 1) || String(a.sede).localeCompare(String(b.sede)) || String(a.nombre).localeCompare(String(b.nombre)));
-  return { hoy: hoy, sede: sede, personas: personas, destinos: destinos, pedidos_sin_responder: pedidosSinResponder, alertas: alertas, garantias: garantias, beneficios: beneficiosParaAutorizar(usuario, deps), stock: ultimoStock(usuario, sede, deps), ventas: ventasDeSede(usuario, sede, deps), ventas_largas: ventasLargasDeSede(usuario, usuarios, sede, deps) };
+  return { hoy: hoy, sede: sede, personas: personas, destinos: destinos, pedidos_sin_responder: pedidosSinResponder, alertas: alertas, garantias: garantias, beneficios: beneficiosParaAutorizar(usuario, deps), stock: ultimoStock(usuario, sede, deps), ventas: ventasDeSede(usuario, sede, deps), ve_montos: tieneRol(usuario, 'admin'), ventas_largas: ventasLargasDeSede(usuario, usuarios, sede, deps) };
 }
 
 // Lista de una persona tal como la ve ella, con lo que marcó en cada tarea. Admin: cualquiera; coordinador: su sede.
@@ -435,6 +435,7 @@ function guardarStock(t, lista, usuario, ts, deps) {
 
 // ---------- Ventas: salen de las cajas de MOVE, una fila por día, sede y persona que abrió la caja ----------
 
+const CAMPOS_PLATA_RENDIMIENTO = ['cobros_plan_monto', 'mostrador_monto'];
 const CAMPOS_PLATA_VENTAS = ['planes_monto', 'mostrador_monto', 'efectivo', 'transferencia', 'mercadopago', 'otros_medios'];
 const DIAS_VENTAS_SEDE = 70;
 
@@ -450,7 +451,15 @@ function cargarVentas(req, deps) {
 function ventasDeSede(usuario, sede, deps) {
   if (!tieneRol(usuario, 'admin') && !tieneRol(usuario, 'coordinador')) return [];
   const desde = sumarDias(deps.hoy(), -DIAS_VENTAS_SEDE);
-  return deps.repo.leer('ventas').filter(f => f.sede === sede && String(f.fecha) >= desde);
+  const filas = deps.repo.leer('ventas').filter(f => f.sede === sede && String(f.fecha) >= desde);
+  // La plata, solo administración; una responsable de sede ve cantidades (Emanuel, 30/12/2026)
+  return tieneRol(usuario, 'admin') ? filas : filas.map(sinPlata);
+}
+
+function sinPlata(f) {
+  const o = Object.assign({}, f);
+  CAMPOS_PLATA_VENTAS.forEach(k => { delete o[k]; });
+  return o;
 }
 
 // Cada recepcionista ve lo que vendió, sin plata: la plata queda para coordinación (Emanuel, 04 y 05/11/2026)
@@ -771,9 +780,12 @@ function beneficioPorAvisar(b, ahora) {
     && String(b.decidido_en) >= new Date(ahora - DIAS_AVISAR_BENEFICIO * 86400000).toISOString();
 }
 
-function beneficiosParaAvisar(usuario, deps) {
+function beneficiosParaAvisar(usuario, usuarios, deps) {
   if (!tieneRol(usuario, 'recepcion')) return [];
-  return deps.repo.leer('beneficios').filter(b => b.sede === usuario.sede && beneficioPorAvisar(b, deps.ahora()))
+  const pendientes = deps.repo.leer('beneficios').filter(b => beneficioPorAvisar(b, deps.ahora()));
+  if (!pendientes.length) return [];
+  const p = puerta(deps, usuarios), tarjeta = tarjetasDeBeneficio(deps);
+  return pendientes.filter(b => p.esMia(usuario, tarjeta(b)))
     .sort((x, y) => String(x.decidido_en).localeCompare(String(y.decidido_en)))
     .map(b => ({ id: b.id, socio_nombre: b.socio_nombre, nuevo_socio: b.nuevo_socio, sede: b.sede, tipo: b.tipo, autorizado: fechaArgentina(b.decidido_en) }));
 }
@@ -809,14 +821,14 @@ function consumoDe(b) {
   try { const x = JSON.parse(b.consumo || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; }
 }
 
-function exigirRecepcionDeLaSede(usuario, b) {
-  if (!(tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador') || (tieneRol(usuario, 'recepcion') && b.sede === usuario.sede))) falla('prohibido');
+function exigirRecepcionDeLaSede(usuario, b, deps) {
+  if (!(veTodasLasSedes(usuario, deps) || ((tieneRol(usuario, 'recepcion') || tieneRol(usuario, 'coordinador')) && b.sede === usuario.sede))) falla('prohibido');
 }
 
 function beneficiosCombosVer(req, deps) {
   const { usuario } = sesion(req, deps);
-  const ve = tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador');
-  if (!ve && !tieneRol(usuario, 'recepcion')) falla('prohibido');
+  const ve = veTodasLasSedes(usuario, deps);
+  if (!ve && !tieneRol(usuario, 'recepcion') && !tieneRol(usuario, 'coordinador')) falla('prohibido');
   const sedes = ve ? SEDES : [usuario.sede];
   const sede = ve && SEDES.indexOf(texto(req.sede)) >= 0 ? texto(req.sede) : (SEDES.indexOf(usuario.sede) >= 0 ? usuario.sede : SEDES[0]);
   const items = deps.repo.leer('beneficios').filter(b => b.tipo === 'constancia' && b.sede === sede && (b.estado === 'aprobada' || b.estado === 'aplicada'))
@@ -832,7 +844,7 @@ function beneficioBuscarConstancia(req, deps) {
   if (i < 0) falla('no_existe');
   const b = filas[i];
   if (b.tipo !== 'constancia' || (b.estado !== 'aprobada' && b.estado !== 'aplicada')) falla('datos_invalidos');
-  exigirRecepcionDeLaSede(usuario, b);
+  exigirRecepcionDeLaSede(usuario, b, deps);
   return { usuario: usuario, filas: filas, i: i, b: b };
 }
 
@@ -901,14 +913,11 @@ function sedeSegunMove(t, fichas) {
   const f = fichaDe(t, fichas);
   return f && f.sede && f.sede !== t.sede ? f.sede : '';
 }
-// La recibe la recepción del turno del profe; si el profe no está identificado, la del mismo turno que la tenía
-function recepcionPara(t, sede, usuarios) {
-  const equipo = usuarios.filter(u => esVerdad(u.activo) && u.sede === sede && tieneRol(u, 'recepcion'));
-  const profe = sinAcentos(String(t.profe || '').split(' (')[0]);
-  const p = profe && usuarios.find(u => tieneRol(u, 'profe') && sinAcentos(u.nombre) === profe);
+// A nombre de quién se guarda una tarea (Puerta.js): la titular; las coberturas las mueve aplicarCoberturas, con su marca para volver.
+const PUERTA_SIN_DATOS = { hoy: '2000-01-01', coberturas: () => [], ausencias: () => [], horarios: () => [], habitos: () => '' };
+function recepcionPara(t, sede, usuarios, p) {
   const antes = usuarios.find(u => u.dni === t.asignado_dni);
-  const turno = (p || antes || {}).turno;
-  return equipo.find(u => u.turno === turno) || equipo[0];
+  return (p || puertaDe(usuarios, PUERTA_SIN_DATOS)).duenoDe({ sede: sede, socio_id: t.socio_id, profe: t.profe, turno: (antes || {}).turno }).titular;
 }
 // Cambia profe y texto si MOVE muestra otro profe del equipo. Devuelve si la tarea era de hablar con el anterior.
 function cambiarProfe(t, f, usuarios) {
@@ -923,7 +932,7 @@ function cambiarProfe(t, f, usuarios) {
   return { hablaba: hablaba };
 }
 // Cambia las filas; devuelve cuántas tocó. Sin recepcionista activa en la sede nueva, la sede queda donde está.
-function aplicarMove(tareas, fichas, usuarios) {
+function aplicarMove(tareas, fichas, usuarios, p) {
   let n = 0;
   tareas.forEach(t => {
     if (t.estado && t.estado !== 'pendiente') return;
@@ -931,7 +940,7 @@ function aplicarMove(tareas, fichas, usuarios) {
     if (!f) return;
     const profe = cambiarProfe(t, f, usuarios);
     const sede = sedeSegunMove(t, fichas);
-    const quien = sede || (profe && profe.hablaba) ? recepcionPara(t, sede || t.sede, usuarios) : null;
+    const quien = sede || (profe && profe.hablaba) ? recepcionPara(t, sede || t.sede, usuarios, p) : null;
     if (sede && quien) t.sede = sede;
     if (quien && quien.dni !== t.asignado_dni) { t.asignado_dni = quien.dni; t.cubre = ''; }
     if (profe || (sede && quien)) n++;
@@ -939,13 +948,15 @@ function aplicarMove(tareas, fichas, usuarios) {
   return n;
 }
 
-// GUARDIA DEL REPARTO (Emanuel, 21/12/2026: «no le aparezcan más tareas a recepcionistas que no corresponden»).
-// Última puerta de toda tarea que sube la PC, sea cual sea el script que la creó: una tarea pendiente solo puede tener a (1) quien está
-// a cargo del servicio online, si el socio es online; (2) una recepcionista ACTIVA de la sede de la tarea. Si no, la pasa a la recepcionista
-// de esa sede (la del turno del profe) y la cuenta. Respeta lo que se hizo a propósito: «cubre» (reemplazo por días) y «mas-» (pedida de más).
-// Es una función pura sobre las filas: la usan la carga diaria y las pruebas.
+// GUARDIA DEL REPARTO (Emanuel, 21 y 30/12/2026: «no le aparezcan más tareas a recepcionistas que no corresponden»).
+// Última puerta de toda tarea que sube la PC, sea cual sea el script que la creó. Una tarea pendiente solo puede tener a (1) la encargada
+// online, si el socio es online; (2) una recepcionista ACTIVA de la sede. Con la puerta (Puerta.js) además: (3) las de hablar con el profe,
+// la del turno de ese profe, salvo que el socio asista casi siempre en el otro; (4) las que la PC no supo a quién dar (`sin_dato`), a quien
+// diga la puerta o a la de por defecto, y queda anotado para preguntarle a Emanuel.
+// Respeta lo que se hizo a propósito: «cubre» (reemplazo por días), «mas-» (pedida de más) y «pasada» (movida a mano) en los puntos 3 y 4.
 const PREFIJOS_ONLINE = ['eval', 'evalfalta', 'antiguo', 'baja', 'cumple'];
-function guardiaResponsable(tareas, usuarios, online) {
+const TIPOS_DEL_PROFE = ['Coordinar', 'Revisar plan con el profe', 'Revisar profesor', 'Confirmar profesor', 'Confirmar si viene', 'Socio antiguo'];
+function guardiaResponsable(tareas, usuarios, online, p, sinDato, dudas) {
   const ids = {};
   ((online && online.ids) || []).forEach(i => { ids[String(i)] = true; });
   const encargada = online && online.dni ? usuarios.find(u => u.dni === String(online.dni) && esVerdad(u.activo) && tieneRol(u, 'recepcion')) : null;
@@ -959,8 +970,21 @@ function guardiaResponsable(tareas, usuarios, online) {
     const actual = usuarios.find(u => u.dni === t.asignado_dni);
     const valido = !!actual && esVerdad(actual.activo) && tieneRol(actual, 'recepcion')
       && (esOnline ? actual.dni === encargada.dni : (actual.sede === t.sede || (actual.dni === encargada.dni && ids[partes[partes.length - 1]])));
-    if (valido) return;
-    const nuevo = esOnline ? encargada : recepcionPara(t, t.sede, usuarios);
+    let nuevo = null;
+    if (esOnline) nuevo = valido ? null : encargada;
+    else {
+      const flojo = !!sinDato && sinDato[t.sede + '|' + t.socio_id] && !t.pasada;
+      const delProfe = !!p && !!t.profe && !t.pasada && TIPOS_DEL_PROFE.some(x => String(t.tipo).indexOf(x) === 0);
+      if (valido && !flojo && !delProfe) return;
+      if (p) {
+        const d = p.duenoDe({ sede: t.sede, socio_id: t.socio_id, profe: t.profe });
+        // con un responsable válido y sin un dato que diga otra cosa, no se toca
+        if (valido && !flojo && d.motivo !== 'profe' && d.motivo !== 'asistencia') return;
+        if (valido && !flojo && d.u && d.u.dni === actual.dni) return;      // la está cubriendo
+        nuevo = d.titular;
+        if (d.duda && dudas && nuevo) dudas.push({ id: t.id, clase: t.tipo, sede: t.sede, socio_nombre: t.socio_nombre, dni: nuevo.dni });
+      } else if (!valido) nuevo = recepcionPara(t, t.sede, usuarios);
+    }
     if (!nuevo || nuevo.dni === t.asignado_dni) return;
     corregidas.push({ id: t.id, tipo: t.tipo, sede: t.sede, antes: t.asignado_dni, despues: nuevo.dni });
     t.asignado_dni = nuevo.dni;
@@ -979,14 +1003,18 @@ function cargarTareas(req, deps) {
   const usuarios = deps.repo.leer('usuarios');
   // antes de unir: lo que la PC manda con la sede vieja tiene que caer sobre la misma tarea, no crear otra
   const fichas = fichasDeMove(deps.repo.leer('socios_move'), usuarios), guardadas = deps.repo.leer('tareas');
-  aplicarMove(guardadas, fichas, usuarios);
-  aplicarMove(nuevas, fichas, usuarios);
+  const p = puerta(deps, usuarios);
+  aplicarMove(guardadas, fichas, usuarios, p);
+  aplicarMove(nuevas, fichas, usuarios, p);
   cerrar.forEach(c => { c.sede = sedeSegunMove(c, fichas) || c.sede; });
   const r = fusionarCargaDetalle(guardadas, nuevas, cerrar, fecha, promesasVigentes(deps.repo.leer('registro')));
   if (aplicarRelevos(usuarios, r.filas, fecha).usuarios) deps.repo.escribir('usuarios', usuarios);
   const coberturas = recepcionCubierta(deps);
   aplicarCoberturas(r.filas, usuarios, fecha, coberturas);
-  const guardia = guardiaResponsable(r.filas, usuarios, { dni: texto(req.encargada_online), ids: Array.isArray(req.online_ids) ? req.online_ids : [] });
+  // lo que la PC asignó sin ningún dato (ni reserva ni profe): no se adivina, lo decide la puerta
+  const sinDato = {}, dudas = [];
+  nuevas.forEach(t => { if (t.sin_dato) sinDato[t.sede + '|' + t.socio_id] = true; });
+  const guardia = guardiaResponsable(r.filas, usuarios, { dni: texto(req.encargada_online), ids: Array.isArray(req.online_ids) ? req.online_ids : [] }, p, sinDato, dudas);
   aplicarCoberturas(r.filas, usuarios, fecha, coberturas);      // la guardia online no puede devolverle tareas a quien está cubierta
   const cubiertos = coberturasRecepcion(usuarios, coberturas).map(c => ({ profe_dni: c.titular.dni, desde: c.desde, hasta: c.hasta }));
   const viejas = ordenarViejas({ tareas: r.filas, registro: deps.repo.leer('registro'), actividad: deps.repo.leer('actividad'), usuarios: usuarios,
@@ -1000,6 +1028,8 @@ function cargarTareas(req, deps) {
   const out = { nuevas: r.nuevas, actualizadas: r.actualizadas, cerradas: r.cerradas };
   if (r.esperando) out.esperando_fecha = r.esperando;
   if (viejas.cerradas || viejas.pasadas) Object.assign(out, { ya_contactadas: viejas.cerradas, pasadas: viejas.pasadas });
+  const anotadas = anotarDudas(deps, dudas);
+  if (anotadas) out.dudas = anotadas;
   if (guardia.length) out.guardia_reasignadas = guardia.length;      // tareas que venían con quien no correspondía y se pasaron a quien sí
   return out;
 }
@@ -1045,18 +1075,22 @@ function evaluacionesCargadas(req, deps) {
 function reasignarTareas(req, deps) {
   exigirClave(req, deps);
   if (!Array.isArray(req.cambios)) falla('datos_invalidos');
-  const tareas = deps.repo.leer('tareas');
-  let n = 0;
+  const tareas = deps.repo.leer('tareas'), usuarios = deps.repo.leer('usuarios');
+  const p = puerta(deps, usuarios);
+  let n = 0, bloqueadas = 0;
   req.cambios.forEach(c => {
+    const destino = usuarios.find(u => u.dni === String(c.asignado_dni));
     tareas.filter(t => (c.tarea_id ? t.id === String(c.tarea_id) : t.sede === c.sede && t.socio_id === String(c.socio_id)) && t.estado === 'pendiente' && (c.forzar || !t.pasada)).forEach(t => {   // forzar: corrección ordenada por Emanuel, pisa también lo pasado a mano
+      // ni con forzar se le pone a alguien que no puede tenerla (otra sede, de baja, sin recepción)
+      if (!p.puedeTener(destino, t.sede)) { bloqueadas++; return; }
       t.asignado_dni = String(c.asignado_dni);
       t.cubre = '';
       n++;
     });
   });
-  const cubiertas = aplicarCoberturas(tareas, deps.repo.leer('usuarios'), deps.hoy(), recepcionCubierta(deps));
+  const cubiertas = aplicarCoberturas(tareas, usuarios, deps.hoy(), recepcionCubierta(deps));
   deps.repo.escribir('tareas', tareas);
-  return cubiertas ? { reasignadas: n, cubiertas: cubiertas } : { reasignadas: n };
+  return Object.assign({ reasignadas: n }, cubiertas ? { cubiertas: cubiertas } : {}, bloqueadas ? { bloqueadas: bloqueadas } : {});
 }
 
 function bajarRegistro(req, deps) {
@@ -1611,7 +1645,7 @@ function miDia(req, deps) {
     pedidos_profes: pedidosProfes,
     medallas: medallas, volvieron: Number(valores.reenganches) || 0, prioritarias: pendientes.filter(t => nivelDeTarea(t) === 1).length,
     equipo: { hechas: deMiSede.filter(t => t.estado === 'hecha' && fechaArgentina(t.hecha_en) === hoy).length, faltan: deMiSede.filter(t => t.estado === 'pendiente' && String(t.fecha) <= hoy).length },
-    roles: rolesDe(usuario), ocultas: ocultasSesion(usuario, deps),
+    roles: rolesDe(usuario), responsable: esResponsableDeSede(usuario, deps), ocultas: ocultasSesion(usuario, deps),
     cobertura: coberturaRecepcionDe(usuario, usuarios, tareas, hoy, recepcionCubierta(deps)), siguiente: ordenadas[0] ? { nombre: ordenadas[0].socio_nombre, situacion: ordenadas[0].situacion } : null, ayer: anterior,
     para_adelantar: suyas.filter(t => t.estado === 'pendiente' && String(t.fecha) > hoy).length, hora_inicio: usuario.hora_inicio || '',
     dias_sin_plan: Number(valores.dias_sin_plan_largo) || 0,
@@ -1620,7 +1654,7 @@ function miDia(req, deps) {
     coach: mensajesCoach(valores, propios, { hoy: hoy, atrasadas: atrasadas, racha: racha }),
     ideas: ideasParaSumar({ valores: valores, objetivos: propios, fecha: hoy, hechoHoy: actividad.filter(a => a.dni === usuario.dni && fechaArgentina(a.ts) === hoy).reduce((o, a) => { o[a.tipo] = (o[a.tipo] || 0) + 1; return o; }, {}) }),
     avisos_condicion: tieneRol(usuario, 'recepcion') && usuario.sede ? avisosCondicionDe(usuario, usuarios, deps, 'recepcion') : [],
-    beneficios_avisar: beneficiosParaAvisar(usuario, deps),
+    beneficios_avisar: beneficiosParaAvisar(usuario, usuarios, deps),
     ventas_largas: ventasLargasDe(usuario, usuarios, deps), hora_fin: usuario.hora_fin || '', cierre_hecho: deps.repo.leer('cierres').some(c => c.dni === usuario.dni && c.fecha === hoy),
   };
 }
@@ -1718,34 +1752,16 @@ function cargarFichajes(req, deps) {
   return { faltan: req.filas.length };
 }
 
-// ¿Lo que pasó a esta hora es mío? Es de quien tenía turno a esa hora en la sede. Si a esa hora no había nadie (antes de abrir,
-// un hueco, o quien tocaba está ausente), de quien entra después; si no entra nadie más, del último turno: nada queda sin dueño.
-function deMiTurnoRecepcion(usuario, usuarios, deps) {
-  let presentes = null;      // las ausencias y coberturas se leen solo si hay algo para repartir
-  return hora => {
-    const h = aMinutoDelDia(hora);
-    if (h == null) return true;
-    if (!presentes) {
-      const hoy = deps.hoy();
-      const fuera = deps.repo.leer('profe_ausencias').filter(a => a.desde <= hoy && hoy <= a.hasta).map(a => a.profe_dni)
-        .concat(deps.repo.leer('coberturas').filter(f => String(f.fecha).slice(0, 10) === hoy).map(f => f.titular_dni));
-      presentes = usuarios.filter(u => esVerdad(u.activo) && tieneRol(u, 'recepcion') && u.sede === usuario.sede && fuera.indexOf(u.dni) < 0)
-        .map(u => ({ dni: u.dni, desde: aMinutoDelDia(u.hora_inicio), hasta: aMinutoDelDia(u.hora_fin) })).filter(u => u.desde != null && u.hasta != null);
-    }
-    let duenos = presentes.filter(u => u.desde <= h && h < u.hasta);
-    if (!duenos.length) {
-      const despues = presentes.filter(u => u.desde > h);
-      const hora_ = despues.length ? Math.min.apply(null, despues.map(u => u.desde)) : null;
-      duenos = despues.length ? despues.filter(u => u.desde === hora_) : presentes.filter(u => u.hasta === Math.max.apply(null, presentes.map(x => x.hasta)));
-    }
-    return duenos.some(u => u.dni === usuario.dni);
-  };
-}
-
+// Las bandas de fichajes y reservas sin QR: cada aviso lo ve quien dice la puerta (Puerta.js), la que trabaja a esa hora.
 function contextoFichaje(usuario, deps, usuarios) {
   const inicio = aMinutoDelDia(usuario.hora_inicio), fin = aMinutoDelDia(usuario.hora_fin), m = minutoAhora(deps);
-  return { dni: usuario.dni, recepcion: tieneRol(usuario, 'recepcion'), sede: usuario.sede, enTurno: inicio != null && fin != null && m >= inicio && m < fin, hoy: deps.hoy(), ahora: deps.ahora(),
-    deMiTurno: deMiTurnoRecepcion(usuario, usuarios, deps) };
+  const recepcion = tieneRol(usuario, 'recepcion');
+  const p = puerta(deps, usuarios);
+  // en turno: el propio, o el de quien está cubriendo
+  const enTurno = (inicio != null && fin != null && m >= inicio && m < fin)
+    || (recepcion && p.sedesDe(usuario).some(sede => p.puestos(sede).some(s => s.u.dni === usuario.dni && s.desde <= m && m < s.hasta)));
+  return { dni: usuario.dni, recepcion: recepcion, sede: usuario.sede, enTurno: enTurno, hoy: deps.hoy(), ahora: deps.ahora(),
+    esMia: f => p.esMia(usuario, { sede: f.sede, hora: f.hora, socio_id: f.socio_id, profe: f.profe }) };
 }
 
 function fichajesVer(req, deps) {
@@ -1768,7 +1784,7 @@ function fichajeMarcar(req, deps) {
   const f = filas.find(x => x.id === texto(req.id));
   if (!f) falla('no_existe');
   const c = contextoFichaje(usuario, deps, usuarios);
-  if (!c.recepcion || !c.enTurno || f.sede !== c.sede || f.dni === c.dni) falla('prohibido');
+  if (!c.recepcion || !c.enTurno || (f.sede !== c.sede && !c.esMia(f)) || f.dni === c.dni) falla('prohibido');
   const ts = new Date(deps.ahora()).toISOString();
   f[que + '_ts'] = ts;
   f[que + '_dni'] = usuario.dni;
@@ -1785,7 +1801,7 @@ function reservaMarcar(req, deps) {
   const f = filas.find(x => x.id === texto(req.id));
   if (!f) falla('no_existe');
   const c = contextoFichaje(usuario, deps, usuarios);
-  if (!c.recepcion || !c.enTurno || f.sede !== c.sede) falla('prohibido');
+  if (!c.recepcion || !c.enTurno || (f.sede !== c.sede && !c.esMia(f))) falla('prohibido');
   const ts = new Date(deps.ahora()).toISOString();
   if (que === 'recordado') { f.recordado_ts = ts; f.recordado_dni = usuario.dni; }
   else { f.resuelta_ts = ts; f.resuelta_dni = usuario.dni; f.resultado = que; f.detalle = texto(req.detalle).slice(0, 300); }
@@ -1865,7 +1881,10 @@ function vistaRendimiento(req, deps) {
     const puntaje = puntuar(valores, propios);
     const puntos = calcularPuntos(valores);
     if (!coordina) SOLO_COORDINACION.forEach(k => { delete valores[k]; });
-    const out = { dni: u.dni, nombre: u.nombre, turno: u.turno, sede: u.sede, valores: valores, puntaje: puntaje, puntos: puntos, serie: serieTareas(u.dni, mes, tareas), ventas_acreditadas: tieneRol(u, 'recepcion') ? ventasAcreditadasDe(u.dni, mes, filasLargas, usuarios) : null, ventas_dias: ventasDePersona(u.dni, mes, coordina, filasVentas), nuevos_meses: liqNuevosPorMes(u.dni, filasLiq, filasVentas, deps.hoy().slice(0, 7)), escalon: liqEscalon(u, mes, deps.hoy(), filasLiq, liqNuevosDeCajas(filasVentas, u.dni, mes) != null ? liqNuevosDeCajas(filasVentas, u.dni, mes) : (valores.nuevos == null ? null : Number(valores.nuevos))) };
+    const admin = tieneRol(usuario, 'admin');
+    if (!admin) CAMPOS_PLATA_RENDIMIENTO.forEach(k => { delete valores[k]; });
+    const out = { dni: u.dni, nombre: u.nombre, turno: u.turno, sede: u.sede, valores: valores, puntaje: puntaje, puntos: puntos, serie: serieTareas(u.dni, mes, tareas), ventas_acreditadas: tieneRol(u, 'recepcion') ? ventasAcreditadasDe(u.dni, mes, filasLargas, usuarios) : null, ventas_dias: ventasDePersona(u.dni, mes, admin, filasVentas), nuevos_meses: liqNuevosPorMes(u.dni, filasLiq, filasVentas, deps.hoy().slice(0, 7)), escalon: liqEscalon(u, mes, deps.hoy(), filasLiq, liqNuevosDeCajas(filasVentas, u.dni, mes) != null ? liqNuevosDeCajas(filasVentas, u.dni, mes) : (valores.nuevos == null ? null : Number(valores.nuevos))) };
+    if (!admin && u.dni !== usuario.dni) out.escalon = null;      // el escalón dice cuánto cobra: cada uno el suyo
     if (veUso(usuario)) {
       out.tiempos = tiemposDe(u.dni, mes, registro, u.hora_fin);
       out.uso = usoDelMes(u, mes, filasUso, registro, deps);
@@ -1939,8 +1958,8 @@ function cargarProximas(req, deps) {
 function ocupacionVer(req, deps) {
   const { usuario } = sesion(req, deps);
   exigirVisible(usuario, 'reservas', deps);
-  // Recepción ve la suya; quien coordina puede elegir cualquiera. No es dato sensible: son cuántos lugares hay por hora.
-  const coordina = tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador');
+  // Cada sede ve lo suyo; elegir entre sedes, solo administración o quien tiene «todas las sedes» (Emanuel, 30/12/2026)
+  const coordina = veTodasLasSedes(usuario, deps);
   const sede = coordina && texto(req.sede) ? texto(req.sede) : usuario.sede;
   if (SEDES.indexOf(sede) < 0) falla('datos_invalidos');
   const todas = deps.repo.leer('ocupacion');
@@ -1960,7 +1979,7 @@ function ocupacionVer(req, deps) {
     proximas: franjas,
     sin_reserva: prox.filter(f => f.tipo === 'sin_reserva'),
     proximas_actualizado: prox.length ? prox[0].actualizado : '',
-    sedes: tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador') ? SEDES : [sede],
+    sedes: coordina ? SEDES : [sede],
   };
 }
 
@@ -2084,6 +2103,7 @@ const ACCIONES = {
   contacto_extra_socios: contactoExtraSocios,
   cargar_tareas: cargarTareas,
   reasignar_tareas: reasignarTareas,
+  tarjetas_duda: (r, d) => tarjetasDuda(r, d),
   beneficios_autorizar: (r, d) => beneficiosAutorizar(r, d),
   cargar_coberturas: (r, d) => cargarCoberturas(r, d),
   cubre_marcar_clase: (r, d) => cubreMarcarClasePc(r, d),

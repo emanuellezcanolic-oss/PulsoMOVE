@@ -632,7 +632,8 @@ test('rendimiento: la plata solo la ve quien coordina', () => {
   for (const k of ['mostrador_monto', 'cobros_plan_monto', 'cobros_plan', 'mostrador', 'bar']) assert.ok(!(k in propia), k);
   assert.equal(propia.nuevos, 2);
   const coord = pedir(d, { accion: 'rendimiento', token: entrar(d, '25111222', '0907') }).data.personas.find(p => p.dni === '30123456').valores;
-  assert.equal(coord.mostrador_monto, 5000);
+  assert.equal('mostrador_monto' in coord, false, 'responsable de sede: cantidades sin plata (30/12/2026)');
+  assert.equal(coord.mostrador, 1);
 });
 
 test('marcar guarda cuánto tardó y si la adelantó', () => {
@@ -822,7 +823,8 @@ test('ventas: coordinación ve la plata de su sede y recepción solo lo que vend
   const d = equipo({ ventas: [fila, { ...fila, sede: 'puelo', dni: 'x' }, { ...fila, fecha: '2020-01-01', dni: 'x' }] });
   const sede = pedir(d, { accion: 'sede', token: entrar(d, '25111222', '0907') }).data.ventas;
   assert.deepEqual(sede.map(f => f.sede), ['bolson']);
-  assert.equal(sede[0].planes_monto, 100);
+  assert.equal('planes_monto' in sede[0], false, 'la plata, solo administración (30/12/2026)');
+  assert.equal(sede[0].planes, 2);
   const propia = pedir(d, { accion: 'rendimiento', token: entrar(d), mes: '2026-11' }).data.personas[0].ventas_dias;
   assert.equal(propia.length, 1);
   assert.equal(propia[0].productos, '{"Agua":1}');
@@ -1218,8 +1220,10 @@ test('servidor_ver pide la clave y devuelve lo último', () => {
   assert.equal(r.data.filas[49].ts, '59');
 });
 
-test('permisos: coordinación sin admin ve las reservas de cualquier sede; recepción solo la suya', () => {
+test('permisos: las reservas de otra sede, solo con «todas las sedes»; responsable de sede y recepción, la suya', () => {
   const d = equipo({ proximas: [franja('2026-11-12', '07:00', '', 'puelo')] });
+  assert.equal(pedir(d, { accion: 'ocupacion_ver', token: entrar(d, '25111222', '0907'), sede: 'puelo' }).data.sede, 'bolson');
+  d.repo.hojas.lectura = [{ dni: COORD.dni, activa: 'true', todas: 'true' }];
   const coord = pedir(d, { accion: 'ocupacion_ver', token: entrar(d, '25111222', '0907'), sede: 'puelo' });
   assert.ok(coord.ok, JSON.stringify(coord));
   assert.equal(coord.data.sede, 'puelo');

@@ -53,3 +53,61 @@ test('horarios y sábados: la coordinación de sede ve y edita solo la suya', ()
   assert.deepEqual(A.editables, ['puelo']);
   assert.ok(!A.profes.some(p => p.nombre === 'Olga Profe'));
 });
+
+// Responsables de sede (Emanuel, 30/12/2026): todo lo de su sede, nada de las otras, nada de plata
+const RESP = u('50000007', 'Rosa Responsable', 'recepcion,coordinador', 'bariloche');
+const JAVI = u('50000008', 'Juan Responsable', 'coordinador,profe', 'puelo');
+const MIERCOLES = '2026-11-25';
+function conResponsables(extra) {
+  const d = entorno();
+  d.repo.hojas.usuarios.push(RESP, JAVI);
+  Object.assign(d.repo.hojas, extra || {});
+  return d;
+}
+
+test('responsable de sede: entra marcada como tal y administración no', () => {
+  const d = conResponsables();
+  assert.equal(entrar(d, RESP).responsable, true);
+  assert.equal(entrar(d, ADMIN).responsable, false);
+  d.repo.hojas.lectura = [{ dni: JAVI.dni, activa: 'true', todas: 'true' }];
+  assert.equal(entrar(d, JAVI).responsable, false, 'con «todas las sedes» no es de una sola');
+});
+
+test('responsable de sede: premio constancia, reservas, agenda y horarios solo de su sede', () => {
+  const d = conResponsables({ profe_horarios: [] });
+  assert.equal(pedir(d, RESP, { accion: 'beneficios_combos', sede: 'puelo' }).data.sede, 'bariloche');
+  assert.deepEqual([...pedir(d, RESP, { accion: 'ocupacion_ver', sede: 'puelo' }).data.sedes], ['bariloche']);
+  assert.equal(pedir(d, RESP, { accion: 'agenda_dia', fecha: MIERCOLES, sede: 'puelo', tipo: 'ingreso' }).error, 'prohibido');
+  assert.equal(pedir(d, RESP, { accion: 'agenda_franjas_ver', sede: 'bolson' }).error, 'prohibido');
+  assert.equal(pedir(d, JAVI, { accion: 'agenda_bloqueo_guardar', sede: 'bariloche', profe_dni: PROFE.dni, desde: MIERCOLES, hasta: MIERCOLES }).error, 'prohibido');
+  assert.equal(pedir(d, JAVI, { accion: 'profe_horarios_guardar', profe: 'Olga Profe', sede: 'bolson', filas: [] }).error, 'prohibido');
+  assert.equal(pedir(d, JAVI, { accion: 'profe_horarios_guardar', profe: 'Pablo Profe', sede: 'puelo', filas: [] }).ok, true);
+  assert.equal(pedir(d, JAVI, { accion: 'agenda_dia', fecha: MIERCOLES, sede: 'puelo', tipo: 'ingreso' }).ok, true);
+});
+
+test('precios: los ve quien atiende recepción; coordinar sin recepción no alcanza', () => {
+  const d = conResponsables();
+  assert.equal(pedir(d, RESP, { accion: 'precios_ver' }).ok, true);
+  assert.equal(pedir(d, JAVI, { accion: 'precios_ver' }).error, 'prohibido');
+  assert.ok(entrar(d, JAVI).ocultas.indexOf('precios') >= 0);
+  assert.equal(entrar(d, RESP).ocultas.indexOf('precios'), -1);
+});
+
+test('plata: la responsable ve cantidades de su equipo, sin montos ni cuánto cobra cada una', () => {
+  const venta = { fecha: '2026-11-03', sede: 'puelo', dni: REC.dni, nombre: REC.nombre, planes: 2, planes_monto: 100, nuevos: 1, renovaciones: 1, largos: 0, mostrador: 1, mostrador_monto: 50, efectivo: 150, transferencia: 0, mercadopago: 0, otros_medios: 0, productos: '{}', sin_clasificar: 0 };
+  const d = conResponsables({ ventas: [venta], rendimiento: [{ mes: '2026-11', dni: REC.dni, datos: JSON.stringify({ mostrador: 1, mostrador_monto: 50, cobros_plan: 2, cobros_plan_monto: 100 }), actualizado: 'x' }] });
+  const sede = pedir(d, JAVI, { accion: 'sede' }).data;
+  assert.equal(sede.ve_montos, false);
+  assert.equal(sede.ventas[0].planes, 2);
+  ['planes_monto', 'mostrador_monto', 'efectivo'].forEach(k => assert.equal(k in sede.ventas[0], false, k));
+  const p = pedir(d, JAVI, { accion: 'rendimiento', mes: '2026-11' }).data.personas[0];
+  assert.equal(p.valores.mostrador, 1);
+  assert.equal('mostrador_monto' in p.valores || 'cobros_plan_monto' in p.valores, false);
+  assert.equal(p.escalon, null);
+  assert.equal('planes_monto' in p.ventas_dias[0], false);
+  assert.equal(pedir(d, ADMIN, { accion: 'rendimiento', mes: '2026-11', sede: 'puelo' }).data.personas[0].valores.mostrador_monto, 50);
+});
+
+test('planilla: lo online de otras sedes llega marcado aparte, para no mezclarlo con la sede', () => {
+  assert.ok(/aparte: !!\(comoEquipo && sede && f\.sede !== sede\)/.test(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'apps-script', 'Profes.js'), 'utf8')));
+});

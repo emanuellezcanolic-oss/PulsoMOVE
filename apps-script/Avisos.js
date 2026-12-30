@@ -86,19 +86,11 @@ function listarAvisosCondicion(filas, hoy, desde, como) {
     .sort((a, b) => b.dias - a.dias || String(a.nombre).localeCompare(String(b.nombre)));
 }
 
-// Con dos turnos de recepción, cada una ve los socios de los profes que están más horas en el suyo (Emanuel, 30/11/2026).
-// Sin horarios cargados, o si el profe no coincide con nadie, lo ven todas: ningún socio queda sin preguntar.
+// Cada socio lo pregunta una sola: la que dice la puerta (Puerta.js). Ante la duda, la de por defecto de la sede; nunca «todas».
 function avisosDeMiTurno(lista, usuario, usuarios, deps) {
-  const min = h => Number(String(h).slice(0, 2)) * 60 + Number(String(h).slice(3, 5));
-  const recs = usuarios.filter(u => u.sede === usuario.sede && esVerdad(u.activo) && tieneRol(u, 'recepcion') && u.hora_inicio && u.hora_fin);
-  if (recs.length < 2 || !recs.some(u => u.dni === usuario.dni)) return lista;
-  const horarios = deps.repo.leer('profe_horarios').map(filaHorario).filter(h => h.sede === usuario.sede);
-  return lista.filter(a => {
-    const suyos = horarios.filter(h => mismoProfe(h.profe, a.profe));
-    const comparte = u => suyos.reduce((t, h) => t + Math.max(0, Math.min(min(h.hasta), min(u.hora_fin)) - Math.max(min(h.desde), min(u.hora_inicio))), 0);
-    const mayor = Math.max.apply(null, recs.map(comparte));
-    return !mayor || comparte(usuario) === mayor;
-  });
+  if (!lista.length) return lista;
+  const p = puerta(deps, usuarios);
+  return lista.filter(a => p.esMia(usuario, { sede: a.sede || usuario.sede, socio_id: a.socio_id, profe: a.profe }));
 }
 
 // Las filas de la Planilla que pueden ser aviso para esta persona. Antes de calcular, se descarta lo que no puede ser aviso (casi toda la planilla).
@@ -107,11 +99,12 @@ function filasParaAvisos(usuario, usuarios, deps, como) {
   if (hoy < desde) return [];
   const pre = {};
   let hay = false;
+  const sedes = como === 'profe' || !usuario.dni ? [usuario.sede] : puerta(deps, usuarios).sedesDe(usuario);
   deps.repo.leer('profe_planilla').forEach(f => {
-    if (f.condicion_auto === 'ACTIVO' && fechaIsoValida(f.vence) && f.vence <= hoy && (como === 'profe' || f.sede === usuario.sede)) { pre[f.socio_id] = true; hay = true; }
+    if (f.condicion_auto === 'ACTIVO' && fechaIsoValida(f.vence) && f.vence <= hoy && (como === 'profe' || sedes.indexOf(f.sede) >= 0)) { pre[f.socio_id] = true; hay = true; }
   });
   if (!hay) return [];
-  return filasPlanilla(deps, hoy, usuarios, pre).filter(f => (como === 'profe' ? f.profe_dni === usuario.dni : f.sede === usuario.sede)).filter(f => !f.staff);
+  return filasPlanilla(deps, hoy, usuarios, pre).filter(f => (como === 'profe' ? f.profe_dni === usuario.dni : sedes.indexOf(f.sede) >= 0)).filter(f => !f.staff);
 }
 
 // Los avisos de una persona para su pantalla de inicio.

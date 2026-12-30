@@ -432,7 +432,7 @@ function reevalYaPedida(tareas, c) {
 }
 
 function vistaReeval(c, p, pedida, usuarios, pospuesta, hoy) {
-  const r = p && usuarios ? recepcionistaPara(usuarios, c.sede, p.hora || '09:00') : null;
+  const r = p && usuarios ? puertaDe(usuarios, PUERTA_SIN_DATOS).duenoDe({ sede: c.sede, hora: p.hora }).titular : null;
   const vista = { motivo: pospuesta ? pospuesta.motivo : '', hasta: pospuesta ? pospuesta.hasta : '' };
   const vigente = !!pospuesta && String(pospuesta.hasta) > hoy;
   return {
@@ -611,13 +611,6 @@ function cargarProfeReeval(req, deps) {
   return { filas: filas.length };
 }
 
-// Quién de recepción la coordina: quien está en la sede a esa hora; si no, el turno de esa hora.
-function recepcionistaPara(usuarios, sede, hora) {
-  const equipo = usuarios.filter(u => u.sede === sede && esVerdad(u.activo) && tieneRol(u, 'recepcion'));
-  return equipo.find(u => u.hora_inicio && u.hora_fin && u.hora_inicio <= hora && hora < u.hora_fin)
-    || equipo.find(u => u.turno === (hora < '14:00' ? 'manana' : 'tarde')) || equipo[0] || null;
-}
-
 // El profe le pide a recepción que coordine la reevaluación. Va como "Coordinar reevaluación": recepción la marca
 // AGENDADA con la fecha y, si después MOVE no la muestra cargada, le vuelve sola (control_evaluaciones en la PC).
 function profePedirReeval(req, deps) {
@@ -637,7 +630,7 @@ function profePedirReeval(req, deps) {
   if (reevalYaPedida(tareas, c)) falla('ya_pedida');
   // el profe elige a quién pedírsela; si no elige, quien está en la sede a esa hora
   const elegida = normalizarDni(req.dni);
-  const r = elegida ? usuarios.find(u => u.dni === elegida && u.sede === c.sede && esVerdad(u.activo) && tieneRol(u, 'recepcion')) : recepcionistaPara(usuarios, c.sede, hora || '09:00');
+  const r = elegida ? usuarios.find(u => u.dni === elegida && u.sede === c.sede && esVerdad(u.activo) && tieneRol(u, 'recepcion')) : puerta(deps, usuarios).duenoDe({ sede: c.sede, hora: hora, socio_id: c.socio_id, profe: c.profe }).titular;
   if (elegida && !r) falla('datos_invalidos');
   if (!r) falla('sin_recepcion');
   const quien = String(usuario.nombre || c.profe).split(' ')[0];
@@ -652,6 +645,9 @@ function profePedirReeval(req, deps) {
     intro: 'Marcala recién cuando quede agendada, con la fecha. Después de esa fecha miramos en MOVE que se haya cargado.',
   };
   deps.repo.agregar('tareas', fila);
+  if (!elegida && puerta(deps, usuarios).duenoDe({ sede: c.sede, hora: hora, socio_id: c.socio_id, profe: c.profe }).duda) {
+    anotarDudas(deps, [{ id: fila.id, clase: TIPO_PEDIDO_REEVAL, sede: c.sede, socio_nombre: c.socio_nombre, dni: r.dni }]);
+  }
   return { recepcionista: r.nombre, fecha: fecha, hora: hora, desde: desde_dia };
 }
 
@@ -1345,9 +1341,10 @@ function mismoProfe(a, b) {
 }
 
 // Quién puede editar horarios, sábados y vacaciones: coordinación y admin, en todas las sedes (Emanuel, 26/11/2026)
-function sedeEditable(usuario, sede) {
+function sedeEditable(usuario, sede, deps) {
   if (SEDES.indexOf(sede) < 0) falla('datos_invalidos');
-  if (tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador')) return;
+  // una responsable de sede edita solo la suya (Emanuel, 30/12/2026; reemplaza lo del 26/11)
+  if (tieneRol(usuario, 'admin') || (tieneRol(usuario, 'coordinador') && (sede === usuario.sede || veTodasLasSedes(usuario, deps)))) return;
   falla('prohibido');
 }
 
@@ -1397,7 +1394,7 @@ function sabadosVista(filas, desde, hasta, sede) {
 
 // Para coordinación: horarios, sábados y la lista de profes con usuario
 function agendaEquipo(usuario, usuarios, deps, hoy) {
-  const editables = tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador') ? SEDES.slice() : [];
+  const editables = veTodasLasSedes(usuario, deps) ? SEDES.slice() : tieneRol(usuario, 'coordinador') ? SEDES.filter(s => s === usuario.sede) : [];
   return {
     horarios: deps.repo.leer('profe_horarios').map(filaHorario),
     sabados: sabadosVista(deps.repo.leer('profe_sabados'), sumarDiasProfe(hoy, -SABADOS_ATRAS), sumarDiasProfe(hoy, SABADOS_ADELANTE), ''),
@@ -1426,7 +1423,7 @@ function profeHorariosGuardar(req, deps) {
   const { usuario } = sesion(req, deps);
   const profe = texto(req.profe).slice(0, 80), sede = texto(req.sede);
   if (!profe) falla('datos_invalidos');
-  sedeEditable(usuario, sede);
+  sedeEditable(usuario, sede, deps);
   if (!Array.isArray(req.filas) || req.filas.length > 14) falla('datos_invalidos');
   const nuevas = req.filas.map(x => filaHorario(Object.assign({}, x, { profe: profe, sede: sede })));
   if (!nuevas.every(horarioValido)) falla('datos_invalidos');
@@ -1445,7 +1442,7 @@ function profeSabadosGuardar(req, deps) {
   const lista = req.sabados.map(x => {
     const s = { fecha: texto(x && x.fecha), sede: texto(x && x.sede), profe: texto(x && x.profe).slice(0, 80), profe_dni: normalizarDni(x && x.profe_dni), nota: texto(x && x.nota).slice(0, 200) };
     if (!esSabado(s.fecha) || s.fecha < sumarDiasProfe(hoy, -SABADOS_ATRAS) || s.fecha > sumarDiasProfe(hoy, 400)) falla('datos_invalidos');
-    sedeEditable(usuario, s.sede);
+    sedeEditable(usuario, s.sede, deps);
     const u = s.profe_dni ? profes.find(p => p.dni === s.profe_dni) : profes.find(p => s.profe && mismoProfe(p.nombre, s.profe));
     if (u) { s.profe = s.profe || u.nombre; s.profe_dni = u.dni; }
     return s;
@@ -1502,7 +1499,7 @@ function rotacionActual(deps, sede) {
 function profeRotacionGuardar(req, deps) {
   const { usuario } = sesion(req, deps);
   const sede = texto(req.sede);
-  sedeEditable(usuario, sede);
+  sedeEditable(usuario, sede, deps);
   if (!Array.isArray(req.profes) || req.profes.length > 12) falla('datos_invalidos');
   const profes = [];
   req.profes.map(x => texto(x).slice(0, 80)).filter(Boolean).forEach(n => { if (!profes.some(p => mismoProfe(p, n))) profes.push(n); });
@@ -1557,8 +1554,8 @@ function profeSabadosGenerar(req, deps) {
   let usuario = null, usuarios = deps.repo.leer('usuarios');
   if (req.clave) exigirClave(req, deps); else ({ usuario, usuarios } = sesion(req, deps));
   const hoy = deps.hoy();
-  const sedes = texto(req.sede) ? [texto(req.sede)] : SEDES.slice();
-  sedes.forEach(s => { if (usuario) sedeEditable(usuario, s); else if (SEDES.indexOf(s) < 0) falla('datos_invalidos'); });
+  const sedes = texto(req.sede) ? [texto(req.sede)] : usuario ? SEDES.filter(s => veTodasLasSedes(usuario, deps) || !tieneRol(usuario, 'coordinador') || s === usuario.sede) : SEDES.slice();
+  sedes.forEach(s => { if (usuario) sedeEditable(usuario, s, deps); else if (SEDES.indexOf(s) < 0) falla('datos_invalidos'); });
   const hasta = sumarDiasProfe(hoy, SABADOS_ADELANTE);
   const feriados = feriadosVista(deps, hoy, hasta);
   const filas = deps.repo.leer('profe_sabados');
@@ -1806,25 +1803,25 @@ function crearPreguntasViene(filasLiq, deps) {
   const tareas = deps.repo.leer('tareas');
   const ya = {};
   tareas.forEach(t => { ya[t.socio_id] = true; });
-  const usuarios = deps.repo.leer('usuarios').filter(u => esVerdad(u.activo) && tieneRol(u, 'recepcion'));
+  const usuarios = deps.repo.leer('usuarios'), p = puerta(deps, usuarios), dudas = [];
   const habiles = habilesDespues(sumarDiasProfe(hoy, -1), 30);
   const porDia = {};
-  const turno = {};
   let nuevas = 0;
   filasLiq.filter(f => meses.indexOf(f.mes) >= 0).forEach(f => {
     const d = leerJson(f.datos, {});
     (d.sin_venir_lista || []).forEach(s => {
       const sid = idViene(s.socio_id, f.mes);
       if (ya[sid] || SEDES.indexOf(s.sede) < 0) return;
-      const equipo = usuarios.filter(u => u.sede === s.sede);
-      if (!equipo.length) return;
-      // de a pocos por día y por sede, repartido entre las recepcionistas de la sede
+      // la del turno donde viene o la de su profe (Puerta.js): ya no se reparte por turnos alternados
+      const d = p.duenoDe({ sede: s.sede, socio_id: s.socio_id, profe: f.profe });
+      const quien = d.titular;
+      if (!quien) return;
+      // de a pocos por día y por sede
       let i = 0;
       while ((porDia[s.sede + habiles[i]] || 0) >= VIENE_POR_DIA_SEDE && i < habiles.length - 1) i++;
       const fecha = habiles[i];
       porDia[s.sede + fecha] = (porDia[s.sede + fecha] || 0) + 1;
-      turno[s.sede] = ((turno[s.sede] || 0) + 1) % equipo.length;
-      const quien = equipo[turno[s.sede]];
+      if (d.duda) dudas.push({ id: fecha + '-' + s.sede + '-' + sid, clase: TIPO_CONFIRMAR_VIENE, sede: s.sede, socio_nombre: s.nombre, dni: quien.dni });
       const nombreMes = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(f.mes.slice(5, 7)) - 1];
       const profe = String(f.profe).split(' ')[0];
       deps.repo.agregar('tareas', {
@@ -1838,6 +1835,7 @@ function crearPreguntasViene(filasLiq, deps) {
       nuevas++;
     });
   });
+  anotarDudas(deps, dudas);
   return nuevas;
 }
 
@@ -2077,7 +2075,7 @@ function profeAusenciaGuardar(req, deps) {
     const a = filas.find(x => x.id === texto(req.borrar));
     if (!a) falla('no_existe');
     const p = todos.find(x => x.dni === a.profe_dni);
-    if (p) sedeEditable(usuario, p.sede);
+    if (p) sedeEditable(usuario, p.sede, deps);
     deps.repo.escribir('profe_ausencias', filas.filter(x => x !== a));
     moverTareasCubiertas(usuarios, deps);
     if (typeof agendaAvisarAusentes === 'function') agendaAvisarAusentes(deps);
@@ -2087,7 +2085,7 @@ function profeAusenciaGuardar(req, deps) {
     const a = filas.find(x => x.id === texto(req.id));
     if (!a) falla('no_existe');
     const p = todos.find(x => x.dni === a.profe_dni);
-    if (p) sedeEditable(usuario, p.sede);
+    if (p) sedeEditable(usuario, p.sede, deps);
     if (req.cubren != null) ponerCubren(a, validarCubren(req.cubren, quienesCubren(usuarios, a.profe_dni), a));
     if (req.pago != null) a.pago = a.tipo === 'vacaciones' ? '' : texto(req.pago);
     Object.assign(a, { por_dni: usuario.dni, en: new Date(deps.ahora()).toISOString() });
@@ -2098,7 +2096,7 @@ function profeAusenciaGuardar(req, deps) {
   }
   const p = todos.find(x => x.dni === normalizarDni(req.profe_dni));
   if (!p) falla('datos_invalidos');
-  sedeEditable(usuario, p.sede);
+  sedeEditable(usuario, p.sede, deps);
   const desde = texto(req.desde), hasta = texto(req.hasta);
   const tipo = TIPOS_AUSENCIA.indexOf(texto(req.tipo)) >= 0 ? texto(req.tipo) : 'vacaciones';
   if (!fechaIsoValida(desde) || !fechaIsoValida(hasta) || hasta < desde || hasta < desdeLista(deps.hoy()) || sumarDiasProfe(desde, 120) < hasta) falla('datos_invalidos');
@@ -2706,14 +2704,16 @@ function profePlanilla(req, deps) {
   const online = f => atiendeOnline && f.condicion === 'ONLINE';      // lo online de todas las sedes lo atiende una sola persona
   const deSede = comoEquipo ? todas.filter(f => !sede || f.sede === sede || online(f)) : todas;
   const filas = deSede.filter(f => !profeDni || f.profe_dni === profeDni)
-    .map(f => Object.assign(f, { editable: puedeEditarPlanilla(usuario, f, 'condicion'), puede_profe: puedeEditarPlanilla(usuario, f, 'profe_dni') }));
+    .map(f => Object.assign(f, { editable: puedeEditarPlanilla(usuario, f, 'condicion'), puede_profe: puedeEditarPlanilla(usuario, f, 'profe_dni'),
+      aparte: !!(comoEquipo && sede && f.sede !== sede) }));      // lo online de otras sedes va en su propio bloque «MOVE Online» (30/12/2026)
   // los profes que aparecen (para el selector de coordinación)
   const profes = {};
   if (comoEquipo) deSede.forEach(f => { const k = f.profe_dni || ''; (profes[k] = profes[k] || { dni: k, nombre: f.profe_nombre || 'Sin profe', sede: f.sede, socios: 0 }).socios++; });
   const equipo = comoEquipo ? profesDelEquipo(usuarios).filter(p => !sede || p.sede === sede) : [];
   const cupoDe = s => CUPO_SEDE_PLANILLA[s] || null;
   return { hoy: hoy, ve_todas: veTodasLasSedes(usuario, deps), modo: comoEquipo ? 'equipo' : 'mio', sede: sede, profe_dni: profeDni,
-    avisos: listarAvisosCondicion(filas, hoy, deps.avisoDesde || AVISO_CONDICION_DESDE, comoEquipo ? 'recepcion' : 'profe'),
+    avisos: (lista => (comoEquipo && tieneRol(usuario, 'recepcion') ? avisosDeMiTurno(lista, usuario, usuarios, deps) : lista))(
+      listarAvisosCondicion(filas, hoy, deps.avisoDesde || AVISO_CONDICION_DESDE, comoEquipo ? 'recepcion' : 'profe')),
     cupo: comoEquipo ? (sede ? cupoDe(sede) : null) : cupoDe(usuario.sede), cupos: CUPO_SEDE_PLANILLA,
     profes: Object.keys(profes).map(k => profes[k]).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))),
     equipo: equipo, cargada: (deps.repo.leer('profe_planilla')[0] || {}).cargada || '', filas: filas };

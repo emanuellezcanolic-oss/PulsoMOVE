@@ -47,19 +47,26 @@ function psContarEnRecepcion(deps, usuario, p, hoy) {
 
 const psHayRecepcion = (usuarios, sede, turno) => usuarios.some(u => esVerdad(u.activo) && tieneRol(u, 'recepcion') && u.sede === sede && (!turno || u.turno === turno));
 
-// Le toca a la recepción de la sede que está en el turno del profe (si no hay nadie de ese turno, a toda la sede). Quien cubre hoy a alguien, ve lo de esa persona.
-function psVeRecepcion(u, p, usuarios, hoy, cargadas) {
-  if (p.para !== 'recepcion' || !tieneRol(u, 'recepcion')) return false;
-  const dia = new Date(hoy + 'T12:00:00Z').getUTCDay();
-  const puestos = [{ sede: u.sede, turno: u.turno }].concat(coberturasRecepcion(usuarios, cargadas)
-    .filter(c => hoy >= c.desde && hoy <= c.hasta && c.dias[dia] && c.dias[dia].dni === u.dni).map(c => ({ sede: c.sede, turno: c.titular.turno })));
-  return puestos.some(x => x.sede === p.sede && (x.turno === p.turno || !psHayRecepcion(usuarios, p.sede, p.turno)));
+// Lo pedido a recepción lo ve UNA sola (Puerta.js): donde el socio asiste casi siempre; si no, la del turno del profe que pide.
+const psTarjeta = p => ({ sede: p.sede, socio_id: p.socio_id, turno: p.turno });
+function psVeRecepcion(u, p, pu) {
+  return p.para === 'recepcion' && tieneRol(u, 'recepcion') && pu.esMia(u, psTarjeta(p));
+}
+
+function psAnotarDudas(deps, usuarios, filas) {
+  if (!filas.length) return;
+  const pu = puerta(deps, usuarios), dudas = [];
+  filas.forEach(f => {
+    const d = pu.duenoDe(psTarjeta(f));
+    if (d.duda && d.u) dudas.push({ id: f.id, clase: 'Pedido de un profe', sede: f.sede, socio_nombre: f.socio_nombre, dni: d.u.dni });
+  });
+  anotarDudas(deps, dudas);
 }
 
 // Lo de recepción: lo abierto y lo resuelto hoy. Solo lee.
 function psDeRecepcion(usuario, usuarios, deps, hoy) {
-  const cargadas = recepcionCubierta(deps);
-  const mias = deps.repo.leer('socio_pendientes').filter(p => psVeRecepcion(usuario, p, usuarios, hoy, cargadas));
+  const pu = puerta(deps, usuarios);
+  const mias = deps.repo.leer('socio_pendientes').filter(p => psVeRecepcion(usuario, p, pu));
   return {
     abiertos: mias.filter(p => p.estado === 'pendiente').sort(psOrden).map(p => psVista(p, hoy)),
     resueltos_hoy: mias.filter(p => p.resuelto_ts && fechaArgentina(p.resuelto_ts) === hoy).map(p => psVista(p, hoy)),
@@ -202,6 +209,7 @@ function cargarPendientesRecepcion(req, deps) {
     nuevas.push(f);
   });
   nuevas.forEach(f => deps.repo.agregar('socio_pendientes', f));
+  psAnotarDudas(deps, usuarios, nuevas);
   return { cargadas: nuevas.length, repetidas: req.filas.length - nuevas.length };
 }
 
@@ -233,6 +241,7 @@ function socioPendienteAnotar(req, deps) {
       categoria: categoria, para: 'recepcion', turno: usuario.turno || '',
     };
     deps.repo.agregar('socio_pendientes', fila);
+    psAnotarDudas(deps, usuarios, [fila]);
     return { pendiente: psVista(fila, hoy), para_nombre: 'recepción' };
   }
   const dueno = duenoActualDeSocio(deps, hoy, usuarios, { socio_id: s.socio_id, profe_dni: s.profe_dni, profe: s.profe });
@@ -272,7 +281,7 @@ function socioPendienteResolver(req, deps) {
   const filas = deps.repo.leer('socio_pendientes');
   const p = filas.find(x => x.id === texto(req.id));
   if (!p) falla('no_existe');
-  if (p.profe_dni !== usuario.dni && !tieneRol(usuario, 'admin') && !psVeRecepcion(usuario, p, usuarios, deps.hoy(), recepcionCubierta(deps))) falla('prohibido');
+  if (p.profe_dni !== usuario.dni && !tieneRol(usuario, 'admin') && !psVeRecepcion(usuario, p, puerta(deps, usuarios))) falla('prohibido');
   const resultado = texto(req.resultado);
   if (PS_ESTADOS.indexOf(resultado) < 0) falla('datos_invalidos');
   const hoy = deps.hoy();

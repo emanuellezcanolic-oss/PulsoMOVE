@@ -207,7 +207,7 @@ function pedidosVer(req, deps) {
   const orden = { atrasado: 0, activo: 1, programado: 2, cerrado: 3 };
   pedidos.sort((a, b) => (orden[a.estado] - orden[b.estado]) || String(a.ciclo || '9999').localeCompare(String(b.ciclo || '9999')));
   const personas = usuarios.filter(u => mia(u.sede) && esVerdad(u.activo) && !pedEsCoord(u) && (tieneRol(u, 'recepcion') || tieneRol(u, 'profe')))
-    .map(u => ({ dni: u.dni, nombre: u.nombre, sede: u.sede, roles: rolesDe(u).filter(r => PEDIDO_ROLES.indexOf(r) >= 0) }))
+    .map(u => ({ dni: u.dni, nombre: u.nombre, sede: u.sede, roles: rolesDe(u).filter(r => PEDIDO_ROLES.indexOf(r) >= 0), responsable: esResponsableDeSede(u, deps) }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre));
   return { hoy: hoy, pedidos: pedidos, personas: personas };
 }

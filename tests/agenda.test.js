@@ -6,11 +6,13 @@ const { repoFalso, depsFalsas, usuario } = require('./repo_falso');
 const PROFE = usuario({ dni: '20111222', nombre: 'Javier Luna', roles: 'profe', sede: 'puelo' });
 const OTRO = usuario({ dni: '20333444', nombre: 'Agus Sol', roles: 'profe', sede: 'puelo' });
 const RECE = usuario({ dni: '20555666', nombre: 'Rita Sosa', roles: 'recepcion', sede: 'puelo' });
+const RECEB = usuario({ dni: '20555777', nombre: 'Bea Bari', roles: 'recepcion', sede: 'bariloche' });
+const ADM = usuario({ dni: '20555888', nombre: 'Ada Admin', roles: 'recepcion,admin', sede: 'puelo' });
 const COORD = usuario({ dni: '20777888', nombre: 'Coord Uno', roles: 'coordinador', sede: 'puelo' });
 const LUNES = '2026-11-30';
 
 function entorno() {
-  const d = depsFalsas({ repo: repoFalso({ usuarios: [PROFE, OTRO, RECE, COORD] }), hoy: '2026-11-27', ahora: Date.parse('2026-11-27T15:00:00Z') });
+  const d = depsFalsas({ repo: repoFalso({ usuarios: [PROFE, OTRO, RECE, COORD, RECEB, ADM] }), hoy: '2026-11-27', ahora: Date.parse('2026-11-27T15:00:00Z') });
   d.repo.hojas.profe_horarios = [{ profe: 'Javier Luna', sede: 'puelo', dias: '0-4', desde: '08:00', hasta: '15:00' },
     { profe: 'Agus Sol', sede: 'puelo', dias: '0-4', desde: '15:00', hasta: '22:00' }];
   return d;
@@ -86,8 +88,8 @@ test('horas «y media» marcadas como preferencia se ofrecen y se reservan (Sol,
 
 // Hora libre (Emanuel, 16/12/2026): Santiago y la nutri de Bariloche (Juana/Juliana) se arreglan solos
 const SABADO = '2026-12-05', MARTES = '2026-12-01';
-const libre = (d, nombre, fecha, sede, tipo, quien) => ((pedir(d, quien || RECE.dni, { accion: 'agenda_dia', fecha: fecha, sede: sede || 'bariloche', tipo: tipo || 'ingreso' }).data || {}).profes || []).find(p => p.nombre === nombre);
-const bari = (d, extra) => pedir(d, RECE.dni, Object.assign({ accion: 'agenda_guardar', fecha: MARTES, sede: 'bariloche', tipo: 'ingreso', hora: '09:30', profe_dni: '1', socio_nombre: 'Eva Mar', telefono: '2944 123456' }, extra));
+const libre = (d, nombre, fecha, sede, tipo, quien) => ((pedir(d, quien || RECEB.dni, { accion: 'agenda_dia', fecha: fecha, sede: sede || 'bariloche', tipo: tipo || 'ingreso' }).data || {}).profes || []).find(p => p.nombre === nombre);
+const bari = (d, extra) => pedir(d, RECEB.dni, Object.assign({ accion: 'agenda_guardar', fecha: MARTES, sede: 'bariloche', tipo: 'ingreso', hora: '09:30', profe_dni: '1', socio_nombre: 'Eva Mar', telefono: '2944 123456' }, extra));
 
 test('Santiago y Juana se ofrecen en Bariloche cualquier día (también lunes y fin de semana) y solo en Bariloche', () => {
   const d = entorno();
@@ -101,7 +103,7 @@ test('Santiago y Juana se ofrecen en Bariloche cualquier día (también lunes y 
     assert.equal(libre(d, n, LUNES, 'puelo'), undefined);
     assert.equal(libre(d, n, LUNES, 'bolson'), undefined);
   });
-  assert.equal(libre(d, 'Santiago', '2026-11-28', 'bariloche', 'ingreso', COORD.dni).libre, true);
+  assert.equal(libre(d, 'Santiago', '2026-11-28', 'bariloche', 'ingreso', ADM.dni).libre, true);
 });
 
 test('Santiago y Juana: cualquier hora (en punto, y media, y cuarto), ingreso y reevaluación, sin cupo ni hora ocupada', () => {
@@ -126,10 +128,10 @@ test('Santiago y Juana: cualquier hora (en punto, y media, y cuarto), ingreso y 
 test('Santiago y Juana: reprogramar a cualquier hora y día; ocupan su hora igual', () => {
   const d = entorno();
   const id = bari(d, { hora: '09:30' }).data.id;
-  const r = pedir(d, RECE.dni, { accion: 'agenda_reprogramar', id: id, fecha: SABADO, hora: '18:20', profe_dni: '1' });
+  const r = pedir(d, RECEB.dni, { accion: 'agenda_reprogramar', id: id, fecha: SABADO, hora: '18:20', profe_dni: '1' });
   assert.equal(r.ok, true);
   assert.equal(d.repo.hojas.agenda.find(t => t.id === id).estado, 'cancelado');
-  assert.equal(pedir(d, RECE.dni, { accion: 'agenda_reprogramar', id: r.data.id, fecha: SABADO, hora: '18:20', profe_dni: '1' }).error, 'datos_invalidos');      // mismo día, hora y profe: no cambió nada
+  assert.equal(pedir(d, RECEB.dni, { accion: 'agenda_reprogramar', id: r.data.id, fecha: SABADO, hora: '18:20', profe_dni: '1' }).error, 'datos_invalidos');      // mismo día, hora y profe: no cambió nada
 });
 
 test('Santiago y Juana: lo único que los frena son sus vacaciones cargadas; feriado no', () => {
@@ -211,7 +213,7 @@ test('coordinar una evaluación: con el turno en la Agenda la tarea queda hecha,
 test('Daniel solo hace reemplazos: no se ofrece ni se le puede agendar una evaluación (29/12/2026)', () => {
   const d = entorno();
   ['puelo', 'bariloche', 'bolson'].forEach(sede => {
-    const x = pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: LUNES, sede: sede, tipo: 'ingreso' });
+    const x = pedir(d, ADM.dni, { accion: 'agenda_dia', fecha: LUNES, sede: sede, tipo: 'ingreso' });
     assert.equal(x.data.profes.filter(p => p.nombre === 'Daniel El Khazen').length, 0, sede);
   });
   assert.equal(reservar(d, { profe_dni: '3' }).error, 'sin_lugar');
@@ -232,7 +234,7 @@ test('el sábado se ofrece solo quien tiene el turno de sábado en esa sede, de 
   const d = entorno();
   const SAB = '2026-11-28';
   d.repo.hojas.profe_sabados = [{ fecha: SAB, sede: 'puelo', profe: 'Javier Luna', profe_dni: PROFE.dni }];
-  const dia = (fecha, sede) => pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: fecha, sede: sede || 'puelo', tipo: 'reevaluacion' }).data.profes.filter(p => p.nombre !== 'Daniel El Khazen');
+  const dia = (fecha, sede) => pedir(d, ADM.dni, { accion: 'agenda_dia', fecha: fecha, sede: sede || 'puelo', tipo: 'reevaluacion' }).data.profes.filter(p => p.nombre !== 'Daniel El Khazen');
   assert.deepEqual(dia(SAB).map(p => p.nombre), ['Javier Luna']);
   assert.deepEqual(dia(SAB)[0].horas.map(h => h.hora), ['09:00', '10:00', '11:00', '12:00']);
   assert.equal(dia(SAB, 'bolson').some(p => p.dni === PROFE.dni), false);
