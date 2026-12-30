@@ -4201,15 +4201,19 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       const form = d.querySelector('form'), boton = form.querySelector('button.verde');
       d.querySelector('[data-cerrar]').onclick = () => d.close();
       const m = d.querySelector('[data-mover]'); if (m) m.onclick = () => { d.close(); dialogoReprogramar(id); };
+      // Se ve corregido al instante y se confirma por detrás; si el servidor no lo acepta, vuelve como estaba (30/12/2026)
       form.onsubmit = async ev => {
         ev.preventDefault();
         const f = new FormData(form), nombre = String(f.get('nombre')).trim();
-        boton.disabled = true; boton.textContent = 'Guardando…';
+        const nuevo = { socio: nombre, telefono: String(f.get('telefono') || '').trim(), nota: String(f.get('nota') || '') };
+        const antes = { socio: t.socio, telefono: t.telefono, nota: t.nota };
+        const pedido = { id: id, socio_nombre: nombre, socio_id: nombre === t.socio ? t.socio_id : '', telefono: nuevo.telefono, nota: nuevo.nota };
+        Object.assign(t, nuevo);
+        d.close(); render(); aviso('Guardando…');
         try {
-          await cliente.llamar('agenda_corregir', { id: id, socio_nombre: nombre, socio_id: nombre === t.socio ? t.socio_id : '', telefono: String(f.get('telefono') || '').trim(), nota: String(f.get('nota') || '') });
-          Object.assign(t, { socio: nombre, telefono: String(f.get('telefono') || '').trim(), nota: String(f.get('nota') || '') });
-          d.close(); aviso('✅ Reserva corregida.'); render(); cargarVista();
-        } catch (e) { boton.disabled = false; boton.textContent = 'Guardar'; falla(e); }
+          await cliente.llamar('agenda_corregir', pedido);
+          aviso('✅ Reserva corregida.'); cargarVista();
+        } catch (e) { Object.assign(t, antes); render(); aviso(`No se guardó el cambio de ${antes.socio}.`, true); falla(e); }
       };
     });
   }
