@@ -81,10 +81,12 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
     profes.push({ dni: x.dni, nombre: x.nombre, tope: 0, usados: usados, lleno: false, libre: libre, turnos: agendaTurnosDe(propios, sede), horas: horas });
   });
   const cerrado = motivo => { const profes = []; agregarExternos(profes, true); return { motivo: profes.length ? '' : motivo, profes: profes }; };
-  if (dia > 4) return cerrado('Los fines de semana no se toman evaluaciones.');
+  // El sábado evalúa solo quien tiene el turno de sábado en esa sede, de 9 a 13 (Emanuel, 30/12/2026). El domingo no se toman.
+  const sabado = dia === 5;
+  if (dia === 6) return cerrado('Los domingos no se toman evaluaciones.');
   const horarios = deps.repo.leer('profe_horarios').map(filaHorario);
   const cal = calendarioDias({
-    mes: fecha.slice(0, 7), usuarios: usuarios, horarios: horarios, ausencias: deps.repo.leer('profe_ausencias'), coberturas: [], sabados: [],
+    mes: fecha.slice(0, 7), usuarios: usuarios, horarios: horarios, ausencias: deps.repo.leer('profe_ausencias'), coberturas: [], sabados: sabado ? deps.repo.leer('profe_sabados') : [],
     feriados: feriadosVista(deps, fecha, fecha),
   })[fecha];
   const abierto = cal.feriado && cal.feriado.se_trabaja === 'si';
@@ -94,7 +96,8 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
   const min = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
   const profes = equipo.map(p => {
     const suyo = n => mismoProfe(n, p.nombre);
-    const trabaja = cal.trabajan.filter(t => t.sede === sede && suyo(t.nombre) && !t.clase);
+    const trabaja = sabado ? cal.sabado.filter(t => t.sede === sede && !t.ausente && suyo(t.nombre)).map(() => SABADO_FRANJA)
+      : cal.trabajan.filter(t => t.sede === sede && suyo(t.nombre) && !t.clase);
     // mientras da una clase guiada no evalúa, en ninguna sede (Emanuel, 29/12/2026)
     const clases = cal.trabajan.filter(t => t.clase && suyo(t.nombre));
     const enClase = h => clases.some(t => min(h) < min(t.hasta) && min(t.desde) < min(h) + 60);
@@ -102,18 +105,18 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
     if (bloqueos.some(b => b.profe_dni === p.dni && b.desde <= fecha && fecha <= b.hasta)) return null;      // vacaciones o licencia cargadas desde recepción
     const mias = franjas.filter(f => f.profe_dni === p.dni);
     const elegidas = mias.filter(f => f.origen === 'profe' && (f.tipo === 'p1' || f.tipo === 'p2'));
-    if (!trabaja.length && (!elegidas.length || ausente)) return null;      // ese día no está en la sede
+    if (!trabaja.length && (sabado || !elegidas.length || ausente)) return null;      // ese día no está en la sede
     const minutos = trabaja.reduce((a, t) => a + (Number(t.hasta.slice(0, 2)) * 60 + Number(t.hasta.slice(3, 5))) - (Number(t.desde.slice(0, 2)) * 60 + Number(t.desde.slice(3, 5))), 0);
     const tope = agendaTope(minutos);
     const propios = turnos.filter(t => t.profe_dni === p.dni);
     // los puntos son por sede (el tope sale de su horario en ESA sede); la hora ocupada vale en cualquier sede: no esta en dos lugares a la vez
     const usados = propios.filter(t => t.sede === sede).reduce((a, t) => a + (AGENDA_TIPOS[t.tipo] || { puntos: 1 }).puntos, 0);
     // si el profe marcó horas para ese día, solo esas; si no marcó nada, las de su turno
-    const vent = ((AGENDA_VENTANAS[sede] || {})[tipo] || []).filter(x => mismoProfe(x.profe, p.nombre))[0];
+    const vent = sabado ? null : ((AGENDA_VENTANAS[sede] || {})[tipo] || []).filter(x => mismoProfe(x.profe, p.nombre))[0];
     // Mientras cubre a alguien (vacaciones o licencia) se le suman esas horas, aunque tenga horas marcadas; al terminar se van solas (Emanuel, 29/12/2026)
     const propio = trabaja.filter(t => !t.cubre);
     const cubriendo = [].concat.apply([], trabaja.filter(t => t.cubre).map(t => horasDeFranjaCubierta(t.desde, t.hasta)));
-    const delTurno = elegidas.length ? elegidas.map(f => f.hora) : [].concat.apply([], propio.map(t => horasDe(t.desde, t.hasta)));
+    const delTurno = elegidas.length && !sabado ? elegidas.map(f => f.hora) : [].concat.apply([], propio.map(t => horasDe(t.desde, t.hasta)));
     const base = (vent && vent.horas ? (propio.length ? vent.horas : []) : vent && vent.extra && propio.length ? delTurno.concat(vent.extra) : delTurno).concat(cubriendo);
     const bloqueada = h => mias.some(f => f.hora === h && f.tipo === 'no');
     // el cupo es una recomendación (Emanuel, 08/12/2026): se puede reservar igual y recepción ve el aviso
@@ -127,7 +130,7 @@ function agendaDisponibles(deps, usuarios, fecha, sede, tipo, ignorarId) {
   }).filter(Boolean);
   agregarExternos(profes, false);
   profes.sort((a, b) => a.lleno - b.lleno);      // primero quienes todavía tienen cupo
-  return { motivo: profes.length ? '' : 'Ese día no hay ningún profe cargado en la sede.', profes: profes };
+  return { motivo: profes.length ? '' : sabado ? 'Ese sábado no hay nadie con turno de sábado en la sede (se carga en Gestión → Sábados y feriados).' : 'Ese día no hay ningún profe cargado en la sede.', profes: profes };
 }
 
 // Lo que ya tiene ese día, para avisarle a quien reserva

@@ -227,3 +227,21 @@ test('quien cubre suma las horas que cubre, aunque tenga horas marcadas; al term
   d.repo.hojas.profe_ausencias[0].hasta = d.repo.hojas.profe_ausencias[0].desde = '2026-11-27';
   assert.deepEqual(javier(d).horas.map(h => h.hora), ['12:00']);
 });
+
+test('el sábado se ofrece solo quien tiene el turno de sábado en esa sede, de 9 a 13; domingo y feriado no', () => {
+  const d = entorno();
+  const SAB = '2026-11-28';
+  d.repo.hojas.profe_sabados = [{ fecha: SAB, sede: 'puelo', profe: 'Javier Luna', profe_dni: PROFE.dni }];
+  const dia = (fecha, sede) => pedir(d, RECE.dni, { accion: 'agenda_dia', fecha: fecha, sede: sede || 'puelo', tipo: 'reevaluacion' }).data.profes.filter(p => p.nombre !== 'Daniel El Khazen');
+  assert.deepEqual(dia(SAB).map(p => p.nombre), ['Javier Luna']);
+  assert.deepEqual(dia(SAB)[0].horas.map(h => h.hora), ['09:00', '10:00', '11:00', '12:00']);
+  assert.equal(dia(SAB, 'bolson').some(p => p.dni === PROFE.dni), false);
+  assert.equal(dia('2026-11-29').length, 0);      // domingo
+  assert.equal(reservar(d, { fecha: SAB, hora: '10:00' }).ok, true);
+  assert.equal(reservar(d, { fecha: SAB, hora: '14:00', socio_id: '2', socio_nombre: 'Beto Gil' }).error, 'sin_lugar');
+  d.repo.hojas.profe_ausencias = [{ id: 'a', profe: 'Javier Luna', profe_dni: PROFE.dni, desde: SAB, hasta: SAB, tipo: 'vacaciones' }];
+  assert.equal(dia(SAB).length, 0);
+  d.repo.hojas.profe_ausencias = [];
+  d.repo.hojas.profe_feriados = [{ fecha: SAB, nombre: 'Feriado', se_trabaja: 'no', borrado: '' }];
+  assert.equal(dia(SAB).length, 0);
+});

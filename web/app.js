@@ -5629,7 +5629,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       });
       return;
     }
-    if (a === 'cal-hueco') { if (ev.target === el && E.cal && E.cal.puede_reservar && el.dataset.f >= E.cal.hoy && (new Date(el.dataset.f + 'T12:00:00Z').getUTCDay() % 6)) dialogoTurno(el.dataset.f, el.dataset.s, (E.cal.agenda_sedes || []).join(',')); return; }
+    if (a === 'cal-hueco') { if (ev.target === el && E.cal && E.cal.puede_reservar && el.dataset.f >= E.cal.hoy && new Date(el.dataset.f + 'T12:00:00Z').getUTCDay()) dialogoTurno(el.dataset.f, el.dataset.s, (E.cal.agenda_sedes || []).join(',')); return; }
     if (a === 'cerrar-dialogo') { const d = el.closest('dialog'); if (d) d.close(); return; }
     if (a === 'ir-socio') {
       ev.preventDefault(); ev.stopPropagation();
