@@ -208,3 +208,8 @@ section .boton.rojo { color: #141413; }
   .dos-columnas.con-derecha { grid-template-columns: 340px minmax(0, 1fr) 360px; grid-template-areas: "lado principal derecha"; grid-template-rows: auto; }
   .con-derecha > .derecha { position: sticky; top: 118px; max-height: calc(100vh - 134px); overflow-y: auto; scrollbar-width: thin; }
 }
+
+/* «Mis tareas»: lo de «sin escanear» va a la derecha en pantalla ancha; si no hay nadie, no ocupa lugar */
+@media (min-width: 1500px) { .dos-columnas.mis-tareas.con-derecha { grid-template-columns: 300px minmax(0, 1fr) 330px; grid-template-areas: "lado principal derecha"; } }
+.dos-columnas.mis-tareas.con-derecha:has(#banda-reservas[hidden]) > .derecha { display: none; }
+@media (min-width: 1000px) { .dos-columnas.mis-tareas.con-derecha:has(#banda-reservas[hidden]) { grid-template-columns: 300px minmax(0, 1fr); grid-template-areas: "lado principal"; grid-template-rows: auto; } }

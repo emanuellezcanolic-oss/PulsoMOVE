@@ -1076,7 +1076,7 @@ function bloqueIdeas(D, cuantas) {
     const datos = `<div class="datos-dia">${numero(`${hechas}<small>/${meta}</small>`, 'tu meta de hoy', 'avanza', `<i><b style="width:${Math.min(100, Math.round(100 * hechas / (meta || 1)))}%"></b></i>`)}${
       numero(pend.length, 'pendientes')}${numero(urgentes, 'primero esto', urgentes ? 'alerta' : '')}${numero(E.dia ? E.dia.hoy.mensajes : 0, 'mensajes hoy')}${numero(E.dia ? E.dia.puntos : 0, 'puntos del mes', 'oro', E.dia && E.dia.racha ? `<span>🔥 ${E.dia.racha} días seguidos</span>` : '')}</div>${
       cliente.pendientesDeEnvio() ? `<div class="sin-enviar" role="status">⚠️ ${cliente.pendientesDeEnvio()} sin enviar todavía. No cierres la app hasta que vuelva la conexión.</div>` : ''}`;
-    return `<div class="dos-columnas mis-tareas"><aside class="lado">${panelDia(hechas, delDia.length, profes)}</aside><div class="principal">
+    return `<div class="dos-columnas mis-tareas con-derecha"><aside class="lado">${panelDia(hechas, delDia.length, profes)}</aside><aside class="derecha">${bandaReservas()}</aside><div class="principal">
       <h1 class="titulo">${esc(tituloDia(E.hoy))} <span>·</span> hoy</h1>
       <p class="bajada">Ordenadas por prioridad. Tocá una tarea para marcarla.</p>
       ${bannerPlanillaPulso()}
@@ -4703,20 +4703,20 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     return `<section id="banda-fichajes" class="fichajes">${F.filas.map(fila).join('')}${F.detenido ? `<p class="fichaje-detenido">⚠️ El control de fichaje está frenado desde las ${horaLocal(F.detenido)}: recepción no recibe los recordatorios. Revisá que la PC esté prendida.</p>` : ''}</section>`;
   }
   // Reservas sin QR: debajo del fichaje y plegable, para que no tape la lista del día.
-  // Tarjeta chica: acá va solo lo propio de ese socio; el consejo del mensaje se dice una vez, arriba.
+  // Una fila corta por socio: acá va solo lo propio; el consejo del mensaje se dice una vez, arriba (30/12/2026)
   function textoReserva(r) {
-    if (r.puede_escanear) return r.recordado ? `Pedido ${horaLocal(r.recordado)}: esperando el QR.` : 'Si está, pedile que escanee (hasta los 15 min).';
+    if (r.puede_escanear) return r.recordado ? `Pedido ${horaLocal(r.recordado)}: esperando el QR.` : 'Puede escanear hasta los 15 min.';
     if (r.termino) return 'La clase ya terminó.';
-    return `Ya no puede escanear. Si vino, ${r.profe ? esc(r.profe) : 'su profe'} le da el presente.`;
+    return `Ya no escanea: le da presente ${r.profe ? esc(r.profe) : 'su profe'}.`;
   }
   function bandaReservas() {
     const R = (E.fichajes && E.fichajes.reservas) || [];
     if (!R.length) return '<section id="banda-reservas" hidden></section>';
     const boton = (r, que, txt, claro) => `<button class="boton${claro ? ' claro' : ''}" data-accion="reserva" data-que="${que}" data-id="${esc(r.id)}">${txt}</button>`;
-    const botones = r => (r.puede_escanear ? (r.recordado ? '' : boton(r, 'recordado', 'Está: le pedí que escanee')) + boton(r, 'contacto', 'No está: ya le escribí', true)
-      : (r.termino ? '' : boton(r, 'profe', 'Ya le avisé al profe')) + boton(r, 'contacto', 'No vino: ya le escribí', !r.termino));
-    const fila = r => `<div class="fichaje"><div><b>${esc(r.socio)}</b><span>${esc(r.clase)} de las ${esc(r.hora)}. ${textoReserva(r)}</span><input class="reserva-detalle" data-id="${esc(r.id)}" maxlength="300" placeholder="¿Qué pasó? (opcional)" aria-label="Qué pasó con ${esc(r.socio)}"></div><div class="fichaje-botones">${botones(r)}</div></div>`;
-    return `<section id="banda-reservas" class="fichajes"><button class="reservas-titulo" data-accion="reservas-plegar" aria-expanded="${E.reservasPlegadas ? 'false' : 'true'}">Reservaron y no escanearon: ${R.length} <span>${E.reservasPlegadas ? 'Ver' : 'Ocultar'}</span></button>${E.reservasPlegadas ? '' : `<p class="reservas-consejo">Si no vino, mandale un mensaje con interés genuino: preguntale si pasó algo, sin reproches.</p>${R.map(fila).join('')}`}</section>`;
+    const botones = r => (r.puede_escanear ? (r.recordado ? '' : boton(r, 'recordado', 'Le pedí que escanee')) + boton(r, 'contacto', 'No está: le escribí', true)
+      : (r.termino ? '' : boton(r, 'profe', 'Avisé al profe')) + boton(r, 'contacto', 'No vino: le escribí', !r.termino));
+    const fila = r => `<div class="fichaje"><div class="res-quien"><b>${esc(r.socio)}</b><small>${esc(r.hora)} · ${esc(r.clase)}</small></div><span>${textoReserva(r)}</span><div class="fichaje-botones">${botones(r)}<details class="reserva-nota"><summary>+ nota</summary><input class="reserva-detalle" data-id="${esc(r.id)}" maxlength="300" placeholder="¿Qué pasó?" aria-label="Qué pasó con ${esc(r.socio)}"></details></div></div>`;
+    return `<section id="banda-reservas" class="fichajes"><button class="reservas-titulo" data-accion="reservas-plegar" aria-expanded="${E.reservasPlegadas ? 'false' : 'true'}">Sin escanear: ${R.length} <span>${E.reservasPlegadas ? 'Ver' : 'Ocultar'}</span></button>${E.reservasPlegadas ? '' : `<p class="reservas-consejo">Reservaron y no escanearon. Si no vino, escribile con interés genuino, sin reproches.</p>${R.map(fila).join('')}`}</section>`;
   }
   // Las bandas de arriba (fichajes, reservas) se redibujan solas: si cambian de alto, la lista de tareas se corría sola.
   // Se guarda dónde estaba la primera tarjeta a la vista y se vuelve a ese lugar.
@@ -4743,7 +4743,11 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       reservas.querySelectorAll('.reserva-detalle').forEach(i => { if (i.value) escrito[i.dataset.id] = i.value; });
       const enFoco = document.activeElement && document.activeElement.classList.contains('reserva-detalle') ? document.activeElement.dataset.id : '';
       reservas.outerHTML = bandaReservas();
-      document.querySelectorAll('#banda-reservas .reserva-detalle').forEach(i => { if (escrito[i.dataset.id]) i.value = escrito[i.dataset.id]; if (i.dataset.id === enFoco) i.focus(); });
+      document.querySelectorAll('#banda-reservas .reserva-detalle').forEach(i => {
+        if (escrito[i.dataset.id]) i.value = escrito[i.dataset.id];
+        if (escrito[i.dataset.id] || i.dataset.id === enFoco) i.closest('details').open = true;
+        if (i.dataset.id === enFoco) i.focus();
+      });
     }
     const vistos = E.fichajesAvisados = E.fichajesAvisados || {};
     F.filas.filter(f => f.urgente && !vistos[f.id + '|' + f.recordado]).forEach(f => {
@@ -5006,7 +5010,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : '<div class="vacio">Tu usuario no tiene ninguna vista asignada. Avisale a Emanuel.</div>';
     const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(false), kine: !PLP.cargado(true), entre: ENT ? !ENT.cargado() : false, tal: TAL ? !TAL.cargado() : false, resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, precios: !E.precios, combos: !E.combos, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
     const mostrar = E.errorCarga && sinDatos ? `<div class="vacio" style="margin-top:18px"><p>${esc(E.errorCarga)}</p><p>La pantalla vuelve a intentarlo sola. Tus marcas no se pierden.</p><button class="boton" data-accion="reintentar">Reintentar ahora</button></div>` : cuerpo;
-    const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() + bandaReservas() : E.vista === 'planes' ? bandaPedidos() : '';
+    const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() : E.vista === 'planes' ? bandaPedidos() : '';
     const cubrir = bandaMisCoberturas();
     const sc0 = app.querySelector('.cal-scroll'); if (sc0) E.calScroll = sc0.scrollTop;
     // La pantalla no se corre al marcar ni al abrir una tarea (Emanuel, 03/12/2026): se guarda dónde estaba la primera tarjeta a la vista y, al redibujar, se vuelve a ese lugar
