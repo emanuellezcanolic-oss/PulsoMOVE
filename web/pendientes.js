@@ -67,7 +67,7 @@
       return `<section class="grupo pds"><h2>📌 Pendientes con socios <span class="cuenta">${abiertos.length || 'al día'}</span></h2>
         <p class="intro-grupo">Lo que un socio te pidió y no querés olvidarte. Aparece todos los días hasta que lo marques «Hecho». No te baja nada mientras está pendiente y, cuando lo resolvés, suma como tarea hecha.</p>
         ${lista || '<div class="vacio">No tenés pedidos de socios pendientes. 🙌</div>'}
-        ${sinResolver(P).length ? `<details class="catalogo" open><summary>Lo que pediste a otros (${sinResolver(P).length})</summary>${pedidosAOtros(sinResolver(P))}</details>` : ''}
+        ${sinResolver(P).length ? `<details class="catalogo pedidos-otros"><summary>Lo que pediste a otros, sin resolver (${sinResolver(P).length})</summary>${pedidosAOtros(sinResolver(P))}</details>` : ''}
         ${hechos.length ? `<details class="catalogo"><summary>Resueltos hoy (${hechos.length})</summary>${hechos.map(p => `<div class="hecha-fila"><span><b>${esc(p.socio_nombre)}</b> · ${p.estado === 'hecho' ? '✅ Hecho' : '🚫 No corresponde: ' + esc(p.motivo)} · “${esc(p.que)}”</span>
           <button class="boton claro" data-accion="pds-deshacer" data-id="${esc(p.id)}">Deshacer</button></div>`).join('')}</details>` : ''}
         <div class="fila-accion"><button class="boton claro" data-accion="pds-anotar">➕ Anotar un pedido</button><button class="boton claro" data-accion="pds-recepcion">📨 Pedirle algo a recepción</button>${P.hechos_mes ? `<span class="aclara">Este mes resolviste ${plural(P.hechos_mes, 'pedido', 'pedidos')}.</span>` : ''}</div></section>`;
@@ -80,7 +80,6 @@
       const abiertos = P.abiertos || [];
       return `<div class="persona pds-lado"><b>📌 Pedidos</b>
         ${abiertos.length ? `<ul class="pl-contactos">${abiertos.map(p => `<li><b>${esc(p.socio_nombre)}</b> ${esc(p.que)}${p.limite ? ` <small>(para el ${esc(dmy(p.limite))})</small>` : ''}</li>`).join('')}</ul>` : '<span class="turno">¿Un socio te pidió algo? Anotalo con su nombre y para cuándo.</span>'}
-        ${sinResolver(P).length ? `<span class="turno">Pediste a otros:</span>${pedidosAOtros(sinResolver(P))}` : ''}
         <button class="boton verde ancho" data-accion="pds-recepcion">📨 Pedirle algo a recepción</button>
         <button class="boton claro ancho" data-accion="pds-anotar">➕ Anotar un pedido de un socio</button></div>`;
     }

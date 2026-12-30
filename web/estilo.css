@@ -1488,3 +1488,6 @@ dialog:has(.fiestas) { max-height: calc(100vh - 24px); }
 .fiestas { display: grid; gap: 10px; text-align: center; justify-items: center; }
 .fiestas p { margin: 0; }
 .fiestas img { max-width: 100%; max-height: 58vh; border-radius: 10px; }
+
+/* «Lo que pediste a otros»: cerrado y, al abrirlo, con su propio desplazamiento para no estirar la pantalla (30/12/2026) */
+.pedidos-otros ul.pl-contactos { max-height: 320px; overflow-y: auto; }
