@@ -2682,8 +2682,13 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
   const PL_VAC_PLAZO = 7;     // y se cargan hasta 7 días corridos después del vencimiento (la ventana de baja)
   // la fecha local (UTC-3) de un ts ISO, como fechaLocalDe del servidor
   const ddIsoLocal = ts => { const t = Date.parse(ts); return isNaN(t) ? '' : new Date(t - 3 * 3600 * 1000).toISOString().slice(0, 10); };
-  const PL_FILTROS = [['todos', 'Todos'], ['activos', 'Activos'], ['semana', 'Vence esta semana'], ['no_renovo', 'No renovó'], ['renovo', 'Renovó este mes'],
-    ['nuevos', 'Nuevos'], ['vacaciones', 'Vacaciones'], ['derivados', 'Derivados'], ['bajas', 'Bajas'], ['bajas_mes', 'Bajas del mes'], ['mal_move', '⚠️ Mal asignado en MOVE'], ['nombre', '✏️ Nombre distinto'], ['desde_move', '🆕 Entró desde MOVE']];
+  const PL_FILTROS = [['todos', 'Todos'], ['activos', 'Activos'], ['semana', 'Servicio vence esta semana'], ['plan_vencido', 'Plan de ejercicio vencido'], ['sin_plan', 'Sin plan de ejercicio'], ['no_renovo', 'No renovó'], ['renovo', 'Renovó este mes'],
+    ['nuevos', 'Nuevos'], ['vacaciones', 'Vacaciones'], ['derivados', 'Derivados'], ['bajas', 'Bajas'], ['bajas_mes', 'Bajas del mes'], ['mal_move', '⚠️ Mal asignado en MOVE'], ['nombre', '✏️ Nombre distinto']];
+  // Los filtros se combinan (Emanuel, 30/12/2026: «activos» + «plan vencido»). Los de un mismo grupo se excluyen entre sí: elegir otro lo reemplaza.
+  const PL_GRUPOS_FILTRO = [['activos', 'vacaciones', 'derivados', 'bajas'], ['no_renovo', 'renovo', 'nuevos', 'bajas_mes'], ['plan_vencido', 'sin_plan']];
+  const plSel = () => E.plFiltros || [];
+  const plSinGrupo = (sel, k) => { const g = PL_GRUPOS_FILTRO.find(x => x.indexOf(k) >= 0) || [k]; return sel.filter(x => g.indexOf(x) < 0); };
+  const plCumple = (f, sel, hoy) => sel.every(k => plFiltra(f, k, hoy));
   const PL_ESTADO_PLAN = { incompleto: ['🧩', 'Plan incompleto: le faltan rutinas (mínimo 3 desde el 01/12, contando las de casa)'], fuera_rango: ['🎨', 'El último plan cambió menos del 30%'], sin_plan: ['∅', 'Sin plan en MOVE'], vencido: ['', 'Plan vencido'] };
   const PL_CANAL = { AU: '🎙️', MP: '💬', MG: '📣', LL: '📞', PR: '🙋', 'SIN CONTACTO': '🚫' };
   const plDias = (iso, hoy) => (iso ? Math.round((Date.parse(iso + 'T12:00:00Z') - Date.parse(hoy + 'T12:00:00Z')) / 864e5) : null);
@@ -2728,7 +2733,8 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     if (filtro === 'bajas_mes') return f.mov_mes === 'baja';
     if (filtro === 'mal_move') return !!f.profe_move;
     if (filtro === 'nombre') return !!f.nombre_planilla;
-    if (filtro === 'desde_move') return f.origen === 'move';
+    if (filtro === 'plan_vencido') return f.plan_estado === 'vencido';
+    if (filtro === 'sin_plan') return f.plan_estado === 'sin_plan';
     return true;
   }
 
@@ -2741,7 +2747,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
   function plVisibles() {
     const sinTildes = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     const hoy = E.pl.hoy, q = sinTildes(E.plBusca).trim();
-    return plBase().filter(f => plFiltra(f, E.plFiltro || 'todos', hoy) && (!q || sinTildes(f.nombre).indexOf(q) >= 0));
+    return plBase().filter(f => plCumple(f, plSel(), hoy) && (!q || sinTildes(f.nombre).indexOf(q) >= 0));
   }
 
   function plContadores(filas, hoy, cupo) {
@@ -2750,7 +2756,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     const bajasMes = n(f => f.mov_mes === 'baja');
     const desercion = activos + bajasMes ? Math.round(1000 * bajasMes / (activos + bajasMes)) / 10 : null;
     // Cada contador es un botón: al tocarlo filtra la tabla con esos socios (Emanuel 17/11)
-    const sel = E.plFiltro || 'todos';
+    const sel = plSel().length === 1 ? plSel()[0] : '';
     const c = (v, txt, clase, titulo, filtro) => `<button type="button" class="${clase || ''}" data-accion="pl-filtro" data-f="${filtro}" data-bajar="1" aria-pressed="${sel === filtro}" title="${esc((titulo ? titulo + '. ' : '') + 'Tocá para ver quiénes son')}"><strong>${v}</strong><span>${txt}</span></button>`;
     return `<div class="pl-contadores">
       ${c(activos + (cupo ? `<small>/${cupo}</small>` : ''), cupo ? 'activos / cupo' : 'activos', cupo && activos >= cupo ? 'mal' : 'bien', '', 'activos')}
@@ -2782,7 +2788,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     }).join('');
     const contacto = plContactoTxt(f);
     return `<tr class="pl-fila" data-accion="pl-ficha" data-id="${esc(f.socio_id)}" tabindex="0">
-      <td class="pl-socio${f.profe_move ? ' pl-socio-mal' : ''}"${f.profe_move ? ` title="${esc(plMalMove(f))}"` : ''}><span class="pl-n">${i}</span><b>${esc(f.nombre)}</b>${f.staff ? ' <span class="staff">STAFF</span>' : ''}${f.profe_move ? ' <span class="pl-mal" aria-label="Mal asignado en MOVE">⚠️</span>' : ''}${f.nombre_planilla ? ` <span class="pl-mal" title="${esc(plNombreViejo(f))}" aria-label="${esc(plNombreViejo(f))}">✏️</span>` : ''}${f.origen === 'move' ? ' <span class="pl-desde-move" title="Entró desde MOVE: no estaba en la planilla vieja">🆕 MOVE</span>' : ''}${f.plan_hecho_por ? ` <span class="pl-plan-por" title="${esc(plHechoPor(f))}">🛠️ Plan hecho por ${esc(f.plan_hecho_por)}</span>` : ''}${conProfe ? `<small>${esc(f.profe_nombre || 'Sin profe')}</small>` : ''}</td>
+      <td class="pl-socio${f.profe_move ? ' pl-socio-mal' : ''}"${f.profe_move ? ` title="${esc(plMalMove(f))}"` : ''}><span class="pl-n">${i}</span><b>${esc(f.nombre)}</b>${f.staff ? ' <span class="staff">STAFF</span>' : ''}${f.profe_move ? ' <span class="pl-mal" aria-label="Mal asignado en MOVE">⚠️</span>' : ''}${f.nombre_planilla ? ` <span class="pl-mal" title="${esc(plNombreViejo(f))}" aria-label="${esc(plNombreViejo(f))}">✏️</span>` : ''}${f.plan_hecho_por ? ` <span class="pl-plan-por" title="${esc(plHechoPor(f))}">🛠️ Plan hecho por ${esc(f.plan_hecho_por)}</span>` : ''}${conProfe ? `<small>${esc(f.profe_nombre || 'Sin profe')}</small>` : ''}</td>
       <td class="pl-c">${plCond(f.condicion)}${f.condicion_manual ? '<small class="pl-amano" title="Puesta a mano">✋</small>' : ''}${f.condicion === 'LIBERADO' && f.condicion_manual && f.condicion_manual.hasta ? `<small class="pl-hasta">hasta ${esc(plFecha(f.condicion_manual.hasta))}</small>` : ''}</td>
       <td class="pl-fecha ${f.condicion === 'ACTIVO' ? plSemVence(dv) : ''}" title="${esc(f.vence ? 'Vence ' + plCuando(dv) : 'Sin vencimiento en MOVE')}">${esc(plFecha(f.vence)) || '—'}</td>
       <td class="pl-contacto" title="${esc(contacto)}">${f.contacto_fecha ? `${PL_CANAL[f.contacto_canal] || ''} ${esc(plFecha(f.contacto_fecha))}<small>${esc(f.contacto_resultado || '')}</small>` : '<span class="pl-nada">—</span>'}</td>
@@ -2815,7 +2821,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       return `<th class="${clase || ''}${activo ? ' pl-ordenada' : ''}" aria-sort="${aria}"><button type="button" class="pl-orden" data-accion="pl-orden" data-c="${c}" title="Ordenar de mayor a menor (otro toque: de menor a mayor; otro más: como estaba)">${txt}${flecha}</button></th>`;
     };
     return `<p class="aclara pl-cuenta">${filas.length} ${filas.length === 1 ? 'socio' : 'socios'} · tocá uno para ver su ficha y corregir la condición · tocá el título de una columna para ordenar</p>
-      <div class="pl-envoltura"><table class="pl-tabla"><thead><tr>${th('socio', 'N° · Socio', 'pl-socio')}${th('condicion', 'Condición')}${th('vence', 'Vence')}${th('contacto', 'Últ. contacto')}${th('plan', 'Cambio de plan')}${th('eval', 'Evaluación')}
+      <div class="pl-envoltura"><table class="pl-tabla"><thead><tr>${th('socio', 'N° · Socio', 'pl-socio')}${th('condicion', 'Condición')}${th('vence', 'Vence servicio')}${th('contacto', 'Últ. contacto')}${th('plan', 'Plan de ejercicio')}${th('eval', 'Evaluación')}
       ${plColMeses(hoy).map(x => th('mes:' + x.clave, x.m, 'pl-mes')).join('')}${th('obs', 'Observaciones', 'pl-obs')}</tr></thead><tbody>${cuerpo}</tbody></table></div>`;
   }
 
@@ -2868,23 +2874,26 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     const sedes = equipo && P.ve_todas !== false && (tiene('admin') || tiene('coordinador')) ? Object.keys(SEDES).map(k => `<button class="chip" data-accion="pl-sede" data-s="${k}" aria-pressed="${(E.plSede || '') === k}">${SEDES[k]}</button>`).join('') + `<button class="chip" data-accion="pl-sede" data-s="" aria-pressed="${!E.plSede}">Todas</button>` : '';
     const elegido = equipo && E.plProfe ? (P.profes.find(p => p.dni === E.plProfe) || {}).nombre : '';
     const cupo = equipo ? (E.plProfe ? P.cupos[(base[0] || {}).sede] : null) : P.cupo;
-    const filtro = E.plFiltro || 'todos';
-    const cuenta = k => base.filter(f => plFiltra(f, k, hoy)).length;
+    const sel = plSel();
+    // el número de cada botón es cuántos quedan si se lo toca, junto con lo que ya está marcado
+    const cuenta = k => { const s = k === 'todos' ? [] : plSinGrupo(sel, k).concat(k); return base.filter(f => plCumple(f, s, hoy)).length; };
+    const marcado = k => (k === 'todos' ? !sel.length : sel.indexOf(k) >= 0);
     return `<h1 class="titulo">📋 Planilla <span>·</span> ${esc(equipo ? (elegido || (P.sede ? SEDES[P.sede] : 'todas las sedes')) : 'tus socios')}</h1>
       <p class="bajada">Como la planilla de siempre, pero se arma sola con lo que muestra MOVE${P.cargada ? ` (datos del ${esc(plFecha(P.cargada))})` : ''}. La condición y las observaciones se pueden corregir desde la ficha del socio.</p>
       ${sedes || profeSel ? `<div class="filtros">${sedes}${profeSel}</div>` : ''}
       ${tiene('profe') || tiene('recepcion') ? '' : bloqueAvisosCondicion(P.avisos, 'pl')}
       ${plContadores(base, hoy, cupo)}
-      <div class="filtros pl-filtros">${PL_FILTROS.filter(([k]) => ['mal_move', 'nombre', 'desde_move', 'bajas_mes'].indexOf(k) < 0 || cuenta(k) || filtro === k).map(([k, t]) => `<button class="chip${k === 'mal_move' || k === 'nombre' ? ' chip-mal' : ''}" data-accion="pl-filtro" data-f="${k}" aria-pressed="${filtro === k}">${esc(t)} <small>${cuenta(k)}</small></button>`).join('')}</div>
+      <div class="filtros pl-filtros">${PL_FILTROS.filter(([k]) => ['mal_move', 'nombre', 'bajas_mes'].indexOf(k) < 0 || cuenta(k) || marcado(k)).map(([k, t]) => `<button class="chip${k === 'mal_move' || k === 'nombre' ? ' chip-mal' : ''}" data-accion="pl-filtro" data-f="${k}" aria-pressed="${marcado(k)}">${esc(t)} <small>${cuenta(k)}</small></button>`).join('')}</div>
+      <p class="aclara">Podés marcar varios a la vez, por ejemplo «Activos» y «Plan de ejercicio vencido». «Todos» los limpia.</p>
       <div class="pl-herramientas"><input class="buscador" type="search" placeholder="Buscar socio por nombre" data-pl-buscar value="${esc(E.plBusca || '')}" aria-label="Buscar socio">
         <button class="boton claro" data-accion="pl-excel">⬇️ Excel</button></div>
       <div id="pl-cuerpo">${plTabla()}</div>
       <details class="catalogo pl-leyenda"><summary>Qué significa cada color</summary>
-        <p><b>Vence:</b> <span class="pl-ley sem-amarillo">vence en 1 a 3 días</span> <span class="pl-ley sem-naranja">vencido hasta 4 días</span> <span class="pl-ley sem-rojo">vencido 5 días o más</span>. A los 7 días sin renovar pasa solo a BAJA, salvo que tenga otra condición puesta a mano (por ejemplo vacaciones). El color se muestra en los activos.</p>
-        <p><b>Cambio de plan:</b> <span class="pl-ley sem-amarillo">toca en 1 a 3 días</span> <span class="pl-ley sem-naranja">atrasado hasta 2 días</span> <span class="pl-ley sem-rojo">atrasado 3 días o más</span> · 🧩 incompleto (menos de 3 rutinas; antes del 01/12, menos de 2) · 🎨 cambió menos del 30%.</p>
+        <p><b>Vence servicio (pago):</b> <span class="pl-ley sem-amarillo">vence en 1 a 3 días</span> <span class="pl-ley sem-naranja">vencido hasta 4 días</span> <span class="pl-ley sem-rojo">vencido 5 días o más</span>. A los 7 días sin renovar pasa solo a BAJA, salvo que tenga otra condición puesta a mano (por ejemplo vacaciones). El color se muestra en los activos.</p>
+        <p><b>Plan de ejercicio (próximo cambio):</b> <span class="pl-ley sem-amarillo">toca en 1 a 3 días</span> <span class="pl-ley sem-naranja">atrasado hasta 2 días</span> <span class="pl-ley sem-rojo">atrasado 3 días o más</span> · 🧩 incompleto (menos de 3 rutinas; antes del 01/12, menos de 2) · 🎨 cambió menos del 30%.</p>
         <p><b>Evaluación:</b> <span class="pl-ley sem-naranja">45 días o más</span> <span class="pl-ley sem-rojo">60 días o más</span>.</p>
         <p><b>Meses:</b> ${[['renueva', 'REN', 'renovó'], ['x2', 'X2', 'renovó doble'], ['nuevo', 'NUEVO', 'socio nuevo (o quién lo vendió)'], ['baja', 'BAJA', 'baja'], ['liberado', 'LIB', 'liberado'], ['vacaciones', 'VAC', 'vacaciones'], ['novino', 'NV', 'pagó y no vino'], ['derivado', 'DER', 'derivado'], ['online', 'OL', 'online']].map(([c, t, d]) => `<span class="pl-ley pl-mes mes-${c}">${t}</span> ${d}`).join(' · ')}</p>
-        <p>⚠️ junto al nombre: en MOVE figura con otro profe. La planilla manda: hay que corregirlo en MOVE. ✏️: en la planilla vieja estaba escrito con otro nombre (se muestra el de MOVE). 🆕 MOVE: no estaba en la planilla vieja y entró desde MOVE. ✋: condición puesta a mano.</p>
+        <p>⚠️ junto al nombre: en MOVE figura con otro profe. La planilla manda: hay que corregirlo en MOVE. ✏️: en la planilla vieja estaba escrito con otro nombre (se muestra el de MOVE). ✋: condición puesta a mano.</p>
       </details>`;
   }
 
@@ -2923,7 +2932,7 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
         <div class="botones"><button class="boton verde">Guardar</button><button type="button" class="boton claro" data-cerrar>Cerrar</button></div>
       </form>` : '<div class="botones"><button type="button" class="boton claro" data-cerrar>Cerrar</button></div>';
     dialogo(`<h3>${esc(f.nombre)}</h3>
-      <div class="pl-ficha-cab">${plCond(f.condicion)}${man ? `<small>✋ puesta a mano por ${esc(man.quien)}${man.hasta ? ' hasta el ' + esc(plFecha(man.hasta)) : ''}</small>` : ''}<small>${esc(f.profe_nombre || '')} · ${esc(SEDES[f.sede] || f.sede)}</small>${f.origen === 'move' ? '<span class="pl-desde-move">🆕 Entró desde MOVE</span>' : ''}</div>
+      <div class="pl-ficha-cab">${plCond(f.condicion)}${man ? `<small>✋ puesta a mano por ${esc(man.quien)}${man.hasta ? ' hasta el ' + esc(plFecha(man.hasta)) : ''}</small>` : ''}<small>${esc(f.profe_nombre || '')} · ${esc(SEDES[f.sede] || f.sede)}</small></div>
       ${f.profe_move ? `<div class="pl-aviso-move">⚠️ ${esc(plMalMove(f))}</div>` : ''}
       ${f.nombre_planilla ? `<div class="pl-aviso-move">✏️ ${esc(plNombreViejo(f))}</div>` : ''}
       <div class="pl-datos">
@@ -5695,7 +5704,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     else if (a === 'pl-filtro') {
       // Desde un contador: si ya estaba elegido, volver a "Todos"; y bajar hasta la tabla para ver quiénes son
       const bajar = el.dataset.bajar === '1';
-      E.plFiltro = bajar && E.plFiltro === el.dataset.f ? 'todos' : el.dataset.f;
+      const k = el.dataset.f, sel = plSel();
+      if (bajar) E.plFiltros = sel.length === 1 && sel[0] === k ? [] : [k];
+      else E.plFiltros = k === 'todos' ? [] : sel.indexOf(k) >= 0 ? sel.filter(x => x !== k) : plSinGrupo(sel, k).concat(k);
       render();
       if (bajar) { const t = document.getElementById('pl-cuerpo'); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     }
