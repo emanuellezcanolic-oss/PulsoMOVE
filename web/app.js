@@ -3569,8 +3569,37 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
   // Lo que quedó en memoria es de quien estaba antes: la próxima persona en este aparato no tiene que verlo (30/12/2026)
   function olvidarPantallas() {
     Object.keys(MEMORIA).forEach(k => delete MEMORIA[k]);
-    Object.assign(E, { pl: null, plSede: null, plProfe: '', planes: null, cal: null, cons: null, pase: null, liq: null, chat: null, chatConv: null, chatAbierta: null, chatImgs: {}, chatImagen: '' });
+    Object.assign(E, { pl: null, plSede: null, plProfe: '', planes: null, cal: null, cons: null, pase: null, liq: null, chat: null, chatConv: null, chatAbierta: null, chatImgs: {}, chatImagen: '',
+      ped: null, combos: null, precios: null, mej: null, resumen: null, estado: null, panel: null, ocupacion: null });
+    try { sessionStorage.removeItem(CLAVE_PANTALLAS); } catch (e) { /* sin almacenamiento */ }
   }
+
+  // Al refrescar no se pierde lo que ya se había cargado: se muestra al instante y se actualiza por detrás (30/12/2026).
+  // Queda en sessionStorage: solo en esta pestaña, se borra al cerrarla o al salir. No se guarda plata (liquidación) ni la lista de usuarios.
+  const CLAVE_PANTALLAS = 'pulso_pantallas';
+  const DE_PANTALLA = ['hoy', 'tareas', 'dia', 'paraAdelantar', 'pl', 'plSede', 'plProfe', 'sedeElegida', 'veTodas', 'cal', 'ped', 'combos', 'mej', 'sede', 'cons', 'pase', 'resumen', 'ocupacion', 'estado', 'panel'];
+  const PANTALLAS_DURAN_MS = 4 * 3600000;
+  const huellaSesion = () => { const s = cliente.sesion(); return s ? [s.token, versionCargada].join('|') : ''; };
+  function guardarPantallas() {
+    const quien = huellaSesion();
+    if (!quien) return;
+    try {
+      const e = {};
+      DE_PANTALLA.forEach(k => { if (E[k] !== undefined) e[k] = E[k]; });
+      // la marca local vuelve desde el servidor; guardarla acá la dejaría pegada
+      if (e.tareas) e.tareas = e.tareas.map(t => { const c = Object.assign({}, t); delete c.resultado_local; return c; });
+      sessionStorage.setItem(CLAVE_PANTALLAS, JSON.stringify({ quien: quien, cuando: Date.now(), e: e, memoria: MEMORIA }));
+    } catch (err) { try { sessionStorage.removeItem(CLAVE_PANTALLAS); } catch (e2) { /* sin almacenamiento */ } }   // no entra: se carga como siempre
+  }
+  function recuperarPantallas() {
+    try {
+      const g = JSON.parse(sessionStorage.getItem(CLAVE_PANTALLAS) || 'null');
+      if (!g || g.quien !== huellaSesion() || Date.now() - g.cuando > PANTALLAS_DURAN_MS) return;
+      DE_PANTALLA.forEach(k => { if (g.e[k] !== undefined && g.e[k] !== null) E[k] = g.e[k]; });
+      Object.assign(MEMORIA, g.memoria);
+    } catch (err) { /* si algo está mal guardado, se carga como siempre */ }
+  }
+  window.addEventListener('pagehide', guardarPantallas);
 
   function salirDeLaApp() {
     if (cliente.pendientesDeEnvio() && !confirm('Hay marcas que todavía no se enviaron. Si salís, se pierden. ¿Salir igual?')) return false;
@@ -4945,7 +4974,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     if (s.debe_cambiar_pin) { app.innerHTML = vistaCambiarPin(); return; }
     setTimeout(() => avisarFiestas(s));
     const disponibles = pestanasDisponibles().map(p => p[0]);
-    if (disponibles.indexOf(E.vista) < 0) { E.vista = (!tiene('coordinador') && !tiene('admin') && disponibles.indexOf('hoy') >= 0 ? 'hoy' : (tiene('coordinador') || tiene('admin')) && !tiene('profe') && !tiene('recepcion') && disponibles.indexOf('sede') >= 0 ? 'sede' : disponibles[0]) || null; setTimeout(cargarVista); }
+    if (disponibles.indexOf(E.vista) < 0) { E.vista = (!tiene('coordinador') && !tiene('admin') && disponibles.indexOf('hoy') >= 0 ? 'hoy' : (tiene('coordinador') || tiene('admin')) && !tiene('profe') && !tiene('recepcion') && disponibles.indexOf('sede') >= 0 ? 'sede' : disponibles[0]) || null; E.planes = E.planes || MEMORIA[clavePlanes(E.vista)] || null; E.rend = E.rend || MEMORIA[claveRend(E.vista)] || null; setTimeout(cargarVista); }
     const cuerpo = E.vista === 'hoy' ? vistaHoy() : E.vista === 'sede' ? vistaSede() : E.vista === 'admin' ? vistaAdmin() : E.vista === 'mes' ? vistaMes() : E.vista === 'rend' ? vistaRendimiento()
       : E.vista === 'reservas' ? vistaReservas()
       : E.vista === 'control' ? PulsoPanel.vista(E.panel, { sede: E.panelSede, abierto: E.panelAbierto }, esc)
@@ -6342,6 +6371,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     iconos: ICONO_GRUPO,
   };
 
+  recuperarPantallas();
   render();
   // el selector de fecha de «El día de cada una»
   document.addEventListener('change', ev => {
