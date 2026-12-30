@@ -1871,7 +1871,7 @@ function bloqueIdeas(D, cuantas) {
       ${avisoAusencia(M)}
       ${avisoTareasMes(M)}
       ${M.pendientes_socio && M.pendientes_socio.abiertos.length ? PDS.bloqueProfe(M, E.planes.hoy) : ''}
-      <p class="bajada">Primero el socio nuevo, después los planes vencidos y después lo que está por vencer (en cada grupo, antes los que más vino con ese plan). Al repartir los días, los vencidos de quien ya pagó van adelante. El plan se cambia todos los meses.</p>
+      <p class="bajada">Primero quien pidió el cambio, después el socio nuevo, después los planes vencidos (antes el que más vino desde que venció y, si empatan, el vencido hace más tiempo) y después los que están por vencer, el más próximo primero. Al repartir los días, los vencidos de quien ya pagó van adelante. El plan se cambia todos los meses.</p>
       ${avisoFinde(E.planes.hoy)}
       ${bandaConcentrado(M)}
       ${avisoEnCola(M.resumen)}

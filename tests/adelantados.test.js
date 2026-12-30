@@ -99,3 +99,40 @@ test('se muestran 10 por día como mucho y se avisa cuántos quedan', () => {
   assert.equal(d.mio().resumen.pendientes_hoy, 9);
   assert.equal(d.mio().resumen.en_cola, 26);
 });
+
+test('quien pidió el cambio va primero aunque sea socio online', () => {
+  const filas = [fila('1', HOY), Object.assign(fila('2', HOY), { accion: '🌐 Socio online · 🙋 Pidió cambio de plan · x', tipo: 'Renovar plan' })];
+  assert.equal(entorno(filas, 2).mio().hoy[0].id, 'pp-2');
+});
+
+const conPlanilla = (d, visita) => d.repo.escribir('profe_planilla', [{ socio_id: '1', sede: 'puelo', profe_dni: '20111222', vence: '2026-12-31', ultima_visita: visita }]);
+const pcEdiciones = d => L.manejar({ accion: 'profe_planilla_ediciones', clave: PROPS.CLAVE_CARGA }, d).data;
+
+test('si volvió antes (escaneó el QR) se le vuelve a agendar el plan', () => {
+  const d = entorno();
+  vacaciones(d, 'pp-1');
+  conPlanilla(d, '2026-12-28');
+  d.hoy = () => '2026-12-29';
+  const pc = pcEdiciones(d);
+  assert.deepEqual(pc.volvieron, ['1']);
+  assert.deepEqual(pc.vacaciones_profe, []);
+  sube(d, '2026-12-29', despues);
+  assert.equal(una(d, 'pp-1').estado, 'pendiente');
+});
+
+test('volvió: también cuando las vacaciones las cargó recepción en la planilla', () => {
+  const d = entorno();
+  conPlanilla(d, '2026-12-28');
+  d.repo.escribir('profe_planilla_edit', [{ socio_id: '1', campo: 'condicion', valor: 'VACACIONES', hasta: '2027-01-11', desde: '2026-12-20', ts: '2026-12-20T15:00:00.000Z', dni: '1', vence_al_editar: '' }]);
+  d.hoy = () => '2026-12-29';
+  assert.deepEqual(pcEdiciones(d).volvieron, ['1']);
+});
+
+test('sin escaneo posterior sigue de vacaciones', () => {
+  const d = entorno();
+  vacaciones(d, 'pp-1');
+  conPlanilla(d, HOY);
+  d.hoy = () => '2026-12-29';
+  assert.deepEqual(pcEdiciones(d).volvieron, []);
+  assert.equal(pcEdiciones(d).vacaciones_profe.length, 1);
+});

@@ -38,7 +38,8 @@ function fusionarProfeTareas(viejas, nuevas, hoy, ts, opciones) {
     const mismoCiclo = v && v.estado !== 'cerrada' && !cambioDeProfe && String(v.vence || '') === String(n.vence || '');
     if (!mismoCiclo) nuevasN++;
     // de vacaciones: sigue fuera de la lista hasta el día de la vuelta
-    const volvio = mismoCiclo && v.estado === 'vacaciones' && String(v.vuelve || '') <= hoy;
+    const antes = (op.volvieron || []).indexOf(String(n.socio_id)) >= 0;   // escaneó el QR antes de la fecha anotada
+    const volvio = mismoCiclo && v.estado === 'vacaciones' && (antes || String(v.vuelve || '') <= hoy);
     const conserva = mismoCiclo && !volvio;
     const marcada = conserva && v.estado === 'hecha' && v.hecha_dni ? fechaArgentina(v.hecha_en) : '';
     const sinCargar = !!marcada && marcada < hoy && marcada >= REABRIR_DESDE && String(v.nota).indexOf(NOTA_COMPROBADO) < 0
@@ -60,7 +61,7 @@ function fusionarProfeTareas(viejas, nuevas, hoy, ts, opciones) {
       return;
     }
     // de vacaciones: la PC ya no lo agenda (no ocupa lugar en el cupo), pero la marca queda hasta la vuelta para poder deshacerla
-    if (v.estado === 'vacaciones' && String(v.vuelve || '') > hoy) { filas.push(v); return; }
+    if (v.estado === 'vacaciones' && String(v.vuelve || '') > hoy && (op.volvieron || []).indexOf(String(v.socio_id)) < 0) { filas.push(v); return; }
     cerradasN++;
     filas.push(Object.assign({}, v, { estado: 'cerrada', cerrada_en: ts, nota: v.estado === 'hecha' ? v.nota : (v.nota || 'Se cerró sola: MOVE ya no lo muestra pendiente') }));
   });
@@ -79,8 +80,9 @@ function cargarProfeTareas(req, deps) {
   }));
   const valida = t => t.id && fechaIsoValida(t.fecha) && SEDES.indexOf(t.sede) >= 0 && t.profe && t.socio_id && TIPOS_PROFE.indexOf(t.tipo) >= 0;
   if (!lista.every(valida)) falla('datos_invalidos');
-  const r = fusionarProfeTareas(deps.repo.leer('profe_tareas'), lista, hoy, new Date(deps.ahora()).toISOString(),
-    { renovados: Array.isArray(req.renovados) ? req.renovados : [], dia: fechaIsoValida(texto(req.dia)) ? texto(req.dia) : '' });
+  const viejas = deps.repo.leer('profe_tareas');
+  const r = fusionarProfeTareas(viejas, lista, hoy, new Date(deps.ahora()).toISOString(),
+    { volvieron: volvieronDeVacaciones(deps, viejas, hoy), renovados: Array.isArray(req.renovados) ? req.renovados : [], dia: fechaIsoValida(texto(req.dia)) ? texto(req.dia) : '' });
   deps.repo.escribir('profe_tareas', r.filas);
   return { nuevas: r.nuevas, cerradas: r.cerradas, total: lista.length };
 }
@@ -140,7 +142,7 @@ function numeroProfe(v) {
 // Orden para cambiar planes (Emanuel, 23/12/2026): 1º quien pidió el cambio · 2º el socio nuevo · 3º vencidos o sin plan, primero
 //   el que más veces vino desde que venció y después el vencido hace más tiempo · 4º por vencer, el más próximo
 function ordenProfe(a, b) {
-  const primero = t => (String(t.accion || '').indexOf('🙋') === 0 ? 0 : t.tipo === 'Plan nuevo' ? 1 : 2);
+  const primero = t => (String(t.accion || '').indexOf('🙋') >= 0 ? 0 : t.tipo === 'Plan nuevo' ? 1 : 2);
   const alDia = t => (ORDEN_TIPO_PROFE[t.tipo] >= ORDEN_TIPO_PROFE['Renovar plan'] ? 1 : 0);
   const usos = t => Number(t.vino_vencido) || 0;
   const vence = t => String(t.vence || '9999-12-31');
@@ -2378,17 +2380,31 @@ function cargarProfePlanilla(req, deps) {
   return { filas: filas.length, ediciones_iniciales: iniciales, vueltas_vacaciones: vueltas };
 }
 
+// Socios que volvieron antes de la fecha anotada (escanearon el QR estando de vacaciones): hay que volver a agendarles el plan.
+// Vale para las vacaciones cargadas en la planilla y para las que marcó el profe.
+function volvieronDeVacaciones(deps, tareas, hoy) {
+  const eds = ultimasEdicionesPlanilla(deps.repo.leer('profe_planilla_edit'));
+  const marcadas = {};
+  tareas.forEach(t => { if (t.estado === 'vacaciones' && t.hecha_en) marcadas[t.socio_id] = fechaArgentina(t.hecha_en); });
+  return deps.repo.leer('profe_planilla').filter(f => {
+    const visita = String(f.ultima_visita || '');
+    return (marcadas[f.socio_id] && visita > marcadas[f.socio_id] && visita <= hoy) || !!volvioDeVacaciones(f, eds[f.socio_id] && eds[f.socio_id].condicion, hoy);
+  }).map(f => String(f.socio_id));
+}
+
 function profePlanillaEdiciones(req, deps) {
   exigirClave(req, deps);
   const hoy = deps.hoy();
   // socios que un profe marcó «de vacaciones» y todavía no volvieron: la PC no les reserva lugar en el cupo del día
-  const vac = deps.repo.leer('profe_tareas').filter(t => t.estado === 'vacaciones' && String(t.vuelve || '') > hoy)
+  const tareas = deps.repo.leer('profe_tareas');
+  const volvieron = volvieronDeVacaciones(deps, tareas, hoy);
+  const vac = tareas.filter(t => t.estado === 'vacaciones' && String(t.vuelve || '') > hoy && volvieron.indexOf(String(t.socio_id)) < 0)
     .map(t => ({ socio_id: t.socio_id, vuelve: t.vuelve }));
   // «lo cambia el profe», anotado por recepción en el último mes: la PC lo pone primero
   const desde = sumarDiasProfe(hoy, -30);
   const cambios = deps.repo.leer('registro').filter(r => r.resultado === 'LO CAMBIA EL PROFE' && fechaArgentina(r.ts) >= desde)
     .map(r => ({ socio_id: r.socio_id, ts: r.ts }));
-  return Object.assign({ filas: deps.repo.leer('profe_planilla_edit'), vacaciones_profe: vac, cambios_pedidos: cambios }, planExtraParaPc(deps, hoy));
+  return Object.assign({ filas: deps.repo.leer('profe_planilla_edit'), vacaciones_profe: vac, volvieron: volvieron, cambios_pedidos: cambios }, planExtraParaPc(deps, hoy));
 }
 
 // La última edición de cada campo, por socio (la hoja se lee en orden de llegada; a igual orden manda el ts más nuevo)
