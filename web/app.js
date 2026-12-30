@@ -3566,10 +3566,18 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     });
   }
 
+  // Lo que quedó en memoria es de quien estaba antes: la próxima persona en este aparato no tiene que verlo (30/12/2026)
+  function olvidarPantallas() {
+    Object.keys(MEMORIA).forEach(k => delete MEMORIA[k]);
+    Object.assign(E, { pl: null, plSede: null, plProfe: '', planes: null, cal: null, cons: null, pase: null, liq: null, chat: null, chatConv: null, chatAbierta: null, chatImgs: {}, chatImagen: '' });
+  }
+
   function salirDeLaApp() {
     if (cliente.pendientesDeEnvio() && !confirm('Hay marcas que todavía no se enviaron. Si salís, se pierden. ¿Salir igual?')) return false;
     enviarUso();
     cliente.cerrarSesion();
+      // Lo que quedó en memoria es de quien salió: la próxima persona en este aparato no tiene que verlo (30/12/2026)
+      olvidarPantallas();
       Object.assign(E, { vista: null, tareas: null, sede: null, usuarios: null, abierta: null, personaDni: null, persona: null, rend: null, rendMes: null, rendDni: null, dia: null, adelantar: false, cierres: null, celebrado: {} });
     return true;
   }
@@ -4485,6 +4493,27 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     }, Math.min(15000 * fallasVista, 60000));
   }
 
+  // La Planilla es lo más pesado. Se pide por detrás apenas se entra, así al tocar la pestaña ya está (30/12/2026)
+  async function traerPlanilla() {
+    const sesionAl = (cliente.sesion() || {}).token;
+    const coordina = tiene('coordinador') || tiene('admin') || tiene('recepcion');   // recepción: toda su sede
+    const P = await cliente.llamar('profe_planilla', coordina ? (tiene('admin') ? { sede: E.plSede == null ? E.sedeElegida : E.plSede } : tiene('coordinador') ? { sede: E.plSede == null ? cliente.sesion().sede : E.plSede } : {}) : { mio: true });   // coordinación abre en su sede (más rápido) y elige «Todas» con un toque (05/12/2026)
+    if (((cliente.sesion() || {}).token) !== sesionAl) return;   // salió o entró otra persona mientras tanto
+    if (E.plSede == null && (tiene('admin') || tiene('coordinador'))) E.plSede = P.sede;
+    if (E.plProfe && !P.profes.some(x => x.dni === E.plProfe)) E.plProfe = '';
+    E.pl = P;
+    recordar(clavePl(), P);
+  }
+  let precargada = '';
+  function precargarPlanilla() {
+    const s = cliente.sesion();
+    if (!s || precargada === s.token || !pestanasDisponibles().some(p => p[0] === 'ppl')) return;
+    precargada = s.token;
+    setTimeout(() => {   // primero la pantalla que se está mirando
+      if (E.vista !== 'ppl' && !E.pl) traerPlanilla().catch(() => {});
+    }, 1500);
+  }
+
   async function cargarVista() {
     clearTimeout(relojVista);
     E.ultimaCarga = Date.now();
@@ -4574,12 +4603,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       } else if (E.vista === 'ppl' && E.plModo === 'kine' && puedeKine()) {
         await PLP.cargar(true);
       } else if (E.vista === 'ppl') {
-        const coordina = tiene('coordinador') || tiene('admin') || tiene('recepcion');   // recepción: toda su sede
-        const P = await cliente.llamar('profe_planilla', coordina ? (tiene('admin') ? { sede: E.plSede == null ? E.sedeElegida : E.plSede } : tiene('coordinador') ? { sede: E.plSede == null ? cliente.sesion().sede : E.plSede } : {}) : { mio: true });   // coordinación abre en su sede (más rápido) y elige «Todas» con un toque (05/12/2026)
-        if (E.plSede == null && (tiene('admin') || tiene('coordinador'))) E.plSede = P.sede;
-        if (E.plProfe && !P.profes.some(x => x.dni === E.plProfe)) E.plProfe = '';
-        E.pl = P;
-        recordar(clavePl(), P);
+        await traerPlanilla();
       } else if (E.vista === 'pres') {
         E.estado = await cliente.llamar('profe_estado', {});
       } else if (E.vista === 'admin') {
@@ -4588,6 +4612,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         E.panel = await cliente.llamar('panel_control', {});
       }
       fallasVista = 0;
+      precargarPlanilla();
     } catch (e) {
       if (e && e.codigo !== 'sin_sesion') E.errorCarga = e.message;
       const reintenta = e && REINTENTABLES.indexOf(e.codigo) >= 0;
@@ -5505,6 +5530,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       try {
         const s = await cliente.llamar('login', { dni: f.get('dni'), pin: f.get('pin') });
         cliente.guardarSesion(s);
+        olvidarPantallas();   // también si la sesión anterior venció sin tocar «Salir»
         E.mensajeLogin = '';
         E.vista = null;
         E.tareas = null;
