@@ -294,7 +294,19 @@ function profeTareas(req, deps) {
     out.pendientes_socio_atrasados = psAtrasados(deps, hoy, sede);
     // el horario que se muestra es el de la app (lo edita coordinación), no el que calculó la PC a la mañana
     const horarioDe = n => out.agenda.horarios.filter(x => mismoProfe(x.profe, n));
-    out.equipo = nombres.sort().map(n => {
+    // En una sede va solo quien trabaja ahí (su usuario o sus horarios). Un profe de otra sede no entra porque un socio tenga
+    // mal la sede o el profe en MOVE: esos socios se listan aparte, para corregirlos (Emanuel, 30/12/2026)
+    const trabajaEn = n => {
+      if (!sede) return true;
+      const sedesDe = usuarios.filter(u => esProfe(u) && mismoProfe(u.nombre, n)).map(u => u.sede).concat(horarioDe(n).map(h => h.sede));
+      return !sedesDe.length || sedesDe.indexOf(sede) >= 0;   // de quien no se sabe nada, se muestra
+    };
+    out.de_otra_sede = nombres.filter(n => !trabajaEn(n)).sort().map(n => {
+      const socios = {};
+      deSede.forEach(t => { if (t.profe === n && t.estado === 'pendiente') socios[t.socio_id] = t.socio_nombre; });
+      return { profe: n, socios: Object.keys(socios).map(k => socios[k]).sort() };
+    }).filter(x => x.socios.length);
+    out.equipo = nombres.filter(trabajaEn).sort().map(n => {
       const suyas = deSede.filter(t => t.profe === n);
       const a = agendaDeProfe(suyas, hoy, cupoDeProfe(deps, suyas));
       const dni = (deSede.find(t => t.profe === n && t.profe_dni) || {}).profe_dni;

@@ -1949,6 +1949,14 @@ function bloqueIdeas(D, cuantas) {
     return out;
   }
 
+  // Socios de esta sede que en MOVE tienen un profe de otra: no suman al profe acá, pero se ven para corregirlos (30/12/2026)
+  function avisoOtraSede() {
+    const L = (E.planes && E.planes.de_otra_sede) || [];
+    if (!L.length) return '';
+    const total = L.reduce((n, x) => n + x.socios.length, 0);
+    return `<details class="aclara otra-sede"><summary>⚠️ ${total} ${total === 1 ? 'socio de esta sede tiene' : 'socios de esta sede tienen'} un profe de otra sede: revisar en MOVE</summary><ul>${L.map(x => `<li><b>${esc(x.profe)}</b>: ${x.socios.map(esc).join(', ')}</li>`).join('')}</ul></details>`;
+  }
+
   function tablaEquipo(eq) {
     const con = eq.filter(p => p.coord);
     if (!con.length) return '';
@@ -2663,7 +2671,7 @@ function bloqueIdeas(D, cuantas) {
       ${selector}
       ${E.planes.agenda ? preguntaFeriado(E.planes.agenda) : ''}
       ${PDS.bloqueCoord(E.planes.pendientes_socio_atrasados)}
-      ${tablaEquipo(eq)}
+      ${avisoOtraSede()}${tablaEquipo(eq)}
       ${bloqueProfes()}
       ${eq.length ? `<div class="personas">${eq.map(p => `<div class="persona"><b>${esc(p.profe)}</b><span class="turno">${p.con_usuario ? 'Con usuario' : 'Todavía sin usuario en PulsoMOVE'}</span>${cifrasPlanes(p.resumen)}${p.auditoria && p.auditoria.puntaje != null ? `<span class="uso-hoy aud-linea ${(NIVEL_AUD[p.auditoria.nivel] || [''])[0]}">🧾 Auditoría: <b>${p.auditoria.puntaje}</b> ${esc((NIVEL_AUD[p.auditoria.nivel] || ['', ''])[1])}${p.auditoria.cambio_semana ? ` (${p.auditoria.cambio_semana > 0 ? '▲' : '▼'} ${Math.abs(p.auditoria.cambio_semana)})` : ''} · ${p.auditoria.cuantos.pendientes} para corregir${p.auditoria.cuantos.no_corregidos ? ` · ${p.auditoria.cuantos.no_corregidos} dijo que corrigió y sigue` : ''}${p.auditoria.cuantos.dejadas ? ` · ${p.auditoria.cuantos.dejadas} dejó así` : ''}</span>` : ''}${p.dias ? `<span class="uso-hoy">Días completos este mes: ${p.dias.completos} (en menos de 1 hora: ${p.dias.en_una_hora})${p.revisiones && p.revisiones.resumen.minutos_mediana != null ? ` · arma un plan en ~${p.revisiones.resumen.minutos_mediana} min` : ''}${p.resumen.en_papel ? ` · en papel: ${p.resumen.en_papel}` : ''}</span>` : ''}${p.revisiones ? `<span class="uso-hoy">Planes renovados (30 días): ${p.revisiones.resumen.revisados} · en 30-80%: ${p.revisiones.resumen.en_rango} · casi todo cambiado: ${p.revisiones.resumen.casi_todo}${p.revisiones.resumen.con_saltos ? ` · con saltos: ${p.revisiones.resumen.con_saltos} (${p.revisiones.resumen.saltos_sin_responder} sin responder, ${p.revisiones.resumen.corregir} a corregir)` : ''}</span>` : ''}
 ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hechas}/${p.tareas_mes.total}</span>` : ''}${p.ausente ? `<span class="uso-hoy amarillo">🏖️ De ${esc(p.ausente.tipo)} hasta el ${esc(ddmm(p.ausente.hasta))}${p.ausente.cubren.length ? ' · lo cubre ' + esc([...new Set(p.ausente.cubren.map(c => nombreCorto(c.profe)))].join(' y ')) : ' · sin reemplazo'}</span>` : ''}${p.cubrio_mes ? `<span class="uso-hoy">🔁 Este mes hizo ${p.cubrio_mes} ${p.cubrio_mes === 1 ? 'plan' : 'planes'} cubriendo a otro profe</span>` : ''}
