@@ -1718,31 +1718,56 @@ function cargarFichajes(req, deps) {
   return { faltan: req.filas.length };
 }
 
-function contextoFichaje(usuario, deps) {
+// ¿Lo que pasó a esta hora es mío? Es de quien tenía turno a esa hora en la sede. Si a esa hora no había nadie (antes de abrir,
+// un hueco, o quien tocaba está ausente), de quien entra después; si no entra nadie más, del último turno: nada queda sin dueño.
+function deMiTurnoRecepcion(usuario, usuarios, deps) {
+  let presentes = null;      // las ausencias y coberturas se leen solo si hay algo para repartir
+  return hora => {
+    const h = aMinutoDelDia(hora);
+    if (h == null) return true;
+    if (!presentes) {
+      const hoy = deps.hoy();
+      const fuera = deps.repo.leer('profe_ausencias').filter(a => a.desde <= hoy && hoy <= a.hasta).map(a => a.profe_dni)
+        .concat(deps.repo.leer('coberturas').filter(f => String(f.fecha).slice(0, 10) === hoy).map(f => f.titular_dni));
+      presentes = usuarios.filter(u => esVerdad(u.activo) && tieneRol(u, 'recepcion') && u.sede === usuario.sede && fuera.indexOf(u.dni) < 0)
+        .map(u => ({ dni: u.dni, desde: aMinutoDelDia(u.hora_inicio), hasta: aMinutoDelDia(u.hora_fin) })).filter(u => u.desde != null && u.hasta != null);
+    }
+    let duenos = presentes.filter(u => u.desde <= h && h < u.hasta);
+    if (!duenos.length) {
+      const despues = presentes.filter(u => u.desde > h);
+      const hora_ = despues.length ? Math.min.apply(null, despues.map(u => u.desde)) : null;
+      duenos = despues.length ? despues.filter(u => u.desde === hora_) : presentes.filter(u => u.hasta === Math.max.apply(null, presentes.map(x => x.hasta)));
+    }
+    return duenos.some(u => u.dni === usuario.dni);
+  };
+}
+
+function contextoFichaje(usuario, deps, usuarios) {
   const inicio = aMinutoDelDia(usuario.hora_inicio), fin = aMinutoDelDia(usuario.hora_fin), m = minutoAhora(deps);
-  return { dni: usuario.dni, recepcion: tieneRol(usuario, 'recepcion'), sede: usuario.sede, enTurno: inicio != null && fin != null && m >= inicio && m < fin, hoy: deps.hoy(), ahora: deps.ahora() };
+  return { dni: usuario.dni, recepcion: tieneRol(usuario, 'recepcion'), sede: usuario.sede, enTurno: inicio != null && fin != null && m >= inicio && m < fin, hoy: deps.hoy(), ahora: deps.ahora(),
+    deMiTurno: deMiTurnoRecepcion(usuario, usuarios, deps) };
 }
 
 function fichajesVer(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
   const control = deps.repo.leer('fichajes_control')[0];
   const vigente = control && deps.ahora() - Date.parse(control.ts) <= FICHAJES_VIGENCIA_MIN * 60000;
   const m = minutoAhora(deps);
   return {
-    filas: vigente ? fichajesVisibles(deps.repo.leer('fichajes'), contextoFichaje(usuario, deps)) : [],
-    reservas: vigente ? reservasVisibles(deps.repo.leer('reservas_qr'), contextoFichaje(usuario, deps), m) : [],
+    filas: vigente ? fichajesVisibles(deps.repo.leer('fichajes'), contextoFichaje(usuario, deps, usuarios)) : [],
+    reservas: vigente ? reservasVisibles(deps.repo.leer('reservas_qr'), contextoFichaje(usuario, deps, usuarios), m) : [],
     detenido: control && !vigente && tieneRol(usuario, 'admin') && m >= 390 && m <= 1320 ? control.ts : '',
   };
 }
 
 function fichajeMarcar(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
   const que = texto(req.que);
   if (['recordado', 'no_viene'].indexOf(que) < 0) falla('datos_invalidos');
   const filas = deps.repo.leer('fichajes');
   const f = filas.find(x => x.id === texto(req.id));
   if (!f) falla('no_existe');
-  const c = contextoFichaje(usuario, deps);
+  const c = contextoFichaje(usuario, deps, usuarios);
   if (!c.recepcion || !c.enTurno || f.sede !== c.sede || f.dni === c.dni) falla('prohibido');
   const ts = new Date(deps.ahora()).toISOString();
   f[que + '_ts'] = ts;
@@ -1753,13 +1778,13 @@ function fichajeMarcar(req, deps) {
 
 // recordado: le recordó que escanee, sigue a la vista por si no lo hace. profe y contacto: ya está resuelta.
 function reservaMarcar(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
   const que = texto(req.que);
   if (['recordado', 'profe', 'contacto'].indexOf(que) < 0) falla('datos_invalidos');
   const filas = deps.repo.leer('reservas_qr');
   const f = filas.find(x => x.id === texto(req.id));
   if (!f) falla('no_existe');
-  const c = contextoFichaje(usuario, deps);
+  const c = contextoFichaje(usuario, deps, usuarios);
   if (!c.recepcion || !c.enTurno || f.sede !== c.sede) falla('prohibido');
   const ts = new Date(deps.ahora()).toISOString();
   if (que === 'recordado') { f.recordado_ts = ts; f.recordado_dni = usuario.dni; }

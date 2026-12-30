@@ -177,13 +177,16 @@ function fusionarFichajes(existentes, nuevas, fecha, ts) {
   return { filas: filas, cambio: cambio };
 }
 
+// Cada aviso es del turno en el que pasó: a quien entra a las 15 no le llega lo de las 10 (Emanuel, 30/12/2026)
+const esDeMiTurno = (c, hora) => !c.deMiTurno || c.deMiTurno(hora);
+
 // Lo ve quien tiene que fichar y la recepción de esa sede que está en su turno. c: {dni, recepcion, sede, enTurno, hoy, ahora (ms)}
 function fichajesVisibles(filas, c) {
   const noViene = {};
   filas.forEach(f => { if (f.fecha === c.hoy && f.no_viene_ts) noViene[f.sede + '|' + f.persona_id] = true; });
   return filas.filter(f => f.fecha === c.hoy && f.estado === 'falta' && !noViene[f.sede + '|' + f.persona_id]
       // Avisarle ya es la tarea de recepción: escanear es cosa del profe, así que no se le vuelve a pedir (Emanuel, 17/12/2026)
-      && (f.dni === c.dni || (c.recepcion && c.enTurno && f.sede === c.sede && !f.recordado_ts)))
+      && (f.dni === c.dni || (c.recepcion && c.enTurno && f.sede === c.sede && !f.recordado_ts && esDeMiTurno(c, f.hora))))
     .map(f => ({ id: f.id, persona: f.persona, momento: f.momento, hora: f.hora, propia: f.dni === c.dni, urgente: true }))
     .sort((a, b) => String(a.hora).localeCompare(String(b.hora)));
 }
@@ -218,7 +221,7 @@ function fusionarReservas(existentes, nuevas, fecha, ts) {
 // Lo ve la recepción de esa sede en su turno, hasta que MOVE muestre la asistencia o ella lo resuelva. minuto: minuto actual del día.
 function reservasVisibles(filas, c, minuto) {
   if (!c.recepcion || !c.enTurno) return [];
-  return filas.filter(f => f.fecha === c.hoy && f.estado === 'falta' && !f.resuelta_ts && f.sede === c.sede)
+  return filas.filter(f => f.fecha === c.hoy && f.estado === 'falta' && !f.resuelta_ts && f.sede === c.sede && esDeMiTurno(c, f.hora))
     .map(f => {
       const ini = aMinutoDelDia(f.hora), fin = aMinutoDelDia(f.fin);
       return { id: f.id, socio: f.socio, clase: f.clase, profe: f.profe, hora: f.hora, recordado: f.recordado_ts,
