@@ -21,6 +21,7 @@ function sumarDiasProfe(iso, n) {
 // Un «Listo» que al día siguiente MOVE sigue sin mostrar vuelve a la lista; «en papel» no (Emanuel, 26/12/2026)
 const REABRIR_DESDE = '2026-12-26';   // lo marcado antes de que existiera la regla no se toca
 const NOTA_REABIERTO = '⚠️ Lo marcaste listo, pero MOVE sigue sin el plan nuevo';
+const NOTA_NO_SE_PIDE = 'No se le pide el plan: baja, no renueva o venció la membresía';   // se cierra sin contar como hecha (30/12/2026)
 const TOPE_DIA_PROFE = 10;            // máximo de planes que se muestran por día; el resto queda en cola
 
 function fusionarProfeTareas(viejas, nuevas, hoy, ts, opciones) {
@@ -63,7 +64,8 @@ function fusionarProfeTareas(viejas, nuevas, hoy, ts, opciones) {
     // de vacaciones: la PC ya no lo agenda (no ocupa lugar en el cupo), pero la marca queda hasta la vuelta para poder deshacerla
     if (v.estado === 'vacaciones' && String(v.vuelve || '') > hoy && (op.volvieron || []).indexOf(String(v.socio_id)) < 0) { filas.push(v); return; }
     cerradasN++;
-    filas.push(Object.assign({}, v, { estado: 'cerrada', cerrada_en: ts, nota: v.estado === 'hecha' ? v.nota : (v.nota || 'Se cerró sola: MOVE ya no lo muestra pendiente') }));
+    const noSePide = v.estado !== 'hecha' && (op.noSePiden || []).indexOf(String(v.socio_id)) >= 0;
+    filas.push(Object.assign({}, v, { estado: 'cerrada', cerrada_en: ts, nota: v.estado === 'hecha' ? v.nota : noSePide ? NOTA_NO_SE_PIDE : (v.nota || 'Se cerró sola: MOVE ya no lo muestra pendiente') }));
   });
   return { filas: filas, nuevas: nuevasN, cerradas: cerradasN };
 }
@@ -82,7 +84,7 @@ function cargarProfeTareas(req, deps) {
   if (!lista.every(valida)) falla('datos_invalidos');
   const viejas = deps.repo.leer('profe_tareas');
   const r = fusionarProfeTareas(viejas, lista, hoy, new Date(deps.ahora()).toISOString(),
-    { volvieron: volvieronDeVacaciones(deps, viejas, hoy), renovados: Array.isArray(req.renovados) ? req.renovados : [], dia: fechaIsoValida(texto(req.dia)) ? texto(req.dia) : '' });
+    { volvieron: volvieronDeVacaciones(deps, viejas, hoy), renovados: Array.isArray(req.renovados) ? req.renovados : [], noSePiden: Array.isArray(req.no_se_piden) ? req.no_se_piden.map(String) : [], dia: fechaIsoValida(texto(req.dia)) ? texto(req.dia) : '' });
   deps.repo.escribir('profe_tareas', r.filas);
   return { nuevas: r.nuevas, cerradas: r.cerradas, total: lista.length };
 }
@@ -169,7 +171,7 @@ function agendaDeProfe(filas, hoy, cupo) {
   hoyLista = hoyLista.filter(t => enCola.indexOf(t) < 0);
   const proximas = abiertas.filter(t => t.fecha > hoy && t.fecha <= hasta && t.estado === 'pendiente' && reemplazos.indexOf(t) < 0).sort(ordenProfe);
   const mes = hoy.slice(0, 7);
-  const delMes = filas.filter(t => (t.estado === 'hecha' && fechaArgentina(t.hecha_en).slice(0, 7) === mes) || (t.estado === 'cerrada' && String(t.cerrada_en).slice(0, 7) === mes));
+  const delMes = filas.filter(t => (t.estado === 'hecha' && fechaArgentina(t.hecha_en).slice(0, 7) === mes) || (t.estado === 'cerrada' && t.nota !== NOTA_NO_SE_PIDE && String(t.cerrada_en).slice(0, 7) === mes));
   return {
     hoy: hoyLista.map(t => vistaTareaProfe(t, hoy)),
     proximas: proximas.map(t => vistaTareaProfe(t, hoy)),
@@ -2404,7 +2406,24 @@ function profePlanillaEdiciones(req, deps) {
   const desde = sumarDiasProfe(hoy, -30);
   const cambios = deps.repo.leer('registro').filter(r => r.resultado === 'LO CAMBIA EL PROFE' && fechaArgentina(r.ts) >= desde)
     .map(r => ({ socio_id: r.socio_id, ts: r.ts }));
-  return Object.assign({ filas: deps.repo.leer('profe_planilla_edit'), vacaciones_profe: vac, volvieron: volvieron, cambios_pedidos: cambios }, planExtraParaPc(deps, hoy));
+  return Object.assign({ filas: deps.repo.leer('profe_planilla_edit'), vacaciones_profe: vac, volvieron: volvieron, cambios_pedidos: cambios, no_renueva: noRenuevan(deps.repo.leer('registro'), hoy) }, planExtraParaPc(deps, hoy));
+}
+
+// Quién le dijo a recepción que no renueva o que se da de baja (Emanuel, 30/12/2026): la PC no le pide el plan.
+// Manda lo último que dijo: si después pagó, reservó o dijo que renueva, vuelve a ser un socio normal.
+// «Baja» vale en cualquier tarea; precio, horarios, salud o pausa, solo cuando la pregunta era por la renovación.
+const SIGUE_EN_EL_CLUB = ['PAGÓ', 'PAGA', 'RESERVA', 'VOLVIÓ', 'VUELVE', 'VACACIONES'];
+const TAREA_DE_RENOVAR = /^(Le vence el plan|Vence|Vencieron)/;
+function noRenuevan(registro, hoy) {
+  const desde = sumarDiasProfe(hoy, -90);
+  const ultima = {};
+  registro.filter(r => fechaArgentina(r.ts) >= desde).forEach(r => {
+    const id = idDeSocio(r.socio_id);
+    const no = r.resultado === 'BAJA' || (['PRECIO', 'HORARIOS', 'SALUD', 'PAUSA'].indexOf(r.resultado) >= 0 && TAREA_DE_RENOVAR.test(String(r.tipo)));
+    if (!id || (!no && SIGUE_EN_EL_CLUB.indexOf(r.resultado) < 0)) return;
+    if (!ultima[id] || String(r.ts) >= String(ultima[id].ts)) ultima[id] = { socio_id: id, ts: r.ts, no: no };
+  });
+  return Object.keys(ultima).filter(id => ultima[id].no).map(id => ({ socio_id: id, ts: ultima[id].ts }));
 }
 
 // La última edición de cada campo, por socio (la hoja se lee en orden de llegada; a igual orden manda el ts más nuevo)

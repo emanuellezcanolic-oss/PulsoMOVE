@@ -136,3 +136,28 @@ test('sin escaneo posterior sigue de vacaciones', () => {
   assert.deepEqual(pcEdiciones(d).volvieron, []);
   assert.equal(pcEdiciones(d).vacaciones_profe.length, 1);
 });
+
+test('quien dijo a recepción que no renueva le llega a la PC; si después dijo que sí, no (30/12)', () => {
+  const marca = (socio_id, resultado, tipo, ts) => ({ socio_id, resultado, tipo, ts });
+  const d = entorno();
+  d.repo.escribir('registro', [
+    marca('1', 'PRECIO', 'Vence el plan', '2026-12-20T13:00:00Z'),
+    marca('2', 'BAJA', 'Faltó', '2026-12-21T13:00:00Z'),
+    marca('3', 'SALUD', 'Preguntar cómo sigue', '2026-12-21T13:00:00Z'),       // sigue con el problema: no es una baja
+    marca('4', 'BAJA', 'Le vence el plan', '2026-12-10T13:00:00Z'),
+    marca('4', 'PAGÓ', 'Vencieron', '2026-12-15T13:00:00Z'),
+    marca('vence-5', 'HORARIOS', 'Le vence el plan', '2026-12-22T13:00:00Z'),
+    marca('6', 'NO CONTESTA', 'Vence el plan', '2026-12-22T13:00:00Z'),
+  ]);
+  const r = L.manejar({ accion: 'profe_planilla_ediciones', clave: PROPS.CLAVE_CARGA }, d).data;
+  assert.deepEqual(r.no_renueva.map(x => x.socio_id).sort(), ['1', '2', '5']);
+});
+
+test('a quien ya no se le pide el plan, su tarea se cierra sin contar como hecha (30/12)', () => {
+  const d = entorno();
+  L.manejar({ accion: 'cargar_profe_tareas', clave: PROPS.CLAVE_CARGA, hoy: HOY, tareas: FILAS.slice(1), no_se_piden: ['1'] }, d);
+  const t = d.repo.leer('profe_tareas').find(x => x.id === 'pp-1');
+  assert.equal(t.estado, 'cerrada');
+  assert.match(t.nota, /No se le pide/);
+  assert.equal(d.mio().resumen.hechas_mes, 0);
+});

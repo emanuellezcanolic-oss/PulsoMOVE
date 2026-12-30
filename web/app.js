@@ -1858,7 +1858,7 @@ function bloqueIdeas(D, cuantas) {
     const porDia = {};
     M.proximas.forEach(t => { (porDia[t.fecha] = porDia[t.fecha] || []).push(t); });
     return `<div class="dos-columnas"><aside class="lado"><div class="persona"><b>Tu mes</b>${cifrasPlanes(M.resumen)}</div>
-        <p class="aclara">Cada día tenés una cantidad pareja de planes: así, a fin de mes, todos tus socios quedan con el plan al día. Lo que no llegás a hacer pasa al día siguiente.</p>
+        <p class="aclara">Mientras tengas planes vencidos, cada día son hasta 10; después, una cantidad pareja para que nadie se te venza. Lo que no llegás a hacer pasa al día siguiente.</p>
         ${PDS.bloqueLado(M)}${bloqueTareasMes(M)}${bloquePlanExtra(M)}${proximosSabados(M)}${resumenVacaciones(M.vacaciones)}</aside>
       <div class="principal">
       <h1 class="titulo">${esc(tituloDia(E.planes.hoy))} <span>·</span> tus planes</h1>
@@ -1871,7 +1871,7 @@ function bloqueIdeas(D, cuantas) {
       ${avisoAusencia(M)}
       ${avisoTareasMes(M)}
       ${M.pendientes_socio && M.pendientes_socio.abiertos.length ? PDS.bloqueProfe(M, E.planes.hoy) : ''}
-      <p class="bajada">Primero quien pidió el cambio, después el socio nuevo, después los planes vencidos (antes el que más vino desde que venció y, si empatan, el vencido hace más tiempo) y después los que están por vencer, el más próximo primero. Al repartir los días, los vencidos de quien ya pagó van adelante. El plan se cambia todos los meses.</p>
+      <p class="bajada">Primero quien pidió el cambio, después el socio nuevo, después los planes vencidos (antes el que más vino desde que venció y, si empatan, el vencido hace más tiempo) y después los que están por vencer, el más próximo primero. Mientras tengas vencidos son hasta 10 por día. No se te pide el plan de quien está de baja, dijo que no renueva, está de vacaciones o hace más de 7 días que no renueva y no viene. El plan se cambia todos los meses.</p>
       ${avisoFinde(E.planes.hoy)}
       ${bandaConcentrado(M)}
       ${avisoEnCola(M.resumen)}
