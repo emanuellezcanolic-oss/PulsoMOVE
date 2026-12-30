@@ -165,5 +165,5 @@ test('a quien ya no se le pide el plan, su tarea se cierra sin contar como hecha
 test('con atrasados, avisa cuántos son, desde cuándo queda al día y cuántos serán después (30/12)', () => {
   const d = entorno([fila('1', HOY), fila('2', HOY), fila('3', '2026-12-28'),
     Object.assign(fila('4', '2027-01-04'), { tipo: 'Renovar plan', vence: '2027-01-10' })], 2);
-  assert.deepEqual(d.mio().resumen.al_dia, { atrasados: 3, por_dia: 2, fecha: '2026-12-28', despues: 1 });
+  assert.deepEqual(d.mio().resumen.al_dia, { atrasados: 3, mas: [{ n: 4, fecha: HOY }], por_dia: 2, fecha: '2026-12-28', despues: 1 });
 });

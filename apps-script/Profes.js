@@ -159,7 +159,16 @@ function ponerseAlDia(abiertas, hoy, cupo) {
   const atrasados = pendientes.filter(t => TIPOS_ATRASADOS.indexOf(t.tipo) >= 0);
   if (!atrasados.length || !cupo) return null;
   const fechas = atrasados.map(t => t.fecha > hoy ? t.fecha : hoy).sort();
-  return { atrasados: atrasados.length, por_dia: Math.min(cupo, TOPE_DIA_PROFE), fecha: fechas[fechas.length - 1], despues: Math.max(1, Math.ceil((pendientes.length - atrasados.length) / 21)) };
+  // Recomendación (Emanuel, 30/12/2026): con 2 o 3 planes más por día, qué día termina con los atrasados
+  const diaDe = t => (t.fecha > hoy ? t.fecha : hoy);
+  const dias = pendientes.map(diaDe).filter((d, i, l) => l.indexOf(d) === i).sort();
+  const porDia = Math.min(cupo, TOPE_DIA_PROFE), mas = [];
+  let antes = fechas[fechas.length - 1];
+  [2, 3].forEach(extra => {
+    const fin = dias.filter((d, i) => fechas.filter(f => f <= d).length + extra * (i + 1) >= atrasados.length)[0];
+    if (fin && fin < antes) { mas.push({ n: porDia + extra, fecha: fin }); antes = fin; }
+  });
+  return { atrasados: atrasados.length, mas: mas, por_dia: porDia, fecha: fechas[fechas.length - 1], despues: Math.max(1, Math.ceil((pendientes.length - atrasados.length) / 21)) };
 }
 
 // Lo de un profe: hoy (lo del día y lo atrasado), los próximos días y cuánto lleva hecho.

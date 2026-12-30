@@ -1851,7 +1851,29 @@ function bloqueIdeas(D, cuantas) {
   function avisoAlDia(r) {
     const a = r && r.al_dia;
     if (!a) return '';
-    return `<div class="banda-aviso">🎯 Tenés <b>${a.atrasados}</b> planes atrasados. Haciendo <b>${a.por_dia}</b> por día quedás al día el <b>${esc(ddmm(a.fecha))}</b>; desde ahí son unos <b>${a.despues}</b> por día.</div>`;
+    return `<div class="banda-aviso">🎯 Tenés <b>${a.atrasados}</b> planes atrasados. Haciendo <b>${a.por_dia}</b> por día quedás al día el <b>${esc(ddmm(a.fecha))}</b>; desde ahí son unos <b>${a.despues}</b> por día.${a.mas && a.mas.length ? ` 💡 ${recomendacion(a)}` : ''}</div>`;
+  }
+
+  // «Si hacés 2 o 3 más, terminás antes»: la fecha de cada opción la calcula el servidor con la agenda del profe
+  const recomendacion = a => (a.mas || []).map(m => `Si hacés <b>${m.n}</b> por día, terminás el <b>${esc(ddmm(m.fecha))}</b>.`).join(' ');
+
+  // El recordatorio que hay que leer, una vez por día mientras haya planes atrasados (Emanuel, 30/12/2026)
+  function avisarPlanes() {
+    const M = E.planes && E.planes.mio, r = M && M.resumen, a = r && r.al_dia;
+    if (!a || !r.pendientes_hoy) return;
+    const otro = document.querySelector('dialog');
+    if (otro) { otro.addEventListener('close', () => setTimeout(avisarPlanes, 0), { once: true }); return; }   // después del que esté abierto
+    const clave = 'pulso_planes_' + a.por_dia + '_' + E.planes.hoy + '_' + (cliente.sesion() || {}).nombre;
+    try { if (localStorage.getItem(clave)) return; } catch (e) { return; }
+    const texto = `Recordá hacer ${plural(a.por_dia, 'plan', 'planes')} por día. Así el ${ddmm(a.fecha)} quedás con los planes al día.`;
+    push('🎯 ' + texto, 'Si no, vas a seguir corriendo detrás de la pelota.');
+    dialogo(`<h3>🎯 Recordá hacer ${plural(a.por_dia, 'plan', 'planes')} por día</h3>
+      <p>Tenés <b>${a.atrasados}</b> planes atrasados. Haciendo <b>${a.por_dia}</b> por día, el <b>${esc(ddmm(a.fecha))}</b> quedás con los planes al día.</p>
+      ${a.mas && a.mas.length ? `<p>💡 ${recomendacion(a)}</p>` : ''}
+      <p>Si no, vas a seguir siempre corriendo detrás de la pelota.</p>
+      <div class="botones">${avisosPendientes() ? '<button class="boton claro" data-accion="activar-avisos">🔔 Activar avisos</button>' : ''}<button class="boton verde" id="planes-ok">Leído</button></div>`, d => {
+      d.querySelector('#planes-ok').addEventListener('click', () => { try { localStorage.setItem(clave, '1'); } catch (e) { /* nada */ } d.close(); });
+    });
   }
 
   function vistaPlanes() {
@@ -4526,7 +4548,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         E.veTodas = !!(E.planes && E.planes.ve_todas);
         if (vistaPlanes === 'paus') cliente.llamar('coberturas_ver', {}).then(c => { E.cob = c; if (E.vista === 'paus') render(); }).catch(() => {});      // las coberturas de un día suelto, ahora junto a las vacaciones (22/12/2026)
         recordar(clavePlanes(vistaPlanes), E.planes);
-        if (E.vista === 'planes') programarConsejos();
+        if (E.vista === 'planes') { programarConsejos(); setTimeout(avisarPlanes, 0); }
       } else if (E.vista === 'ppl' && E.plModo === 'kine' && puedeKine()) {
         await PLP.cargar(true);
       } else if (E.vista === 'ppl') {

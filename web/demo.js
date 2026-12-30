@@ -255,6 +255,12 @@
       pp(6, 'Profe Mañana (práctica)', B, diaHabilDespues(hoy, 1), 'Renovar plan', diaHabilDespues(hoy, 4)),
       pp(7, 'Profe Mañana (práctica)', B, diaHabilDespues(hoy, 2), 'Renovar plan', diaHabilDespues(hoy, 5)),
       pp(8, 'Profe Mañana (práctica)', B, diaHabilDespues(hoy, 3), 'Renovar plan', diaHabilDespues(hoy, 6)),
+      pp(21, 'Profe Mañana (práctica)', B, diaHabilDespues(hoy, 1), 'Plan vencido', diaHabilAntes(hoy, 5)),
+      pp(22, 'Profe Mañana (práctica)', B, diaHabilDespues(hoy, 2), 'Plan vencido', diaHabilAntes(hoy, 6)),
+      pp(23, 'Profe Mañana (práctica)', B, diaHabilDespues(hoy, 3), 'Plan vencido', diaHabilAntes(hoy, 7)),
+      pp(24, 'Profe Mañana (práctica)', B, diaHabilDespues(hoy, 4), 'Plan vencido', diaHabilAntes(hoy, 8)),
+      pp(25, 'Profe Mañana (práctica)', B, diaHabilDespues(hoy, 5), 'Plan vencido', diaHabilAntes(hoy, 9)),
+      pp(26, 'Profe Mañana (práctica)', B, diaHabilDespues(hoy, 6), 'Plan vencido', diaHabilAntes(hoy, 10)),
       pp(9, 'Profe Tarde (práctica)', Z, hoy, 'Plan vencido', diaHabilAntes(hoy, 2)),
       pp(10, 'Profe Tarde (práctica)', Z, hoy, 'Renovar plan', diaHabilDespues(hoy, 1), { estado: 'hecha', hecha_en: new Date().toISOString(), hecha_dni: Z }),
       pp(11, 'Profe Tarde (práctica)', Z, diaHabilDespues(hoy, 2), 'Renovar plan', diaHabilDespues(hoy, 4)),
@@ -316,7 +322,7 @@
     // Tablero de coordinación: lo que subiría pulso_coordinacion.py
     const venc = (n, nombre, dias, vino, plan) => ({ socio_id: 'C' + n, nombre, vence: atras(dias), dias, vino_vencido: vino, vino_plan: plan, por_semana: Math.round(vino / Math.max(1, dias / 7) * 10) / 10 });
     const porDia = semilla => { const o = {}; for (let k = 0; k < 30; k++) { const f = atras(k); const dw = new Date(f + 'T12:00:00Z').getUTCDay(); const n = dw === 0 || dw === 6 ? 0 : (k * semilla + 3) % 6; if (n) o[f] = n; } return o; };
-    const cd = (profe, dni, d) => ({ fecha: hoy, profe, profe_dni: dni, sede: 'bolson', datos: J(Object.assign({ desde: atras(29), horas_pagadas: 22, horas_semana: 32.5, horario: 'Bolsón: lun a vie 07:00 a 13:30', cupo: 4, dias_habiles: 20, dias_cupo: d.custom.en_rango_pct < 30 ? 6 : 14,
+    const cd = (profe, dni, d) => ({ fecha: hoy, profe, profe_dni: dni, sede: 'bolson', datos: J(Object.assign({ desde: atras(29), horas_pagadas: 22, horas_semana: 32.5, horario: 'Bolsón: lun a vie 07:00 a 13:30', cupo: 1, pedido: porDia(1), dias_habiles: 20, dias_cupo: d.custom.en_rango_pct < 30 ? 6 : 14,
       alertas: d.custom.en_rango_pct >= 30 ? [] : ['Hace 1.9 planes por hora paga y solo el 23% está customizado (30-80%): con ese tiempo tendría que customizar más', 'Llegó a su cupo de 4 planes por día en 6 de 20 días hábiles', '2 socios entrenan hace 2 semanas o más con el plan vencido'] }, d,
       { por_dia: porDia(d.socios % 5 + 2), detalle: (() => { const p = porDia(d.socios % 5 + 2); const nombres = ['Lucía Ferro', 'Martín Ibarra', 'Carla Sosa', 'Pedro Gómez', 'Ana Ríos', 'Jorge Paz']; const o = {};
         Object.keys(p).forEach((f, j) => { o[f] = Array.from({ length: p[f] }, (_, k) => ({ id: 'D' + j + k, s: nombres[(j + k) % 6], t: k % 3 ? 'renov' : 'nuevo', r: 2 + ((j + k) % 2), ok: true, f: 1.5 + ((j + k) % 3) * 0.5, pct: k % 3 ? 35 + ((j * 13 + k * 7) % 60) : null, b: k % 3 ? 'bien' : '' }));
