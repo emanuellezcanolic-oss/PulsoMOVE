@@ -269,8 +269,9 @@ function profeTareas(req, deps) {
     out.sede = sede || '';
     const rev = revisionesPorProfe(deps, hoy, sede);
     const coord = coordinacionPorProfe(deps, sede);
-    // el tablero guarda a cada profe en una sola sede (la de la mayoría de sus socios); quien también tiene tareas en esta otra sede
-    // (ej. Emanuel: socios en Puelo y en Bolsón) aparece igual, con sus números de todas las sedes (Emanuel, 06/12/2026)
+    // REGLA FIJA (Emanuel, 30/12/2026): cada profe es de su sede. Hacerle planes a un profe de otra sede (Belén o Enzo a Hugo, a pedido)
+    // no lo mueve de sede. No cambiar sin que Emanuel lo pida; la cuida tests/tablero_sede.test.js.
+    // El tablero guarda a cada profe en una sola fila: quien trabaja en dos sedes (por usuario u horarios) sale con los números de ambas.
     const coordTodas = sede ? coordinacionPorProfe(deps, '') : coord;
     const diasMes = deps.repo.leer('profe_dias').filter(d => String(d.fecha).slice(0, 7) === hoy.slice(0, 7));
     out.agenda = agendaEquipo(usuario, usuarios, deps, hoy);
@@ -294,8 +295,7 @@ function profeTareas(req, deps) {
     out.pendientes_socio_atrasados = psAtrasados(deps, hoy, sede);
     // el horario que se muestra es el de la app (lo edita coordinación), no el que calculó la PC a la mañana
     const horarioDe = n => out.agenda.horarios.filter(x => mismoProfe(x.profe, n));
-    // En una sede va solo quien trabaja ahí (su usuario o sus horarios). Un profe de otra sede no entra porque un socio tenga
-    // mal la sede o el profe en MOVE: esos socios se listan aparte, para corregirlos (Emanuel, 30/12/2026)
+    // En una sede va solo quien trabaja ahí (su usuario o sus horarios). Los socios que tienen profe de otra sede se listan aparte.
     const trabajaEn = n => {
       if (!sede) return true;
       const sedesDe = usuarios.filter(u => esProfe(u) && mismoProfe(u.nombre, n)).map(u => u.sede).concat(horarioDe(n).map(h => h.sede));
