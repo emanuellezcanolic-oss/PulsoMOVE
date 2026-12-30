@@ -152,6 +152,16 @@ function ordenProfe(a, b) {
     || (ORDEN_TIPO_PROFE[a.tipo] - ORDEN_TIPO_PROFE[b.tipo]) || (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
 }
 
+// Ponerse al día (Emanuel, 30/12/2026): cuántos atrasados quedan, qué día están repartidos los últimos y el ritmo normal de después
+const TIPOS_ATRASADOS = ['Plan vencido', 'Sin plan', 'Plan sin vencimiento'];
+function ponerseAlDia(abiertas, hoy, cupo) {
+  const pendientes = abiertas.filter(t => t.estado === 'pendiente');
+  const atrasados = pendientes.filter(t => TIPOS_ATRASADOS.indexOf(t.tipo) >= 0);
+  if (!atrasados.length || !cupo) return null;
+  const fechas = atrasados.map(t => t.fecha > hoy ? t.fecha : hoy).sort();
+  return { atrasados: atrasados.length, por_dia: Math.min(cupo, TOPE_DIA_PROFE), fecha: fechas[fechas.length - 1], despues: Math.max(1, Math.ceil((pendientes.length - atrasados.length) / 21)) };
+}
+
 // Lo de un profe: hoy (lo del día y lo atrasado), los próximos días y cuánto lleva hecho.
 function agendaDeProfe(filas, hoy, cupo) {
   const hasta = sumarDiasProfe(hoy, DIAS_SEMANA_PROFE);
@@ -184,6 +194,7 @@ function agendaDeProfe(filas, hoy, cupo) {
       nuevos: hoyLista.filter(t => t.estado === 'pendiente' && t.tipo === 'Plan nuevo').length,
       proximas: proximas.length,
       en_cola: enCola.length,
+      al_dia: ponerseAlDia(abiertas, hoy, Number(cupo) || 0),
       en_agenda: abiertas.filter(t => t.estado === 'pendiente').length,
       hechas_mes: delMes.length,
       en_papel: filas.filter(t => t.estado === 'papel').length,

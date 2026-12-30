@@ -139,7 +139,7 @@ function lecturaVer(req, deps) {
       hechas: suyas.filter(t => t.hecha_en && enRango(t.hecha_en)).length,
       pendientes: faltan.length,
       atrasadas: faltan.filter(t => t.fecha < hoy).length,
-      cerradas_sin_marcar: suyas.filter(t => t.estado === 'cerrada' && !t.hecha_en && enRango(t.cerrada_en)).length,
+      cerradas_sin_marcar: suyas.filter(t => t.estado === 'cerrada' && !t.hecha_en && t.nota !== NOTA_NO_SE_PIDE && enRango(t.cerrada_en)).length,
       tareas_del_mes: { mes: mes.mes, hechas: mes.hechas, total: mes.total, faltan: mes.lista.filter(x => !x.hecha).map(x => lectSinPlata(x.texto)) },
       sin_hacer: lectDetalle(faltan),
     };

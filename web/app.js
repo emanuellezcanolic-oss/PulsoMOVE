@@ -1847,6 +1847,13 @@ function bloqueIdeas(D, cuantas) {
     return `<div class="concentrado">📌 <span><b>Te ${r.en_cola === 1 ? 'queda 1 plan pendiente' : 'quedan ' + r.en_cola + ' planes pendientes'} además de los de hoy.</b> Se muestran como mucho 10 por día, los más urgentes; el resto va apareciendo los próximos días.</span></div>`;
   }
 
+  // La meta para dejar de correr de atrás (Emanuel, 30/12/2026)
+  function avisoAlDia(r) {
+    const a = r && r.al_dia;
+    if (!a) return '';
+    return `<div class="banda-aviso">🎯 Tenés <b>${a.atrasados}</b> planes atrasados. Haciendo <b>${a.por_dia}</b> por día quedás al día el <b>${esc(ddmm(a.fecha))}</b>; desde ahí son unos <b>${a.despues}</b> por día.</div>`;
+  }
+
   function vistaPlanes() {
     if (!E.planes) return '<div class="cargando">Cargando tus planes…</div>';
     const M = E.planes.mio;
@@ -1858,7 +1865,7 @@ function bloqueIdeas(D, cuantas) {
     const porDia = {};
     M.proximas.forEach(t => { (porDia[t.fecha] = porDia[t.fecha] || []).push(t); });
     return `<div class="dos-columnas"><aside class="lado"><div class="persona"><b>Tu mes</b>${cifrasPlanes(M.resumen)}</div>
-        <p class="aclara">Mientras tengas planes vencidos, cada día son hasta 10; después, una cantidad pareja para que nadie se te venza. Lo que no llegás a hacer pasa al día siguiente.</p>
+        <p class="aclara">Mientras tengas planes vencidos, cada día son dos más que tu ritmo normal; después, una cantidad pareja para que nadie se te venza. Lo que no llegás a hacer pasa al día siguiente.</p>
         ${PDS.bloqueLado(M)}${bloqueTareasMes(M)}${bloquePlanExtra(M)}${proximosSabados(M)}${resumenVacaciones(M.vacaciones)}</aside>
       <div class="principal">
       <h1 class="titulo">${esc(tituloDia(E.planes.hoy))} <span>·</span> tus planes</h1>
@@ -1871,9 +1878,10 @@ function bloqueIdeas(D, cuantas) {
       ${avisoAusencia(M)}
       ${avisoTareasMes(M)}
       ${M.pendientes_socio && M.pendientes_socio.abiertos.length ? PDS.bloqueProfe(M, E.planes.hoy) : ''}
-      <p class="bajada">Primero quien pidió el cambio, después el socio nuevo, después los planes vencidos (antes el que más vino desde que venció y, si empatan, el vencido hace más tiempo) y después los que están por vencer, el más próximo primero. Mientras tengas vencidos son hasta 10 por día. No se te pide el plan de quien está de baja, dijo que no renueva, está de vacaciones o hace más de 7 días que no renueva y no viene. El plan se cambia todos los meses.</p>
+      <p class="bajada">Primero quien pidió el cambio, después el socio nuevo, después los planes vencidos (antes el que más vino desde que venció y, si empatan, el vencido hace más tiempo) y después los que están por vencer, el más próximo primero. Mientras tengas vencidos son 2 más por día. No se te pide el plan de quien está de baja, dijo que no renueva, está de vacaciones o hace más de 7 días que no renueva y no viene. El plan se cambia todos los meses.</p>
       ${avisoFinde(E.planes.hoy)}
       ${bandaConcentrado(M)}
+      ${avisoAlDia(M.resumen)}
       ${avisoEnCola(M.resumen)}
       ${nuevos.length ? `<section class="grupo"><h2>🆕 Plan nuevo, hoy <span class="cuenta">${nuevos.length}</span></h2>${nuevos.map(t => tarjetaPlan(t, i++, true)).join('')}</section>` : ''}
       ${resto.length ? `<section class="grupo"><h2>Para renovar hoy <span class="cuenta">${resto.length}</span></h2>${resto.map(t => tarjetaPlan(t, i++, true)).join('')}</section>`
