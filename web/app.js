@@ -1851,7 +1851,7 @@ function bloqueIdeas(D, cuantas) {
   function avisoAlDia(r) {
     const a = r && r.al_dia;
     if (!a) return '';
-    return `<div class="banda-aviso">🎯 Tenés <b>${a.atrasados}</b> planes atrasados. Haciendo <b>${a.por_dia}</b> por día quedás al día el <b>${esc(ddmm(a.fecha))}</b>; desde ahí son unos <b>${a.despues}</b> por día.${a.mas && a.mas.length ? ` 💡 ${recomendacion(a)}` : ''}</div>`;
+    return `<div class="banda-aviso">🎯 Tenés <b>${a.atrasados}</b> planes atrasados. Haciendo <b>${a.por_dia}</b> por día quedás al día el <b>${esc(ddmm(a.fecha))}</b>; desde esa fecha tu promedio esperado es de <b>${a.despues}</b> por día.${a.mas && a.mas.length ? ` 💡 ${recomendacion(a)}` : ''}</div>`;
   }
 
   // «Si hacés 2 o 3 más, terminás antes»: la fecha de cada opción la calcula el servidor con la agenda del profe
@@ -1865,12 +1865,13 @@ function bloqueIdeas(D, cuantas) {
     if (otro) { otro.addEventListener('close', () => setTimeout(avisarPlanes, 0), { once: true }); return; }   // después del que esté abierto
     const clave = 'pulso_planes_' + a.por_dia + '_' + E.planes.hoy + '_' + (cliente.sesion() || {}).nombre;
     try { if (localStorage.getItem(clave)) return; } catch (e) { return; }
-    const texto = `Recordá hacer ${plural(a.por_dia, 'plan', 'planes')} por día. Así el ${ddmm(a.fecha)} quedás con los planes al día.`;
-    push('🎯 ' + texto, 'Si no, vas a seguir corriendo detrás de la pelota.');
-    dialogo(`<h3>🎯 Recordá hacer ${plural(a.por_dia, 'plan', 'planes')} por día</h3>
-      <p>Tenés <b>${a.atrasados}</b> planes atrasados. Haciendo <b>${a.por_dia}</b> por día, el <b>${esc(ddmm(a.fecha))}</b> quedás con los planes al día.</p>
+    const despues = plural(a.despues, 'plan', 'planes');
+    const texto = `Tu objetivo es de ${plural(a.por_dia, 'plan', 'planes')} por día. Así el ${ddmm(a.fecha)} quedás con la planificación al día.`;
+    push('🎯 ' + texto, `Desde esa fecha, tu promedio esperado es de ${despues} por día.`);
+    dialogo(`<h3>🎯 Objetivo diario: ${plural(a.por_dia, 'plan', 'planes')}</h3>
+      <p>Hoy tenés <b>${a.atrasados}</b> planes atrasados. Sosteniendo un ritmo de <b>${a.por_dia}</b> por día, el <b>${esc(ddmm(a.fecha))}</b> vas a tener la planificación de tus socios al día.</p>
+      <p>A partir de esa fecha, si cumplís el objetivo al pie de la letra, tu promedio esperado es de <b>${despues}</b> por día.</p>
       ${a.mas && a.mas.length ? `<p>💡 ${recomendacion(a)}</p>` : ''}
-      <p>Si no, vas a seguir siempre corriendo detrás de la pelota.</p>
       <div class="botones">${avisosPendientes() ? '<button class="boton claro" data-accion="activar-avisos">🔔 Activar avisos</button>' : ''}<button class="boton verde" id="planes-ok">Leído</button></div>`, d => {
       d.querySelector('#planes-ok').addEventListener('click', () => { try { localStorage.setItem(clave, '1'); } catch (e) { /* nada */ } d.close(); });
     });
