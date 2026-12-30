@@ -985,7 +985,7 @@ function bloqueIdeas(D, cuantas) {
       <p class="intro-grupo">Recibirlo y cargarlo en MOVE lleva su tiempo: marcalo y cuenta en tus puntos y en tus ingresos del mes.</p>${hoyIng.map(tarjetaIngresoHoy).join('')}</section>` : (luego.length ? `<p class="aclara">🌟 Hoy se evalúa más tarde: ${luego.map(x => esc(x.hora) + ' ' + esc(x.socio)).join(' · ')}. Un rato antes te aparece acá para recibirlo.</p>` : '');
     if (!R.avisos.length) return ingresos + (R.avisados_hoy ? `<section class="grupo turnos-aviso"><h2>📅 Turnos de evaluación <span class="cuenta">al día</span></h2><p class="intro-grupo">Ya avisaste a ${plural(R.avisados_hoy, 'socio', 'socios')} hoy.</p></section>` : '');
     return ingresos + `<section class="grupo turnos-aviso"><h2>📅 Avisar turnos de evaluación <span class="cuenta">${R.avisos.length}</span></h2>
-      <p class="intro-grupo">Se avisa 2 días antes por WhatsApp. Abrí el mensaje, mandalo y marcá qué pasó. Cada aviso cuenta como mensaje y suma un punto. Nada se manda solo.</p>${R.avisos.map(tarjetaTurnoAviso).join('')}</section>`;
+      <p class="intro-grupo">Se avisa 2 días antes por WhatsApp. Abrí el mensaje, mandalo y marcá qué pasó. <b>Es obligatorio para cerrar el día.</b> Cada aviso cuenta como mensaje y suma un punto. Nada se manda solo.</p>${R.avisos.map(tarjetaTurnoAviso).join('')}</section>`;
   }
   function bandaTurnosProfe() {
     const P = E.turnosAv && E.turnosAv.profe;
@@ -3371,7 +3371,9 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     const felicitacion = cumplioMeta ? `🎉 ¡Felicitaciones! Cumpliste tu meta de hoy: ${D.hoy.hechas} de ${D.hoy.meta}.`
       : !D.hoy.pendientes ? '🎉 ¡Felicitaciones! Dejaste todo al día.'
       : D.hoy.pendientes < PENDIENTES_PARA_PREGUNTAR && D.hoy.hechas ? `👏 ¡Muy bien! Hiciste ${D.hoy.hechas} ${D.hoy.hechas === 1 ? 'tarea' : 'tareas'} y te quedó muy poco.` : '';
+    const sinAvisar = tiene('recepcion') && E.turnosAv && E.turnosAv.recepcion ? E.turnosAv.recepcion.avisos.filter(a => !a.no_puede && !(a.fecha === E.hoy && a.hora <= new Date().toTimeString().slice(0, 5))).length : 0;
     dialogo(`<h3>Cierre de turno</h3>
+      ${sinAvisar ? `<div class="aviso-mes">📅 Te ${sinAvisar === 1 ? 'falta mandar 1 aviso de turno' : 'faltan mandar ' + sinAvisar + ' avisos de turno'}. Sin eso no podés cerrar el día: tocá «Primero completo lo que falta».</div>` : ''}
       ${felicitacion ? `<div class="aviso-mes">${esc(felicitacion)}</div>` : ''}
       <form class="marca-form" style="border:0;padding:0">
         <div class="campo-titulo">Antes de irte, tildá lo que ya hiciste</div>

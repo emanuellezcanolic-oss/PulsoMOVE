@@ -160,7 +160,7 @@ function misTareas(req, deps) {
 }
 
 function marcar(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
   const idMarca = texto(req.id_marca);
   const marca = { canal: texto(req.canal), resultado: texto(req.resultado), fecha: texto(req.fecha), detalle: texto(req.detalle) };
   if (!idMarca || validarMarca(marca)) falla('datos_invalidos');
@@ -176,6 +176,7 @@ function marcar(req, deps) {
   if (esperando && String(marca.fecha) <= deps.hoy()) falla('datos_invalidos');   // tiene que volver a mostrarse otro día
   if (!esperando && String(t.tipo).indexOf('Controlar stock') === 0 && !stockValido(req.stock)) falla('datos_invalidos');
   if (deps.repo.buscar('registro', 'id_marca', idMarca).length) return {};
+  if (String(t.tipo).indexOf('Cierre del turno') === 0 && !esperando && agendaSinAvisar(deps, usuarios, usuario).length) falla('avisos_pendientes');
   // Coordinar con fecha (Emanuel, 04/12/2026): se confía en la recepcionista y la tarea queda hecha, pero se coteja con la Agenda;
   // si ese día no figura el turno del socio, queda anotado para coordinación.
   if (marca.resultado === 'AGENDADA' && String(t.tipo).indexOf('Coordinar') === 0 && fechaIsoValida(marca.fecha)) {
@@ -1652,9 +1653,10 @@ function valoresEnAppDia(dni, hoy, tareas, registro, actividad) {
 // ---------- Cierre de turno ----------
 
 function cierreGuardar(req, deps) {
-  const { usuario } = sesion(req, deps);
+  const { usuario, usuarios } = sesion(req, deps);
   const animo = Number(req.animo);
   if (!(animo >= 1 && animo <= 5)) falla('datos_invalidos');
+  if (agendaSinAvisar(deps, usuarios, usuario).length) falla('avisos_pendientes');
   const nota = v => {
     if (v == null || v === '') return '';
     const n = Number(v);

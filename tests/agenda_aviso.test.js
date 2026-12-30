@@ -25,7 +25,7 @@ test('el aviso aparece 2 días antes; un turno de lunes se avisa el viernes', ()
   const v = av('2026-11-27');                    // viernes: le toca
   assert.equal(v.length, 1);
   assert.equal(v[0].socio, 'Ana Paz');
-  assert.match(v[0].mensaje, /Hola Ana!.*reevaluación con Javier Luna el lunes 30\/11 a las 09:00/);
+  assert.match(v[0].mensaje, /Hola Ana, ¿cómo estás\?.*reevaluación con Javier Luna, profesional de MOVE, el lunes 30\/11 a las 09:00/);
   assert.equal(v[0].wa, '');                     // reevaluación: todavía no hay celular
 });
 
@@ -136,4 +136,34 @@ test('el aviso le toca a la recepción del mismo turno que el profe que evalúa;
   // si se va la recepción de la tarde, le toca a la de la mañana
   repo.hojas.usuarios.find(u => u.dni === TARDE.dni).activo = 'no';
   assert.deepEqual(ve(MANANA.dni), ['Ana Paz', 'Beto Gil']);
+});
+
+test('kinesiología: el mensaje avisa las 24 horas para cancelar; el del profe no', () => {
+  const t = { socio_nombre: 'Ana Paz', tipo: 'ingreso', fecha: '2027-01-05', hora: '07:30' };
+  const kine = L.agendaMensajeAviso(Object.assign({ profe: 'Santiago' }, t));
+  assert.match(kine, /kinesiología con Lic\. Santiago, profesional de MOVE, el martes 05\/01 a las 07:30/);
+  assert.match(kine, /24 horas.*se abona igual/);
+  assert.ok(!L.agendaMensajeAviso(Object.assign({ profe: 'Javier Luna' }, t)).includes('24 horas'));
+});
+
+test('si el día del aviso es feriado o fin de semana, pasa al hábil anterior', () => {
+  assert.equal(L.agendaFechaAviso('2026-12-28'), '2026-12-24');   // lunes después de Navidad: jueves
+  assert.equal(L.agendaFechaAviso('2027-01-04'), '2026-12-31');
+});
+
+test('sin mandar el aviso recepción no cierra el día; avisando sí', () => {
+  const repo = entorno();
+  const id = reservar(en(repo, '2026-11-25')).data.id;
+  const d = en(repo, '2026-11-27');
+  const cerrar = () => pedir(d, RECE.dni, { accion: 'cierre_guardar', animo: 4 });
+  assert.equal(cerrar().error, 'avisos_pendientes');
+  assert.equal(pedir(d, RECE.dni, { accion: 'agenda_aviso', id, resultado: 'avisado', celular: '2944 555123' }).ok, true);
+  assert.equal(cerrar().ok, true);
+});
+
+test('un turno de hoy que ya pasó no frena el cierre, y otra sede tampoco', () => {
+  const repo = entorno();
+  reservar(en(repo, '2026-11-25'));
+  assert.equal(pedir(en(repo, LUNES), RECE.dni, { accion: 'cierre_guardar', animo: 4 }).ok, true);        // 12:00, el turno era a las 9
+  assert.equal(pedir(en(repo, '2026-11-27'), RECE_B.dni, { accion: 'cierre_guardar', animo: 4 }).ok, true);
 });

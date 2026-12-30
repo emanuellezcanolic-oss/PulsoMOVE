@@ -448,31 +448,61 @@ const AGENDA_ANTES_INGRESO = 30;      // la tarjeta del ingreso aparece 30 minut
 const AGENDA_SEDES_CON_CAFE = ['bolson', 'bariloche'];      // Lago Puelo todavía no tiene café (Emanuel, 03/12/2026)
 const AGENDA_DIAS_TXT = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
-// Desde cuándo se avisa: 2 días antes; si cae sábado o domingo, el viernes
+// Desde cuándo se avisa: 2 días antes; si ese día es sábado, domingo o feriado, el día hábil anterior
 function agendaFechaAviso(fecha) {
   let f = sumarDiasProfe(fecha, -AGENDA_AVISO_DIAS);
-  const d = agendaDiaSemana(f);
-  if (d === 5) f = sumarDiasProfe(f, -1);
-  if (d === 6) f = sumarDiasProfe(f, -2);
+  while (agendaDiaSemana(f) >= 5 || FERIADOS_SEMANA.indexOf(f) >= 0) f = sumarDiasProfe(f, -1);
   return f;
 }
 
+// Los turnos con kinesiología llevan otro texto, con la condición de las 24 horas para cancelar (Emanuel, 30/12/2026)
+const AGENDA_KINES = ['Santiago', 'Sol'];
 function agendaMensajeAviso(t) {
   const dd = t.fecha.slice(8, 10) + '/' + t.fecha.slice(5, 7);
-  const que = t.tipo === 'ingreso' ? 'tu evaluación de ingreso' : 'tu reevaluación';
   const nombre = texto(t.socio_nombre).split(/\s+/)[0] || '';
-  return 'Hola' + (nombre ? ' ' + nombre : '') + '! Te escribimos de MOVE para recordarte que tenés ' + que + ' con ' + t.profe + ' el ' + AGENDA_DIAS_TXT[agendaDiaSemana(t.fecha)] + ' ' + dd + ' a las ' + t.hora +
-    '. ¿Nos confirmás si vas a poder venir? Si no podés, avisanos y te damos otro horario. ¡Te esperamos!';
+  const saludo = 'Hola' + (nombre ? ' ' + nombre : '') + ', ¿cómo estás? Te escribimos de MOVE. Recordá que tenés ';
+  const cuando = ' el ' + AGENDA_DIAS_TXT[agendaDiaSemana(t.fecha)] + ' ' + dd + ' a las ' + t.hora;
+  if (AGENDA_KINES.some(n => mismoProfe(n, t.profe))) {
+    return saludo + 'una evaluación de kinesiología con Lic. ' + t.profe + ', profesional de MOVE,' + cuando +
+      '. Para cancelar el turno tenés que avisar con 24 horas de anticipación; si no, la consulta se abona igual. ¿Nos confirmás tu asistencia? ¡Te esperamos!';
+  }
+  const que = t.tipo === 'ingreso' ? 'tu evaluación de ingreso' : 'tu reevaluación';
+  return saludo + que + ' con ' + t.profe + ', profesional de MOVE,' + cuando + '. ¿Nos confirmás si vas a poder venir? Si no podés, avisanos y te damos otro horario. ¡Te esperamos!';
 }
 
 // Quién de recepción tiene el aviso o el ingreso de un turno: la persona de ESA sede que está trabajando a la hora del turno
 // (la misma regla que «Coordinar reevaluación», recepcionistaPara). Antes se miraba el turno del profe por su primera franja del día y a Ara,
 // de la mañana, le llegaba la reevaluación de las 21:00 con Agustina, que tiene una franja de 13 a 14 (Emanuel, 21/12/2026).
 // Solo quien no es de recepción (coordinación o admin sin puesto) ve todo; una coordinadora que también es recepcionista ve solo lo suyo.
-function agendaLeToca(deps, usuarios, usuario, t) {
+function agendaLeToca(deps, usuarios, usuario, t, coberturas) {
   if (agendaCoordina(usuario) && !tieneRol(usuario, 'recepcion')) return true;
-  const dueño = recepcionistaPara(usuarios, t.sede, t.hora);
+  let dueño = recepcionistaPara(usuarios, t.sede, t.hora);
+  // si hoy no está, le toca a quien la cubre (misma regla que sus tareas)
+  if (dueño) {
+    const hoy = deps.hoy(), dia = new Date(hoy + 'T12:00:00Z').getUTCDay();
+    const c = (coberturas || coberturasRecepcion(usuarios, deps.repo.leer('coberturas'))).find(x => x.titular.dni === dueño.dni && hoy >= x.desde && hoy <= x.hasta && x.dias[dia]);
+    if (c) dueño = c.dias[dia];
+  }
   return !dueño || dueño.dni === usuario.dni;
+}
+
+const agendaHoraAhora = deps => new Date(deps.ahora() - 3 * 3600 * 1000).toISOString().slice(11, 16);
+
+// Los turnos que hoy esta persona tiene para avisar (incluye los «no puede», que hay que reprogramar)
+function agendaPorAvisar(deps, usuarios, usuario, turnos) {
+  const hoy = deps.hoy();
+  const propia = AGENDA_SEDES.indexOf(usuario.sede) >= 0 && !veTodasLasSedes(usuario, deps) ? usuario.sede : '';
+  const coberturas = coberturasRecepcion(usuarios, deps.repo.leer('coberturas'));      // se leen una sola vez
+  return turnos.filter(t => t.fecha >= hoy && agendaFechaAviso(t.fecha) <= hoy && (!propia || t.sede === propia) && t.aviso !== 'avisado' && agendaLeToca(deps, usuarios, usuario, t, coberturas))
+    .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
+}
+
+// Sin estos avisos recepción no puede cerrar el día (Emanuel, 30/12/2026). Un turno de hoy cuya hora ya pasó no frena: no hay nada que recordar.
+function agendaSinAvisar(deps, usuarios, usuario) {
+  if (!tieneRol(usuario, 'recepcion')) return [];
+  const hoy = deps.hoy(), ahora = agendaHoraAhora(deps);
+  const turnos = deps.repo.leer('agenda').filter(t => t.estado === 'agendado' && (t.tipo === 'ingreso' || t.tipo === 'reevaluacion'));
+  return agendaPorAvisar(deps, usuarios, usuario, turnos).filter(t => !t.aviso && !(t.fecha === hoy && t.hora <= ahora));
 }
 
 function agendaAvisos(req, deps) {
@@ -482,8 +512,7 @@ function agendaAvisos(req, deps) {
   const out = {};
   if (agendaReserva(usuario)) {
     const propia = AGENDA_SEDES.indexOf(usuario.sede) >= 0 && !veTodasLasSedes(usuario, deps) ? usuario.sede : '';
-    const lista = turnos.filter(t => t.fecha >= hoy && agendaFechaAviso(t.fecha) <= hoy && (!propia || t.sede === propia) && t.aviso !== 'avisado' && agendaLeToca(deps, usuarios, usuario, t))
-      .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))
+    const lista = agendaPorAvisar(deps, usuarios, usuario, turnos)
       .map(t => {
         const celular = leCelularLibre(t.telefono);
         const mensaje = agendaMensajeAviso(t);
