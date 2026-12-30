@@ -4536,10 +4536,17 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
   let precargada = '';
   function precargarPlanilla() {
     const s = cliente.sesion();
-    if (!s || precargada === s.token || !pestanasDisponibles().some(p => p[0] === 'ppl')) return;
+    if (!s || precargada === s.token) return;
     precargada = s.token;
-    setTimeout(() => {   // primero la pantalla que se está mirando
-      if (E.vista !== 'ppl' && !E.pl) traerPlanilla().catch(() => {});
+    const tiene_ = v => pestanasDisponibles().some(p => p[0] === v);
+    setTimeout(async () => {   // primero la pantalla que se está mirando, y de a un pedido por vez
+      try {
+        if (tiene_('ppl') && E.vista !== 'ppl' && !E.pl) await traerPlanilla();
+        if (tiene_('planes') && E.vista !== 'planes' && !MEMORIA[clavePlanes('planes')]) {
+          const planes = await cliente.llamar('profe_tareas', {});
+          if ((cliente.sesion() || {}).token === s.token) recordar(clavePlanes('planes'), planes);
+        }
+      } catch (e) { /* se carga al abrir la pestaña */ }
     }, 1500);
   }
 
