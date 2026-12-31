@@ -93,11 +93,11 @@ function login(req, deps) {
   u.intentos = '0';
   u.bloqueado_hasta = '';
   deps.repo.escribir('usuarios', usuarios);
-  return {
+  return Object.assign({
     token: crearToken(dni, ahora, deps.props.SECRETO_TOKEN, deps.hmac),
     nombre: u.nombre, sede: u.sede, turno: u.turno, roles: rolesDe(u),
     debe_cambiar_pin: esVerdad(u.debe_cambiar_pin), ocultas: ocultasSesion(u, deps), es_kine: esKineHoy(u, deps), responsable: esResponsableDeSede(u, deps),
-  };
+  }, veDireccion(u, deps) ? { direccion: true } : {});
 }
 
 function cambiarPin(req, deps) {
@@ -2266,6 +2266,11 @@ const ACCIONES = {
   cargar_profe_estado: (r, d) => cargarProfeEstado(r, d),
   profe_estado: (r, d) => profeEstado(r, d),
   cargar_profe_planilla: (r, d) => cargarProfePlanilla(r, d),
+  // Panel de Dirección (Direccion.js): solo para quien está en DIRECCION_DNI
+  cargar_direccion: (r, d) => cargarDireccion(r, d),
+  direccion_ver: (r, d) => direccionVer(r, d),
+  direccion_lista: (r, d) => direccionLista(r, d),
+  direccion_socio: (r, d) => direccionSocio(r, d),
   profe_planilla_ediciones: (r, d) => profePlanillaEdiciones(r, d),
   planilla_vacaciones_tarjetas: (r, d) => planillaVacacionesDeTarjetas(r, d),
   profe_planilla: (r, d) => profePlanilla(r, d),
@@ -2397,7 +2402,7 @@ const ACCIONES = {
 
 // Las pantallas que solo miran no esperan turno: un pedido trabado no las frena. Lista cerrada: lo que no esté acá espera.
 // Respaldo, bajadas y lo que usan los procesos de la PC siguen con turno porque necesitan los datos completos y sin cambios a mitad.
-const SOLO_LECTURA = ['panel_control', 'dia_recepcion', 'mis_tareas', 'mi_dia', 'contacto_extra_socios', 'sede', 'tareas_de', 'rendimiento', 'cierres_ver', 'profes_ver', 'fichajes_ver', 'usuarios_listar', 'servidor_ver', 'ocupacion_ver', 'profe_tareas', 'profe_estado', 'profe_planilla', 'profe_plan_extra_todos', 'liquidacion_ver', 'liqpro_ver', 'kine_ver', 'coberturas_ver', 'ranking_ver', 'ranking_profes', 'resumen_semanal', 'consultas_ver', 'pase_ver', 'chat_personas', 'chat_listar', 'chat_ver', 'chat_imagen', 'chat_novedad', 'pedidos_mios', 'pedidos_ver', 'precios_ver', 'mejoras_mias', 'mejoras_ver', 'espera_ver', 'espera_mensaje', 'espera_historial', 'espera_candidatos', 'espera_beneficios_de', 'espera_metricas', 'socio_pendiente_socios', 'lectura', 'calendario_ver', 'mis_coberturas', 'agenda_dia', 'agenda_socios', 'agenda_franjas_ver', 'agenda_avisos', 'entr_atletas', 'entr_planes', 'entr_ia', 'entr_clave_estado', 'entr_clave_probar', 'entr_socios_move', 'entr_plantillas'];   // agenda_avisos solo lee (la web la pide en cada carga de Hoy): no tiene que hacer cola
+const SOLO_LECTURA = ['panel_control', 'dia_recepcion', 'mis_tareas', 'mi_dia', 'contacto_extra_socios', 'sede', 'tareas_de', 'rendimiento', 'cierres_ver', 'profes_ver', 'fichajes_ver', 'usuarios_listar', 'servidor_ver', 'ocupacion_ver', 'profe_tareas', 'profe_estado', 'profe_planilla', 'profe_plan_extra_todos', 'liquidacion_ver', 'liqpro_ver', 'kine_ver', 'coberturas_ver', 'ranking_ver', 'ranking_profes', 'resumen_semanal', 'consultas_ver', 'pase_ver', 'chat_personas', 'chat_listar', 'chat_ver', 'chat_imagen', 'chat_novedad', 'pedidos_mios', 'pedidos_ver', 'precios_ver', 'mejoras_mias', 'mejoras_ver', 'espera_ver', 'espera_mensaje', 'espera_historial', 'espera_candidatos', 'espera_beneficios_de', 'espera_metricas', 'socio_pendiente_socios', 'lectura', 'calendario_ver', 'mis_coberturas', 'agenda_dia', 'agenda_socios', 'agenda_franjas_ver', 'agenda_avisos', 'entr_atletas', 'entr_planes', 'entr_ia', 'entr_clave_estado', 'entr_clave_probar', 'entr_socios_move', 'entr_plantillas', 'direccion_ver', 'direccion_lista', 'direccion_socio'];   // agenda_avisos solo lee (la web la pide en cada carga de Hoy): no tiene que hacer cola
 const ESPERA_TURNO_MS = 20000;
 // Freno a los intentos de entrar: no pueden dejar a todas las sedes esperando turno
 const ACCIONES_ENTRADA = ['login', 'lectura_entrar'];

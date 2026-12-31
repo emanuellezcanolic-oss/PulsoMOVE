@@ -153,6 +153,9 @@ const COLUMNAS = {
   lectura: ['dni', 'activa', 'version', 'actualizado', 'por_dni', 'todas'],
   // Tarjetas que no se supo a quién mandar (Puerta.js, 30/12/2026): fueron a la de por defecto y la PC le pregunta a Emanuel
   tarjeta_duda: ['id', 'ts', 'clase', 'sede', 'socio_nombre', 'dni'],
+  // Panel de Dirección (Direccion.js, 31/12/2026): un vencimiento por fila, y los totales ya armados. Los sube la PC enteros
+  direccion_venc: ['socio_id', 'nombre', 'sede', 'profe', 'vencio', 'pago', 'pausa', 'limite', 'aviso', 'visita', 'tipo', 'arrastre'],
+  direccion: ['clave', 'datos', 'hoy'],
   garantia: ['id', 'ts', 'sede', 'socio_id', 'socio_nombre', 'profe', 'motivo', 'registra_dni', 'estado', 'decide_dni',
              'comentario', 'decidido_en'],
 };
@@ -342,6 +345,7 @@ function depsGoogle() {
       CLAVE_CARGA: p.getProperty('CLAVE_CARGA'),
       SECRETO_TOKEN: p.getProperty('SECRETO_TOKEN'),
       PIMIENTA: p.getProperty('PIMIENTA'),
+      DIRECCION_DNI: p.getProperty('DIRECCION_DNI'),   // quién ve el panel de Dirección; vacío = nadie
       GROQ_KEY: p.getProperty('GROQ_KEY'),   // la IA del generador de entrenamiento; solo la usa el servidor (Entrenamiento.js)
       GROQ_KEY_POR: p.getProperty('GROQ_KEY_POR'),
       GROQ_KEY_TS: p.getProperty('GROQ_KEY_TS'),
@@ -351,6 +355,8 @@ function depsGoogle() {
       if (['GROQ_KEY', 'GROQ_KEY_POR', 'GROQ_KEY_TS'].indexOf(k) < 0) throw new Error('Propiedad no permitida');
       if (v == null || v === '') p.deleteProperty(k); else p.setProperty(k, String(v));
     },
+    // Quién ve el panel de Dirección: se fija una sola vez. Si ya hay alguien, no se cambia por acá.
+    fijarDireccion: dni => { if (!p.getProperty('DIRECCION_DNI')) p.setProperty('DIRECCION_DNI', String(dni)); },
     // Documentos de los candidatos (Talentos.js): se guardan en una carpeta privada de Drive de la cuenta dueña del script.
     // Nunca se sirve un archivo que no esté en esa carpeta, aunque alguien conozca otro id.
     archivos: {

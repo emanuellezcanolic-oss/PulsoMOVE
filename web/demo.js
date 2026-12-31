@@ -567,6 +567,25 @@
     return { status: 200, cuerpo: JSON.stringify({ choices: [{ message: { content: out.trim() }, finish_reason: 'stop' }] }) };
   }
 
+  // Ocho meses de vencimientos inventados para el panel de Dirección
+  function vencimientosDemo(hoy) {
+    const N = ['Ana', 'Bruno', 'Carla', 'Diego', 'Elena', 'Franco', 'Gala', 'Hugo', 'Inés', 'Julián'], A = ['Prueba', 'Ejemplo', 'Muestra', 'Ensayo', 'Práctica', 'Ficticio', 'Demo'];
+    const filas = [];
+    for (let s = 0; s < 420; s++) {
+      const sede = ['bolson', 'puelo', 'bariloche'][s % 3];
+      let vencio = raiz.sumarDias(hoy, -240 + (s * 17) % 210);
+      for (let k = 0; vencio <= hoy; k++) {
+        const azar = parseInt(hashJuguete(s + '-' + k).slice(-6), 16) % 100;      // el final del hash: el principio se repite entre parecidos
+        const tarda = azar < 68 ? azar % 6 : azar < 83 ? 6 + azar % 20 : azar < 86 ? 34 : -1;
+        const pago = tarda < 0 ? '' : raiz.sumarDias(vencio, tarda);
+        filas.push({ socio_id: 'dir' + s, nombre: N[s % 10] + ' ' + A[s % 7] + ' ' + (s + 1), sede: sede, profe: ['Profe A', 'Profe B'][s % 2] + ' (práctica)', vencio: vencio, pago: pago > hoy ? '' : pago, pausa: azar > 79 && azar < 90 ? '1' : '', visita: '' });
+        if (!pago || pago > hoy) break;
+        vencio = raiz.sumarDias(tarda > 5 ? pago : vencio, 30);
+      }
+    }
+    return filas;
+  }
+
   function crearFetchDemo() {
     const hojas = semilla();
     const copia = x => JSON.parse(JSON.stringify(x));
@@ -583,7 +602,7 @@
       sha256: hashJuguete,
       hmac: (s, k) => hashJuguete(k + '|' + s),
       aleatorio: n => { let s = ''; while (s.length < 2 * n) s += Math.random().toString(16).slice(2); return s.slice(0, 2 * n); },
-      props: { CLAVE_CARGA: '', SECRETO_TOKEN: 'demo', PIMIENTA: PIMIENTA, GROQ_KEY: 'demo' },
+      props: { CLAVE_CARGA: '', SECRETO_TOKEN: 'demo', PIMIENTA: PIMIENTA, GROQ_KEY: 'demo', DIRECCION_DNI: '44444444' },
       http: iaDeJuguete,
       // Drive de mentira para los documentos de Talentos: queda en memoria y se pierde al recargar, como todo lo de la práctica
       archivos: (() => {
@@ -606,6 +625,7 @@
 
     };
     deps.guardarPropiedad = (k, v) => { if (v) deps.props[k] = v; else delete deps.props[k]; };   // en la práctica la «clave» vive solo en memoria
+    raiz.cargarDireccion({ clave: 'demo', filas: vencimientosDemo(hoyIso()) }, Object.assign({}, deps, { props: Object.assign({}, deps.props, { CLAVE_CARGA: 'demo' }) }));
     return async (url, opciones) => {
       await new Promise(r => setTimeout(r, 150));
       const r = raiz.manejar(JSON.parse(opciones.body), deps);

@@ -18,6 +18,7 @@
     debe_cambiar_pin: 'Antes de seguir tenés que elegir tu PIN nuevo.',
     prohibido: 'No tenés permiso para hacer eso.',
     datos_invalidos: 'Faltan datos o hay algo mal cargado. Revisá el formulario.',
+    datos_incompletos: 'Llegaron menos datos que la última vez: se dejó lo anterior.',
     no_existe: 'Esa tarea o ese pedido ya no está. Actualizá la pantalla.',
     ya_pedida: 'Recepción ya tiene para coordinarle una reevaluación a este socio.',
     ya_avisado: 'Recepción ya tiene el aviso para cambiarle el profesor a este socio.',

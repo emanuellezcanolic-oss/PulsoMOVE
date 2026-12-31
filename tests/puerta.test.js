@@ -171,7 +171,7 @@ const OTRAS = ('login cambiar_pin marcar contacto_extra mejora_enviar mejoras_mi
   'cargar_socios_sede agenda_guardar agenda_corregir agenda_estado agenda_reprogramar agenda_aviso agenda_ingreso agenda_bloqueos_ver agenda_bloqueo_guardar agenda_franjas_ver agenda_franjas_guardar agenda_franjas_cargar pedido_guardar pedido_borrar pedido_hecho pedido_item_agregar ' +
   'pedido_item_quitar liqpro_ver kine_ver liqpro_config_guardar liqpro_persona_guardar liqpro_liquidar liqpro_entreno liqpro_reclamo liqpro_reclamo_resolver liqpro_sesion_guardar liqpro_sesion_borrar liqpro_sesiones_confirmar cargar_liqpro_mov cargar_liqpro_config cargar_liqpro_sesiones ' +
   'socio_pendiente_socios socio_pendiente_anotar cargar_pendientes_recepcion socio_pendiente_resolver socio_pendiente_derivar entr_atletas entr_atleta_guardar entr_atleta_borrar entr_planes entr_plan_guardar entr_plan_borrar entr_plan_enviado entr_planes_pc entr_ia cargar_socios_move ' +
-  'cargar_socio_servicio cargar_plan_entrenamiento entr_socios_move entr_atleta_importar entr_plantillas entr_plan_plantilla entr_plantilla_usar entr_clave_estado entr_clave_guardar entr_clave_borrar entr_clave_probar');
+  'cargar_socio_servicio cargar_plan_entrenamiento entr_socios_move entr_atleta_importar entr_plantillas entr_plan_plantilla entr_plantilla_usar entr_clave_estado entr_clave_guardar entr_clave_borrar entr_clave_probar cargar_direccion direccion_ver direccion_lista direccion_socio');
 test('no aparece una acción nueva sin decidir si sus tarjetas pasan por la puerta', () => {
   const sabidas = (TARJETAS + ' ' + OTRAS).split(' ');
   assert.deepEqual(Object.keys(L.ACCIONES_PARA_PRUEBAS()).filter(a => sabidas.indexOf(a) < 0), []);

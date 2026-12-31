@@ -225,7 +225,10 @@
   function pestanasDisponibles() {
     const s = cliente.sesion();
     const ocultas = (s && s.ocultas) || [];
-    return pestanasDeRol((s && s.roles) || []).filter(x => ocultas.indexOf(x[0]) < 0);
+    const dir = DIR && s && s.direccion;   // solo quien el servidor habilita (Direccion.js): «Estado del gym» le reemplaza a «Resumen de profes»
+    const p = pestanasDeRol((s && s.roles) || []).filter(x => ocultas.indexOf(x[0]) < 0 && !(dir && x[0] === 'pres'));
+    if (dir) p.push(['dir', '📈 Estado del gym', 'Estadísticas', 'Dirección']);
+    return p;
   }
 
   // Todo lo que da el rol, antes de sacar lo que se le ocultó a la persona (panel de Equipo, 26/11/2026)
@@ -784,6 +787,7 @@ function bloqueIdeas(D, cuantas) {
   const TAL = typeof PulsoTalentos !== 'undefined'
     ? PulsoTalentos.crear({ cliente, E, esc, aviso, falla, render: () => render(), dialogo: (h, f) => dialogo(h, f), tiene })
     : null;
+  const DIR = typeof PulsoDireccion !== 'undefined' ? PulsoDireccion.crear({ cliente, esc, falla, render: () => render(), dialogo: (h, f) => dialogo(h, f) }) : null;
   const PLP = PulsoLiqPro.crear({ cliente, E, esc, aviso, falla, dialogo: (h, f) => dialogo(h, f), tiene, recargar: () => render(), nombreMes: m => nombreMes(m) });
   // Entrenamiento (07/12/2026, web/entrenamiento.js). Apagado en producción hasta que se encienda en config.js (PULSO_ENTRENAMIENTO = true):
   // sin la llave, o si el módulo no cargó, PulsoMOVE queda exactamente como estaba. En la copia de prueba está siempre encendido.
@@ -4653,6 +4657,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       } else if (E.vista === 'tal') {
         // La primera vez no se sabe de qué lado está la persona: se prueba la lista y, si está prohibida, se pide solo lo suyo
         if (TAL) await (E.tal ? TAL.cargar() : TAL.cargarPrimera());
+      } else if (E.vista === 'dir') {
+        await DIR.cargar();
       } else if (E.vista === 'chat') {
         await cargarChat();
         render();
@@ -5032,6 +5038,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'control' ? PulsoPanel.vista(E.panel, { sede: E.panelSede, abierto: E.panelAbierto }, esc)
       : E.vista === 'liq' ? vistaLiquidacion()
       : E.vista === 'tal' && TAL ? TAL.vista()
+      : E.vista === 'dir' ? DIR.vista()
       : E.vista === 'entre' && ENT ? ENT.vista()
       : E.vista === 'infkine' && IK ? IK.vista()
       : E.vista === 'liqpro' ? PLP.vista()
@@ -5051,7 +5058,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       : E.vista === 'phor' || E.vista === 'psab' || E.vista === 'paus' ? (E.planes ? vistaAgendaEquipo(true, E.vista === 'psab' ? 'sabados' : E.vista === 'paus' ? 'ausencias' : 'horarios') : '<div class="cargando">Cargando…</div>')
       : E.vista === 'pliq' ? (E.planes ? `<h1 class="titulo">${tiene('admin') ? 'Comisiones y tareas del mes' : 'Tareas del mes'} <span>·</span> profes</h1>${vistaTareasMesCoord()}${tablaComisiones()}` : '<div class="cargando">Cargando…</div>')
       : '<div class="vacio">Tu usuario no tiene ninguna vista asignada. Avisale a Emanuel.</div>';
-    const sinDatos = { control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(false), kine: !PLP.cargado(true), entre: ENT ? !ENT.cargado() : false, tal: TAL ? !TAL.cargado() : false, resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, precios: !E.precios, combos: !E.combos, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
+    const sinDatos = { dir: DIR && !DIR.cargado(), control: !E.panel, hoy: !E.tareas, sede: E.personaDni ? !E.persona : !E.sede, mes: !E.rend, rend: !E.rend, admin: !E.usuarios, reservas: !E.ocupacion, liq: !E.liq, liqpro: !PLP.cargado(false), kine: !PLP.cargado(true), entre: ENT ? !ENT.cargado() : false, tal: TAL ? !TAL.cargado() : false, resumen: !E.resumen, consultas: !E.cons, pase: !E.pase, chat: !E.chat, planes: !E.planes, profes: !E.planes, pmes: !E.planes, phor: !E.planes, pliq: !E.planes, pres: !E.estado, ppl: !E.pl, ped: !E.ped, precios: !E.precios, combos: !E.combos, mej: !E.mej, espera: !E.esp, cal: !E.cal }[E.vista];
     const mostrar = E.errorCarga && sinDatos ? `<div class="vacio" style="margin-top:18px"><p>${esc(E.errorCarga)}</p><p>La pantalla vuelve a intentarlo sola. Tus marcas no se pierden.</p><button class="boton" data-accion="reintentar">Reintentar ahora</button></div>` : cuerpo;
     const bandas = E.vista === 'hoy' ? bandaPedidos() + bandaPase() + bandaVentas() + bandaFichajes() : E.vista === 'planes' ? bandaPedidos() : '';
     const cubrir = bandaMisCoberturas();
@@ -5846,6 +5853,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     else if (a.indexOf('mej-') === 0) await accionMejora(a, el);
     else if (a.indexOf('esp-') === 0) await ESP.accion(a, el);
     else if (a.indexOf('tal-') === 0) { if (TAL) await TAL.accion(a, el); }
+    else if (a.indexOf('dir-') === 0) await DIR.accion(a, el);
     else if (a.indexOf('pds-') === 0) await PDS.accion(a, el);
     else if (a.indexOf('lp-') === 0) await PLP.accion(a, el);
     else if (ENT && a.indexOf('ent-') === 0) await ENT.accion(a, el);
