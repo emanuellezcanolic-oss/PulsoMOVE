@@ -199,8 +199,23 @@ function repoHojas() {
     valores[nombre] = n < 1 ? [] : h.getRange(2, 1, n, Math.min(COLUMNAS[nombre].length, h.getMaxColumns())).getDisplayValues();
     return valores[nombre];
   };
+  const letra = n => (n > 26 ? letra(Math.floor((n - 1) / 26)) : '') + String.fromCharCode(65 + (n - 1) % 26);
   const aFilas = (nombre, objetos) => objetos.map(o => COLUMNAS[nombre].map(c => (o[c] == null ? '' : String(o[c]))));
   return {
+    // Trae varias hojas en un solo viaje a Google (31/12/2026): leerlas de a una era casi todo el tiempo de las pantallas
+    // pesadas. Si no se puede, no pasa nada: leer() las pide de a una, como siempre. Solo para pedidos de lectura.
+    precargar: function (nombres) {
+      try {
+        if (typeof Sheets === 'undefined') return;
+        const hay = {};
+        libro.getSheets().forEach(h => { hay[h.getName()] = h; });
+        const piden = nombres.filter(n => COLUMNAS[n] && hay[n] && !(n in valores));
+        if (!piden.length) return;
+        const r = Sheets.Spreadsheets.Values.batchGet(propiedades().getProperty('ID_PLANILLA'),
+          { ranges: piden.map(n => "'" + n + "'!A2:" + letra(Math.min(COLUMNAS[n].length, hay[n].getMaxColumns()))), valueRenderOption: 'FORMATTED_VALUE' });
+        piden.forEach((n, i) => { valores[n] = (r.valueRanges[i].values || []).map(f => f.map(String)); });
+      } catch (e) { /* se leen de a una */ }
+    },
     // Las lecturas no esperan turno: no crean hojas, y lo que falta todavía se lee como vacío.
     leer: function (nombre) {
       if (!COLUMNAS[nombre]) throw new Error('Hoja desconocida: ' + nombre);

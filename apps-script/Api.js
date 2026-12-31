@@ -2340,6 +2340,16 @@ const ACCIONES_ENTRADA = ['login', 'lectura_entrar'];
 const MAX_ENTRADAS_MINUTO = 120;
 const FALLOS_TTL_SEG = 15 * 60;
 const PEDIDO_LENTO_MS = 15000;
+// Hojas de cada pantalla pesada: se traen juntas, en un solo viaje (Hojas.js, precargar). Si falta alguna, se lee sola igual.
+const HOJAS_AGENDA = ['usuarios', 'profe_tareas', 'profe_horarios', 'profe_sabados', 'profe_feriados', 'profe_rotacion', 'profe_ausencias', 'coberturas'];
+const PRECARGA = {
+  'profe_tareas:agenda': HOJAS_AGENDA,
+  'profe_tareas:equipo': HOJAS_AGENDA.concat(['profe_revision', 'profe_coord', 'profe_dias', 'profe_tmes', 'profe_tmes_hechas', 'socio_pendientes', 'profe_auditoria', 'profe_puntajes', 'profe_liq', 'tareas', 'registro']),
+  'profe_tareas:mio': ['usuarios', 'profe_tareas', 'profe_coord', 'profe_reeval', 'reeval_pospuestas', 'profe_planilla', 'aviso_dueno', 'profe_revision', 'profe_dias', 'tareas', 'profe_auditoria', 'profe_puntajes', 'profe_sabados', 'profe_tmes', 'profe_tmes_hechas', 'registro', 'profe_liq', 'profe_ausencias', 'profe_estado', 'socio_pendientes', 'profe_horarios', 'proximas', 'ocupacion'],
+  panel_control: ['usuarios', 'profe_tareas', 'profe_auditoria', 'tareas', 'registro', 'uso', 'liqpro', 'profe_ausencias', 'socio_pendientes', 'profe_coord', 'uso_config', 'profe_tmes', 'profe_tmes_hechas'],
+  sede: ['usuarios', 'tareas', 'registro', 'uso', 'coberturas', 'profe_ausencias', 'garantia', 'ventas_largas', 'beneficios', 'stock', 'ventas'],
+  calendario_ver: ['usuarios', 'agenda', 'profe_horarios', 'profe_ausencias', 'coberturas', 'profe_sabados', 'profe_feriados'],
+};
 
 function accionesDeLectura() {
   return SOLO_LECTURA;
@@ -2357,7 +2367,10 @@ function atenderPedido(req, am) {
   const sinMinutos = () => ['activos', 'quieta', 'otra'].every(k => !req[k] || !req[k].length);
   if (SOLO_LECTURA.indexOf(accion) >= 0 || (accion === 'uso' && sinMinutos())) {
     try {
-      return manejar(req, am.deps());
+      const deps = am.deps();
+      const hojas = PRECARGA[accion === 'profe_tareas' && req.parte ? accion + ':' + req.parte : accion];
+      if (hojas && deps.repo.precargar) deps.repo.precargar(hojas);
+      return manejar(req, deps);
     } catch (e) {
       return { ok: false, error: 'interno' };
     } finally {

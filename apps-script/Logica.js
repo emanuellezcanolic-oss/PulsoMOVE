@@ -514,9 +514,17 @@ function ordenarViejas(d) {
 }
 
 // Fecha de Argentina (UTC-3, sin horario de verano) de un instante ISO
+// Con memoria (31/12/2026): Control convertía las mismas fechas cientos de miles de veces por pedido.
+const DIAS_ARGENTINA = new Map();
 function fechaArgentina(iso) {
-  const ms = Date.parse(iso);
-  return isNaN(ms) ? '' : new Date(ms - 3 * 3600 * 1000).toISOString().slice(0, 10);
+  let dia = DIAS_ARGENTINA.get(iso);
+  if (dia === undefined) {
+    const ms = Date.parse(iso);
+    dia = isNaN(ms) ? '' : new Date(ms - 3 * 3600 * 1000).toISOString().slice(0, 10);
+    if (DIAS_ARGENTINA.size > 50000) DIAS_ARGENTINA.clear();
+    DIAS_ARGENTINA.set(iso, dia);
+  }
+  return dia;
 }
 
 function lunesDe(iso) {
