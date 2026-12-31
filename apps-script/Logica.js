@@ -105,6 +105,8 @@ const RESULTADOS_POR_TIPO = [
   ['Preguntar cómo sigue', [['Respondió', [['RESPONDIÓ', 'Ya está mejor']]], ['Sigue igual', [['SALUD', 'Sigue con el problema: volver a preguntar en una semana']]], AVISADO, ['Se va', [['BAJA', 'Se da de baja']]], NO_SE_PUDO]],
   // Encuesta de satisfacción: solo se manda y se anota si la respondió (Emanuel, 19/11/2026)
   ['Socio nuevo · semana 3', [['Se envió', [['ENCUESTA ENVIADA', 'Le mandé la encuesta']]], ['Respondió', [['RESPONDIÓ', 'Ya respondió la encuesta']]], NO_SE_PUDO]],
+  // Socios de clases: lo que se busca es que reserven, así que no van «pagó» ni «volvió» (31/12/2026)
+  ['Pedirle que reserve', [['Ya se resolvió', [['RESERVA', 'Reservó sus clases'], ['RESPONDIÓ', 'Le enseñé cómo reservar']]], ['Quedó en una fecha', [['VACACIONES', 'Está de vacaciones']]], AVISADO, MOTIVOS('Por qué no reserva'), NO_SE_PUDO]],
   // El premio a la constancia se le dice en persona cuando entra
   ['Premio a la constancia', [['Se lo dije', [['SALUDADO', 'Lo animé: sabe que le falta poco']]], ['Respondió', [['RESPONDIÓ', 'Se mostró contento o me respondió']]]]],
   ['Socio nuevo · semana 2', [['Respondió', [['RESPONDIÓ', 'Respondió el mensaje'], ['RESPONDIÓ', 'Lo hablamos en persona y me contó cómo viene (en Canal elegí «En persona»)'], ['RESERVA', 'Respondió y quedó con turnos']]], AVISADO, MOTIVOS('Qué le pasa'), NO_SE_PUDO]],
@@ -127,6 +129,16 @@ function resultadosDe(tipo) {
   const t = String(tipo);
   const f = RESULTADOS_POR_TIPO.find(x => t.indexOf(x[0]) === 0);
   return f ? f[1] : GRUPOS_RESULTADO.map(g => [g[0], g[1].map(v => [v, v])]);
+}
+
+// El segundo intento después de «Le escribí: espero respuesta» (31/12/2026)
+const PREFIJO_SEGUIMIENTO = 'seg-';
+function esSeguimiento(t) {
+  return /^(mas-)?seg-/.test(String(t.id));
+}
+function pideSegundoIntento(tipo) {
+  if (String(tipo).indexOf('Recordar turno') === 0) return false;   // el turno ya habrá pasado
+  return resultadosDe(tipo).some(g => g[1].some(o => o[0] === 'NOTIFICADO' && o[1] === AVISADO[1][0][1]));
 }
 
 // Tareas que no se marcan a mano: se dan por hechas solo cuando MOVE muestra el dato cargado.

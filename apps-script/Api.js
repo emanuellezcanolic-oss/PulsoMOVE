@@ -137,7 +137,7 @@ function misTareas(req, deps) {
   const esStaff = detectorStaff(usuarios);
   const hoy = deps.hoy();
   const todas = deps.repo.leer('tareas');
-  const futuras = t => t.asignado_dni === usuario.dni && t.estado === 'pendiente' && String(t.fecha) > hoy;
+  const futuras = t => t.asignado_dni === usuario.dni && t.estado === 'pendiente' && String(t.fecha) > hoy && !esSeguimiento(t);   // el segundo intento no se adelanta
   const esperas = esperasActivas(deps.repo.leer('registro'), hoy);
   const tareas = todas
     .filter(t => t.asignado_dni === usuario.dni && ((req.adelantar && futuras(t)) || (String(t.fecha) <= hoy && (t.estado === 'pendiente' || fechaArgentina(t.hecha_en) === hoy || t.fecha === hoy))))
@@ -175,7 +175,11 @@ function marcar(req, deps) {
   const esperando = marca.resultado === 'ESPERANDO';
   if (esperando && String(marca.fecha) <= deps.hoy()) falla('datos_invalidos');   // tiene que volver a mostrarse otro día
   if (!esperando && String(t.tipo).indexOf('Controlar stock') === 0 && !stockValido(req.stock)) falla('datos_invalidos');
-  if (deps.repo.buscar('registro', 'id_marca', idMarca).length) return {};
+  if (deps.repo.buscar('registro', 'id_marca', idMarca).length) {
+    // Se anotó la marca pero la tarea quedó abierta (el servidor falló a mitad): el reintento la termina en vez de dar todo por hecho (31/12/2026)
+    if (!esperando && t.estado === 'pendiente') cerrarMarcada(deps, hallada, marca, req.stock, usuario, new Date(deps.ahora()).toISOString());
+    return {};
+  }
   if (String(t.tipo).indexOf('Cierre del turno') === 0 && !esperando && agendaSinAvisar(deps, usuarios, usuario).length) falla('avisos_pendientes');
   // Coordinar con fecha (Emanuel, 04/12/2026): se confía en la recepcionista y la tarea queda hecha, pero se coteja con la Agenda;
   // si ese día no figura el turno del socio, queda anotado para coordinación.
@@ -196,13 +200,72 @@ function marcar(req, deps) {
     socio_nombre: t.socio_nombre, tipo: t.tipo, dni: usuario.dni, canal: marca.canal, resultado: marca.resultado,
     fecha_resultado: marca.fecha, detalle: marca.detalle,
   });
+  cerrarSeguimientos(deps, t);
   if (esperando) return {};      // sigue pendiente: solo se anotó de quién espera la respuesta
+  cerrarMarcada(deps, hallada, marca, req.stock, usuario, ts);
+  return {};
+}
+
+function cerrarMarcada(deps, hallada, marca, stock, usuario, ts) {
+  const t = hallada.fila;
   t.estado = 'hecha';
   t.hecha_en = ts;
   deps.repo.actualizar('tareas', hallada.indice, t);   // solo esa fila: antes se reescribían las ~5000 tareas en cada marca
   anotarEleccion(t, marca, deps);
-  guardarStock(t, req.stock, usuario, ts, deps);
-  return {};
+  guardarStock(t, stock, usuario, ts, deps);
+  if (marca.resultado === 'NOTIFICADO') crearSeguimiento(deps, t);
+}
+
+// «Le escribí: espero respuesta» (31/12/2026): la tarjeta cuenta como hecha y a los DIAS_SEGUNDO_INTENTO días vuelve una vez para
+// insistir. Si antes hay otra marca del socio, o viene, se cierra sola.
+const DIAS_SEGUNDO_INTENTO = 3;
+
+function crearSeguimiento(deps, t) {
+  if (esSeguimiento(t) || !pideSegundoIntento(t.tipo)) return;
+  const suyas = deps.repo.buscar('tareas', 'socio_id', t.socio_id).map(x => x.fila);    // solo las del socio: la hoja tiene miles
+  if (suyas.some(x => x.sede === t.sede && x.estado === 'pendiente')) return;
+  const hoy = deps.hoy();
+  let fecha = sumarDias(hoy, DIAS_SEGUNDO_INTENTO);
+  while ([0, 6].indexOf(new Date(fecha + 'T12:00:00Z').getUTCDay()) >= 0 || FERIADOS_SEMANA.indexOf(fecha) >= 0) fecha = sumarDias(fecha, 1);
+  const id = (esTareaMas(t) ? PREFIJO_TAREA_MAS : '') + PREFIJO_SEGUIMIENTO + t.id;
+  if (suyas.some(x => x.id === id)) return;
+  deps.repo.agregar('tareas', Object.assign({}, t, {
+    id: id, fecha: fecha, pendiente_desde: fecha, estado: 'pendiente', hecha_en: '',
+    intro: 'Le escribiste el ' + hoy.slice(8, 10) + '/' + hoy.slice(5, 7) + ' y no respondió: probá una vez más.',
+  }));
+}
+
+// En la carga del día: el segundo intento sobra si el socio ya vino o renovó
+function cerrarSeguimientosResueltos(deps, tareas) {
+  const abiertos = tareas.filter(t => t.estado === 'pendiente' && esSeguimiento(t));
+  if (!abiertos.length) return;
+  const registro = deps.repo.leer('registro');
+  const planilla = {};
+  deps.repo.leer('profe_planilla').forEach(f => { planilla[f.socio_id] = f; });
+  abiertos.forEach(t => {
+    const origen = String(t.id).replace(/^(mas-)?seg-/, '');
+    const marca = registro.filter(r => r.tarea_id === origen).pop();
+    if (!marca) return;
+    const socio = idDeSocio(t.socio_id);
+    // ya hubo otra marca del socio después de escribirle (desde otra tarea o un contacto extra)
+    if (registro.some(r => r.tarea_id !== origen && idDeSocio(r.socio_id) === socio && String(r.ts) > String(marca.ts))) { t.estado = 'cerrada'; return; }
+    const fila = planilla[socio];
+    if (!fila) return;
+    const vino = String(fila.ultima_visita || '') > fechaArgentina(marca.ts);
+    const renovo = TAREA_DE_RENOVAR.test(String(t.tipo)) && String(fila.vence || '') > sumarDias(deps.hoy(), 15);
+    if (vino || renovo) t.estado = 'cerrada';
+  });
+}
+
+function cerrarSeguimientos(deps, t) {
+  const socio = idDeSocio(t.socio_id);
+  if (!socio) return;
+  deps.repo.buscar('tareas', 'socio_id', t.socio_id).forEach(x => {
+    if (x.fila.id !== t.id && x.fila.sede === t.sede && x.fila.estado === 'pendiente' && esSeguimiento(x.fila)) {
+      x.fila.estado = 'cerrada';
+      deps.repo.actualizar('tareas', x.indice, x.fila);
+    }
+  });
 }
 
 // ---------- Contacto extra (Emanuel, 24/11/2026) ----------
@@ -1017,6 +1080,7 @@ function cargarTareas(req, deps) {
   const guardia = guardiaResponsable(r.filas, usuarios, { dni: texto(req.encargada_online), ids: Array.isArray(req.online_ids) ? req.online_ids : [] }, p, sinDato, dudas);
   aplicarCoberturas(r.filas, usuarios, fecha, coberturas);      // la guardia online no puede devolverle tareas a quien está cubierta
   const cubiertos = coberturasRecepcion(usuarios, coberturas).map(c => ({ profe_dni: c.titular.dni, desde: c.desde, hasta: c.hasta }));
+  cerrarSeguimientosResueltos(deps, r.filas);
   const viejas = ordenarViejas({ tareas: r.filas, registro: deps.repo.leer('registro'), actividad: deps.repo.leer('actividad'), usuarios: usuarios,
     ausencias: deps.repo.leer('profe_ausencias').concat(cubiertos), fecha: fecha });
   agendaCierraCoordinar(deps, r.filas, deps.repo.leer('agenda'));      // lo que ya tiene turno no vuelve a pedirse
@@ -1560,7 +1624,7 @@ function completarDia(req, deps) {
     && ((t.estado === 'pendiente' && String(t.fecha) <= hoy) || (t.estado === 'hecha' && fechaArgentina(t.hecha_en) === hoy))).length;
   // «Pedir más tareas» (Emanuel, 04/12/2026): quien se quedó sin tareas y quiere seguir las pide: hasta MAS_TAREAS más, con plazos más cortos. Siempre del turno de su profe.
   const mas = req.mas === true;
-  const esperas = mas ? esperasActivas(registro.filter(r => r.dni === usuario.dni), hoy) : null;
+  const esperas = mas ? esperasActivas(registro, hoy) : null;
   if (mas && tareas.filter(t => t.asignado_dni === usuario.dni && t.estado === 'pendiente' && String(t.fecha) <= hoy && !esRecordatorio(t.tipo) && !seVerificaEnMove(t.tipo) && !enEspera(t, esperas)).length > MAS_CON_PENDIENTES) return { nuevas: 0 };
   const falta = mas ? MAS_TAREAS : metaDeHoy(usuario, tareas, hoy, sabado) - cuenta - lista;
   if (falta <= 0) return sinNuevos();
@@ -1593,7 +1657,7 @@ function completarDia(req, deps) {
   let tomadas = 0;
   if (mas && elegidos.length < falta) {
     const otras = usuarios.filter(u => u.dni !== usuario.dni && u.sede === usuario.sede && esVerdad(u.activo) && tieneRol(u, 'recepcion')).map(u => u.dni);
-    tareas.filter(t => otras.indexOf(t.asignado_dni) >= 0 && t.estado === 'pendiente' && String(t.tipo).indexOf('Socio antiguo') === 0 && !esTareaMas(t))
+    tareas.filter(t => otras.indexOf(t.asignado_dni) >= 0 && t.estado === 'pendiente' && String(t.tipo).indexOf('Socio antiguo') === 0 && !esTareaMas(t) && !enEspera(t, esperas))
       .sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))
       .slice(0, falta - elegidos.length)
       .forEach(t => { t.id = PREFIJO_TAREA_MAS + t.id; t.asignado_dni = usuario.dni; t.fecha = hoy; deps.repo.actualizar('tareas', tareas.indexOf(t), t); tomadas++; });

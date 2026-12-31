@@ -5705,14 +5705,21 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       const pendiente = cliente.marcar(Object.assign({ tarea_id: t.id, abierta_en: E.abiertaEn }, marca));
       aviso(marca.resultado === 'ESPERANDO' ? `Listo: vuelve a aparecer el ${ddmm(marca.fecha)}.` : 'Guardando…');
       const r = await pendiente;
-      if (r.descartadas.length) {
+      // Solo se vuelve atrás si rechazaron ESTA tarea: una marca vieja rechazada no la puede dejar como pendiente (31/12/2026)
+      const rechazo = r.descartadas.find(d => d.marca.tarea_id === t.id);
+      if (rechazo) {
         Object.assign(t, antes);
         E.abierta = t.id;
         render();
-        aviso(PulsoApi.mensaje(r.descartadas[0].error), true);
+        aviso(PulsoApi.mensaje(rechazo.error), true);
         return;
       }
-      if (marca.resultado !== 'ESPERANDO') aviso(r.enviada ? 'Guardado.' : 'Guardado en este equipo. Se envía solo cuando vuelva la conexión.', !r.enviada);
+      if (r.descartadas.length) {
+        aviso('Una tarea que marcaste antes no se pudo guardar: ' + PulsoApi.mensaje(r.descartadas[0].error), true);
+        cargarVista();
+        return;
+      }
+      if (marca.resultado !== 'ESPERANDO') aviso(r.enviada ? (marca.resultado === 'NOTIFICADO' && pideSegundoIntento(t.tipo) && !esSeguimiento(t) ? 'Guardado. Si no responde, te vuelve en unos días.' : 'Guardado.') : 'Guardado en este equipo. Se envía solo cuando vuelva la conexión.', !r.enviada);
       else if (!r.enviada) aviso('Guardado en este equipo. Se envía solo cuando vuelva la conexión.', true);
       E.ultimaMarca = Date.now();
       if (marca.resultado !== 'ESPERANDO') revisarLogros();

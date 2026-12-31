@@ -184,7 +184,8 @@ function leNombreCompleto(s) {
 function leFaltanDatos(p) {
   const out = [];
   if (!leNombreCompleto(p.nombre)) out.push('nombre');
-  if (!/^549\d{10}$/.test(texto(p.celular))) out.push('celular');
+  const cel = texto(p.celular);   // vale cualquiera que la app guarde, también de otro país (31/12/2026)
+  if (!cel || leCelularLibre(cel) !== cel) out.push('celular');
   if (!leFranjasDe(p).length) out.push('franja');
   return out;
 }

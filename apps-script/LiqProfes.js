@@ -619,6 +619,11 @@ function liqproSesionGuardar(req, deps) {
   const previa = todas.find(s => (idPedido && s.id === idPedido) || (!idPedido && s.kine_dni === k.dni && s.fecha === fecha && lpClavePaciente(s.paciente) === clave));
   if (idPedido && !previa) falla('no_encontrado');
   if (previa && previa.kine_dni !== k.dni) falla('prohibido');
+  // Tampoco se la puede sacar de un mes ya liquidado cambiándole la fecha (31/12/2026)
+  if (previa) {
+    const antes = String(previa.fecha).slice(0, 7);
+    if (lpLiquidada(deps, antes) && (!k.admin || antes !== fecha.slice(0, 7))) falla('liquidada');
+  }
   const fila = { id: previa ? previa.id : 'S-' + deps.aleatorio(6), mes: fecha.slice(0, 7), fecha: fecha, kine_dni: k.dni, paciente: paciente, tipo: tipo, nota: texto(req.nota).slice(0, 120),
     estado: 'confirmada', por_dni: k.usuario.dni, ts: new Date(deps.ahora()).toISOString() };
   const quedan = todas.filter(s => !previa || s.id !== previa.id);
@@ -633,7 +638,8 @@ function liqproSesionBorrar(req, deps) {
   const s = todas.find(x => x.id === texto(req.id));
   if (!s) falla('no_encontrado');
   if (!veKine(usuario, usuarios.find(u => u.dni === s.kine_dni) || { dni: s.kine_dni })) falla('prohibido');
-  if (!tieneRol(usuario, 'admin') && ((s.kine_dni !== usuario.dni && !tieneRol(usuario, 'recepcion')) || lpLiquidada(deps, String(s.fecha).slice(0, 7)))) falla('prohibido');
+  if (!tieneRol(usuario, 'admin') && s.kine_dni !== usuario.dni && !tieneRol(usuario, 'recepcion')) falla('prohibido');
+  if (lpLiquidada(deps, String(s.fecha).slice(0, 7))) falla('liquidada');   // para todos: primero hay que reabrir el mes (31/12/2026)
   deps.repo.escribir('liqpro_sesiones', todas.filter(x => x.id !== s.id));
   return {};
 }

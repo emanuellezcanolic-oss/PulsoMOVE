@@ -3,9 +3,11 @@
   const CLAVE_SESION = 'pulso_sesion';
   const CLAVE_COLA = 'pulso_cola';
   // Errores que no se arreglan reintentando: la marca se descarta y se avisa
-  const DEFINITIVOS = ['prohibido', 'no_existe', 'datos_invalidos', 'ya_pedida', 'sin_recepcion', 'ya_avisado', 'ya_anotado', 'sin_lugar', 'turno_repetido', 'turno_mismo_dia', 'vac_solo_recepcion', 'vac_sin_vuelta', 'vac_vencida', 'vac_larga', 'aviso_sin_fecha', 'aviso_fecha_lejos', 'aviso_sin_kine', 'celular_invalido', 'espera_semana', 'espera_baja_pedida', 'espera_oferta_activa', 'espera_tope_beneficio', 'espera_sin_lugar', 'espera_nombre_incompleto', 'espera_sin_franja', 'pendiente_sin_profe', 'pendiente_sin_motivo', 'pendiente_sin_recepcion', 'liquidada', 'periodo_abierto', 'mejora_corta', 'mejora_tope', 'tal_tope', 'tal_lleno', 'tal_sin_motivo'];
+  const DEFINITIVOS = ['prohibido', 'no_existe', 'datos_invalidos', 'ya_pedida', 'sin_recepcion', 'ya_avisado', 'ya_anotado', 'sin_lugar', 'turno_repetido', 'turno_mismo_dia', 'vac_solo_recepcion', 'vac_sin_vuelta', 'vac_vencida', 'vac_larga', 'aviso_sin_fecha', 'aviso_fecha_lejos', 'aviso_sin_kine', 'celular_invalido', 'espera_semana', 'espera_baja_pedida', 'espera_oferta_activa', 'espera_tope_beneficio', 'espera_sin_lugar', 'espera_nombre_incompleto', 'espera_sin_franja', 'pendiente_sin_profe', 'pendiente_sin_motivo', 'pendiente_sin_recepcion', 'avisos_pendientes', 'liquidada', 'periodo_abierto', 'mejora_corta', 'mejora_tope', 'tal_tope', 'tal_lleno', 'tal_sin_motivo'];
   // "ocupado" garantiza que el pedido no se hizo, así que repetirlo es seguro aunque guarde datos.
   const ESPERAS_OCUPADO = [3000, 8000];
+  // Fallas que alcanzan a cualquier envío: ahí se corta la cola. Las demás son de esa marca sola y las siguientes igual salen (31/12/2026)
+  const FRENAN_LA_COLA = ['red', 'demora', 'ocupado', 'sin_sesion', 'debe_cambiar_pin'];
   const LIMITE_MS = 90000;   // el servidor espera su turno hasta 20 s; más que esto ya es un pedido colgado
 
   const MENSAJES = {
@@ -94,7 +96,12 @@
     };
     const guardarSesion = s => guardarJson(CLAVE_SESION, s);
     const cerrarSesion = () => { try { almacen.removeItem(CLAVE_SESION); } catch (e) { /* nada */ } };
-    const cola = () => leerJson(CLAVE_COLA, []);
+    // Si el equipo no deja guardar (almacenamiento lleno), la cola queda en memoria: nunca se da por enviada una marca que no salió
+    let sinLugar = null;
+    const cola = () => sinLugar || leerJson(CLAVE_COLA, []);
+    const guardarCola = v => {
+      try { almacen.setItem(CLAVE_COLA, JSON.stringify(v)); sinLugar = null; } catch (e) { sinLugar = v; }
+    };
     // En una PC compartida, lo que quedó sin enviar de otra persona espera a que vuelva a entrar ella
     const quien = () => (sesion() || {}).nombre || '';
     const esMia = m => !m.de || m.de === quien();
@@ -155,21 +162,21 @@
       return p;
     }
 
-    // Envía la cola en orden. Corta en el primer error que se puede reintentar.
+    // Envía la cola en orden. Una marca que falla queda para después sin frenar a las otras, salvo que la falla sea de conexión o de sesión.
     async function enviarAhora() {
       const descartadas = [];
-      let pendientes = cola().filter(esMia);
-      while (pendientes.length) {
-        const m = pendientes[0];
+      const probadas = {};
+      const siguiente = () => cola().filter(x => esMia(x) && !probadas[x.id_marca])[0];
+      for (let m = siguiente(); m; m = siguiente()) {
+        probadas[m.id_marca] = true;
         try {
           await llamar('marcar', m);
         } catch (e) {
-          if (DEFINITIVOS.indexOf(e.codigo) < 0) break;
+          if (FRENAN_LA_COLA.indexOf(e.codigo) >= 0) break;
+          if (DEFINITIVOS.indexOf(e.codigo) < 0) continue;
           descartadas.push(rechazadas[m.id_marca] = { marca: m, error: e.codigo });
         }
-        const resto = cola().filter(x => x.id_marca !== m.id_marca);
-        guardarJson(CLAVE_COLA, resto);
-        pendientes = resto.filter(esMia);
+        guardarCola(cola().filter(x => x.id_marca !== m.id_marca));
       }
       return { descartadas: descartadas };
     }
@@ -177,7 +184,7 @@
     // Guarda la marca en la cola y trata de enviarla ya. enviada=false si quedó esperando conexión.
     async function marcar(datos) {
       const m = Object.assign({ id_marca: nuevoId() }, quien() ? { de: quien() } : {}, datos);
-      guardarJson(CLAVE_COLA, cola().concat([m]));
+      guardarCola(cola().concat([m]));
       const r = await enviarCola();
       const mia = rechazadas[m.id_marca];      // puede haberla mandado el envío de una marca anterior
       return { enviada: !mia && !cola().some(x => x.id_marca === m.id_marca),

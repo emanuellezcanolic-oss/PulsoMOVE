@@ -2505,12 +2505,13 @@ function volvioDeVacaciones(fila, edicion, hoy) {
 const MOTIVO_NO_PASO = { vac_vencida: 'venció hace más de 7 días', vac_larga: 'son más de 60 días desde el vencimiento', datos_invalidos: 'la fecha de vuelta no sirve' };
 function planillaDesdeTarjeta(deps, usuario, socio, marca) {
   const res = marca.resultado;
-  if (!socio || ['VACACIONES', 'BAJA', 'VOLVIÓ'].indexOf(res) < 0) return '';
+  if (!socio || (res !== 'BAJA' && SIGUE_EN_EL_CLUB.indexOf(res) < 0)) return '';
   const fila = (deps.repo.buscar('profe_planilla', 'socio_id', socio)[0] || {}).fila;
   if (!fila) return '';
   const edicion = (ultimasEdicionesPlanilla(deps.repo.buscar('profe_planilla_edit', 'socio_id', socio).map(x => x.fila))[socio] || {}).condicion;
   const hoy = deps.hoy();
   const actual = condicionEfectiva(fila, edicion, hoy).condicion;
+  const bajaAnotada = !!edicion && edicion.valor === 'BAJA' && fechaIsoValida(edicion.desde) && edicion.desde > hoy;
   const poner = (valor, hasta, desde) => deps.repo.agregar('profe_planilla_edit', { socio_id: socio, campo: 'condicion', valor: valor, hasta: hasta || '',
     vence_al_editar: fila.vence || '', ts: new Date(deps.ahora()).toISOString(), dni: usuario.dni, desde: desde || '' });
   if (res === 'VACACIONES') {
@@ -2519,8 +2520,14 @@ function planillaDesdeTarjeta(deps, usuario, socio, marca) {
     if (motivo) return '⚠ No pasó a la planilla: ' + (MOTIVO_NO_PASO[motivo] || motivo);
     poner('VACACIONES', marca.fecha, actual === 'VACACIONES' && edicion && fechaIsoValida(edicion.desde) ? edicion.desde : hoy);
   } else if (res === 'BAJA') {
-    if (actual !== 'BAJA' && actual !== 'LIBERADO' && fechaIsoValida(fila.vence) && fila.vence < hoy) poner('BAJA');
-  } else if (edicion && edicion.dni !== 'planilla' && (edicion.valor === 'VACACIONES' || edicion.valor === 'BAJA')) {
+    if (actual === 'BAJA' || actual === 'LIBERADO') return '';
+    if (!fechaIsoValida(fila.vence)) return '⚠ No pasó a la planilla: no figura cuándo vence';
+    if (fila.vence < hoy) { poner('BAJA'); return ''; }
+    // todavía tiene plan pago: queda anotada y la planilla la muestra cuando venza, salvo que renueve (31/12/2026)
+    const desde = sumarDiasProfe(fila.vence, 1);
+    poner('BAJA', '', desde);
+    return 'En la planilla pasa a baja el ' + desde.slice(8, 10) + '/' + desde.slice(5, 7) + ', cuando venza';
+  } else if (res === 'VOLVIÓ' ? edicion && edicion.dni !== 'planilla' && (edicion.valor === 'VACACIONES' || edicion.valor === 'BAJA') : bajaAnotada) {
     poner('');      // vuelve a la condición automática
   }
   return '';
@@ -2563,7 +2570,7 @@ function planillaVacacionesDeTarjetas(req, deps) {
 function condicionEfectiva(fila, edicion, hoy) {
   if (edicion && edicion.valor) {
     const vigente = edicion.hasta ? hoy <= edicion.hasta : String(edicion.vence_al_editar || '') === String(fila.vence || '');
-    const empezo = !(edicion.valor === 'VACACIONES' && fechaIsoValida(edicion.desde) && edicion.desde > hoy);
+    const empezo = !((edicion.valor === 'VACACIONES' || edicion.valor === 'BAJA') && fechaIsoValida(edicion.desde) && edicion.desde > hoy);
     if (vigente && empezo) {
       const volvio = volvioDeVacaciones(fila, edicion, hoy);
       if (volvio) return { condicion: 'ACTIVO', manual: false, volvio: volvio };
