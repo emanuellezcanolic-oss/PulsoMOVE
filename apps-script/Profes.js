@@ -233,7 +233,10 @@ function profeTareas(req, deps) {
   const filas = deps.repo.leer('profe_tareas');
   const coordina = tieneRol(usuario, 'admin') || tieneRol(usuario, 'coordinador');
   const out = { hoy: hoy };
-  if (esProfe(usuario)) {
+  // Cada pantalla pide solo su parte (30/12/2026): 'mio' = Mis planes y Mi mes; 'equipo' = Planes y llegadas y Tareas del mes;
+  // 'agenda' = Horarios, sábados y vacaciones. Sin parte viene todo (versiones anteriores de la web).
+  const parte = texto(req.parte);
+  if (esProfe(usuario) && parte !== 'equipo' && parte !== 'agenda') {
     const mias = filas.filter(t => t.profe_dni === usuario.dni);
     out.mio = agendaDeProfe(mias, hoy, cupoDeProfe(deps, mias));
     out.mio.reeval = reevalDeProfe(usuario, deps, hoy, usuarios);
@@ -265,7 +268,8 @@ function profeTareas(req, deps) {
     out.mio.pendientes_socio = psDeProfe(usuario, deps, hoy);
     out.mio.resumen.pedidos_socio_hechos_mes = out.mio.pendientes_socio.hechos_mes;
   }
-  if (coordina) {
+  if (coordina && parte === 'mio' && out.mio) out.ve_todas = !tieneRol(usuario, 'admin') && lectTodas(usuario, deps);
+  else if (coordina) {
     const veTodas = !tieneRol(usuario, 'admin') && lectTodas(usuario, deps);   // coordinación con «todas las sedes» (ej. Belén) elige sede; admin ve todas si no pide una
     const sede = tieneRol(usuario, 'admin') ? texto(req.sede) : (veTodas ? (texto(req.sede) || usuario.sede) : usuario.sede);
     if (sede && SEDES.indexOf(sede) < 0) falla('datos_invalidos');
@@ -274,13 +278,13 @@ function profeTareas(req, deps) {
     const nombres = [];
     deSede.forEach(t => { if (nombres.indexOf(t.profe) < 0) nombres.push(t.profe); });
     out.sede = sede || '';
-    const rev = revisionesPorProfe(deps, hoy, sede);
-    const coord = coordinacionPorProfe(deps, sede);
+    const armarEquipo = parte !== 'agenda';
+    const rev = armarEquipo ? revisionesPorProfe(deps, hoy, sede) : {};
+    const coord = armarEquipo ? coordinacionPorProfe(deps, sede) : {};
     // REGLA FIJA (Emanuel, 30/12/2026): cada profe es de su sede. Hacerle planes a un profe de otra sede (Belén o Enzo a Hugo, a pedido)
     // no lo mueve de sede. No cambiar sin que Emanuel lo pida; la cuida tests/tablero_sede.test.js.
     // El único que trabaja en dos sedes es Emanuel (el admin): Bolsón y Lago Puelo. Sale en las dos con los números de ambas.
-    const coordTodas = sede ? coordinacionPorProfe(deps, '') : coord;
-    const diasMes = deps.repo.leer('profe_dias').filter(d => String(d.fecha).slice(0, 7) === hoy.slice(0, 7));
+    const coordTodas = sede && armarEquipo ? coordinacionPorProfe(deps, '') : coord;
     out.agenda = agendaEquipo(usuario, usuarios, deps, hoy);
     out.agenda.ausencias = ausenciasActivas(deps, desdeLista(hoy)).map(vistaAusencia);
     out.agenda.recepcion = recepcionDelEquipo(usuarios);
@@ -293,6 +297,12 @@ function profeTareas(req, deps) {
         ? liqRedondeo(deRecepcion.filter(f => f.titular_dni === a.profe_dni && f.cubre_dni === c.profe_dni && f.fecha >= c.desde && f.fecha <= c.hasta).reduce((t, f) => t + (Number(f.horas) || 0), 0), 2)
         : horasDeCobertura(out.agenda.horarios, a.profe, c).horas;
     }));
+    if (!armarEquipo) {
+      out.ve_liq = tieneRol(usuario, 'admin');
+      if (!veTodasLasSedes(usuario, deps)) recortarAgendaASede(out.agenda, usuario.sede, deps, hoy);
+      return out;
+    }
+    const diasMes = deps.repo.leer('profe_dias').filter(d => String(d.fecha).slice(0, 7) === hoy.slice(0, 7));
     const cubrio = cubiertosPorDni(filas, mesDe(hoy));
     const ausHoy = deps.repo.leer('profe_ausencias');
     const tmHoy = tareasDelMes(deps, mesDe(hoy));

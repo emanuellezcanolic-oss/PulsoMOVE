@@ -4549,7 +4549,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       try {
         if (tiene_('ppl') && E.vista !== 'ppl' && !E.pl) await traerPlanilla();
         if (tiene_('planes') && E.vista !== 'planes' && !MEMORIA[clavePlanes('planes')]) {
-          const planes = await cliente.llamar('profe_tareas', {});
+          const planes = await cliente.llamar('profe_tareas', { parte: 'mio' });
           if ((cliente.sesion() || {}).token === s.token) recordar(clavePlanes('planes'), planes);
         }
       } catch (e) { /* se carga al abrir la pestaña */ }
@@ -4646,9 +4646,9 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         const vistaPlanes = E.vista;
         // «Mis planes» pide sin sede (al admin le llega el equipo entero) y los profes piden una: si la primera tarda y llega
         // después, no tiene que pisar lo que se está mirando (Emanuel, 30/12/2026: en El Bolsón salían todos los profes).
-        const grupo = v => (['profes', 'phor', 'psab', 'paus', 'pliq'].indexOf(v) >= 0 ? 'equipo|' + E.sedeElegida : 'mio');
-        const pedido = grupo(vistaPlanes);
-        const datos = await cliente.llamar('profe_tareas', pedido !== 'mio' && (tiene('admin') || E.veTodas) ? { sede: E.sedeElegida } : {});
+        const grupo = v => (partePlanes(v) === 'mio' ? 'mio' : partePlanes(v) + '|' + E.sedeElegida);
+        const pedido = grupo(vistaPlanes), parte = partePlanes(vistaPlanes);
+        const datos = await cliente.llamar('profe_tareas', Object.assign({ parte: parte }, parte !== 'mio' && (tiene('admin') || E.veTodas) ? { sede: E.sedeElegida } : {}));
         E.veTodas = !!(datos && datos.ve_todas);
         if (pedido !== grupo(E.vista)) return;
         E.planes = datos;
@@ -4688,8 +4688,10 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
 
   // Velocidad (13/11/2026): al volver a una pestaña se muestra al instante lo último que se cargó y se actualiza por detrás.
   const MEMORIA = {};
-  const recargarEquipo = async () => { E.planes = await cliente.llamar('profe_tareas', E.sedeElegida && (tiene('admin') || E.veTodas) ? { sede: E.sedeElegida } : {}); render(); };
-  const clavePlanes = v => (['profes', 'phor', 'psab', 'paus', 'pliq'].indexOf(v) >= 0 ? 'equipo|' + (tiene('admin') || E.veTodas ? E.sedeElegida : '') : 'mio');
+  const recargarEquipo = async () => { E.planes = await cliente.llamar('profe_tareas', Object.assign({ parte: partePlanes(E.vista) }, E.sedeElegida && (tiene('admin') || E.veTodas) ? { sede: E.sedeElegida } : {})); render(); };
+  // qué le pide cada pantalla al servidor: lo propio, el equipo o solo la agenda
+  const partePlanes = v => (v === 'profes' || v === 'pliq' ? 'equipo' : v === 'phor' || v === 'psab' || v === 'paus' ? 'agenda' : 'mio');
+  const clavePlanes = v => (partePlanes(v) === 'mio' ? 'mio' : partePlanes(v) + '|' + (tiene('admin') || E.veTodas ? E.sedeElegida : ''));
   const claveRend = v => v + '|' + (E.rendMes || '') + '|' + (tiene('admin') ? E.sedeElegida : '');
   function recordar(clave, dato) { if (dato) MEMORIA[clave] = dato; }
   const clavePl = () => 'ppl|' + (E.plSede == null ? '' : E.plSede) + '|' + (E.plProfe || '');   // la Planilla es lo más pesado: al volver se ve al instante (05/12/2026)
