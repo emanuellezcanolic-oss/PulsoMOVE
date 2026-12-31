@@ -49,3 +49,8 @@ test('solo Emanuel (admin y profe) trabaja en dos sedes: un horario cargado a ot
   assert.deepEqual(ver('puelo'), ['Jefe Profe']);
   assert.deepEqual(ver('bariloche'), ['Hugo Barilo']);
 });
+
+test('una respuesta que llega tarde no pisa la sede que se está mirando', () => {
+  const web = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'web', 'app.js'), 'utf8');
+  assert.match(web, /if \(pedido !== grupo\(E\.vista\)\) return;\s+E\.planes = datos;/);
+});

@@ -4604,13 +4604,19 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       } else if (E.vista === 'sede' && E.personaDni) {
         E.persona = await cliente.llamar('tareas_de', { dni: E.personaDni });
       } else if (E.vista === 'sede') {
-        E.sede = await cliente.llamar('sede', tiene('admin') ? { sede: E.sedeElegida } : {});
+        const pedida = E.sedeElegida;
+        const datos = await cliente.llamar('sede', tiene('admin') ? { sede: pedida } : {});
+        if (pedida !== E.sedeElegida) return;   // respuesta vieja: la de la sede elegida viene en camino
+        E.sede = datos;
       } else if (E.vista === 'mes') {
         E.rend = await cliente.llamar('rendimiento', Object.assign(E.rendMes ? { mes: E.rendMes } : {}, tiene('admin') ? { sede: cliente.sesion().sede } : {}));
         recordar(claveRend('mes'), E.rend);
       } else if (E.vista === 'rend') {
         cliente.llamar('cierres_ver').then(c => { E.cierres = c.cierres; E.cierresResumen = c.resumen; if (E.vista === 'rend' && !E.rendDni) render(); }).catch(() => {});
-        E.rend = await cliente.llamar('rendimiento', Object.assign(E.rendMes ? { mes: E.rendMes } : {}, tiene('admin') ? { sede: E.sedeElegida } : {}));
+        const pedida = E.sedeElegida + '|' + (E.rendMes || '');
+        const datos = await cliente.llamar('rendimiento', Object.assign(E.rendMes ? { mes: E.rendMes } : {}, tiene('admin') ? { sede: E.sedeElegida } : {}));
+        if (pedida !== E.sedeElegida + '|' + (E.rendMes || '')) return;
+        E.rend = datos;
         recordar(claveRend('rend'), E.rend);
       } else if (E.vista === 'consultas') {
         E.cons = await cliente.llamar('consultas_ver', tiene('admin') && E.sedeElegida ? { sede: E.sedeElegida } : {});
@@ -4635,10 +4641,17 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
       } else if (E.vista === 'reservas') {
         E.ocupacion = await cliente.llamar('ocupacion_ver', tiene('admin') ? { sede: E.sedeElegida } : tiene('coordinador') ? { sede: E.ocupSede || cliente.sesion().sede } : {});
       } else if (E.vista === 'planes' || E.vista === 'profes' || E.vista === 'pmes' || E.vista === 'phor' || E.vista === 'psab' || E.vista === 'paus' || E.vista === 'pliq') {
-        if (E.vista === 'profes') cliente.llamar('profes_ver', (tiene('admin') || E.veTodas) ? { sede: E.sedeElegida } : {}).then(c => { E.profes = c.filas; if (E.vista === 'profes' && !E.profeVer && !E.agendaVer) render(); }).catch(() => {});
+        const sedeProfes = E.sedeElegida;
+        if (E.vista === 'profes') cliente.llamar('profes_ver', (tiene('admin') || E.veTodas) ? { sede: sedeProfes } : {}).then(c => { if (sedeProfes !== E.sedeElegida) return; E.profes = c.filas; if (E.vista === 'profes' && !E.profeVer && !E.agendaVer) render(); }).catch(() => {});
         const vistaPlanes = E.vista;
-        E.planes = await cliente.llamar('profe_tareas', ['profes', 'phor', 'psab', 'paus', 'pliq'].indexOf(vistaPlanes) >= 0 && (tiene('admin') || E.veTodas) ? { sede: E.sedeElegida } : {});
-        E.veTodas = !!(E.planes && E.planes.ve_todas);
+        // «Mis planes» pide sin sede (al admin le llega el equipo entero) y los profes piden una: si la primera tarda y llega
+        // después, no tiene que pisar lo que se está mirando (Emanuel, 30/12/2026: en El Bolsón salían todos los profes).
+        const grupo = v => (['profes', 'phor', 'psab', 'paus', 'pliq'].indexOf(v) >= 0 ? 'equipo|' + E.sedeElegida : 'mio');
+        const pedido = grupo(vistaPlanes);
+        const datos = await cliente.llamar('profe_tareas', pedido !== 'mio' && (tiene('admin') || E.veTodas) ? { sede: E.sedeElegida } : {});
+        E.veTodas = !!(datos && datos.ve_todas);
+        if (pedido !== grupo(E.vista)) return;
+        E.planes = datos;
         if (vistaPlanes === 'paus') cliente.llamar('coberturas_ver', {}).then(c => { E.cob = c; if (E.vista === 'paus') render(); }).catch(() => {});      // las coberturas de un día suelto, ahora junto a las vacaciones (22/12/2026)
         recordar(clavePlanes(vistaPlanes), E.planes);
         if (E.vista === 'planes') { programarConsejos(); setTimeout(avisarPlanes, 0); }
