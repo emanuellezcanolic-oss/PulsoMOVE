@@ -206,3 +206,17 @@ test('el aviso de cambio de profesor no vuelve a la sede vieja con la ficha de M
   assert.equal(L.aplicarMove([t], { 1: { sede: 'bolson', profe: 'Belu Prueba' } }, [UNO, REC, REC_OTRA]), 0);
   assert.equal(t.sede, 'puelo');
 });
+
+test('el mes cuenta solo los planes hechos: lo que se cierra sin hacer no suma (Emanuel, 30/12/2026)', () => {
+  const d = entorno();
+  cargar(d, [tarea(1), tarea(2), tarea(3), tarea(4)]);
+  const tk = entrar(d, '20111222');
+  assert.ok(pedir(d, { accion: 'profe_marcar', token: tk, id: 'pp-1' }).ok);                       // hecho
+  pedir(d, { accion: 'profe_otra_situacion', token: tk, id: 'pp-2', que: 'papel' });
+  pedir(d, { accion: 'profe_otra_situacion', token: tk, id: 'pp-3', que: 'vacaciones', hasta: '2026-11-11' });
+  // al otro día MOVE ya no muestra ninguno: se cierran los cuatro (el 4 nunca se tocó)
+  d.dia = '2026-11-12';
+  cargar(d, []);
+  assert.deepEqual(d.repo.hojas.profe_tareas.map(t => t.estado), ['cerrada', 'cerrada', 'cerrada', 'cerrada']);
+  assert.equal(pedir(d, { accion: 'profe_tareas', token: entrar(d, '20111222') }).data.mio.resumen.hechas_mes, 1);
+});

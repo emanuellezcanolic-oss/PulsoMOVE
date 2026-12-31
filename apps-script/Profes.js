@@ -124,6 +124,12 @@ function cargarProfePlanesHechos(req, deps) {
   return corregidos ? { anotados: anotados, ya_estaban: estaban, corregidos: corregidos } : { anotados: anotados, ya_estaban: estaban };
 }
 
+// Hizo el plan: está hecha, o se cerró teniendo la marca de hecha. «En papel», «de vacaciones» y «no es mi entrenado» tienen fecha de marca pero no son un plan hecho.
+function hizoElPlan(t) {
+  if (!t.hecha_en) return false;
+  return t.estado === 'hecha' || (t.estado === 'cerrada' && !/^(Tiene el plan en papel|De vacaciones|No es su)/.test(String(t.nota)));
+}
+
 function vistaTareaProfe(t, hoy) {
   const dias = t.fecha < hoy ? Math.round((Date.parse(hoy) - Date.parse(t.fecha)) / 86400000) : 0;
   return {
@@ -190,7 +196,8 @@ function agendaDeProfe(filas, hoy, cupo) {
   hoyLista = hoyLista.filter(t => enCola.indexOf(t) < 0);
   const proximas = abiertas.filter(t => t.fecha > hoy && t.fecha <= hasta && t.estado === 'pendiente' && reemplazos.indexOf(t) < 0).sort(ordenProfe);
   const mes = hoy.slice(0, 7);
-  const delMes = filas.filter(t => (t.estado === 'hecha' && fechaArgentina(t.hecha_en).slice(0, 7) === mes) || (t.estado === 'cerrada' && t.nota !== NOTA_NO_SE_PIDE && String(t.cerrada_en).slice(0, 7) === mes));
+  // el mes cuenta solo los planes hechos: cerrarse sola no suma (Emanuel, 30/12/2026)
+  const delMes = filas.filter(t => hizoElPlan(t) && fechaArgentina(t.hecha_en).slice(0, 7) === mes);
   return {
     hoy: hoyLista.map(t => vistaTareaProfe(t, hoy)),
     proximas: proximas.map(t => vistaTareaProfe(t, hoy)),
