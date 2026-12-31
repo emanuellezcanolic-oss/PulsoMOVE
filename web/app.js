@@ -3577,14 +3577,27 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
     Object.keys(MEMORIA).forEach(k => delete MEMORIA[k]);
     Object.assign(E, { pl: null, plSede: null, plProfe: '', planes: null, cal: null, cons: null, pase: null, liq: null, chat: null, chatConv: null, chatAbierta: null, chatImgs: {}, chatImagen: '',
       ped: null, combos: null, precios: null, mej: null, resumen: null, estado: null, panel: null, ocupacion: null });
-    try { sessionStorage.removeItem(CLAVE_PANTALLAS); } catch (e) { /* sin almacenamiento */ }
+    borrarPantallas();
+    E.viejoDe = null; E.sinRed = false;
+  }
+  function borrarPantallas() { try { localStorage.removeItem(CLAVE_PANTALLAS); } catch (e) { /* sin almacenamiento */ } }
+  // Lo que ya llegó del servidor desde que se abrió la app: solo lo demás se muestra con el cartel de «guardado»
+  const frescas = new Set();
+  const clavePantalla = () => [E.vista, E.sedeElegida || '', E.rendMes || '', E.plSede == null ? '' : E.plSede, E.plProfe || ''].join('|');
+  const CON_GUARDADO = ['hoy', 'planes', 'pmes', 'profes', 'phor', 'psab', 'paus', 'pliq', 'ppl', 'cal', 'ped', 'combos', 'mej', 'sede', 'consultas', 'pase', 'resumen', 'reservas', 'pres', 'control', 'mes', 'rend'];
+  function marcarGuardado() {
+    const main = app.querySelector('main.contenedor');
+    if (!main || !E.viejoDe || CON_GUARDADO.indexOf(E.vista) < 0 || frescas.has(clavePantalla()) || main.querySelector('.cargando')) return;
+    const c = PulsoGuardado.cartel(E.viejoDe, E.sinRed);
+    main.insertAdjacentHTML('beforebegin', `<div class="cartel-guardado${c.bloquea ? '' : ' sin-red'}" role="status">${esc(c.texto)}</div>`);
+    if (c.bloquea) { main.inert = true; main.classList.add('guardado'); }
   }
 
   // Al refrescar no se pierde lo que ya se había cargado: se muestra al instante y se actualiza por detrás (30/12/2026).
-  // Queda en sessionStorage: solo en esta pestaña, se borra al cerrarla o al salir. No se guarda plata (liquidación) ni la lista de usuarios.
+  // Queda en el aparato (31/12/2026: «que al abrir aparezca lo último»): solo por el día, solo de quien tiene la sesión, y se borra al salir.
+  // No se guarda plata (liquidación) ni la lista de usuarios. Las reglas están en web/guardado.js.
   const CLAVE_PANTALLAS = 'pulso_pantallas';
   const DE_PANTALLA = ['hoy', 'tareas', 'dia', 'paraAdelantar', 'pl', 'plSede', 'plProfe', 'sedeElegida', 'veTodas', 'cal', 'ped', 'combos', 'mej', 'sede', 'cons', 'pase', 'resumen', 'ocupacion', 'estado', 'panel'];
-  const PANTALLAS_DURAN_MS = 4 * 3600000;
   const huellaSesion = () => { const s = cliente.sesion(); return s ? [s.token, versionCargada].join('|') : ''; };
   function guardarPantallas() {
     const quien = huellaSesion();
@@ -3594,18 +3607,21 @@ ${p.tareas_mes ? `<span class="uso-hoy">📋 Tareas del mes: ${p.tareas_mes.hech
       DE_PANTALLA.forEach(k => { if (E[k] !== undefined) e[k] = E[k]; });
       // la marca local vuelve desde el servidor; guardarla acá la dejaría pegada
       if (e.tareas) e.tareas = e.tareas.map(t => { const c = Object.assign({}, t); delete c.resultado_local; return c; });
-      sessionStorage.setItem(CLAVE_PANTALLAS, JSON.stringify({ quien: quien, cuando: Date.now(), e: e, memoria: MEMORIA }));
-    } catch (err) { try { sessionStorage.removeItem(CLAVE_PANTALLAS); } catch (e2) { /* sin almacenamiento */ } }   // no entra: se carga como siempre
+      localStorage.setItem(CLAVE_PANTALLAS, JSON.stringify({ quien: quien, cuando: Date.now(), e: e, memoria: MEMORIA }));
+    } catch (err) { borrarPantallas(); }   // no entra: se carga como siempre
   }
   function recuperarPantallas() {
     try {
-      const g = JSON.parse(sessionStorage.getItem(CLAVE_PANTALLAS) || 'null');
-      if (!g || g.quien !== huellaSesion() || Date.now() - g.cuando > PANTALLAS_DURAN_MS) return;
+      const g = JSON.parse(localStorage.getItem(CLAVE_PANTALLAS) || 'null');
+      if (!PulsoGuardado.sirve(g, huellaSesion(), Date.now())) { borrarPantallas(); return; }
+      E.viejoDe = g.cuando;
       DE_PANTALLA.forEach(k => { if (g.e[k] !== undefined && g.e[k] !== null) E[k] = g.e[k]; });
       Object.assign(MEMORIA, g.memoria);
     } catch (err) { /* si algo está mal guardado, se carga como siempre */ }
   }
   window.addEventListener('pagehide', guardarPantallas);
+  // en el celular a veces la app se cierra sin avisar: también se guarda al pasar a segundo plano
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarPantallas(); });
 
   function salirDeLaApp() {
     if (cliente.pendientesDeEnvio() && !confirm('Hay marcas que todavía no se enviaron. Si salís, se pierden. ¿Salir igual?')) return false;
@@ -4561,6 +4577,8 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     E.ultimaCarga = Date.now();
     revisarFichajes();
     E.errorCarga = '';
+    const pedida_pantalla = clavePantalla();
+    E.sinRed = false;
     try {
       if (E.vista === 'hoy' || E.vista === 'planes') cargarPedidosMios();   // por detrás: la pantalla no espera
       if (E.vista === 'hoy' || E.vista === 'planes') cargarTurnosAviso();
@@ -4667,8 +4685,10 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
         E.panel = await cliente.llamar('panel_control', {});
       }
       fallasVista = 0;
+      frescas.add(pedida_pantalla);
       precargarPlanilla();
     } catch (e) {
+      E.sinRed = true;
       if (e && e.codigo !== 'sin_sesion') E.errorCarga = e.message;
       const reintenta = e && REINTENTABLES.indexOf(e.codigo) >= 0;
       if (!reintenta || !fallasVista) falla(e);   // el cartel una sola vez, no en cada reintento
@@ -5048,6 +5068,7 @@ Cuando vengas a renovar, avisanos en recepción y te lo aplicamos. ¡Nos vemos e
     E.anclaId = null; E.anclaSaltear = null;
     E.vistaDibujada = E.vista;
     app.innerHTML = encabezado() + `<main class="contenedor${E.vista === 'hoy' ? ' ancho-tareas' : ''}">${E.vista === 'hoy' && bandas ? '<div class="avisos-juntos">' + bandas + '</div>' : bandas}${cubrir}${mostrar}</main>` + (turnoTerminando() && (E.vista === 'hoy' || faltaElCierre()) ? `<button class="cerrar-app-fijo${DEMO ? ' con-cinta' : ''}" data-accion="${faltaElCierre() ? 'hacer-cierre' : 'cerrar-app'}">${faltaElCierre() ? '⏰ Te falta el cierre: completalo antes de irte' : '🚪 Listo por hoy: cerrá la app antes de irte'}</button>` : '') + (DEMO ? '<div class="cinta-practica">Modo práctica · datos inventados</div>' : '') + botonRanking() + panelRanking() + botonMejora();
+    marcarGuardado();
     app.classList.toggle('sin-entrada', mismaVista);   // la entrada animada (sube 6 px) solo al cambiar de pantalla, no al tocar una tarjeta
     const sc = app.querySelector('.cal-scroll'); if (sc) sc.scrollTop = E.calScroll != null ? E.calScroll : Number(sc.dataset.ini) || 0;
     if (mismaVista) {
