@@ -4,7 +4,7 @@
   const SEDES = [['Todas', 'Todas'], ['bolson', 'El Bolsón'], ['puelo', 'Lago Puelo'], ['bariloche', 'Bariloche']];
   const NOMBRE_SEDE = { bolson: 'El Bolsón', puelo: 'Lago Puelo', bariloche: 'Bariloche', sin: 'Sin sede' };
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const TITULOS = { gracia: 'En gracia (1 a 5 días)', debe: 'Deben hace 6 a 30 días', pausa: 'De vacaciones', baja: 'Los que se fueron', abierta: 'De vacaciones, sin volver', volvio: 'Debían y volvieron a pagar', perdido: 'Debían y no volvieron en 30 días', plazo: 'Deben, todavía en plazo' };
+  const TITULOS = { pago: 'Ya pagaron', gracia: 'En gracia (1 a 5 días)', debe: 'Deben hace 6 a 30 días', pausa: 'De vacaciones', baja: 'Los que se fueron', abierta: 'De vacaciones, sin volver', volvio: 'Debían y volvieron a pagar', perdido: 'Debían y no volvieron en 30 días', plazo: 'Deben, todavía en plazo' };
   // Las cuentas están en Direccion.js (dirSenales): [cómo se dice, en corto]
   const SENAL = { ausente: ['Llevaban 2 semanas o más sin venir', 'sin venir'], poco: ['Venían menos de 1 vez por semana', 'venía poco'], cayo: ['Venían la mitad que el mes anterior', 'venía cada vez menos'], primero: ['Era su primer plan', 'primer plan'], viejo: ['Plan de entrenamiento sin renovar hace más de un mes', 'plan viejo'], sinregistro: ['Sin visitas registradas en 2 meses', 'sin visitas registradas'] };
   const ESTADO = { renovo: '✅ Renovó', corte: '🟠 Renovó con corte', volvio: '🏖️ Volvió de vacaciones', gracia: '🔵 En gracia', debe: '🟠 Debe', pausa: '🏖️ De vacaciones', abierta: '🏖️ De vacaciones', baja: '🔴 Baja real' };
@@ -141,6 +141,24 @@
       const de = n => pct(parte(n, x[1])) + ' del total';
       return `<div class="dir-num"><small>Ya pagaron</small><b>${x[1] - x[2] - x[3] - x[4]}</b><small>de ${x[1]} que vencían</small></div>${b(x[3], 'debe', 'Deben hace 6 a 30 días', de(x[3]) + cartel)}${b(x[2], 'gracia', 'En gracia, 1 a 5 días', 'todavía en término')}${b(x[4], 'pausa', 'De vacaciones', 'no son baja todavía')}`;
     }
+
+    // El mes que está corriendo, del 1 a hoy (Emanuel, 02/01/2027). Solo cuando se mira el mes actual.
+    // Contra el mes anterior recién desde el día 7: antes, un feriado alcanza para que parezca que nadie paga.
+    function enCurso() {
+      const C = datos().curso, x = C && C.mes === sel && C.sedes[sede];
+      if (!x) return '';
+      const hoy = datos().hoy, dia = Number(hoy.slice(8)), dias = Number(finDe(C.mes).slice(8)), cierra = new Date(Date.parse(finDe(C.mes) + 'T12:00:00Z') + 31 * 86400000).toISOString().slice(0, 10);
+      const T = { pago: 'ya pagaron', gracia: 'en gracia, 1 a 5 días', debe: 'deben hace 6 días o más', pausa: 'de vacaciones' }, hay = Object.keys(T).filter(k => x[k]);
+      const gente = (C.gente || []).filter(g => sede === 'Todas' || g[0] === sede).reduce((l, g) => { const q = l.find(y => y[1] === g[1] && y[2] === g[2]); if (q) { q[3] += g[3]; q[4] += g[4]; } else l.push(g.slice()); return l; }, []).sort((a, b) => (a[1] === SIN) - (b[1] === SIN) || b[3] - a[3]);
+      return `<section class="dir-caja"><div class="dir-fila"><h2>${nombreMes(C.mes)[0].toUpperCase() + nombreMes(C.mes).slice(1)}, hasta hoy</h2><span>día ${dia} de ${dias}</span></div>
+        ${x.base ? `<div class="dir-resumen"><strong>${x.pago} de ${x.base}</strong><span>${x.pago === 1 ? 'ya pagó' : 'ya pagaron'}, de los que vencieron del 1 al ${dm(hoy)}</span></div>
+        <div class="dir-rbarra dir-curso"><span>${hay.map(k => `<button class="dir-c-${k}" style="flex:${x[k]}" data-accion="dir-lista" data-cual="${k}" data-m="${C.mes}" aria-label="${x[k]} ${T[k]}">${x[k]}</button>`).join('')}</span></div>
+        <div class="dir-leyenda">${hay.map(k => `<span><i class="dir-c-${k}"></i>${T[k]}</span>`).join('')}</div>` : `<p>Todavía no venció nadie en ${nombreMes(C.mes)}.</p>`}
+        ${dia >= 7 && x.antes.base ? `<p class="aclara">A esta altura de ${nombreMes(mesMas(C.mes, -1))} habían vencido ${x.antes.base} y ya ${x.antes.pago === 1 ? 'había pagado 1' : 'habían pagado ' + x.antes.pago}.</p>` : ''}
+        ${gente.length ? `<div class="dir-gente">${gente.map(g => `<div><b>${esc(g[1])}</b><small>${g[2] ? 'readaptación · ' : ''}${pl(g[3], 'vencía', 'vencían')}</small><em>${g[4]} ${g[4] === 1 ? 'pagó' : 'pagaron'}</em></div>`).join('')}</div>` : ''}
+        <p class="aclara">La deserción de ${nombreMes(C.mes)} se termina de saber el ${conAnio(cierra)}: el que vence el último día tiene 30 días para pagar.</p></section>`;
+    }
+    const finDe = m => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0, 12)).toISOString().slice(0, 10);
 
     // Últimos 12 meses terminados de la sede, para ver la deserción de un vistazo
     function doce(hasta, alto) {
@@ -322,7 +340,7 @@
       return `${titulo}<p class="bajada">Datos al ${dm(datos().hoy)}. Solo lo ves vos.</p>
         <div class="filtros">${SEDES.map(([k, t]) => `<button class="chip" data-accion="dir-sede" data-s="${k}" aria-pressed="${sede === k}">${t}</button>`).join('')}</div>
         ${calendario()}
-        ${cerrado()}${avisa()}${recuperados()}${profes()}${kines()}${estacion()}`;
+        <div data-dir-curso>${enCurso()}</div>${cerrado()}${avisa()}${recuperados()}${profes()}${kines()}${estacion()}`;
     }
 
     // Al mover la barra se redibuja solo lo que cambia: si se rearma la pantalla, la barra se suelta del dedo
@@ -334,6 +352,7 @@
       if (m !== sel) {
         elegir(m);
         document.querySelector('[data-dir-cal]').outerHTML = calendario();
+        document.querySelector('[data-dir-curso]').innerHTML = enCurso();
         const nuevo = document.createElement('div'), viejo = document.querySelector('[data-dir-cierre]');
         nuevo.innerHTML = cerrado();
         viejo.querySelector('.dir-hero').replaceWith(nuevo.querySelector('.dir-hero'));
@@ -348,7 +367,7 @@
     document.addEventListener('change', ev => { if (ev.target.matches && ev.target.matches('[data-dir-dia]') && datos()) render(); });
 
     function detalle(s, cual) {
-      if (cual === 'volvio') return 'pagó el ' + dm(s.pago);
+      if (cual === 'volvio' || cual === 'pago') return 'pagó el ' + dm(s.pago);
       if (cual === 'baja' || cual === 'perdido') return s.pago ? 'volvió el ' + dm(s.pago) : s.aviso ? 'avisó el ' + dm(s.aviso) : pl(s.dias, 'día', 'días') + ' sin pagar';
       if (cual === 'pausa' || cual === 'abierta') return 'plazo hasta el ' + dm(s.limite);
       return pl(s.dias, 'día', 'días') + (s.aviso ? ' · avisó que no vuelve' : '');
@@ -379,7 +398,7 @@
     }
 
     async function lista(cual, profe, mesProfe, tipo, enSede, diaFijo, filtro) {
-      const porMes = ['gracia', 'debe', 'pausa'].indexOf(cual) < 0, elMes = mesProfe || mes, cuando = porMes ? Object.assign({ mes: elMes }, profe ? { profe: profe, tipo: tipo || '' } : {}) : { dia: diaFijo || serie()[i][0] };
+      const porMes = !!mesProfe || ['gracia', 'debe', 'pausa'].indexOf(cual) < 0, elMes = mesProfe || mes, cuando = porMes ? Object.assign({ mes: elMes }, profe ? { profe: profe, tipo: tipo || '' } : {}) : { dia: diaFijo || serie()[i][0] };
       const d = dialogo(`<div class="dir-lista"><div class="dir-fila"><h3 class="sin-mayus">${TITULOS[cual]}</h3><button class="chip" data-cerrar>Cerrar</button></div>
         <p class="aclara">${profe ? esc(profe) : NOMBRE_SEDE[sede] || 'Las tres sedes'} · ${porMes ? nombreMes(elMes) : 'al ' + conAnio(cuando.dia)}</p><div data-cuerpo><div class="cargando">Buscando…</div></div></div>`);
       const cuerpo = d.querySelector('[data-cuerpo]');

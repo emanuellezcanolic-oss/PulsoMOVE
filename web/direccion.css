@@ -35,6 +35,12 @@ button.dir-hero:hover, button.dir-num:hover, .dir-gente > button:hover { border-
 .dir-rbarra .dir-r-volvio, i.dir-r-volvio { background: var(--verde); }
 .dir-rbarra .dir-r-perdido, i.dir-r-perdido { background: var(--rojo); }
 .dir-rbarra .dir-r-plazo, i.dir-r-plazo { background: #3987e5; }
+.dir-curso { margin: 12px 0 8px; }
+.dir-rbarra .dir-c-pago, .dir-leyenda i.dir-c-pago { background: var(--verde); }
+.dir-rbarra .dir-c-gracia, .dir-leyenda i.dir-c-gracia { background: #3987e5; }
+.dir-rbarra .dir-c-debe, .dir-leyenda i.dir-c-debe { background: var(--rojo); }
+.dir-rbarra .dir-c-pausa, .dir-leyenda i.dir-c-pausa { background: #7a7f87; }
+.dir-leyenda i[class^="dir-c-"] { border: 0; width: 14px; height: 14px; border-radius: 4px; }
 .dir-leyenda i.dir-r-volvio, .dir-leyenda i.dir-r-perdido, .dir-leyenda i.dir-r-plazo { border: 0; width: 14px; height: 14px; border-radius: 4px; }
 .dir-resumen { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
 .dir-resumen strong { font: 800 48px/1.1 var(--display); }

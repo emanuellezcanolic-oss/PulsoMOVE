@@ -103,6 +103,25 @@ function dirResumen(filas, hoy) {
   return { dias: dias, meses: meses };
 }
 
+// El mes que está corriendo, del día 1 a hoy (Emanuel, 02/01/2027): los que ya vencieron y cómo está cada uno. `antes`: el mes anterior a la misma altura.
+// `gente`: [sede, profe, tipo, vencían, ya pagaron]. No es deserción: eso recién se sabe 30 días después de cada vencimiento.
+const DIR_ESTADOS = ['pago', 'gracia', 'debe', 'pausa'];
+function dirEnCurso(filas, hoy) {
+  const mes = hoy.slice(0, 7), atras = dirMesAtras(hoy), sedes = {}, g = {};
+  const cero = () => ({ base: 0, pago: 0, gracia: 0, debe: 0, pausa: 0 });
+  ['Todas'].concat(DIR_SEDES).forEach(s => { sedes[s] = Object.assign(cero(), { antes: cero() }); });
+  const contar = (l, dia, donde) => l.forEach(e => { const c = dirEstado(e, dia); ['Todas', e.sede].forEach(s => { const x = donde(sedes[s]); x.base++; x[c]++; }); });
+  const suyas = dirDelMes(filas, mes);
+  contar(suyas, hoy, s => s);
+  contar(dirEntre(filas, mesDe(atras) + '-00', atras), atras, s => s.antes);
+  suyas.forEach(e => {
+    const k = [e.sede, e.profe, e.tipo].join('|'), x = g[k] = g[k] || [e.sede, e.profe, e.tipo, 0, 0];
+    x[3]++;
+    if (dirEstado(e, hoy) === 'pago') x[4]++;
+  });
+  return { mes: mes, sedes: sedes, gente: Object.keys(g).sort().map(k => g[k]) };
+}
+
 // Señales (Emanuel, 02/01/2027): qué se sabía del socio el día que le vencía, para ver qué tienen en común los que se van.
 //   ausente: 14 a 60 días sin venir · sinregistro: más de 60 (muchos pagan y nunca reservan en la app) · poco: vino, pero menos de 1 vez por semana el último mes
 //   cayo: la mitad o menos que el mes anterior · primero: era su primer plan · viejo: plan de entrenamiento vencido hace más de 30 días o sin plan
@@ -236,7 +255,7 @@ function cargarDireccion(req, deps) {
   deps.repo.escribir('direccion_venc', filas);
   deps.repo.escribir('direccion', Object.keys(r.dias).map(s => ({ clave: 'dias:' + s, datos: JSON.stringify(r.dias[s]), hoy: hoy }))
     .concat([{ clave: 'meses', datos: JSON.stringify(r.meses), hoy: hoy }, { clave: 'derivados', datos: JSON.stringify(derivados), hoy: hoy },
-      { clave: 'riesgo', datos: JSON.stringify(dirRiesgo(filas, hoy)), hoy: hoy },
+      { clave: 'riesgo', datos: JSON.stringify(dirRiesgo(filas, hoy)), hoy: hoy }, { clave: 'curso', datos: JSON.stringify(dirEnCurso(filas, hoy)), hoy: hoy },
       { clave: 'personas', datos: JSON.stringify(personas), hoy: hoy }, { clave: 'sesiones', datos: JSON.stringify(guardadas.concat(sesiones)), hoy: hoy }])
     .concat(anios.map(a => ({ clave: 'anio:' + a, datos: JSON.stringify(historial.filter(x => x[0].slice(0, 4) === a)), hoy: hoy }))));
   return { filas: filas.length, dias: r.dias.Todas.length, meses: r.meses.length };
@@ -245,10 +264,10 @@ function cargarDireccion(req, deps) {
 function direccionVer(req, deps) {
   exigirDireccion(req, deps);
   const filas = deps.repo.leer('direccion');
-  const r = { hoy: filas.length ? filas[0].hoy : '', dias: {}, meses: [], derivados: [], personas: [], sesiones: [], riesgo: {}, historial: dirGuardado(filas) };
+  const r = { hoy: filas.length ? filas[0].hoy : '', dias: {}, meses: [], derivados: [], personas: [], sesiones: [], riesgo: {}, curso: null, historial: dirGuardado(filas) };
   filas.forEach(f => {
     if (f.clave === 'meses') r.meses = leerJson(f.datos, []);
-    else if (['derivados', 'personas', 'sesiones', 'riesgo'].indexOf(f.clave) >= 0) r[f.clave] = leerJson(f.datos, []);
+    else if (['derivados', 'personas', 'sesiones', 'riesgo', 'curso'].indexOf(f.clave) >= 0) r[f.clave] = leerJson(f.datos, []);
     else if (f.clave.indexOf('dias:') === 0) r.dias[f.clave.slice(5)] = leerJson(f.datos, []);
   });
   r.sesiones = dirSesiones(deps, r.sesiones, r.personas.filter(p => p.tipo === 'kine').map(p => p.nombre));
@@ -256,20 +275,22 @@ function direccionVer(req, deps) {
 }
 
 // Los socios de un número: { dia, sede, cual: gracia|debe|pausa } o { mes, sede, cual: baja|abierta, profe y tipo (opcionales) }
+// o { mes (el que está corriendo), sede, cual: pago|gracia|debe|pausa }: los que vencieron del 1 a hoy y cómo están
 // o { mes, sede, cual: volvio|perdido|plazo }: los que debían a fin de ese mes. Con `baja` va también la comparación contra los que siguieron.
 function direccionLista(req, deps) {
   exigirDireccion(req, deps);
   const sede = texto(req.sede) || 'Todas', cual = texto(req.cual), dia = texto(req.dia), mes = texto(req.mes), profe = texto(req.profe), tipo = texto(req.tipo);
   if (sede !== 'Todas' && DIR_SEDES.indexOf(sede) < 0) falla('datos_invalidos');
-  if (mes ? !/^\d{4}-\d{2}$/.test(mes) || ['baja', 'abierta', 'volvio', 'perdido', 'plazo'].indexOf(cual) < 0 : !fechaIsoValida(dia) || ['gracia', 'debe', 'pausa'].indexOf(cual) < 0) falla('datos_invalidos');
-  const filas = deps.repo.leer('direccion_venc');
   const hoy = (deps.repo.leer('direccion')[0] || {}).hoy || deps.hoy();
+  const curso = !!mes && mes === mesDe(hoy) && DIR_ESTADOS.indexOf(cual) >= 0;
+  if (mes ? !/^\d{4}-\d{2}$/.test(mes) || (!curso && ['baja', 'abierta', 'volvio', 'perdido', 'plazo'].indexOf(cual) < 0) : !fechaIsoValida(dia) || ['gracia', 'debe', 'pausa'].indexOf(cual) < 0) falla('datos_invalidos');
+  const filas = deps.repo.leer('direccion_venc');
   const hasta = mes ? hoy : dia;
   const debian = ['volvio', 'perdido', 'plazo'].indexOf(cual) >= 0;
   const suyas = (debian ? dirDebian(filas, mes) : mes ? dirDelMes(filas, mes) : dirDelDia(filas, dia)).filter(e => (sede === 'Todas' || e.sede === sede) && (!profe || (e.profe === profe && e.tipo === tipo)));
   return {
     comparacion: cual === 'baja' ? dirComparar(suyas, hoy) : null,
-    socios: suyas.filter(e => (debian ? dirVolvio(e, mes, hoy) : mes ? dirFinal(e, hoy) : dirEstado(e, dia)) === cual)
+    socios: suyas.filter(e => (debian ? dirVolvio(e, mes, hoy) : curso ? dirEstado(e, hoy) : mes ? dirFinal(e, hoy) : dirEstado(e, dia)) === cual)
       .map(e => ({ socio_id: e.socio_id, nombre: e.nombre, sede: e.sede, profe: e.profe, vencio: e.vencio, dias: diasEntre(e.vencio, hasta), pago: e.pago && e.pago <= hasta ? e.pago : '', aviso: e.aviso && e.aviso <= hasta ? e.aviso : '', limite: e.pausa, arrastre: e.arrastre, senales: dirSenales(e), semanas: e.semanas || '', sinvenir: e.sinvenir || '' }))
       .sort((a, b) => b.dias - a.dias || a.nombre.localeCompare(b.nombre)),
   };

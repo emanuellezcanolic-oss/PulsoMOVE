@@ -327,3 +327,22 @@ test('la web marca una señal solo si la diferencia no puede ser suerte', () => 
   assert.equal(W2.distinto(18, 115, 64, 530), false);
   assert.equal(W2.distinto(5, 5, 0, 500), false);
 });
+
+test('el mes en curso: del 1 a hoy, cada número igual a su lista, y el mes anterior a la misma altura', () => {
+  const filas = [venc('2026-12-14', { pago: '2026-12-15' }), venc('2026-12-10', { pago: '2026-12-20' }), venc('2026-12-20'), venc('2026-12-31'),
+    venc('2027-01-01', { pago: '2027-01-02' }), venc('2027-01-02'), venc('2027-01-12', { sede: 'puelo' }), venc('2027-01-03', { pausa: '1' }), venc('2027-01-15', { pago: '2026-12-28' })];
+  const d = entorno(filas), token = entrar(d, '20000001').token, c = pedir(d, { accion: 'direccion_ver', token }).data.curso;
+  assert.equal(c.mes, '2027-01');
+  assert.deepEqual(plano(c.sedes.Todas), { base: 5, pago: 2, gracia: 1, debe: 1, pausa: 1, antes: { base: 2, pago: 1, gracia: 1, debe: 0, pausa: 0 } });
+  for (const sede of ['Todas', 'bolson', 'puelo']) for (const cual of ['pago', 'gracia', 'debe', 'pausa'])
+    assert.equal(pedir(d, { accion: 'direccion_lista', token, mes: '2027-01', sede, cual }).data.socios.length, c.sedes[sede][cual], sede + cual);
+  assert.equal(c.gente.reduce((s, g) => s + g[3], 0), 5);
+  assert.equal(pedir(d, { accion: 'direccion_lista', token, mes: '2026-12', cual: 'pago' }).error, 'datos_invalidos');
+});
+
+test('el mes en curso el 1 de enero compara con el 1 de diciembre, y a fin de mes no se pasa de largo', () => {
+  const f = [venc('2026-12-01'), venc('2026-12-02'), venc('2027-01-01')].map(e => L.dirCompletar(e, [], []));
+  assert.deepEqual([L.dirEnCurso(f, '2027-01-01').sedes.Todas.base, L.dirEnCurso(f, '2027-01-01').sedes.Todas.antes.base], [1, 1]);
+  const g = [venc('2027-02-28'), venc('2027-03-31')].map(e => L.dirCompletar(e, [], []));
+  assert.equal(L.dirEnCurso(g, '2027-03-31').sedes.Todas.antes.base, 1);
+});
