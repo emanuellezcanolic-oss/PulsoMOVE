@@ -1062,3 +1062,11 @@ test('plan de 8 semanas por etapas con la carga controlada (tendinopatías): sin
   assert.equal(B.normalizar({ porEtapas: true, condicion: 'sfp' }).porEtapas, false);
   assert.equal(B.armar(B.plantilla('tend_aquiles', 1, 'etapas8')).titulo, 'Tendinopatía del Aquiles · plan de 8 semanas por etapas con la carga controlada · 5 sesiones por semana');
 });
+
+test('retorno profesional: en las semanas 1 y 2, cinco minutos de la entrada en calor de algunos días van con metrónomo para buscar simetría, y después no', () => {
+  const f = M.parsearFicha(PRO().txt), conMet = s => s.dias.filter(d => d.ec && /metrónomo/.test(d.ec.txt)).map(d => d.letra);
+  assert.deepEqual(conMet(f.semanas[0]), ['A', 'C', 'D']); assert.deepEqual(conMet(f.semanas[1]), ['A', 'C', 'D']);
+  f.semanas.slice(2).forEach(s => assert.deepEqual(conMet(s), [], 'desde la semana 3 sin metrónomo'));
+  f.semanas.slice(0, 2).forEach(s => s.dias.filter(d => /metrónomo/.test(d.ec ? d.ec.txt : '')).forEach(d => { assert.match(d.ec.txt, /5 min de trote con metrónomo/); assert.match(d.ec.txt, /los dos pies suenen igual/); assert.equal(d.ec.min, "10'"); }));
+  assert.match(f.bases.ojo.join(' '), /metrónomo \(semanas 1 y 2/); assert.match(f.bases.ojo.join(' '), /multiplicá por 2 y sumá un 5 %/);
+});

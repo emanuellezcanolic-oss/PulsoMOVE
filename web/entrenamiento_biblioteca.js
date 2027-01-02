@@ -542,6 +542,8 @@
   function diasPro(w) {
     const b = Math.floor((w - 1) / 2), p = (w - 1) % 2, M = MIN_PRO[w - 1], v = (a, m) => a + p * (m === undefined ? 5 : m);
     const ec = w === 1 ? '5 min de caminata rápida y 5 min de trote suave' : '5 min de trote suave y 5 min subiendo el ritmo, con 3 carreras progresivas';
+    // semanas 1 y 2: 5 minutos de la entrada en calor, en algunos días, con metrónomo para buscar simetría en la carrera
+    const ecMet = (w === 1 ? '5 min de caminata rápida y ' : '5 min de trote suave y ') + '5 min de trote con metrónomo (tu cadencia más 5 %), buscando que los dos pies suenen igual';
     const SIN = 'sin oponente y con la trayectoria planificada', PELOTA = 'la pelota cerca del pie y la cabeza levantada';
     const pelotaEnLinea = rec('Traslado de pelota en línea', 1, 4 + p, 1, 'volver trotando sin pelota', 'Ida con la pelota a 30 m, frenar, girar 180° y volver trotando sin ella; ' + PELOTA + '.', [tr('pelota', 30, 55, 180), tr('trote', 30, 40)], 5);
     const slalom = rec('Slalom con pelota entre 6 marcas', 1, 4, 1, 'volver caminando', 'Marcas a 5 m una de otra; ' + PELOTA + '; ' + SIN + '.', [tr('pelota', 5, 50, 45), tr('pelota', 5, 50, -45), tr('pelota', 5, 50, -45), tr('pelota', 5, 50, 45), tr('pelota', 5, 50)], 5);
@@ -551,15 +553,15 @@
       [tr(conPelota ? 'pelota' : 'acel', metros, 80), tr('trote', 20, 25)], series * reps / 2 + (series - 1) * 2);
     let A, C, D, E;
     if (b === 0) {
-      A = diaPro('A', p ? 'Aceleración progresiva, frenada larga y retroceso' : 'Aceleración progresiva, frenada larga y pelota', ec, [
+      A = diaPro('A', p ? 'Aceleración progresiva, frenada larga y retroceso' : 'Aceleración progresiva, frenada larga y pelota', ecMet, [
         { rec: [rec('Progresivo con frenada larga', 3, 5 + p, 1, 'volver caminando', 'Subir de a poco y usar los 15 m completos para parar.', [tr('acel', 15, v(60)), tr('freno', 15, 40)]),
           rec('Ida y vuelta en retroceso', 1, 4 + p, 1, '40 s', 'Se detiene en la marca y vuelve hacia atrás, mirando al frente: todavía sin girar corriendo.', [tr('trote', 10, 50, 180), tr('atras', 10, 40)])],
           texto: textoCancha('Cancha') }].concat(p ? [] : [{ rec: [pelotaEnLinea], texto: textoCancha('Con pelota') }], [continuo('Capacidad aeróbica', false)]),
         'Acelerar progresivo y frenar largo, sin brusquedad.', M);
-      C = diaPro('C', p ? 'Capacidad aeróbica, aceleraciones de 60 m y pelota' : 'Capacidad aeróbica y aceleraciones de 60 m', ec, [
+      C = diaPro('C', p ? 'Capacidad aeróbica, aceleraciones de 60 m y pelota' : 'Capacidad aeróbica y aceleraciones de 60 m', ecMet, [
         { rec: [rec('Aceleración de 60 m', 1, 5 + p, 1, 'volver caminando', 'Subir de a poco hasta el ' + v(70) + ' % de tu velocidad máxima y soltar; sin pasadas.', [tr('acel', 30, v(55)), tr('acel', 30, v(70))])], texto: textoCancha('Cancha') }].concat(p ? [{ rec: [pelotaEnLinea], texto: textoCancha('Con pelota') }] : [], [continuo('Capacidad aeróbica', false)]),
         'Mismo ritmo de charla durante todo el trote.', M);
-      D = diaPro('D', 'Aceleración y desaceleración en 10 m', ec, [
+      D = diaPro('D', 'Aceleración y desaceleración en 10 m', ecMet, [
         { rec: [rec('10 + 10', 2, 4 + p, 1, '40 s entre repeticiones y 2 min entre series', 'Frenar con pasos cortos, cadera atrás y tronco apenas adelante.', [tr('acel', 10, v(65)), tr('freno', 10, 40)]),
           rec('Aceleración de 40 m y frenada', 1, 4 + p, 1, 'volver caminando', 'Subir de a poco y frenar en los últimos 10 m.', [tr('acel', 20, 55), tr('acel', 20, v(70)), tr('freno', 10, 35)])], texto: textoCancha('Cancha') },
         trotecam('Capacidad aeróbica', 6, 1)], 'Empezar a acortar la zona de frenado.', M);
@@ -657,6 +659,7 @@
     const cr = CONDICIONES.retorno, L = ['# BASES', lin('EC', 'Caminata rápida y trote suave', 'carreras progresivas antes de los recorridos'), lin('AF', 'Trote muy suave o caminando'),
       lin('OJO', 'VERDE, avanzás: dolor 0 a 2 sobre 10 que se va dentro de las 24 h y sin hinchazón a la mañana siguiente', 'AMARILLO, repetís la sesión: dolor 3 o 4, o una molestia que sigue al otro día sin hinchazón',
         'ROJO, frenás y avisás: dolor 5 o más, hinchazón, bloqueo o falla de la articulación o un tirón en el muslo', 'antes de la primera sesión: correr 30 minutos seguidos sin dolor ni molestia a las 24 horas',
+        'metrónomo (semanas 1 y 2, en la entrada en calor de los días A, C y D): contá tus pasos, los de los dos pies, durante 30 segundos en un trote cómodo, multiplicá por 2 y sumá un 5 %; ese es el ritmo del metrónomo, un pitido por paso. Durante los 5 minutos los dos pies tienen que sonar igual; si uno suena distinto, bajá el ritmo',
         'cada dibujo lleva un número (①, ②…) y la línea de texto de la sesión lo cita: lo que dice el texto es lo que muestra el dibujo', 'el porcentaje de los dibujos es de tu velocidad máxima percibida: primero ángulos abiertos y lentos; después más velocidad y más ángulo, nunca las dos cosas juntas',
         'en las vueltas de 180° se va y se vuelve por la misma línea', 'las tareas con pelota van planificadas y sin oponente: la trayectoria se conoce antes de empezar',
         'semana tipo: día A cancha, B bici, C tempo y capacidad aeróbica, D cancha, E intermitente y fondo; entre las dos sesiones de cancha, al menos un día de diferencia',
