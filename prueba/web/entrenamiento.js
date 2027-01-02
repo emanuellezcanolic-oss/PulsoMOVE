@@ -32,13 +32,17 @@
   // Estilos del plan: se usan en pantalla (con los colores de PulsoMOVE) y en la hoja que se imprime (con los mismos colores fijos)
   const CSS_FICHA = `
 .ent-ficha{font-size:13px;line-height:1.5}
-.ent-ficha .fbases{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}
-.ent-ficha .fbx{flex:1;min-width:190px;border:1px solid var(--linea);background:var(--suave);border-radius:6px;padding:9px 12px}
+.ent-ficha .fbases{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.ent-ficha .fbx{min-width:0;border:1px solid var(--linea);background:var(--suave);border-radius:6px;padding:9px 12px}
 .ent-ficha .fbx h4{margin:0 0 5px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--verde-texto)}
 .ent-ficha .fbx.ojo{border-color:var(--rojo);background:var(--rojo-claro)}
 .ent-ficha .fbx.ojo h4{color:var(--rojo)}
 .ent-ficha .fbx ol{margin:0;padding-left:17px}
-.ent-ficha .fbx li{margin-bottom:2px}
+.ent-ficha .fbx li{margin-bottom:2px;break-inside:avoid}
+/* horizontal: entrada en calor y vuelta a la calma lado a lado, y «tener en cuenta» a lo ancho, en dos columnas */
+.ent-ficha .fbx.ojo{grid-column:1/-1}
+.ent-ficha .fbx.ojo ol{columns:2;column-gap:28px}
+@media (max-width:620px){.ent-ficha .fbases{grid-template-columns:1fr}.ent-ficha .fbx.ojo ol{columns:1}}
 .ent-ficha .ftab{width:100%;border-collapse:collapse;margin:0}
 .ent-ficha .fwk td{background:var(--verde-texto);color:#fff;font-weight:700;letter-spacing:1.5px;font-size:13px;padding:5px 11px;border-radius:3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .ent-ficha .fwk span{float:right;font-weight:400;font-size:11px;opacity:.9;letter-spacing:.5px}
