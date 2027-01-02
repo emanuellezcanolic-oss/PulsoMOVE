@@ -609,49 +609,105 @@
   }
 
   // ---------- Plan de 8 semanas por etapas, con la carga controlada (tendinopatías) ----------
-  // Tres etapas (semanas 1 a 3, 4 a 6 y 7 a 8) que se arman con las reglas de cada etapa de la condición. Cada semana cambia UNA sola cosa (el tiempo, el impacto o la distancia) y el volumen
-  // sube, se sostiene, baja y vuelve a subir. Pasar de etapa depende de los criterios de la etapa anterior, no de la fecha: si no se cumplen, se repite la etapa.
+  // Se arma como la planilla del club (una sesión con NOMBRE y un estímulo distinto cada día: continuo variable, progresivo, uniforme, fraccionado, circuito, fondo; semanas que suben,
+  // se sostienen, bajan y vuelven a subir; algo que dé ganas de ir cada tanto), pero con las reglas del tendón: sin trote las semanas 1 a 3, sin cuestas ni saltos, y cada semana cambia
+  // UNA sola cosa (el tiempo o el impacto). Pasar de etapa depende de criterios, no de la fecha: si no se cumplen, se repite la etapa.
   const CON_ETAPAS = ['tend_aquiles', 'tend_rotuliana', 'tend_gluteo'];
-  const MIN_ETAPAS = [60, 65, 65, 70, 70, 65, 75, 80];   // minutos mínimos por sesión, semana a semana (entrada en calor y vuelta a la calma incluidas)
-  const MAX_TROTE = [0, 0, 0, 8, 10, 10, 14, 16];   // minutos de trote por sesión (dos sesiones con trote por semana): el trote sube de a poco aunque la sesión dure más
-  const BLOQUES_8 = [
-    { etapa: 1, semanas: 3, agenda: ['Caminata / Trekking', 'Ciclismo de Ruta', 'Caminata / Trekking', 'Ciclismo de Ruta', 'Caminata / Trekking'], fijos: [0.85, 0.95, 0.95] },
-    { etapa: 2, semanas: 3, agenda: ['', 'Ciclismo de Ruta', '', 'Caminata / Trekking', ''], fijos: [0.55, 0.57, 0.52], escs: [0, 1, 1], minTrote: 40 },
-    // la etapa 3 sigue con caminata y trote (un escalón más de trote por semana): pasar de bloques cortos a correr seguido sería un salto de carga
-    { etapa: 3, mec: 2, semanas: 2, agenda: ['', 'Ciclismo de Ruta', '', 'Ciclismo de Ruta', ''], fijos: [0.58, 0.63], escs: [2, 3], minTrote: 42 }];
+  const MIN_ETAPAS = [60, 65, 65, 65, 70, 65, 75, 75];     // minutos de cada sesión (entrada en calor y vuelta a la calma incluidas); la salida larga suma 20
+  const TROTE_SES = [0, 0, 0, 8, 10, 10, 10, 14];           // minutos de trote por sesión (dos sesiones con trote por semana)
+  const RW_8 = [null, null, null, [1, 3], [1, 2], [1, 2], [1, 2], [2, 2]];   // trote y caminata de cada tramo
   const ROTULOS_8 = ['arrancamos con caminata y bici, sin trote', 'cambia solo el tiempo', 'se sostiene: mismo tiempo que la semana anterior', 'cambia solo el impacto: primeros bloques de caminata y trote',
-    'cambia solo el tiempo de trote', 'se sostiene y aflojamos un poco: reevaluación al final', 'si la reevaluación lo habilita, cambia solo el tiempo', 'cambia solo el tiempo de la salida larga'];
+    'cambia solo el tiempo de trote', 'se sostiene y aflojamos un poco: reevaluación al final', 'si la reevaluación lo habilita, cambia solo el tiempo', 'cambia solo el tiempo de trote'];
   const NOMBRES_8 = { 1: 'tendón y base, sin correr', 2: 'vuelta gradual a correr', 3: 'progresión de volumen' };
+
+  // bloques de una sesión: cada uno devuelve [minutos, texto]
+  const cierre = r => (r >= 5 ? ", y " + r + "' de caminata a paso firme y parejo, esfuerzo 4 de 10, para cerrar" : '');
+  const bCam = {
+    fracc: m => { const k = Math.max(2, Math.floor(m / 6)); return [m, k + " × (4' de caminata rápida, esfuerzo 5 a 6 de 10 + 2' de caminata lenta)" + cierre(m - k * 6)]; },
+    variable: m => { const k = Math.max(3, Math.floor(m / 4)); return [m, k + " × (3' de caminata rápida, esfuerzo 5 de 10 + 1' de caminata a paso firme)" + cierre(m - k * 4)]; },
+    control: m => [m, "30' de caminata a paso firme, esfuerzo 4 de 10, sin parar y sin dolor; y " + (m - 30) + "' más de caminata cómoda al terminar"],
+    // circuito de unos 1000 m por calle y camino: modo 0 parejo, 1 cada vuelta en sentido contrario, 2 cada vuelta un poco más firme
+    circuito: (m, modo) => { const v = Math.max(3, Math.round(m / 12)), x = Math.round(m / v);
+      return [m, 'circuito de unos ' + Math.round(x * 83 / 50) * 50 + ' m por calle y camino (unas ' + v + ' vueltas de ' + x + "' de caminata a paso firme)" + [', esfuerzo 4 de 10, siempre parejo', ', cada vuelta en sentido contrario a la anterior, esfuerzo 4 a 5 de 10', ', cada vuelta un poco más firme que la anterior (esfuerzo 3, 4, 5 y de nuevo 4)'][modo]]; },
+    larga: (m, lindo) => [m, 'caminata cómoda y pareja, esfuerzo 3 a 4 de 10' + (lindo ? ', por un lugar que te guste (costa, bosque o mirador), sin mirar el reloj' : ", con 2' de pausa cada 20' para mover tobillos y cadera")]
+  };
+  const resto = (r, t) => (r >= 3 ? ' · ' + r + "' " + t : '');
+  // la bici: dieciséis sesiones con estímulos distintos y la misma carga sobre el tendón
+  const BICI = {
+    variable31: ['Continuo variable (3\' y 1\')', m => { const k = Math.max(3, Math.floor((m - 10) / 4)); return "10' suave · " + k + " × (3' esfuerzo 6 de 10 + 1' suave)" + resto(m - 10 - k * 4, 'parejo, esfuerzo 4'); }],
+    variable22: ['Continuo variable (2\' y 2\')', m => { const k = Math.max(3, Math.floor((m - 10) / 4)); return "10' suave · " + k + " × (2' esfuerzo 6 de 10 + 2' suave)" + resto(m - 10 - k * 4, 'parejo, esfuerzo 4'); }],
+    progresivo: ['Continuo progresivo', m => { const a = Math.round(m / 3 / 5) * 5; return a + "' esfuerzo 3 de 10 · " + a + "' esfuerzo 4 · " + (m - 2 * a) + "' esfuerzo 5"; }],
+    inverso: ['Continuo de más a menos', m => { const a = Math.round(m / 3 / 5) * 5; return a + "' esfuerzo 5 de 10 · " + a + "' esfuerzo 4 · " + (m - 2 * a) + "' esfuerzo 3"; }],
+    uniforme: ['Continuo uniforme', m => "10' suave · " + (m - 10) + "' parejo, esfuerzo 4 de 10, a 85 a 95 rpm"],
+    fracc52: ['Fraccionado', m => { const k = Math.max(3, Math.floor((m - 10) / 7)); return "10' suave · " + k + " × (5' esfuerzo 6 de 10 + 2' suave)" + resto(m - 10 - k * 7, 'parejo, esfuerzo 4'); }],
+    fracc83: ['Fraccionado en tramos largos', m => { const k = Math.max(2, Math.floor((m - 10) / 11)); return "10' suave · " + k + " × (8' esfuerzo 5 de 10 + 3' suave)" + resto(m - 10 - k * 11, 'parejo, esfuerzo 4'); }],
+    escalera: ['Escalera de esfuerzo', m => { const r = m - 10 - 23; return "10' suave · 3' esfuerzo 4, 4' esfuerzo 5, 5' esfuerzo 6, 4' esfuerzo 5 y 3' esfuerzo 4, con 1' suave entre cada uno" + resto(r, 'parejo, esfuerzo 4'); }],
+    cadencia: ['Técnica de pedaleo', m => { const k = Math.max(4, Math.floor((m - 10) / 5)); return "10' suave · " + k + " × (1' a 100 rpm + 4' suave, a 85 rpm)" + resto(m - 10 - k * 5, 'parejo, esfuerzo 4'); }]
+  };
+  const runwalk = (w, m, alt) => {
+    const [t, c] = RW_8[w - 1], k = Math.max(1, Math.floor(TROTE_SES[w - 1] / t)), ciclo = k * (t + c);
+    return [m, k + ' × (' + t + "' de trote muy suave + " + c + "' de caminata a paso firme)" + cierre(m - ciclo) + (alt ? ', en un tramo llano y parejo' : '')];
+  };
+  // circuito con trote: en cada vuelta se trota 2' en el tramo más llano y el resto se camina
+  const vueltasTrote = (w, m) => { const v = Math.max(2, Math.round(TROTE_SES[w - 1] / 2)), x = Math.round(m / v);
+    return [m, v + ' vueltas de unos ' + Math.round(x * 83 / 50) * 50 + " m (unos " + x + "' cada una) por calle y camino: en cada vuelta hacé 2' de trote muy suave en el tramo más llano y el resto de caminata a paso firme"]; };
+
+  function diasEtapas(w) {
+    const M = MIN_ETAPAS[w - 1], i = w - 1, n = M - 15;
+    const ALT = 'si hoy no llegás con el tiempo, dividilo en dos salidas cortas; si el tendón amaneció peor, pasalo a bici suave', ALTB = 'si llueve o no tenés bici, caminá el mismo tiempo a paso cómodo';
+    const ECAF = 'caminata lenta y movilidad de tobillos y cadera';
+    const dia = (letra, nombre, bloque, para, alt) => {
+      const tot = 10 + bloque[0] + 5;
+      return { lineas: [lin('DIA', letra, tot + "'", nombre), lin('EC', "10'", ECAF), lin('PR', bloque[0] + "'", bloque[1]), lin('NOTA', 'Para qué: ' + para), lin('ALT', alt), lin('AF', "5'", ECAF)], total: tot, nombre: nombre };
+    };
+    const bici = (letra, clave, para) => {
+      const [nom, gen] = BICI[clave];
+      return { lineas: [lin('DIA', letra, M + "'", 'Bici: ' + nom.charAt(0).toLowerCase() + nom.slice(1)), lin('PR', M + "'", gen(M)), lin('NOTA', 'Para qué: ' + para), lin('ALT', ALTB)], total: M, nombre: 'Bici: ' + nom.charAt(0).toLowerCase() + nom.slice(1) };
+    };
+    const A = w <= 3
+      ? [dia('A', 'Caminata fraccionada', bCam.fracc(n), 'alternar tramos rápidos y lentos para acostumbrar al tendón a los cambios de ritmo sin impacto.', ALT),
+        dia('A', "Caminata continua variable (3' y 1')", bCam.variable(n), 'cambiar el ritmo cada pocos minutos sin parar: más entretenido y con la misma carga.', ALT),
+        dia('A', 'Control: 30 minutos sin parar', bCam.control(n), 'medir si el tendón tolera media hora seguida: si al día siguiente amanece igual o mejor, pasás de etapa.', ALT)][i]
+      : dia('A', ['Fraccionado: primeros trotes', 'Fraccionado: más trote, menos pausa', 'Fraccionado: mismo trote, menos tiempo', 'Fraccionado: trote en terreno llano', 'Fraccionado: trotes de 2 minutos'][i - 3], runwalk(w, n, false), 'sumar impacto de a poco: trotes cortos entre caminatas rápidas.', ALT);
+    const C = w <= 3
+      ? dia('C', ['Caminata en circuito', 'Circuito alternando sentido', 'Circuito progresivo'][i], bCam.circuito(n, i), 'cambiar el recorrido, el sentido o el ritmo de cada vuelta para que la caminata no sea siempre igual.', ALT)
+      : dia('C', ['Circuito con trote por vuelta', 'Circuito con trote: más vueltas', 'Circuito con trote, menos tiempo', 'Circuito con trote en llano', 'Circuito: trotes en cada vuelta'][i - 3], vueltasTrote(w, n), 'repetir el trote en un terreno conocido y parejo, repartido en todas las vueltas.', ALT);
+    const kindB = ['variable31', 'progresivo', 'escalera', 'fracc52', 'variable22', 'uniforme', 'cadencia', 'inverso'][i], kindD = ['uniforme', 'cadencia', 'fracc83', 'escalera', 'progresivo', 'variable22', 'fracc52', 'variable31'][i];
+    const B = bici('B', kindB, 'mantener la base aeróbica con poca carga sobre el tendón y con cambios de ritmo que la hagan más entretenida.');
+    const D = bici('D', kindD, 'sumar tiempo aeróbico sin impacto, con un estímulo distinto al del otro día de bici.');
+    const lindo = w === 4 || w === 7;   // cada tanto, algo que dé ganas de ir
+    const E = dia('E', lindo ? 'Salida larga con el grupo' : ['Salida larga por un lugar lindo', 'Salida larga con pausas', 'Salida larga, mismo tiempo', '', 'Salida larga con pausas', 'Salida larga más tranquila', '', 'Salida larga por un lugar lindo'][i], bCam.larga(M + 5, lindo || i === 0 || i === 7),
+      lindo ? 'salir con alguien del club o del grupo: caminar conversando es el ritmo justo, y ayuda a que la semana dé ganas.' : 'el tiempo largo a ritmo cómodo: es lo que más construye la base con poca carga sobre el tendón.', ALT);
+    return [A, B, C, D, E];
+  }
+
   function armarPorEtapas(op) {
     const c = CONDICIONES[op.condicion];
-    let desde = 0, base = null;
-    const cuerpo = [], semanas = [], sesiones = [];
-    const conNota = (L, ini, fin, texto) => {
-      let i = -1;
-      for (let j = ini; j < fin; j++) if (/^NOTA \|/.test(L[j])) i = j;
-      if (i >= 0) { L[i] = L[i] + ' · ' + texto; return; }
-      for (let j = ini; j < fin; j++) if (/^(ALT|AF) \|/.test(L[j])) { L.splice(j, 0, 'NOTA | ' + texto); return; }
-      L.splice(fin, 0, 'NOTA | ' + texto);
-    };
-    BLOQUES_8.forEach((b, i) => {
-      const et = c.etapas[b.etapa - 1];
-      const sub = normalizar(Object.assign({}, op, { porEtapas: false, etapa: b.mec || b.etapa, semanas: b.semanas, agenda: b.agenda, seed: op.seed + i, fase: 'base', intensidad: 'suave', deporte: 'Running', dias: 5, preferidas: [] }));
-      sub.fijos = b.fijos; sub.escs = b.escs || null; sub.minTrote = b.minTrote || 0; sub.minSes = MIN_ETAPAS.slice(desde, desde + b.semanas); sub.maxTrote = MAX_TROTE.slice(desde, desde + b.semanas);
-      const r = armarPlan(sub), L = r.txt.split('\n'), iSem = L.findIndex(x => /^# SEMANA /.test(x));
-      if (!base) base = L.slice(0, iSem);
-      const W = L.slice(iSem).map(x => x.replace(/^# SEMANA (\d+)( \| [^|]*\| )(.*)$/, (m, n, mid) => '# SEMANA ' + (Number(n) + desde) + mid + ((Number(n) === 1 ? 'Etapa ' + b.etapa + ' de 3, ' + NOMBRES_8[b.etapa] + ': ' : '') + ROTULOS_8[Number(n) + desde - 1])));
-      const dias = W.map((x, j) => (/^DIA \|/.test(x) ? j : -1)).filter(j => j >= 0), ult = dias[dias.length - 1];
-      conNota(W, ult, W.length, (i === 2 ? 'Criterio de seguimiento: ' : 'Para pasar a la etapa siguiente: ') + et.pasa + (i === 2 ? ' Las carreras largas se deciden con el kinesiólogo.' : ' Si no se cumple, se repite esta etapa.') + (i === 1 ? ' Reevaluación al final de esta semana.' : ''));
-      cuerpo.push(W.join('\n'));
-      r.semanas.forEach(s => semanas.push(Object.assign({}, s, { n: s.n + desde })));
-      r.sesiones.forEach(s => sesiones.push(Object.assign({}, s, { semana: s.semana + desde })));
-      desde += b.semanas;
-    });
+    const sub = normalizar(Object.assign({}, op, { porEtapas: false, etapa: 1, semanas: 1, agenda: ['Caminata / Trekking', 'Ciclismo de Ruta', 'Caminata / Trekking', 'Ciclismo de Ruta', 'Caminata / Trekking'], fase: 'base', intensidad: 'suave', deporte: 'Running', dias: 5, preferidas: [] }));
+    const r0 = armarPlan(sub), L0 = r0.txt.split('\n'), base = L0.slice(0, L0.findIndex(x => /^# SEMANA /.test(x)));
     const k = base.findIndex(x => /^OJO \|/.test(x));
     const extra = ['seguimiento diario: anotá la rigidez de la mañana, el dolor durante la sesión y el dolor del día siguiente; si al día siguiente está peor que antes, la sesión siguiente baja',
-      'un solo cambio por semana: el tiempo, el impacto o la distancia, nunca dos juntos', 'se pasa de etapa por criterios, no por fecha', 'el dolor no alcanza como único indicador: la carga la fija el plan y el dolor es una señal de alarma',
-      'lo que hagas por fuera del plan (bici de más, carrera, entrenamiento libre) se suma a la carga: avisalo antes de la sesión', 'la fuerza del tendón y del pie va por tu plan de kinesiología o de sala: acá no va'];
+      'un solo cambio por semana: el tiempo o el impacto, nunca los dos juntos', 'se pasa de etapa por criterios, no por fecha', 'el dolor no alcanza como único indicador: la carga la fija el plan y el dolor es una señal de alarma',
+      'lo que hagas por fuera del plan (bici de más, carrera, entrenamiento libre) se suma a la carga: avisalo antes de la sesión', 'la fuerza del tendón y del pie va por tu plan de kinesiología o de sala: acá no va',
+      'cada día es una sesión distinta a propósito: variar el estímulo mantiene las ganas sin sumar carga'];
     if (k >= 0) base[k] = base[k] + ' | ' + extra.join(' | ');
+    base.forEach((x, i) => { if (/^(AF|EC) \|/.test(x)) base[i] = x.replace('estirar suave lo que se trabajó', 'movilidad suave de tobillos y cadera').replace(/estirar/g, 'movilidad'); });
+    const cuerpo = [], semanas = [], sesiones = [];
+    for (let w = 1; w <= 8; w++) {
+      const dias = diasEtapas(w), et = w <= 3 ? 1 : w <= 6 ? 2 : 3, etp = c.etapas[et - 1];
+      cuerpo.push('', '# SEMANA ' + w + ' | ' + horas(dias.reduce((a, d) => a + d.total, 0)) + ' | ' + (w === 1 || w === 4 || w === 7 ? 'Etapa ' + et + ' de 3, ' + NOMBRES_8[et] + ': ' : '') + ROTULOS_8[w - 1]);
+      dias.forEach((d, i) => {
+        const ls = d.lineas.slice();
+        if (i === 4 && (w === 3 || w === 6 || w === 8)) {
+          const texto = (w === 8 ? 'Criterio de seguimiento: ' : 'Para pasar a la etapa siguiente: ') + etp.pasa + (w === 8 ? ' Las carreras largas se deciden con el kinesiólogo.' : ' Si no se cumple, se repite esta etapa.') + (w === 6 ? ' Reevaluación al final de esta semana.' : '');
+          const j = ls.findIndex(x => /^NOTA \|/.test(x)); ls[j] = ls[j] + ' · ' + texto;
+        }
+        cuerpo.push(...ls);
+        const esBici = /^Bici/.test(d.nombre), trote = w >= 4 && (i === 0 || i === 2);
+        sesiones.push({ semana: w, indice: i, letra: 'ABCDE'[i], rol: i === 4 ? 'larga' : 'suave', id: 'et8-' + 'ABCDE'[i] + '-' + w, nombre: d.nombre, dep: esBici ? 'Ciclismo de Ruta' : trote ? 'Running' : 'Caminata / Trekking', min: d.total, tags: trote ? ['impacto'] : [], intens: 'suave' });
+      });
+      semanas.push({ n: w, total: dias.reduce((a, d) => a + d.total, 0), sesiones: 5, descarga: w === 6 });
+    }
     return { txt: base.concat(cuerpo).join('\n'), titulo: titulo(op), opciones: op, semanas: semanas, sesiones: sesiones, etiquetas: etiquetasDe(op).concat(['Plan por etapas con la carga controlada']), profe: profeDe(Object.assign({}, op, { etapa: 1 })), diseno: disenoDe(op) };
   }
 

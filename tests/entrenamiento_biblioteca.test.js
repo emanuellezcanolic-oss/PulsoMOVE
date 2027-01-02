@@ -1035,16 +1035,16 @@ test('plan de 8 semanas por etapas con la carga controlada (tendinopatías): sin
     assert.equal(f.semanas.length, 8, rotulo); f.semanas.forEach(s => assert.equal(s.dias.length, 5, `${rotulo} semana ${s.n}`));
     assert.ok(!PROHIBIDO.test(r.txt) && !CITAS.test(r.txt), rotulo);
     assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 8, dias: 5, nivel: 'Intermedio' }, CTX)), [], rotulo);
-    const trote = s => s.dias.reduce((a, d) => a + d.pr.reduce((b, x) => { const m = /(\d+) veces: (\d+)' de trote/.exec(x.txt); return b + (m ? Number(m[1]) * Number(m[2]) : 0); }, 0), 0);
+    const trote = s => s.dias.reduce((a, d) => a + d.pr.reduce((b, x) => { const m = /(\d+) × \((\d+)' de trote/.exec(x.txt) || /(\d+) vueltas de unos .*hacé (\d+)' de trote/.exec(x.txt); return b + (m ? Number(m[1]) * Number(m[2]) : 0); }, 0), 0);
     const diasTrote = s => s.dias.filter(d => /trote/i.test(d.pr.map(x => x.txt).join(' '))).map(d => d.letra);
     [0, 1, 2].forEach(i => assert.equal(trote(f.semanas[i]), 0, `${rotulo}: semana ${i + 1} sin trote`));
     [0, 1, 2].forEach(i => assert.deepEqual(diasTrote(f.semanas[i]), [], `${rotulo}: semana ${i + 1}`));
     const t = f.semanas.slice(3).map(trote);
     assert.ok(t[0] > 0 && t.every((x, i) => !i || x >= t[i - 1] * 0.99 || i === 2), `${rotulo}: el trote sube o se sostiene: ${t}`);
     assert.ok(Math.max(...t) <= 32 && t.every((x, i) => !i || x - t[i - 1] <= 8), `${rotulo}: el trote semanal sube de a 8 minutos como mucho: ${t}`);
-    f.semanas.forEach(s2 => s2.dias.forEach(d => assert.ok(parseInt(d.total, 10) >= [60, 65, 65, 70, 70, 65, 75, 80][s2.n - 1], `${rotulo} semana ${s2.n} día ${d.letra}: ${d.total}`)));   // sesiones de una hora o más aunque el trote sea poco
+    f.semanas.forEach(s2 => s2.dias.forEach(d => assert.ok(parseInt(d.total, 10) >= [60, 65, 65, 65, 70, 65, 75, 75][s2.n - 1], `${rotulo} semana ${s2.n} día ${d.letra}: ${d.total}`)));   // sesiones de una hora o más aunque el trote sea poco
     f.semanas.slice(3).forEach(s => { const d = diasTrote(s); assert.ok(d.length <= 2, `${rotulo} semana ${s.n}: ${d}`); d.forEach((x, i) => { if (i) assert.ok('ABCDE'.indexOf(x) - 'ABCDE'.indexOf(d[i - 1]) > 1, 'trote dos días seguidos'); }); });
-    f.semanas.forEach(s => assert.ok(s.dias.some(d => d.nombre === 'Bicicleta' || /Rodaje|Pedaleo/.test(d.nombre)), `${rotulo} semana ${s.n}: hay bici`));
+    f.semanas.forEach(s => assert.ok(s.dias.some(d => /^Bici/.test(d.nombre)), `${rotulo} semana ${s.n}: hay bici`));
     // ninguna sesión es de calidad: ni series, ni cuestas, ni ritmos
     assert.ok(r.sesiones.every(x => !x.tags.some(g => ['intervalos', 'sprint', 'subida', 'bajada'].includes(g))), rotulo);
     // un solo cambio por semana, dicho en el rótulo, y criterios al final de cada etapa
@@ -1057,6 +1057,16 @@ test('plan de 8 semanas por etapas con la carga controlada (tendinopatías): sin
     const v = r.semanas.map(x => x.total);
     v.forEach((x, i) => { if (i) assert.ok(Math.abs(x / v[i - 1] - 1) < 0.2, `${rotulo} semana ${i + 1}: ${v}`); });
     assert.ok(v[5] < v[4] && v[7] > v[5] && v[7] >= v[0], `${rotulo}: ${v}`);
+  }
+  // dinámico como la planilla del club: cada día una sesión con nombre y un estímulo distinto, y la semana no repite el nombre de la anterior
+  for (const cond of ['tend_aquiles', 'tend_rotuliana', 'tend_gluteo']) {
+    const f = M.parsearFicha(B.armar(B.plantilla(cond, 1, 'etapas8', { nivel: 'Intermedio' })).txt), nombres = f.semanas.map(s => s.dias.map(d => d.nombre));
+    nombres.forEach((n, i) => assert.equal(new Set(n).size, 5, `${cond} semana ${i + 1}: ${n}`));
+    assert.ok(new Set(nombres.flat()).size >= 24, `${cond}: variedad de nombres ${new Set(nombres.flat()).size}`);
+    nombres.forEach((n, i) => { if (i) assert.ok(n.filter((x, j) => x === nombres[i - 1][j]).length <= 1, `${cond} semana ${i + 1} repite los días de la anterior`); });
+    f.semanas.forEach(s => s.dias.forEach(d => { assert.ok(d.pr.length >= 1); if (!/^Bici/.test(d.nombre)) assert.ok(d.pr.some(x => /caminata|trote/.test(x.txt))); }));
+    const bici = f.semanas.map(s => s.dias.filter(d => /^Bici/.test(d.nombre)).map(d => d.pr[0].txt));
+    bici.forEach((b, i) => assert.equal(b.length, 2, `semana ${i + 1}`)); assert.ok(new Set(bici.flat()).size >= 14, 'la bici también cambia de estímulo');
   }
   assert.ok(!B.estilosDe('sfp', 1).some(x => x.id === 'etapas8') && B.estilosDe('tend_aquiles', 1).some(x => x.id === 'etapas8') && !B.estilosDe('tend_aquiles', 2).some(x => x.id === 'etapas8'));
   assert.equal(B.normalizar({ porEtapas: true, condicion: 'sfp' }).porEtapas, false);
