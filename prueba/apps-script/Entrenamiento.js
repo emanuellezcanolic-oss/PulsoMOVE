@@ -179,7 +179,7 @@ function entrOrigenBib(v) {
   if (['rpe', 'fc'].indexOf(o.medida) >= 0) limpio.medida = o.medida;   // 'habla' es lo de siempre y no hace falta guardarlo
   if (o.fcMax != null && isFinite(Number(o.fcMax)) && Number(o.fcMax) >= 100 && Number(o.fcMax) <= 230) limpio.fcMax = Math.round(Number(o.fcMax));
   if (o.porEtapas === true) limpio.porEtapas = true;   // el plan de 8 semanas por etapas
-  if (o.profesional === true) { limpio.profesional = true; if (o.sinCorrer === true) limpio.sinCorrer = true; }   // el retorno profesional de 8 semanas
+  if (o.profesional === true) limpio.profesional = true;   // el retorno profesional de 8 semanas
   // las sesiones elegidas para cada día (códigos de la biblioteca; hasta 4 por día y 7 días)
   if (Array.isArray(o.preferidas) && o.preferidas.length <= 7) {
     const pf = o.preferidas.map(l => (Array.isArray(l) ? l : []).slice(0, 4).map(x => entrTxt(x, 40)).filter(Boolean));
