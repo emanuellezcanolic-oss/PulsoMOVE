@@ -1073,6 +1073,40 @@ test('plan de 8 semanas por etapas con la carga controlada (tendinopatías): sin
   assert.equal(B.armar(B.plantilla('tend_aquiles', 1, 'etapas8')).titulo, 'Tendinopatía del Aquiles · plan de 8 semanas por etapas con la carga controlada · 5 sesiones por semana');
 });
 
+test('running de calle por etapas (tendinopatías): trote muy suave desde la primera semana, 3 salidas de calle y 2 de bici, sin circuitos ni cambios de sentido', () => {
+  for (const cond of ['tend_aquiles', 'tend_rotuliana', 'tend_gluteo']) {
+    const o = B.plantilla(cond, 1, 'calle8', { nivel: 'Intermedio' });
+    assert.equal(o.porEtapas, true); assert.equal(o.calle, true); assert.equal(o.semanas, 8); assert.equal(o.dias, 5);
+    assert.ok(B.estilosDe(cond, 1).some(x => x.id === 'calle8'), cond);
+    const r = B.armar(o), f = M.parsearFicha(r.txt);
+    assert.equal(f.semanas.length, 8, cond); f.semanas.forEach(s => assert.equal(s.dias.length, 5, `${cond} semana ${s.n}`));
+    assert.ok(!PROHIBIDO.test(r.txt) && !CITAS.test(r.txt), cond);
+    assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 8, dias: 5, nivel: 'Intermedio' }, CTX)), [], cond);
+    assert.equal(B.armar(o).titulo, C.CONDICIONES[cond].nombre + ' · running de calle en 8 semanas, con trote suave desde la primera · 5 sesiones por semana (3 de calle y 2 de bici)');
+    // el trote de cada sesión sale del texto: series de «n × (t' de trote…)» o la lista de tramos
+    const trote = d => d.pr.reduce((b, x) => { let m = /(\d+) × \((\d+)' de trote/.exec(x.txt); if (m) return b + m[1] * m[2]; m = /trote muy suave de ([\d', y]+?),? con/.exec(x.txt); return b + (m ? m[1].match(/\d+/g).reduce((a, n) => a + Number(n), 0) : 0); }, 0);
+    const sem = f.semanas.map(s => s.dias.reduce((a, d) => a + trote(d), 0));
+    sem.forEach((t, i) => assert.ok(t > 0, `${cond}: la semana ${i + 1} ya trota`));
+    assert.ok(sem[0] <= 26, `${cond}: arranca despacito (${sem})`);
+    sem.forEach((t, i) => { if (i && i !== 5) assert.ok(t >= sem[i - 1] && t - sem[i - 1] <= 10, `${cond}: el trote sube de a poco (${sem})`); });
+    assert.ok(sem[5] < sem[4] && sem[7] > sem[5] && sem[7] <= 60, `${cond}: ${sem}`);
+    f.semanas.forEach(s => {
+      const con = s.dias.filter(d => trote(d) > 0).map(d => d.letra), bici = s.dias.filter(d => /^Bici/.test(d.nombre)).map(d => d.letra);
+      assert.deepEqual(con, ['A', 'C', 'E'], `${cond} semana ${s.n}: calle`); assert.deepEqual(bici, ['B', 'D'], `${cond} semana ${s.n}: bici`);
+      s.dias.forEach(d => assert.ok(parseInt(d.total, 10) >= [60, 65, 65, 65, 70, 65, 75, 75][s.n - 1], `semana ${s.n} día ${d.letra}`));
+      s.dias.forEach(d => assert.ok(!/circuito|sentido|vuelta/i.test(d.nombre + ' ' + d.pr.map(x => x.txt).join(' ')), `${cond} semana ${s.n} día ${d.letra}: sin circuitos ni cambios de sentido`));
+    });
+    assert.match(f.semanas[0].etiqueta, /trote muy suave y caminata/);
+    const a1 = f.semanas[0].dias[0].pr.map(x => x.txt).join(' '); assert.match(a1, /trote muy suave/); assert.match(f.bases.ojo.join(' '), /despacito/);
+    assert.ok(r.sesiones.every(x => !x.tags.some(g => ['intervalos', 'sprint', 'subida', 'bajada'].includes(g))), cond);
+    f.semanas.forEach((s, i) => { const n = s.dias.map(d => d.nombre); assert.equal(new Set(n).size, 5, `${cond} semana ${i + 1}`); if (i) assert.ok(n.filter((x, j) => x === f.semanas[i - 1].dias[j].nombre).length <= 1, `${cond} semana ${i + 1} repite`); });
+    assert.match(f.semanas[2].dias[4].nota, /Para pasar a la etapa siguiente/); assert.match(f.semanas[5].dias[4].nota, /Reevaluación al final/);
+    const v = r.semanas.map(x => x.total); assert.ok(v[5] < v[4] && v[7] > v[5], `${cond}: ${v}`);
+  }
+  assert.equal(B.normalizar({ calle: true, condicion: 'tend_aquiles' }).calle, false, 'calle solo va con el plan por etapas');
+  assert.equal(B.normalizar({ calle: true, porEtapas: true, condicion: 'sfp' }).calle, false);
+});
+
 test('retorno profesional: en las semanas 1 y 2, cinco minutos de la entrada en calor de algunos días van con metrónomo para buscar simetría, y después no', () => {
   const f = M.parsearFicha(PRO().txt), conMet = s => s.dias.filter(d => d.ec && /metrónomo/.test(d.ec.txt)).map(d => d.letra);
   assert.deepEqual(conMet(f.semanas[0]), ['A', 'C', 'D']); assert.deepEqual(conMet(f.semanas[1]), ['A', 'C', 'D']);
