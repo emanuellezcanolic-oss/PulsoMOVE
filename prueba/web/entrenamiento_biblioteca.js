@@ -434,6 +434,7 @@
       // las sesiones que se prefieren para cada día (una lista por día, hasta 4): solo cuentan las que existen y, al armar, solo las que son seguras para la etapa
       profesional: o.profesional === true,
       porEtapas: o.porEtapas === true && CON_ETAPAS.indexOf(o.condicion) >= 0 && o.profesional !== true,
+      calle: o.calle === true && o.porEtapas === true && CON_ETAPAS.indexOf(o.condicion) >= 0 && o.profesional !== true,
       preferidas: (Array.isArray(o.preferidas) ? o.preferidas : []).slice(0, 7).map(l => (Array.isArray(l) ? l : [l]).filter((x, j, a) => typeof x === 'string' && V.some(v => v.id === x) && a.indexOf(x) === j).slice(0, 4)),
     };
   }
@@ -620,6 +621,18 @@
     'cambia solo el tiempo de trote', 'se sostiene y aflojamos un poco: reevaluación al final', 'si la reevaluación lo habilita, cambia solo el tiempo', 'cambia solo el tiempo de trote'];
   const NOMBRES_8 = { 1: 'tendón y base, sin correr', 2: 'vuelta gradual a correr', 3: 'progresión de volumen' };
 
+  // Running de calle: trote muy suave y caminata desde la primera semana, tres salidas de calle y dos de bici. El trote sube de a un escalón por semana.
+  const RW_C = [[1, 3], [1, 2], [1, 2], [2, 2], [3, 2], [3, 2], [3, 2], [3, 2]];   // tramo de trote y de caminata
+  const TROTE_A = [8, 10, 10, 12, 14, 12, 14, 16], TROTE_E = [10, 12, 12, 14, 18, 14, 18, 22];   // minutos de trote por sesión: días A y C, y salida larga
+  const PIRAMIDE = [[1, 1, 2, 2, 1, 1], [1, 2, 2, 2, 2, 1], [2, 3, 3, 2], [2, 3, 4, 3], [2, 3, 4, 3, 2], [2, 3, 4, 3], [2, 3, 4, 3, 2], [3, 4, 5, 4]], PAUSA_P = [3, 2, 2, 2, 2, 2, 2, 2];
+  const ROTULOS_C = ['arrancamos con trote muy suave y caminata', 'cambia solo el tiempo de trote', 'se sostiene: mismo trote que la semana anterior', 'cambia solo el impacto, con tramos de trote un poco más largos',
+    'cambia solo el tiempo de trote', 'se sostiene y aflojamos un poco: reevaluación al final', 'si la reevaluación lo habilita, cambia solo el tiempo de trote', 'cambia solo el tiempo de trote'];
+  const NOMBRES_C = { 1: 'vuelta al trote, suave y controlado', 2: 'más trote', 3: 'progresión de volumen' };
+  const SUAVE = 'trote muy suave, despacito: a ritmo de poder hablar de corrido';
+  const trotes = (w, T, m) => { const [t, c] = RW_C[w - 1], k = Math.max(1, Math.floor(T / t)); return [m, k + ' × (' + t + "' de " + SUAVE.split(',')[0] + ' + ' + c + "' de caminata a paso firme)" + cierre(m - k * (t + c))]; };
+  const piramide = (w, m) => { const l = PIRAMIDE[w - 1], c = PAUSA_P[w - 1], suma = l.reduce((a, b) => a + b, 0), total = suma + c * (l.length - 1);
+    return [m, 'trote muy suave de ' + l.slice(0, -1).map(x => x + "'").join(', ') + " y " + l[l.length - 1] + "', con " + c + "' de caminata a paso firme entre cada tramo" + cierre(m - total)]; };
+
   // bloques de una sesión: cada uno devuelve [minutos, texto]
   const cierre = r => (r >= 5 ? ", y " + r + "' de caminata a paso firme y parejo, esfuerzo 4 de 10, para cerrar" : '');
   const bCam = {
@@ -652,7 +665,7 @@
   const vueltasTrote = (w, m) => { const v = Math.max(2, Math.round(TROTE_SES[w - 1] / 2)), x = Math.round(m / v);
     return [m, v + ' vueltas de unos ' + Math.round(x * 83 / 50) * 50 + " m (unos " + x + "' cada una) por calle y camino: en cada vuelta hacé 2' de trote muy suave en el tramo más llano y el resto de caminata a paso firme"]; };
 
-  function diasEtapas(w) {
+  function diasEtapas(w, calle) {
     const M = MIN_ETAPAS[w - 1], i = w - 1, n = M - 15;
     const ALT = 'si hoy no llegás con el tiempo, dividilo en dos salidas cortas; si el tendón amaneció peor, pasalo a bici suave', ALTB = 'si llueve o no tenés bici, caminá el mismo tiempo a paso cómodo';
     const ECAF = 'caminata lenta y movilidad de tobillos y cadera';
@@ -664,20 +677,29 @@
       const [nom, gen] = BICI[clave];
       return { lineas: [lin('DIA', letra, M + "'", 'Bici: ' + nom.charAt(0).toLowerCase() + nom.slice(1)), lin('PR', M + "'", gen(M)), lin('NOTA', 'Para qué: ' + para), lin('ALT', ALTB)], total: M, nombre: 'Bici: ' + nom.charAt(0).toLowerCase() + nom.slice(1) };
     };
-    const A = w <= 3
+    let A = w <= 3
       ? [dia('A', 'Caminata fraccionada', bCam.fracc(n), 'alternar tramos rápidos y lentos para acostumbrar al tendón a los cambios de ritmo sin impacto.', ALT),
         dia('A', "Caminata continua variable (3' y 1')", bCam.variable(n), 'cambiar el ritmo cada pocos minutos sin parar: más entretenido y con la misma carga.', ALT),
         dia('A', 'Control: 30 minutos sin parar', bCam.control(n), 'medir si el tendón tolera media hora seguida: si al día siguiente amanece igual o mejor, pasás de etapa.', ALT)][i]
       : dia('A', ['Fraccionado: primeros trotes', 'Fraccionado: más trote, menos pausa', 'Fraccionado: mismo trote, menos tiempo', 'Fraccionado: trote en terreno llano', 'Fraccionado: trotes de 2 minutos'][i - 3], runwalk(w, n, false), 'sumar impacto de a poco: trotes cortos entre caminatas rápidas.', ALT);
-    const C = w <= 3
+    let C = w <= 3
       ? dia('C', ['Caminata en circuito', 'Circuito alternando sentido', 'Circuito progresivo'][i], bCam.circuito(n, i), 'cambiar el recorrido, el sentido o el ritmo de cada vuelta para que la caminata no sea siempre igual.', ALT)
       : dia('C', ['Circuito con trote por vuelta', 'Circuito con trote: más vueltas', 'Circuito con trote, menos tiempo', 'Circuito con trote en llano', 'Circuito: trotes en cada vuelta'][i - 3], vueltasTrote(w, n), 'repetir el trote en un terreno conocido y parejo, repartido en todas las vueltas.', ALT);
     const kindB = ['variable31', 'progresivo', 'escalera', 'fracc52', 'variable22', 'uniforme', 'cadencia', 'inverso'][i], kindD = ['uniforme', 'cadencia', 'fracc83', 'escalera', 'progresivo', 'variable22', 'fracc52', 'variable31'][i];
     const B = bici('B', kindB, 'mantener la base aeróbica con poca carga sobre el tendón y con cambios de ritmo que la hagan más entretenida.');
     const D = bici('D', kindD, 'sumar tiempo aeróbico sin impacto, con un estímulo distinto al del otro día de bici.');
     const lindo = w === 4 || w === 7;   // cada tanto, algo que dé ganas de ir
-    const E = dia('E', lindo ? 'Salida larga con el grupo' : ['Salida larga por un lugar lindo', 'Salida larga con pausas', 'Salida larga, mismo tiempo', '', 'Salida larga con pausas', 'Salida larga más tranquila', '', 'Salida larga por un lugar lindo'][i], bCam.larga(M + 5, lindo || i === 0 || i === 7),
+    let E = dia('E', lindo ? 'Salida larga con el grupo' : ['Salida larga por un lugar lindo', 'Salida larga con pausas', 'Salida larga, mismo tiempo', '', 'Salida larga con pausas', 'Salida larga más tranquila', '', 'Salida larga por un lugar lindo'][i], bCam.larga(M + 5, lindo || i === 0 || i === 7),
       lindo ? 'salir con alguien del club o del grupo: caminar conversando es el ritmo justo, y ayuda a que la semana dé ganas.' : 'el tiempo largo a ritmo cómodo: es lo que más construye la base con poca carga sobre el tendón.', ALT);
+    if (calle) {
+      A = dia('A', ['Fraccionado: primeros trotes', 'Fraccionado: un poco más de trote', 'Fraccionado: mismo trote', 'Fraccionado: tramos de 2 minutos', 'Fraccionado: tramos de 3 minutos', 'Fraccionado: mismo tramo, menos trote', 'Fraccionado: tramos de 3 minutos, con más trote', 'Fraccionado: tramos de 3 minutos, la semana con más trote'][i],
+        trotes(w, TROTE_A[i], n), 'empezar a correr de a poco: trotes cortos y muy suaves entre caminatas rápidas, por la calle de siempre.', ALT);
+      C = dia('C', ['Continuo variable: tramos de 1 y 2 minutos', 'Continuo variable: tramos de hasta 2 minutos', 'Continuo variable: tramos de 2 y 3 minutos', 'Continuo variable: tramos de 2, 3 y 4 minutos', 'Continuo variable: más tramos', 'Continuo variable: mismos tramos, menos trote', 'Continuo variable: tramos de hasta 4 minutos', 'Continuo variable: tramos de hasta 5 minutos'][i],
+        piramide(w, n), 'cambiar el largo de cada tramo de trote (corto, más largo y otra vez corto) sin sumar carga total.', ALT);
+      E = dia('E', lindo ? 'Salida larga con el grupo' : ['Salida larga por un lugar lindo', 'Salida larga con pausas', 'Salida larga, mismo trote', '', 'Salida larga con pausas', 'Salida larga más tranquila', '', 'Salida larga por un lugar lindo'][i],
+        [M + 5, trotes(w, TROTE_E[i], M + 5)[1] + (lindo || i === 0 || i === 7 ? '. Por un lugar que te guste (costa, bosque o mirador) y sin mirar el reloj' : ". Con 2' de pausa cada 20' para mover tobillos y cadera")],
+        lindo ? 'salir con alguien del club o del grupo: trotar y caminar conversando es el ritmo justo, y ayuda a que la semana dé ganas.' : 'la salida más larga de la semana: más tiempo en movimiento, con el mismo ritmo suave.', ALT);
+    }
     return [A, B, C, D, E];
   }
 
@@ -689,13 +711,13 @@
     const extra = ['seguimiento diario: anotá la rigidez de la mañana, el dolor durante la sesión y el dolor del día siguiente; si al día siguiente está peor que antes, la sesión siguiente baja',
       'un solo cambio por semana: el tiempo o el impacto, nunca los dos juntos', 'se pasa de etapa por criterios, no por fecha', 'el dolor no alcanza como único indicador: la carga la fija el plan y el dolor es una señal de alarma',
       'lo que hagas por fuera del plan (bici de más, carrera, entrenamiento libre) se suma a la carga: avisalo antes de la sesión', 'la fuerza del tendón y del pie va por tu plan de kinesiología o de sala: acá no va',
-      'cada día es una sesión distinta a propósito: variar el estímulo mantiene las ganas sin sumar carga'];
+      'cada día es una sesión distinta a propósito: variar el estímulo mantiene las ganas sin sumar carga'].concat(op.calle ? ['el trote es muy suave y despacito, a ritmo de poder hablar de corrido: si tenés que esforzarte para hablar, vas muy rápido', 'si el talón o el tendón molestan mientras trotás, pasás a caminar y ese día no se trota más; si al día siguiente amanece peor, la semana siguiente se repite'] : []);
     if (k >= 0) base[k] = base[k] + ' | ' + extra.join(' | ');
     base.forEach((x, i) => { if (/^(AF|EC) \|/.test(x)) base[i] = x.replace('estirar suave lo que se trabajó', 'movilidad suave de tobillos y cadera').replace(/estirar/g, 'movilidad'); });
     const cuerpo = [], semanas = [], sesiones = [];
     for (let w = 1; w <= 8; w++) {
-      const dias = diasEtapas(w), et = w <= 3 ? 1 : w <= 6 ? 2 : 3, etp = c.etapas[et - 1];
-      cuerpo.push('', '# SEMANA ' + w + ' | ' + horas(dias.reduce((a, d) => a + d.total, 0)) + ' | ' + (w === 1 || w === 4 || w === 7 ? 'Etapa ' + et + ' de 3, ' + NOMBRES_8[et] + ': ' : '') + ROTULOS_8[w - 1]);
+      const dias = diasEtapas(w, op.calle), et = w <= 3 ? 1 : w <= 6 ? 2 : 3, etp = c.etapas[et - 1];
+      cuerpo.push('', '# SEMANA ' + w + ' | ' + horas(dias.reduce((a, d) => a + d.total, 0)) + ' | ' + (w === 1 || w === 4 || w === 7 ? 'Etapa ' + et + ' de 3, ' + (op.calle ? NOMBRES_C : NOMBRES_8)[et] + ': ' : '') + (op.calle ? ROTULOS_C : ROTULOS_8)[w - 1]);
       dias.forEach((d, i) => {
         const ls = d.lineas.slice();
         if (i === 4 && (w === 3 || w === 6 || w === 8)) {
@@ -703,12 +725,12 @@
           const j = ls.findIndex(x => /^NOTA \|/.test(x)); ls[j] = ls[j] + ' · ' + texto;
         }
         cuerpo.push(...ls);
-        const esBici = /^Bici/.test(d.nombre), trote = w >= 4 && (i === 0 || i === 2);
+        const esBici = /^Bici/.test(d.nombre), trote = (op.calle ? w >= 1 : w >= 4) && (i === 0 || i === 2 || (op.calle && i === 4));
         sesiones.push({ semana: w, indice: i, letra: 'ABCDE'[i], rol: i === 4 ? 'larga' : 'suave', id: 'et8-' + 'ABCDE'[i] + '-' + w, nombre: d.nombre, dep: esBici ? 'Ciclismo de Ruta' : trote ? 'Running' : 'Caminata / Trekking', min: d.total, tags: trote ? ['impacto'] : [], intens: 'suave' });
       });
       semanas.push({ n: w, total: dias.reduce((a, d) => a + d.total, 0), sesiones: 5, descarga: w === 6 });
     }
-    return { txt: base.concat(cuerpo).join('\n'), titulo: titulo(op), opciones: op, semanas: semanas, sesiones: sesiones, etiquetas: etiquetasDe(op).concat(['Plan por etapas con la carga controlada']), profe: profeDe(Object.assign({}, op, { etapa: 1 })), diseno: disenoDe(op) };
+    return { txt: base.concat(cuerpo).join('\n'), titulo: titulo(op), opciones: op, semanas: semanas, sesiones: sesiones, etiquetas: etiquetasDe(op).concat([op.calle ? 'Running de calle con trote suave desde la primera semana' : 'Plan por etapas con la carga controlada']), profe: profeDe(Object.assign({}, op, { etapa: 1 })), diseno: disenoDe(op) };
   }
 
   function armarProfesional(op) {
@@ -867,6 +889,7 @@
 
   function titulo(op) {
     op = normalizar(op);
+    if (op.calle) return CONDICIONES[op.condicion].nombre + ' · running de calle en 8 semanas, con trote suave desde la primera · 5 sesiones por semana (3 de calle y 2 de bici)';
     if (op.porEtapas) return CONDICIONES[op.condicion].nombre + ' · plan de 8 semanas por etapas con la carga controlada · 5 sesiones por semana';
     if (op.profesional) return 'Retorno profesional al campo · ' + op.deporte + ' · 6 semanas · 5 sesiones por semana (4 de cancha y 1 de bici)';
     const c = op.condicion ? ' · ' + CONDICIONES[op.condicion].nombre + ' (etapa ' + op.etapa + ')' : '';
@@ -1038,6 +1061,7 @@
     variada: ['Caminata variada', 'Caminata con tramos hacia atrás y de costado, alternada con caminata común.'],
     casa: ['Plan para la casa', 'Todo dentro de la casa o el patio: caminata, marcha en el lugar y, si hay, bici fija.'],
     profesional: ['Retorno profesional en 6 semanas', 'Para un jugador que ya corre: 5 sesiones por semana de una hora o más (4 de cancha y 1 de bici). Cada sesión mezcla capacidad aeróbica, cambios de dirección, tempo, intermitente y, en algunas, pelota; todo con recorridos dibujados (distancia, ángulo y velocidad). Tres bloques con criterios para avanzar.'],
+    calle8: ['Running de calle en 8 semanas', 'Trote muy suave y caminata desde la primera semana: 3 salidas de calle y 2 de bici por semana, un solo cambio por semana, y el tendón decide cuándo se sube.'],
     etapas8: ['Plan de 8 semanas por etapas', 'Tres etapas (tendón y base sin correr, vuelta gradual a correr y progresión de volumen), 5 sesiones por semana con bici y caminata, y un solo cambio por semana.'],
     trote: ['Caminata y trote', 'Para las etapas que ya habilitan trotar, con las pautas de la lesión.'],
     cancha: ['Carrera de cancha', 'Para fútbol, rugby y otros deportes de cancha: solo la parte de carrera, sin contacto.'],
@@ -1049,7 +1073,7 @@
     const c = CONDICIONES[condicion];
     if (!c) return [];
     const e = c.etapas[clamp(1, c.etapas.length, Math.round(Number(etapa) || 1)) - 1];
-    const l = CON_ETAPAS.indexOf(condicion) >= 0 && c.etapas.indexOf(e) === 0 ? ['caminando', 'bici', 'alternado', 'variada', 'casa', 'etapas8'] : condicion === 'retorno' ? ['cancha', 'trote'].concat(e && c.etapas.indexOf(e) === 0 ? ['profesional'] : []) : ['caminando', 'bici', 'alternado', 'variada', 'casa'].concat(e.running !== 'no' ? ['trote'] : []);
+    const l = CON_ETAPAS.indexOf(condicion) >= 0 && c.etapas.indexOf(e) === 0 ? ['caminando', 'bici', 'alternado', 'variada', 'casa', 'etapas8', 'calle8'] : condicion === 'retorno' ? ['cancha', 'trote'].concat(e && c.etapas.indexOf(e) === 0 ? ['profesional'] : []) : ['caminando', 'bici', 'alternado', 'variada', 'casa'].concat(e.running !== 'no' ? ['trote'] : []);
     return l.map(id => ({ id: id, nombre: ESTILOS[id][0], dice: ESTILOS[id][1] }));
   }
   function plantilla(condicion, etapa, estilo, aj) {
@@ -1058,6 +1082,7 @@
     if (!c || !ESTILOS[estilo]) return null;
     const n = clamp(1, c.etapas.length, Math.round(Number(etapa) || 1)), dias = clamp(2, 7, Math.round(Number(aj.dias) || DIAS_ETAPA[Math.min(n, 5) - 1]));
     const med = MEDICIONES[aj.medicion] ? aj.medicion : 'habla';
+    if (estilo === 'calle8') return opcionesDe(condicion, 1, 'Running', { porEtapas: true, calle: true, nivel: aj.nivel || 'Intermedio', medida: med === 'fc' ? 'fc' : 'habla', fcMax: med === 'fc' && aj.fcMax ? aj.fcMax : 0 });
     if (estilo === 'etapas8') return opcionesDe(condicion, 1, 'Running', { porEtapas: true, nivel: aj.nivel || 'Intermedio', medida: med === 'fc' ? 'fc' : 'habla', fcMax: med === 'fc' && aj.fcMax ? aj.fcMax : 0 });
     if (estilo === 'profesional') return opcionesDe(condicion, 1, FUTBOL, { profesional: true, nivel: aj.nivel || 'Avanzado', medida: med === 'fc' ? 'fc' : 'habla', fcMax: med === 'fc' && aj.fcMax ? aj.fcMax : 0, objetivo: 'rendimiento' });
     const dep = { caminando: 'Caminata / Trekking', bici: 'Ciclismo de Ruta', alternado: 'Caminata / Trekking', variada: 'Caminata / Trekking', casa: 'En casa', trote: 'Running', cancha: FUTBOL }[estilo];

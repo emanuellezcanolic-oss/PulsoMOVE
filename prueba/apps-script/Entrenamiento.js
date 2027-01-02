@@ -178,6 +178,7 @@ function entrOrigenBib(v) {
   if (o.pasosCam === true) limpio.pasosCam = true;
   if (['rpe', 'fc'].indexOf(o.medida) >= 0) limpio.medida = o.medida;   // 'habla' es lo de siempre y no hace falta guardarlo
   if (o.fcMax != null && isFinite(Number(o.fcMax)) && Number(o.fcMax) >= 100 && Number(o.fcMax) <= 230) limpio.fcMax = Math.round(Number(o.fcMax));
+  if (o.calle === true) limpio.calle = true;   // el running de calle por etapas
   if (o.porEtapas === true) limpio.porEtapas = true;   // el plan de 8 semanas por etapas
   if (o.profesional === true) limpio.profesional = true;   // el retorno profesional de 8 semanas
   // las sesiones elegidas para cada día (códigos de la biblioteca; hasta 4 por día y 7 días)
