@@ -493,6 +493,7 @@ function aFicha(txt){
     if(c.length>=3&&tag==="DIA"){ nuevoDia(c[1],c[3],c[2]); continue; }
     if(c.length>=2&&!dia&&!sem&&["EC","AF","OJO"].indexOf(tag)>=0){ bases[tag.toLowerCase()]=c.slice(1).filter(esItemReal); continue; }   // las bases de la ficha, si las trae
     if(c.length>=2&&dia&&["EC","PR","AF"].indexOf(tag)>=0){ const x={min:c[1]||"",txt:c.slice(2).join(" · ")}; if(tag==="EC")dia.ec=x; else if(tag==="AF")dia.af=x; else dia.pr.push(x); ultimo=x; continue; }
+    if(c.length>=4&&dia&&tag==="REC"){ (dia.rec=dia.rec||[]).push({titulo:c[1]||"",dosis:c[2]||"",tramos:c[3]||"",nota:c.slice(4).join(" · ")}); continue; }
     if(c.length>=2&&dia&&tag==="NOTA"){ dia.nota=c.slice(1).join(" "); continue; }
     if(c.length>=2&&dia&&tag==="ALT"){ dia.alt=c.slice(1).join(" "); continue; }
     let m=reSem.exec(l0);
@@ -534,7 +535,7 @@ function aFicha(txt){
     });
   });
   if(!bases.ojo.length) bases.ojo=["si algo molesta de una forma distinta a la de siempre, se corta ahí y se consulta"];
-  const f={bases:bases,semanas:semanas.map(w=>({n:w.n,total:w.total||"",etiqueta:w.etiqueta||"",dias:w.dias.map(d=>({letra:d.letra,total:d.total||"",nombre:d.nombre,ec:d.ec,pr:d.pr.filter(x=>x.txt),nota:d.nota,alt:d.alt,af:d.af}))}))};
+  const f={bases:bases,semanas:semanas.map(w=>({n:w.n,total:w.total||"",etiqueta:w.etiqueta||"",dias:w.dias.map(d=>({letra:d.letra,total:d.total||"",nombre:d.nombre,ec:d.ec,pr:d.pr.filter(x=>x.txt),rec:d.rec||[],nota:d.nota,alt:d.alt,af:d.af}))}))};
   f.semanas.forEach(w=>w.dias.forEach(d=>{ if(!d.pr.length) d.pr=[{min:"",txt:"el trabajo del día, como lo indique el profe"}]; }));
   recalcularFicha(f);
   return fichaATexto(f);
