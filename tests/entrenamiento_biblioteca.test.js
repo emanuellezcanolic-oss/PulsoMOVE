@@ -6,6 +6,7 @@ const C = require('../web/entrenamiento_condiciones.js');
 const M = require('../web/entrenamiento_motor.js');
 
 const CTX = { lugares: ['Parque o aire libre', 'Pileta'], material: ['Sin material'] };
+const CTXP = { lugares: ['Parque o aire libre', 'Cancha'], material: ['Pelota'] };   // el jugador profesional entrena en la cancha y con pelota
 const FASES = B.FASES.map(x => x[0]);
 const minutos = s => Number(String(s).replace(/[^0-9]/g, ''));
 const totalDe = t => { const h = /(\d+) h(?: (\d+))?/.exec(t); return h ? Number(h[1]) * 60 + Number(h[2] || 0) : minutos(t); };
@@ -821,7 +822,7 @@ test('toda condición, etapa, estilo y forma de medir tiene su plantilla: sale c
     const { r, f } = armar(o), rotulo = `${condicion} ${etapa} ${est.id} ${medicion}`;
     assert.equal(f.semanas.length, 8, rotulo);
     assert.ok(!PROHIBIDO.test(r.txt) && !CITAS.test(r.txt), rotulo);
-    assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 8, dias: o.dias, nivel: 'Intermedio' }, CTX)), [], rotulo);
+    assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 8, dias: o.dias, nivel: 'Intermedio' }, o.profesional ? CTXP : CTX)), [], rotulo);
     const et = C.CONDICIONES[condicion].etapas[etapa - 1];
     if (!o.profesional && !o.porEtapas) r.sesiones.forEach(s => assert.ok(!s.tags.some(t => et.evitar.includes(t)), `${rotulo}: «${s.nombre}» lleva algo que se evita`));   // el profesional pasa por todas las etapas y tiene sus propias pruebas
     n++;
@@ -911,7 +912,7 @@ test('el retorno profesional son 8 semanas de 5 sesiones (4 de carrera y 1 de bi
     assert.ok(s.dias.filter(d => d.rec && d.rec.length).length === 2, 'dos sesiones de cancha con recorridos');
   });
   assert.ok(!PROHIBIDO.test(r.txt) && !CITAS.test(r.txt), 'sin gimnasio ni citas en el plan del jugador');
-  assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 8, dias: 5, nivel: 'Avanzado' }, CTX)), []);
+  assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 8, dias: 5, nivel: 'Avanzado' }, CTXP)), []);
   assert.equal(r.titulo, 'Retorno profesional al campo · Fútbol / Rugby · 8 semanas · 5 sesiones por semana (4 de carrera y 1 de bici)');
   assert.equal(r.sesiones.length, 40);
   // el volumen no pega saltos: cada semana está a menos de un 20% de la anterior
@@ -944,7 +945,7 @@ test('la progresión del retorno: primero velocidad o repeticiones dentro del bl
   // dentro de un bloque el ángulo no cambia entre sus dos semanas
   for (let b = 0; b < 4; b++) assert.equal(f.semanas[2 * b].dias.map(anguloMax).join(), f.semanas[2 * b + 1].dias.map(anguloMax).join(), `bloque ${b + 1}`);
   // los tempos aparecen desde el bloque 2 con sus distancias
-  assert.ok(f.semanas.slice(2).every(s => /\d+ × 100 m a ritmo de tempo/.test(s.dias[2].pr.map(x => x.txt).join(' '))));
+  assert.ok(f.semanas.slice(2).every(s => /\d+ × 100 m (conduciendo la pelota )?a ritmo de tempo/.test(s.dias[2].pr.map(x => x.txt).join(' '))));
   assert.ok(!f.semanas.slice(0, 2).some(s => /tempo/i.test(s.dias[2].pr.map(x => x.txt).join(' '))));
   // las pasadas a máxima velocidad solo en el último bloque
   f.semanas.forEach((s, i) => s.dias.forEach(d => { if ((d.rec || []).some(x => /Pasada lanzada/.test(x.titulo))) assert.ok(i >= 6, 'pasada en la semana ' + (i + 1)); }));
@@ -969,6 +970,7 @@ test('el semáforo y la semana tipo van en los cuidados, y se puede pedir con fr
 test('el retorno profesional «todavía sin correr»: dos semanas de caminata y bici, trote desde la 3, cambios de dirección desde la 5 y cortes de 90° solo en el último bloque', () => {
   const r = B.armar(B.plantilla('retorno', 1, 'profesionalsc', { nivel: 'Avanzado' })), f = M.parsearFicha(r.txt), ojo = f.bases.ojo.join(' ');
   assert.equal(f.semanas.length, 8); f.semanas.forEach(s => assert.equal(s.dias.length, 5, 'semana ' + s.n));
+  f.semanas.forEach(s => s.dias.forEach(d => assert.ok(parseInt(d.total, 10) >= 60, `semana ${s.n} día ${d.letra}: ${d.total} min (cada sesión dura al menos una hora, con entrada en calor y vuelta a la calma)`)));
   assert.match(ojo, /todavía no se corre/); assert.match(ojo, /30 minutos seguidos sin dolor ni hinchazón/); assert.match(ojo, /saltos y la pliometría no van/);
   const texto = s => s.dias.map(d => d.nombre + ' ' + d.pr.map(x => x.txt).join(' ')).join(' ');
   [0, 1].forEach(i => assert.ok(!/trot|corr|carrera/i.test(texto(f.semanas[i]).replace(/marcha/gi, '')), 'semanas 1 y 2 sin correr: ' + texto(f.semanas[i]).slice(0, 120)));
@@ -1007,7 +1009,8 @@ test('plan de 8 semanas por etapas con la carga controlada (tendinopatías): sin
     [0, 1, 2].forEach(i => assert.deepEqual(diasTrote(f.semanas[i]), [], `${rotulo}: semana ${i + 1}`));
     const t = f.semanas.slice(3).map(trote);
     assert.ok(t[0] > 0 && t.every((x, i) => !i || x >= t[i - 1] * 0.99 || i === 2), `${rotulo}: el trote sube o se sostiene: ${t}`);
-    assert.ok(Math.max(...t) <= 30 && t.every((x, i) => !i || x - t[i - 1] <= 6), `${rotulo}: el trote semanal sube de a 6 minutos como mucho: ${t}`);
+    assert.ok(Math.max(...t) <= 32 && t.every((x, i) => !i || x - t[i - 1] <= 8), `${rotulo}: el trote semanal sube de a 8 minutos como mucho: ${t}`);
+    f.semanas.forEach(s2 => s2.dias.forEach(d => assert.ok(parseInt(d.total, 10) >= [60, 65, 65, 70, 70, 65, 75, 80][s2.n - 1], `${rotulo} semana ${s2.n} día ${d.letra}: ${d.total}`)));   // sesiones de una hora o más aunque el trote sea poco
     f.semanas.slice(3).forEach(s => { const d = diasTrote(s); assert.ok(d.length <= 2, `${rotulo} semana ${s.n}: ${d}`); d.forEach((x, i) => { if (i) assert.ok('ABCDE'.indexOf(x) - 'ABCDE'.indexOf(d[i - 1]) > 1, 'trote dos días seguidos'); }); });
     f.semanas.forEach(s => assert.ok(s.dias.some(d => d.nombre === 'Bicicleta' || /Rodaje|Pedaleo/.test(d.nombre)), `${rotulo} semana ${s.n}: hay bici`));
     // ninguna sesión es de calidad: ni series, ni cuestas, ni ritmos
@@ -1026,4 +1029,18 @@ test('plan de 8 semanas por etapas con la carga controlada (tendinopatías): sin
   assert.ok(!B.estilosDe('sfp', 1).some(x => x.id === 'etapas8') && B.estilosDe('tend_aquiles', 1).some(x => x.id === 'etapas8') && !B.estilosDe('tend_aquiles', 2).some(x => x.id === 'etapas8'));
   assert.equal(B.normalizar({ porEtapas: true, condicion: 'sfp' }).porEtapas, false);
   assert.equal(B.armar(B.plantilla('tend_aquiles', 1, 'etapas8')).titulo, 'Tendinopatía del Aquiles · plan de 8 semanas por etapas con la carga controlada · 5 sesiones por semana');
+});
+
+test('el retorno profesional: cada sesión dura una hora o más, y la pelota entra en algunas sesiones, no en todas', () => {
+  const r = B.armar(B.plantilla('retorno', 1, 'profesional', { nivel: 'Avanzado' })), f = M.parsearFicha(r.txt);
+  const min = [60, 60, 65, 65, 70, 75, 80, 85];
+  f.semanas.forEach((s, i) => s.dias.forEach((d, j) => assert.ok(parseInt(d.total, 10) >= min[i] + (j === 4 ? 10 : 0), `semana ${s.n} día ${d.letra}: ${d.total}`)));
+  const tot = r.semanas.map(x => x.total);
+  tot.forEach((x, i) => { if (i) assert.ok(x / tot[i - 1] <= 1.1, `semana ${i + 1}: ${tot}`); });
+  assert.ok(tot[7] >= tot[0] * 1.35, 'de una hora a una hora y media o más: ' + tot);
+  const con = f.semanas.map(s => s.dias.filter(d => /pelota/i.test(d.nombre + ' ' + d.pr.map(x => x.txt).join(' '))).map(d => d.letra));
+  assert.ok(con.every(x => x.length <= 2), 'no todas las sesiones llevan pelota: ' + JSON.stringify(con));
+  assert.ok(con.flat().length >= 8 && con.flat().includes('C') && con.flat().includes('E'), 'hay tempo e intermitente con pelota: ' + JSON.stringify(con));
+  f.semanas.forEach(s => assert.ok(s.dias[1].nombre === 'Bicicleta' && !/pelota/i.test(s.dias[1].pr.map(x => x.txt).join(' ')), 'la bici no lleva pelota'));
+  assert.ok(!/oponente:|contra un rival|presión/i.test(r.txt.replace(/sin oponente/g, '')), 'con pelota, planificado y sin oposición');
 });

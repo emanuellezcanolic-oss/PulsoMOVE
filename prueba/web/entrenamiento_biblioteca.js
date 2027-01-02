@@ -145,6 +145,11 @@
   def(RUN, 'suave', 'run-caminata-trote', 'Caminata y trote alternados', { tags: ['impacto'], especial: true }, (m, c) => {
     const [t, cm] = ESCALERA[c.esc || 0], L = [];
     let n = Math.max(1, Math.floor(m / (t + cm))), sobra = m - n * (t + cm);
+    if (c.maxTrote && n * t > c.maxTrote) {   // sesión larga con poco trote: los tramos de trote los fija el plan y el resto del tiempo se camina
+      n = Math.max(1, Math.floor(c.maxTrote / t));
+      const caminar = m - n * (t + cm);
+      return [[n * (t + cm), `${n} veces: ${t}' de trote muy suave y ${cm}' de caminata a paso firme`]].concat(caminar > 0 ? [[caminar, 'caminata a paso firme y pareja, esfuerzo 4 de 10, con una pausa corta cada 15 minutos para mover tobillos y cadera']] : []);
+    }
     if (sobra > 0 && sobra < 3) {
       if (n === 1) return [[m, `${t}' de trote muy suave y el resto caminando a paso firme`]];
       n--; sobra += t + cm;
@@ -495,8 +500,20 @@
     let metros = 0, giros = 0;
     tramos.forEach((t, i) => { const q = t.split(' '); metros += Number(q[1]); if (!/~/.test(q[0]) && Number(q[3]) && i < tramos.length - 1) giros++; });
     const n = series * reps * lados;
-    return { titulo, dosis: series + ' × ' + reps + (lados === 2 ? ' por lado' : '') + ' · pausa ' + pausa, tramos: tramos.join('; '), nota, metros: metros * n, giros: giros * n, min: Math.max(5, Math.round(n * 0.75 / 5) * 5) };
+    const r = { titulo, dosis: series + ' × ' + reps + (lados === 2 ? ' por lado' : '') + ' · pausa ' + pausa, tramos: tramos.join('; '), nota, metros: metros * n, giros: giros * n, min: Math.max(5, Math.round(n * 0.75 / 5) * 5) };
+    Object.defineProperty(r, 'args', { value: [titulo, series, reps, lados, pausa, nota, tramos] });   // para duplicar las series sin repetir los datos
+    return r;
   }
+  // En el perfil «todavía no corre» cada sesión dura al menos una hora en total (entrada en calor, trabajo y vuelta a la calma): se duplican las series y, si falta, se suma un bloque aeróbico.
+  let semDia = 1, perfilPro = false;
+  const MIN_PRO = [60, 60, 65, 65, 70, 75, 80, 85];   // minutos mínimos de cada sesión (entrada en calor y vuelta a la calma incluidas); el día largo suma 10 más
+  function relleno(letra, falta) {
+    if (!perfilPro) return 'Bloque aeróbico: ' + rellenoDia;
+    if (letra === 'A' && semDia % 2 === 1) return 'Con pelota, sin oponente: conducí la pelota en zigzag entre 6 marcas separadas 5 m (30 m) a trote, volvé caminando sin pelota y repetí durante ' + falta + ' minutos. La pelota siempre cerca del pie y la cabeza levantada.';
+    return 'Bloque aeróbico: trote continuo a ritmo de conversación, sin dolor ni hinchazón';
+  }
+  let minDia = 0, rellenoDia = 'caminata a paso firme y pareja, esfuerzo 4 de 10, por terreno parejo';
+  const doblar = r => rec(r.args[0], r.args[1] * 2, r.args[2], r.args[3], r.args[4], r.args[5], r.args[6]);
   const lin = (...c) => c.map(x => String(x).replace(/\|/g, '/')).join(' | ');
   const BICI_PRO = [[55, "10' suave · 40' parejo, esfuerzo 3-4 de 10 · 5' suave", '85 a 95 rpm'], [55, "10' suave · 5 × (1' a 100 rpm + 4' suave) · 20' parejo, esfuerzo 4", 'Técnica de pedaleo'],
     [60, "10' suave · 45' parejo, esfuerzo 4 de 10 · 5' suave", 'Fondo aeróbico'], [65, "15' suave · 6 × (2' esfuerzo 6 de 10 + 2' suave), sentado · 26' parejo, esfuerzo 4", 'Sentado'],
@@ -508,6 +525,7 @@
 
   // Una semana: [campo 1, bici, tempo o continuo, campo 2, intermitente o fondo]. p = 0 la primera semana del bloque, 1 la segunda (+5 puntos de velocidad o una repetición más)
   function diasPro(w, sc) {
+    perfilPro = !sc; semDia = w; minDia = sc ? 60 : MIN_PRO[w - 1]; rellenoDia = w <= 4 ? 'caminata a paso firme y pareja, esfuerzo 4 de 10, por terreno parejo' : 'trote continuo a ritmo de conversación, sin dolor ni hinchazón';
     if (sc && w <= 4) return diasSinCorrer(w);
     const b = Math.floor((w - 1) / 2) - (sc ? 1 : 0), p = (w - 1) % 2, v = (a, m) => a + p * (m === undefined ? 5 : m);
     const C1 = [
@@ -554,47 +572,56 @@
       [24 + 3 * p, `3 series de ${6 + p} min alternando 15 s corriendo fuerte (unos 70 m) y 15 s caminando, con 2 min caminando entre series`, 'Intermitente 15 y 15'],
     ][b];
     const ec = w === 1 ? '5 min de caminata rápida y 5 min de trote suave' : '5 min de trote suave y 5 min subiendo el ritmo, con 3 carreras progresivas';
+    const conPelota = !sc && b >= 1 && p === 1 && tempo[2] === 'Tempo de cancha';
+    if (conPelota) { tempo[1] = tempo[1].replace('a ritmo de tempo', 'conduciendo la pelota a ritmo de tempo').replace('con 40 s', 'la pelota siempre cerca del pie y la cabeza levantada, con 40 s'); tempo[2] = 'Tempo con pelota'; }
+    if (sc && tempo[2] === 'Tempo de cancha') { tempo[0] += 6; tempo[1] = tempo[1].replace(/^(\d) series/, (m, n) => (Number(n) + 1) + ' series'); }   // una hora por sesión: una serie más
     const bk = sc ? BICI_SC[4 + p][0] : BICI_PRO[w - 1];
     const intX = sc ? (b === 2 ? [30, "30' de trote continuo suave, caminando 1 minuto cada 15", 'Trote continuo suave'] : null) : inter;
-    return [diaCampo(C1, 'A', 1, ec), diaBici(bk), diaSimple(tempo, 'C', b === 0 ? 'Mismo ritmo de charla durante todo el trote.' : 'En las repeticiones de 100 m la última sale igual que la primera.', ec), diaCampo(C2, 'D', 2, ec),
-      intX ? diaSimple(intX, 'E', b === 0 ? 'Suave: si la rodilla o el muslo molestan, se corta y se avisa.' : 'Las 15 s fuertes salen iguales de principio a fin.', ec) : diaBici(BICI_SC[4 + p][1], 'E')];
+    if (!sc && b >= 1 && p === 0 && intX[2] === 'Intermitente 15 y 15') { intX[1] = intX[1].replace('alternando 15 s corriendo fuerte', 'alternando 15 s conduciendo la pelota fuerte').replace('y 15 s caminando', 'y 15 s caminando sin pelota'); intX[2] = 'Intermitente 15 y 15 con pelota'; }
+    const masDiez = f => { minDia += 10; const r = f(); minDia -= 10; return r; };
+    return [diaCampo(C1, 'A', 1, ec), diaBici(bk), diaSimple(tempo, 'C', tempo[2] === 'Trote continuo' ? 'Mismo ritmo de charla durante todo el trote.' : 'En las repeticiones de 100 m la última sale igual que la primera.', ec), diaCampo(C2, 'D', 2, ec),
+      masDiez(() => intX ? diaSimple(intX, 'E', b === 0 ? 'Suave: si la rodilla o el muslo molestan, se corta y se avisa.' : 'Las 15 s fuertes salen iguales de principio a fin.', ec) : diaBici(BICI_SC[4 + p][1], 'E'))];
   }
 
   // Los días ya armados: cancha (con recorridos dibujados), un bloque simple y la bici
   function diaCampo(c, letra, n, ec, af) {
+    if (minDia && c.recs.length && 10 + c.run[0] + c.recs.reduce((a, r) => a + r.min, 0) + 5 < minDia) c = Object.assign({}, c, { recs: c.recs.map(doblar) });
     const campoMin = c.recs.reduce((a, r) => a + r.min, 0), metros = c.recs.reduce((a, r) => a + r.metros, 0), giros = c.recs.reduce((a, r) => a + r.giros, 0);
-    const total = 10 + c.run[0] + campoMin + 5;
+    const falta = minDia ? Math.max(0, minDia - (10 + c.run[0] + campoMin + 5)) : 0, total = 10 + c.run[0] + campoMin + falta + 5;
     const L = [lin('DIA', letra, total + "'", (c.rotulo === 'Día' ? '' : (c.rotulo || 'Campo ' + n) + ': ') + c.nombre), lin('EC', "10'", ec), lin('PR', c.run[0] + "'", c.run[1])];
     if (c.recs.length) L.push(lin('PR', campoMin + "'", 'Cancha (dibujos abajo): ' + metros + ' m' + (giros ? ' · ' + giros + ' cambios de dirección' : '')));
     c.recs.forEach(r => L.push(lin('REC', r.titulo, r.dosis, r.tramos, r.nota)));
+    if (falta) L.push(lin('PR', falta + "'", relleno(letra, falta)));
     L.push(lin('NOTA', c.obj), lin('AF', "5'", af || 'Trote muy suave o caminando'));
     return { lineas: L, total, nombre: c.nombre, metros, giros, recs: c.recs, foco: c.nombre };
   }
   function diaSimple(t, letra, nota, ec, af) {
-    const total = 10 + t[0] + 5;
-    return { lineas: [lin('DIA', letra, total + "'", t[2]), lin('EC', "10'", ec), lin('PR', t[0] + "'", t[1]), lin('NOTA', nota), lin('AF', "5'", af || 'Trote muy suave o caminando')], total, nombre: t[2], metros: 0, giros: 0, recs: [] };
+    const falta = minDia ? Math.max(0, minDia - (10 + t[0] + 5)) : 0, total = 10 + t[0] + falta + 5;
+    return { lineas: [lin('DIA', letra, total + "'", t[2]), lin('EC', "10'", ec), lin('PR', t[0] + "'", t[1])].concat(falta ? [lin('PR', falta + "'", relleno(letra, falta))] : [], [lin('NOTA', nota), lin('AF', "5'", af || 'Trote muy suave o caminando')]), total, nombre: t[2], metros: 0, giros: 0, recs: [] };
   }
   function diaBici(bk, letra) {
+    if (minDia && bk[0] < minDia) bk = [minDia, bk[1] + ' · sumá ' + (minDia - bk[0]) + "' a paso parejo, esfuerzo 4 de 10, antes de la vuelta a la calma", bk[2]];
     return { lineas: [lin('DIA', letra || 'B', bk[0] + "'", 'Bicicleta'), lin('PR', bk[0] + "'", bk[1]), lin('NOTA', bk[2] + '. Regular por esfuerzo percibido (0 a 10). Asiento con la rodilla en 25-35° de flexión abajo. Si llega cargado, la bici baja a 30 minutos suaves.')], total: bk[0], nombre: 'Bicicleta', metros: 0, giros: 0, recs: [] };
   }
 
   // ---- Perfil «todavía no corre» (por ejemplo, a los 6 meses de una reconstrucción de ligamento): las semanas 1 y 2 son de caminata y bici, y el trote llega en la 3.
   // Las semanas 3 a 8 siguen el mismo camino que el otro perfil, un bloque más atrás: trote por intervalos, curvas y cortes abiertos, y cortes de 90° solo si la reevaluación lo habilita.
-  const BICI_SC = [[[50, "10' suave · 35' parejo, esfuerzo 3-4 de 10 · 5' suave", '85 a 95 rpm'], [55, "10' suave · 5 × (1' a 100 rpm + 4' suave) · 20' parejo, esfuerzo 4", 'Técnica de pedaleo']],
-    [[55, "10' suave · 40' parejo, esfuerzo 4 de 10 · 5' suave", '85 a 95 rpm'], [60, "15' suave · 6 × (2' esfuerzo 6 de 10 + 2' suave), sentado · 21' parejo, esfuerzo 4", 'Sentado']],
-    [[60, "10' suave · 45' parejo, esfuerzo 4 de 10 · 5' suave", 'Fondo aeróbico'], [55, "15' suave · 3 × (8' esfuerzo 5 a 6 de 10 + 3' suave) · 7' suave", 'Tempo en bici, sentado']],
-    [[60, "10' suave · 45' parejo, esfuerzo 4 de 10 con 6 × 10 s ágiles · 5' suave", 'Fondo aeróbico'], [60, "15' suave · 5 × (3' esfuerzo 7 de 10 + 2' suave), sentado · 20' parejo, esfuerzo 4", 'Sentado']],
-    [[60, "10' suave · 45' parejo, esfuerzo 4 de 10 · 5' suave", 'Fondo aeróbico'], [55, "15' suave · 3 × (8' esfuerzo 5 a 6 de 10 + 3' suave) · 7' suave", 'Tempo en bici, sentado']],
-    [[60, "10' suave · 45' parejo, esfuerzo 4 de 10 · 5' suave", 'Fondo aeróbico'], [60, "15' suave · 5 × (3' esfuerzo 7 de 10 + 2' suave), sentado · 20' parejo, esfuerzo 4", 'Sentado']]];
+  const BICI_SC = [[[60, "10' suave · 40' parejo, esfuerzo 4 de 10 · 10' suave", '85 a 95 rpm'], [60, "10' suave · 5 × (1' a 100 rpm + 4' suave) · 25' parejo, esfuerzo 4", 'Técnica de pedaleo']],
+    [[65, "10' suave · 45' parejo, esfuerzo 4 de 10 · 10' suave", '85 a 95 rpm'], [65, "15' suave · 6 × (2' esfuerzo 6 de 10 + 2' suave), sentado · 26' parejo, esfuerzo 4", 'Sentado']],
+    [[70, "10' suave · 50' parejo, esfuerzo 4 de 10 · 10' suave", 'Fondo aeróbico'], [65, "15' suave · 3 × (8' esfuerzo 5 a 6 de 10 + 3' suave) · 17' suave", 'Tempo en bici, sentado']],
+    [[70, "10' suave · 50' parejo, esfuerzo 4 de 10 con 6 × 10 s ágiles · 10' suave", 'Fondo aeróbico'], [65, "15' suave · 5 × (3' esfuerzo 7 de 10 + 2' suave), sentado · 25' parejo, esfuerzo 4", 'Sentado']],
+    [[70, "10' suave · 50' parejo, esfuerzo 4 de 10 · 10' suave", 'Fondo aeróbico'], [65, "15' suave · 3 × (8' esfuerzo 5 a 6 de 10 + 3' suave) · 17' suave", 'Tempo en bici, sentado']],
+    [[70, "10' suave · 50' parejo, esfuerzo 4 de 10 · 10' suave", 'Fondo aeróbico'], [65, "15' suave · 5 × (3' esfuerzo 7 de 10 + 2' suave), sentado · 25' parejo, esfuerzo 4", 'Sentado']]];
   const ROTULOS_SC = ['sin correr: caminata, bici y marcha en varias direcciones', 'sumamos tiempo, todavía sin impacto', 'volvemos a trotar por intervalos', 'primeras aceleraciones y frenadas largas', 'curvas y cortes abiertos',
     'más velocidad en los cortes', 'solo si la reevaluación lo habilita: cortes de 90°', 'zigzag y frenada corta'];
   const NOMBRES_BLOQUE_SC = ['Base sin correr', 'Trote por intervalos en línea recta', 'Curvas y cortes abiertos', 'Cortes de 90° y frenada corta (solo si la reevaluación lo habilita)'];
 
   function diasSinCorrer(w) {
+    minDia = 60; rellenoDia = w <= 2 ? 'caminata rápida y pareja, esfuerzo 5 de 10, por terreno parejo' : 'caminata a paso firme y pareja, esfuerzo 4 de 10, por terreno parejo';
     const p = (w - 1) % 2, b = Math.floor((w - 1) / 2), ec = "10' de caminata rápida", efCam = 'Caminando suave';
     let A, D, C;
     if (b === 0) {
-      A = { nombre: 'Caminata rápida', obj: 'Sin dolor ni hinchazón: si aparece, se corta y se avisa.', run: [30 + 5 * p, `${30 + 5 * p}' de caminata rápida y pareja, esfuerzo 4 de 10, por terreno parejo`], recs: [], rotulo: 'Día' };
+      A = { nombre: 'Caminata rápida', obj: 'Sin dolor ni hinchazón: si aparece, se corta y se avisa.', run: [40 + 5 * p, `${40 + 5 * p}' de caminata rápida y pareja, esfuerzo 5 de 10, por terreno parejo`], recs: [], rotulo: 'Día' };
       C = { nombre: 'Caminata en varias direcciones', obj: 'Marcha lenta, en un lugar parejo y sin obstáculos: adelante, atrás y de costado, sin apuro ni saltos.', run: [20 + 5 * p, `${20 + 5 * p}' de caminata a paso firme`],
         recs: [rec('Ida y vuelta en retroceso, caminando', 1, 4 + p, 1, '30 s', 'Paso corto y mirando por encima del hombro; la ida y la vuelta van por la misma línea.', [tr('trote', 10, 20, 180), tr('atras', 10, 20)]),
           rec('Desplazamiento lateral, caminando', 1, 4 + p, 2, '30 s', '5 m de costado hacia un lado y 5 m de vuelta, sin cruzar los pies; la ida y la vuelta van por la misma línea.', [tr('trote', 5, 25, 180), tr('trote', 5, 25)])], rotulo: 'Día' };
@@ -624,12 +651,14 @@
   // Tres etapas (semanas 1 a 3, 4 a 6 y 7 a 8) que se arman con las reglas de cada etapa de la condición. Cada semana cambia UNA sola cosa (el tiempo, el impacto o la distancia) y el volumen
   // sube, se sostiene, baja y vuelve a subir. Pasar de etapa depende de los criterios de la etapa anterior, no de la fecha: si no se cumplen, se repite la etapa.
   const CON_ETAPAS = ['tend_aquiles', 'tend_rotuliana', 'tend_gluteo'];
+  const MIN_ETAPAS = [60, 65, 65, 70, 70, 65, 75, 80];   // minutos mínimos por sesión, semana a semana (entrada en calor y vuelta a la calma incluidas)
+  const MAX_TROTE = [0, 0, 0, 8, 10, 10, 14, 16];   // minutos de trote por sesión (dos sesiones con trote por semana): el trote sube de a poco aunque la sesión dure más
   const BLOQUES_8 = [
     { etapa: 1, semanas: 3, agenda: ['Caminata / Trekking', 'Ciclismo de Ruta', 'Caminata / Trekking', 'Ciclismo de Ruta', 'Caminata / Trekking'], fijos: [0.85, 0.95, 0.95] },
     { etapa: 2, semanas: 3, agenda: ['', 'Ciclismo de Ruta', '', 'Caminata / Trekking', ''], fijos: [0.55, 0.57, 0.52], escs: [0, 1, 1], minTrote: 40 },
     // la etapa 3 sigue con caminata y trote (un escalón más de trote por semana): pasar de bloques cortos a correr seguido sería un salto de carga
     { etapa: 3, mec: 2, semanas: 2, agenda: ['', 'Ciclismo de Ruta', '', 'Ciclismo de Ruta', ''], fijos: [0.58, 0.63], escs: [2, 3], minTrote: 42 }];
-  const ROTULOS_8 = ['arrancamos por debajo de lo que venías haciendo', 'cambia solo el tiempo', 'se sostiene: mismo tiempo que la semana anterior', 'cambia solo el impacto: primeros bloques de caminata y trote',
+  const ROTULOS_8 = ['arrancamos con caminata y bici, sin trote', 'cambia solo el tiempo', 'se sostiene: mismo tiempo que la semana anterior', 'cambia solo el impacto: primeros bloques de caminata y trote',
     'cambia solo el tiempo de trote', 'se sostiene y aflojamos un poco: reevaluación al final', 'si la reevaluación lo habilita, cambia solo el tiempo', 'cambia solo el tiempo de la salida larga'];
   const NOMBRES_8 = { 1: 'tendón y base, sin correr', 2: 'vuelta gradual a correr', 3: 'progresión de volumen' };
   function armarPorEtapas(op) {
@@ -646,7 +675,7 @@
     BLOQUES_8.forEach((b, i) => {
       const et = c.etapas[b.etapa - 1];
       const sub = normalizar(Object.assign({}, op, { porEtapas: false, etapa: b.mec || b.etapa, semanas: b.semanas, agenda: b.agenda, seed: op.seed + i, fase: 'base', intensidad: 'suave', deporte: 'Running', dias: 5, preferidas: [] }));
-      sub.fijos = b.fijos; sub.escs = b.escs || null; sub.minTrote = b.minTrote || 0;
+      sub.fijos = b.fijos; sub.escs = b.escs || null; sub.minTrote = b.minTrote || 0; sub.minSes = MIN_ETAPAS.slice(desde, desde + b.semanas); sub.maxTrote = MAX_TROTE.slice(desde, desde + b.semanas);
       const r = armarPlan(sub), L = r.txt.split('\n'), iSem = L.findIndex(x => /^# SEMANA /.test(x));
       if (!base) base = L.slice(0, iSem);
       const W = L.slice(iSem).map(x => x.replace(/^# SEMANA (\d+)( \| [^|]*\| )(.*)$/, (m, n, mid) => '# SEMANA ' + (Number(n) + desde) + mid + ((Number(n) === 1 ? 'Etapa ' + b.etapa + ' de 3, ' + NOMBRES_8[b.etapa] + ': ' : '') + ROTULOS_8[Number(n) + desde - 1])));
@@ -785,11 +814,12 @@
         const ideal = tabla[rol][k] * f * (et ? et.factor : 1) + resto;
         let min = m5(ideal); resto = ideal - min;
         if (et && et.maxMin) min = Math.min(min, et.maxMin);
+        if (op.minSes) min = Math.max(min, op.minSes[w - 1] + (i === roles.length - 1 ? 20 : 0));   // plan por etapas: sesiones de una hora o más, y la salida larga 20 minutos más
         if (d.trote && op.minTrote) min = Math.max(min, op.minTrote);   // para que los bloques de trote y caminata alcancen a repetirse
         const ecMin = d.trote ? BASE_DEP.Running.ec[0] : b.ec[0], afMin = d.trote ? BASE_DEP.Running.af[0] : b.af[0];
         min = Math.max(Math.max(20, Math.floor((ecMin + afMin + 10) / 5) * 5), min);   // como mínimo, entrada en calor, vuelta a la calma y 10 minutos de trabajo
         const bd = d.trote ? BASE_DEP.Running : b;
-        const partes = v.gen(min - ecMin - afMin, { k, w, esc, fase: op.fase, pasos: pasosDe(w) });
+        const partes = v.gen(min - ecMin - afMin, { k, w, esc, fase: op.fase, pasos: pasosDe(w), maxTrote: op.maxTrote ? op.maxTrote[w - 1] : 0 });
         if (op.pasosCam && (dep === 'Caminata / Trekking' || v.camina) && !d.trote) {   // «unos 2200 pasos»: con unos 110 pasos por minuto de caminata a paso firme
           let g = 0; partes.forEach((x, j) => { if (x[0] > partes[g][0]) g = j; });
           if (partes[g][0] >= 10) partes[g] = [partes[g][0], partes[g][1] + ' (unos ' + Math.round(partes[g][0] * 110 / 100) * 100 + ' pasos)'];
