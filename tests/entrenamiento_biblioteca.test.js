@@ -823,7 +823,7 @@ test('toda condición, etapa, estilo y forma de medir tiene su plantilla: sale c
     assert.ok(!PROHIBIDO.test(r.txt) && !CITAS.test(r.txt), rotulo);
     assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 8, dias: o.dias, nivel: 'Intermedio' }, CTX)), [], rotulo);
     const et = C.CONDICIONES[condicion].etapas[etapa - 1];
-    if (!o.profesional) r.sesiones.forEach(s => assert.ok(!s.tags.some(t => et.evitar.includes(t)), `${rotulo}: «${s.nombre}» lleva algo que se evita`));   // el profesional pasa por todas las etapas y tiene sus propias pruebas
+    if (!o.profesional && !o.porEtapas) r.sesiones.forEach(s => assert.ok(!s.tags.some(t => et.evitar.includes(t)), `${rotulo}: «${s.nombre}» lleva algo que se evita`));   // el profesional pasa por todas las etapas y tiene sus propias pruebas
     n++;
   }
   assert.ok(n > 800, String(n));
@@ -961,7 +961,69 @@ test('el semáforo y la semana tipo van en los cuidados, y se puede pedir con fr
   const o = B.plantilla('retorno', 1, 'profesional', { medicion: 'fc', fcMax: 190 });
   assert.equal(o.profesional, true); assert.equal(o.medida, 'fc'); assert.equal(o.fcMax, 190);
   assert.deepEqual([B.normalizar({ profesional: true, deporte: 'Natación', dias: 2, semanas: 20, condicion: 'lca' })].map(x => [x.deporte, x.condicion, x.dias, x.semanas]), [['Fútbol / Rugby', 'retorno', 5, 8]], 'el plan profesional tiene forma fija');
-  assert.deepEqual(B.estilosDe('retorno', 1).map(x => x.id), ['cancha', 'trote', 'profesional']);
+  assert.deepEqual(B.estilosDe('retorno', 1).map(x => x.id), ['cancha', 'trote', 'profesional', 'profesionalsc']);
   assert.deepEqual(B.estilosDe('retorno', 2).map(x => x.id), ['cancha', 'trote']);
   assert.equal(B.plantilla('retorno', 1, 'profesional').profesional, true);
+});
+
+test('el retorno profesional «todavía sin correr»: dos semanas de caminata y bici, trote desde la 3, cambios de dirección desde la 5 y cortes de 90° solo en el último bloque', () => {
+  const r = B.armar(B.plantilla('retorno', 1, 'profesionalsc', { nivel: 'Avanzado' })), f = M.parsearFicha(r.txt), ojo = f.bases.ojo.join(' ');
+  assert.equal(f.semanas.length, 8); f.semanas.forEach(s => assert.equal(s.dias.length, 5, 'semana ' + s.n));
+  assert.match(ojo, /todavía no se corre/); assert.match(ojo, /30 minutos seguidos sin dolor ni hinchazón/); assert.match(ojo, /saltos y la pliometría no van/);
+  const texto = s => s.dias.map(d => d.nombre + ' ' + d.pr.map(x => x.txt).join(' ')).join(' ');
+  [0, 1].forEach(i => assert.ok(!/trot|corr|carrera/i.test(texto(f.semanas[i]).replace(/marcha/gi, '')), 'semanas 1 y 2 sin correr: ' + texto(f.semanas[i]).slice(0, 120)));
+  assert.ok(f.semanas[0].dias.filter(d => /Bicicleta/.test(d.nombre)).length >= 1);
+  assert.match(texto(f.semanas[2]), /metrónomo/); assert.match(texto(f.semanas[2]), /8 × \(1' de trote/);
+  const angulo = d => Math.max(0, ...(d.rec || []).flatMap(x => M.parsearTramos(x.tramos).map(t => Math.abs(t.giro || 0))));
+  const maxPorSemana = f.semanas.map(s => Math.max(...s.dias.map(angulo)));
+  assert.ok(maxPorSemana.slice(0, 4).every(a => a === 180 || a === 0), 'hasta la semana 4 no hay cortes: solo el retroceso ida y vuelta');
+  f.semanas.slice(0, 4).forEach(s => s.dias.forEach(d => (d.rec || []).forEach(x => assert.ok(!/corte|zigzag|curva/i.test(x.titulo), x.titulo))));
+  assert.ok(f.semanas.slice(4, 6).some(s => s.dias.some(d => (d.rec || []).some(x => /45°/.test(x.titulo)))), 'la semana 5 presenta el corte de 45°');
+  f.semanas.slice(0, 6).forEach(s => s.dias.forEach(d => (d.rec || []).forEach(x => assert.ok(!/90°/.test(x.titulo.replace('Corte de 90° controlado', '')) || /90°/.test(x.titulo) && s.n >= 5, x.titulo))));
+  assert.ok(f.semanas.slice(6).some(s => s.dias.some(d => (d.rec || []).some(x => /Corte de 90°/.test(x.titulo)))), 'los cortes de 90° llegan en el último bloque');
+  f.semanas.forEach(s => s.dias.forEach(d => (d.rec || []).forEach(x => assert.ok(!/Pasada lanzada|Repetidos con corte|125/.test(x.titulo), 'sin pasadas ni 125°: ' + x.titulo))));
+  // la reevaluación va antes del último bloque, y el último criterio pide la fuerza y los saltos de la pierna operada
+  assert.match(f.semanas[5].dias[3].nota, /Reevaluación/); assert.match(f.semanas[5].dias[3].nota, /90 a 93 %/);
+  assert.match(f.semanas[1].dias[3].nota, /visto bueno para trotar/); assert.match(f.semanas[7].dias[3].nota, /Criterio de alta/);
+  assert.ok(!PROHIBIDO.test(r.txt) && !CITAS.test(r.txt));
+  assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 8, dias: 5, nivel: 'Avanzado' }, CTX)), []);
+  r.semanas.forEach((s, i) => { if (i) assert.ok(Math.abs(s.total / r.semanas[i - 1].total - 1) < 0.2, `semana ${s.n}`); });
+  assert.equal(B.plantilla('retorno', 1, 'profesionalsc').sinCorrer, true); assert.equal(B.plantilla('retorno', 1, 'profesional').sinCorrer, false);
+  assert.equal(B.normalizar({ sinCorrer: true }).sinCorrer, false, 'solo vale junto con el plan profesional');
+  assert.match(r.titulo, /todavía sin correr/);
+});
+
+test('plan de 8 semanas por etapas con la carga controlada (tendinopatías): sin correr las primeras 3 semanas, trote que sube de a un escalón y un solo cambio por semana', () => {
+  for (const cond of ['tend_aquiles', 'tend_rotuliana', 'tend_gluteo']) {
+    const o = B.plantilla(cond, 1, 'etapas8', { nivel: 'Intermedio' });
+    assert.equal(o.porEtapas, true); assert.equal(o.semanas, 8); assert.equal(o.dias, 5);
+    const r = B.armar(o), f = M.parsearFicha(r.txt), rotulo = cond;
+    assert.equal(f.semanas.length, 8, rotulo); f.semanas.forEach(s => assert.equal(s.dias.length, 5, `${rotulo} semana ${s.n}`));
+    assert.ok(!PROHIBIDO.test(r.txt) && !CITAS.test(r.txt), rotulo);
+    assert.deepEqual(M.auditarPlan(r.txt, Object.assign({ semanas: 8, dias: 5, nivel: 'Intermedio' }, CTX)), [], rotulo);
+    const trote = s => s.dias.reduce((a, d) => a + d.pr.reduce((b, x) => { const m = /(\d+) veces: (\d+)' de trote/.exec(x.txt); return b + (m ? Number(m[1]) * Number(m[2]) : 0); }, 0), 0);
+    const diasTrote = s => s.dias.filter(d => /trote/i.test(d.pr.map(x => x.txt).join(' '))).map(d => d.letra);
+    [0, 1, 2].forEach(i => assert.equal(trote(f.semanas[i]), 0, `${rotulo}: semana ${i + 1} sin trote`));
+    [0, 1, 2].forEach(i => assert.deepEqual(diasTrote(f.semanas[i]), [], `${rotulo}: semana ${i + 1}`));
+    const t = f.semanas.slice(3).map(trote);
+    assert.ok(t[0] > 0 && t.every((x, i) => !i || x >= t[i - 1] * 0.99 || i === 2), `${rotulo}: el trote sube o se sostiene: ${t}`);
+    assert.ok(Math.max(...t) <= 30 && t.every((x, i) => !i || x - t[i - 1] <= 6), `${rotulo}: el trote semanal sube de a 6 minutos como mucho: ${t}`);
+    f.semanas.slice(3).forEach(s => { const d = diasTrote(s); assert.ok(d.length <= 2, `${rotulo} semana ${s.n}: ${d}`); d.forEach((x, i) => { if (i) assert.ok('ABCDE'.indexOf(x) - 'ABCDE'.indexOf(d[i - 1]) > 1, 'trote dos días seguidos'); }); });
+    f.semanas.forEach(s => assert.ok(s.dias.some(d => d.nombre === 'Bicicleta' || /Rodaje|Pedaleo/.test(d.nombre)), `${rotulo} semana ${s.n}: hay bici`));
+    // ninguna sesión es de calidad: ni series, ni cuestas, ni ritmos
+    assert.ok(r.sesiones.every(x => !x.tags.some(g => ['intervalos', 'sprint', 'subida', 'bajada'].includes(g))), rotulo);
+    // un solo cambio por semana, dicho en el rótulo, y criterios al final de cada etapa
+    f.semanas.forEach((s, i) => { if (i) assert.match(s.etiqueta, /cambia solo|se sostiene|aflojamos/, `${rotulo} semana ${s.n}: ${s.etiqueta}`); });
+    assert.match(f.semanas[0].etiqueta, /Etapa 1 de 3, tendón y base, sin correr/); assert.match(f.semanas[3].etiqueta, /Etapa 2 de 3/); assert.match(f.semanas[6].etiqueta, /Etapa 3 de 3/);
+    assert.match(f.semanas[2].dias[4].nota, /Para pasar a la etapa siguiente/); assert.match(f.semanas[5].dias[4].nota, /Reevaluación al final/); assert.match(f.semanas[7].dias[4].nota, /Criterio de seguimiento/);
+    const ojo = f.bases.ojo.join(' ');
+    assert.match(ojo, /seguimiento diario/); assert.match(ojo, /un solo cambio por semana/); assert.match(ojo, /por criterios, no por fecha/); assert.match(ojo, /se suma a la carga/);
+    // el volumen sube, se sostiene, baja y vuelve a subir, sin saltos
+    const v = r.semanas.map(x => x.total);
+    v.forEach((x, i) => { if (i) assert.ok(Math.abs(x / v[i - 1] - 1) < 0.2, `${rotulo} semana ${i + 1}: ${v}`); });
+    assert.ok(v[5] < v[4] && v[7] > v[5] && v[7] >= v[0], `${rotulo}: ${v}`);
+  }
+  assert.ok(!B.estilosDe('sfp', 1).some(x => x.id === 'etapas8') && B.estilosDe('tend_aquiles', 1).some(x => x.id === 'etapas8') && !B.estilosDe('tend_aquiles', 2).some(x => x.id === 'etapas8'));
+  assert.equal(B.normalizar({ porEtapas: true, condicion: 'sfp' }).porEtapas, false);
+  assert.equal(B.armar(B.plantilla('tend_aquiles', 1, 'etapas8')).titulo, 'Tendinopatía del Aquiles · plan de 8 semanas por etapas con la carga controlada · 5 sesiones por semana');
 });
