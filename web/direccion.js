@@ -4,7 +4,9 @@
   const SEDES = [['Todas', 'Todas'], ['bolson', 'El Bolsón'], ['puelo', 'Lago Puelo'], ['bariloche', 'Bariloche']];
   const NOMBRE_SEDE = { bolson: 'El Bolsón', puelo: 'Lago Puelo', bariloche: 'Bariloche', sin: 'Sin sede' };
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const TITULOS = { gracia: 'En gracia (1 a 5 días)', debe: 'Deben hace 6 a 30 días', pausa: 'De vacaciones', baja: 'Bajas reales', abierta: 'De vacaciones, sin volver' };
+  const TITULOS = { gracia: 'En gracia (1 a 5 días)', debe: 'Deben hace 6 a 30 días', pausa: 'De vacaciones', baja: 'Los que se fueron', abierta: 'De vacaciones, sin volver', volvio: 'Debían y volvieron a pagar', perdido: 'Debían y no volvieron en 30 días', plazo: 'Deben, todavía en plazo' };
+  // Las cuentas están en Direccion.js (dirSenales): [cómo se dice, en corto]
+  const SENAL = { ausente: ['Llevaban 2 semanas o más sin venir', 'sin venir'], poco: ['Venían menos de 1 vez por semana', 'venía poco'], cayo: ['Venían la mitad que el mes anterior', 'venía cada vez menos'], primero: ['Era su primer plan', 'primer plan'], viejo: ['Plan de entrenamiento sin renovar hace más de un mes', 'plan viejo'], sinregistro: ['Sin visitas registradas en 2 meses', 'sin visitas registradas'] };
   const ESTADO = { renovo: '✅ Renovó', corte: '🟠 Renovó con corte', volvio: '🏖️ Volvió de vacaciones', gracia: '🔵 En gracia', debe: '🟠 Debe', pausa: '🏖️ De vacaciones', abierta: '🏖️ De vacaciones', baja: '🔴 Baja real' };
   const dm = iso => (iso ? Number(iso.slice(8, 10)) + '/' + Number(iso.slice(5, 7)) : '');
   const conAnio = iso => dm(iso) + '/' + iso.slice(0, 4);
@@ -26,6 +28,12 @@
     const q = parte(antes[3], antes[1]);
     const margen = 1.96 * 100 * Math.sqrt(p / 100 * (1 - p / 100) / x[1] + q / 100 * (1 - q / 100) / antes[1]);
     return { p: p, antes: q, estado: Math.abs(p - q) < margen ? 'igual' : p > q ? 'subio' : 'bajo' };
+  }
+
+  // ¿La diferencia entre dos grupos es más que suerte? Con 2,7 desvíos, igual que entre profes: se miran varias señales a la vez.
+  function distinto(a, n, b, m) {
+    const t = (a + b) / (n + m), e = Math.sqrt(t * (1 - t) * (1 / n + 1 / m));
+    return n >= 10 && m >= 10 && e > 0 && Math.abs(a / n - b / m) > 2.7 * e;
   }
 
   const mesMas = (m, n) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 15)).toISOString().slice(0, 7);
@@ -105,8 +113,8 @@
     const hastaAnio = () => hastaMes(sel.slice(0, 4) + '-12');
     function elegir(m) {
       sel = m; mesSes = '';
-      const ultimo = datos().meses.length ? datos().meses[datos().meses.length - 1].mes : '';
-      mes = m >= actual() ? ultimo : m;
+      const cerro = datos().meses.filter(x => !x.sedes.Todas.pendiente).pop() || datos().meses[datos().meses.length - 1];      // el mes pasado recién cierra 30 días después
+      mes = m >= actual() ? (cerro ? cerro.mes : '') : m;
     }
     const ultimoDia = m => { let n = -1; serie().forEach((x, k) => { if (x[0].slice(0, 7) === m) n = k; }); return n; };
     // La barra recorre el año elegido; a principio de año suma los meses anteriores para que no quede vacía
@@ -124,48 +132,83 @@
       if (ultimo || conDatos().indexOf(sel) < 0) elegir(actual());
     }
 
-    function numeros() {
-      const x = serie()[i], atras = mesAtras(x[0]);
-      const c = comparar(x, serie().find(y => y[0] === atras));
-      const cartel = { igual: ['', 'Sin cambio claro'], subio: ['dir-mal', '▲ Subió: mirarlo'], bajo: ['dir-bien', '▼ Bajó'] }[c.estado];
-      const b = (n, cual, t) => `<button class="dir-num${cual === 'debe' ? ' dir-foco' : ''}" data-accion="dir-lista" data-cual="${cual}"><b>${n}</b><small>${t} ›</small></button>`;
-      return `<p class="dir-frase">Del <b>${dm(siguiente(atras))}</b> al <b>${dm(x[0])}</b> les tocaba pagar a <b>${pl(x[1], 'socio', 'socios')}</b>:</p>
-        <div class="dir-cuatro"><div class="dir-num"><b>${x[1] - x[2] - x[3] - x[4]}</b><small>ya pagaron</small></div>${b(x[2], 'gracia', 'en gracia (1 a 5 días)')}${b(x[3], 'debe', 'deben hace 6 a 30 días')}${b(x[4], 'pausa', 'de vacaciones')}</div>
-        <button class="dir-grande" data-accion="dir-lista" data-cual="debe"><small>Deben hace 6 a 30 días</small><strong>${pct(c.p)}</strong>
-        <span>${cartel ? `<i class="${cartel[0]}">${cartel[1]}</i> · un mes antes ${pct(c.antes)}` : 'Todavía no hay un mes antes para comparar'}</span></button>`;
+    // Todo junto: la deserción, grande, y al lado cómo está la plata del mes que se está mirando
+    function tarjetas() {
+      if (ultimoDia(sel) < 0) return '';
+      const x = serie()[i], c = comparar(x, serie().find(y => y[0] === mesAtras(x[0])));
+      const cartel = { igual: '', subio: ' · ▲ subió', bajo: ' · ▼ bajó' }[c.estado] || '';
+      const b = (n, cual, t, mas) => `<button class="dir-num" data-accion="dir-lista" data-cual="${cual}"><small>${t} ›</small><b>${n}</b><small>${mas}</small></button>`;
+      const de = n => pct(parte(n, x[1])) + ' del total';
+      return `<div class="dir-num"><small>Ya pagaron</small><b>${x[1] - x[2] - x[3] - x[4]}</b><small>de ${x[1]} que vencían</small></div>${b(x[3], 'debe', 'Deben hace 6 a 30 días', de(x[3]) + cartel)}${b(x[2], 'gracia', 'En gracia, 1 a 5 días', 'todavía en término')}${b(x[4], 'pausa', 'De vacaciones', 'no son baja todavía')}`;
     }
 
-    function linea() {
-      const [desde, hasta] = tramo(), s = serie().slice(desde, hasta + 1), k0 = i - desde, v = s.map(x => parte(x[3], x[1])), W = raiz.innerWidth < 820 ? 560 : 1080, H = 230;
-      const tope = Math.max(30, Math.ceil(Math.max.apply(null, v) / 10) * 10);
-      const X = n => 44 + n * (W - 64) / Math.max(1, s.length - 1), Y = n => H - 26 - n * (H - 42) / tope;
-      let g = '';
-      for (let t = 0; t <= tope; t += 10) g += `<line x1="44" x2="${W - 20}" y1="${Y(t)}" y2="${Y(t)}" class="dir-guia"/><text x="36" y="${Y(t) + 4}" text-anchor="end">${t}%</text>`;
-      s.forEach((x, n) => { if (x[0].slice(8) === '01') g += `<text x="${X(n)}" y="${H - 6}">1/${Number(x[0].slice(5, 7))}</text>`; });
-      g += `<polyline class="dir-linea" points="${v.map((y, n) => X(n).toFixed(1) + ',' + Y(y).toFixed(1)).join(' ')}"/><line x1="${X(k0)}" x2="${X(k0)}" y1="10" y2="${H - 26}" class="dir-hoy"/><circle cx="${X(k0)}" cy="${Y(v[k0])}" r="5" class="dir-punto"/>`;
-      const ancho = (W - 64) / Math.max(1, s.length - 1);
-      s.forEach((x, n) => { g += `<rect x="${X(n) - ancho / 2}" y="0" width="${ancho}" height="${H - 26}" fill="transparent" data-accion="dir-dia" data-i="${n + desde}"><title>${dm(x[0])}: ${pct(v[n])} · ${x[3]} de ${x[1]}</title></rect>`; });
-      return `<svg class="dir-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Porcentaje de socios que deben, día por día">${g}</svg>`;
+    // Últimos 12 meses terminados de la sede, para ver la deserción de un vistazo
+    function doce(hasta, alto) {
+      const v = datos().meses.filter(m => m.mes <= hasta && m.mes >= '2026' && !m.sedes.Todas.pendiente && m.sedes[sede] && m.sedes[sede].base).slice(-12);
+      if (v.length < 2) return '';
+      const W = 360, H = alto || 92, a = W / 12, p = v.map(m => parte(m.sedes[sede].baja, m.sedes[sede].base)), tope = Math.max.apply(null, p.concat(10)), x0 = W - a * v.length;
+      return `<svg class="dir-svg dir-doces" viewBox="0 0 ${W} ${H}" role="img" aria-label="Deserción de los últimos meses">${v.map((m, n) => {
+        const h = p[n] * (H - 38) / tope, x = x0 + n * a, si = m.mes === mes;
+        return `<rect class="${si ? 'dir-si' : 'dir-no'}" x="${x + 3}" width="${a - 6}" y="${H - 18 - h}" height="${h}" rx="3"><title>${nombreMes(m.mes)}: ${pct(p[n])}</title></rect><text x="${x + a / 2}" y="${H - 23 - h}" text-anchor="middle"${si ? ' class="dir-elegido"' : ''}>${Math.round(p[n])}</text><text x="${x + a / 2}" y="${H - 4}" text-anchor="middle"${si ? ' class="dir-elegido"' : ''}>${MESES[Number(m.mes.slice(5)) - 1][0].toUpperCase()}</text>`;
+      }).join('')}</svg>`;
+    }
+
+    // De los que debían a fin de cada mes, cuántos volvieron a pagar en los 30 días siguientes
+    function recuperados() {
+      const v = datos().meses.filter(m => m.mes <= mesMas(sel, 0) && m.sedes[sede] && m.sedes[sede].debian && suma3(m.sedes[sede].debian)).slice(-6);
+      if (!v.length) return '';
+      const tope = Math.max.apply(null, v.map(m => suma3(m.sedes[sede].debian)));
+      const b = (m, d, cual, t) => (d[cual] ? `<button class="dir-r-${cual}" style="flex:${d[cual]}" data-accion="dir-lista" data-cual="${cual}" data-m="${m.mes}" title="${d[cual]} ${t}" aria-label="${nombreMes(m.mes)}: ${d[cual]} ${t}">${d[cual]}</button>` : '');
+      return `<section class="dir-caja"><h2>De los que debían, cuántos recuperamos</h2><p class="aclara">Socios que debían el último día de cada mes y qué pasó en los 30 días siguientes. Tocá un color para ver quiénes son.</p>
+        <div class="dir-leyenda"><span><i class="dir-r-volvio"></i>volvieron a pagar</span><span><i class="dir-r-perdido"></i>no volvieron en ese plazo</span>${v.some(m => m.sedes[sede].debian.plazo) ? '<span><i class="dir-r-plazo"></i>todavía en plazo</span>' : ''}</div>
+        ${v.map(m => { const d = m.sedes[sede].debian, n = suma3(d); return `<div class="dir-rec"><span><b>${MESES[Number(m.mes.slice(5)) - 1].slice(0, angosto() ? 3 : 12)}</b><small>debían ${n}</small></span><span class="dir-rbarra"><span style="width:${100 * n / tope}%">${b(m, d, 'volvio', 'volvieron a pagar')}${b(m, d, 'perdido', 'no volvieron')}${b(m, d, 'plazo', 'todavía en plazo')}</span></span><em>${d.plazo ? 'abierto' : Math.round(parte(d.volvio, n)) + '%'}</em></div>`; }).join('')}</section>`;
+    }
+    const suma3 = d => d.volvio + d.perdido + d.plazo;
+
+    // Lo que anticipa una baja, con todos los vencimientos cerrados desde enero de 2026
+    function avisa() {
+      const r = (datos().riesgo || {})[sede];
+      if (!r || r.dias.reduce((s, x) => s + x[0], 0) < 200) return '';
+      const T = ['Vino esa semana', '1 a 2 semanas sin venir', '2 a 3 semanas', '3 semanas a 2 meses', 'Más de 2 meses o nunca registró'], v = r.dias.map(x => parte(x[1], x[0])), tope = Math.max.apply(null, v), base = v[0];
+      const veces = Math.round(v[2] / base), A = parte(r.plan.dia[1], r.plan.dia[0]), B = parte(r.plan.vencido[1], r.plan.vencido[0]), hayPlan = r.plan.dia[0] >= 60 && r.plan.vencido[0] >= 60, igual = hayPlan && !distinto(r.plan.dia[1], r.plan.dia[0], r.plan.vencido[1], r.plan.vencido[0]);
+      return `<section class="dir-caja"><h2>Qué avisa que alguien se va</h2><p class="aclara">De cada 100 socios, cuántos se fueron según los días que llevaban sin venir cuando les vencía.</p>
+        ${v.map((p, n) => (r.dias[n][0] < 15 ? '' : `<div class="dir-avisa${n === 2 || n === 3 ? ' dir-alerta' : ''}"><span>${T[n]}</span><span class="dir-tira"><i style="width:${Math.max(1, 100 * p / tope)}%"></i></span><b>${Math.round(p)}</b></div>`)).join('')}
+        ${r.dias[2][0] >= 15 && veces >= 2 ? `<p>El que lleva <b>2 a 3 semanas sin venir</b> se va <b>${veces} veces más</b> que el que vino esa semana.</p>` : ''}
+        ${hayPlan ? `<p class="aclara"><b>¿Y el plan vencido?</b> Entre los que sí vienen, se van ${Math.round(B)} de cada 100 con el plan vencido y ${Math.round(A)} con el plan al día. ${igual ? 'No alcanza para decir que el plan vencido anticipe una baja: lo que avisa es que dejen de venir.' : B > A ? 'El plan vencido también avisa.' : ''} (Del plan hay datos desde octubre de 2026.)</p>` : ''}
+        ${r.deben ? `<button class="dir-aviso" data-accion="dir-lista" data-cual="debe" data-hoy="1" data-f="ausente">📞 De los que deben hoy, <b>${r.deben}</b> ya llevaban 2 semanas o más sin venir. ${r.deben === 1 ? 'Es el que más riesgo tiene' : 'Son los que más riesgo tienen'} ›</button>` : ''}</section>`;
     }
 
     function cerrado() {
       const m = delMes(), falta = m ? m.abierta + m.pendiente : 0;
       const suyas = (datos().historial || []).filter(x => x[0] === mes && (x[7] === 'm') === !!m && (sede === 'Todas' || x[1] === sede));
       const viejo = m ? null : { base: suma(suyas, 3), baja: suma(suyas, 4) };
-      const titulo = `<section class="dir-caja" data-dir-cierre><h2>Cómo cerró ${mes ? nombreMes(mes) : 'el mes'}</h2>${mes && sel !== mes ? `<p class="aclara">${nombreMes(sel)} todavía no cerró: este es el último mes terminado.</p>` : ''}`;
-      if (!(m ? m.base : viejo.base)) return titulo + '<p class="aclara">Esta sede no tiene datos de ese mes.</p></section>';
+      const ultimoCerrado = mes && sel >= actual() && mes !== sel;
+      const arriba = `<section class="dir-caja" data-dir-cierre>`, cabeza = ultimoCerrado ? `${nombreMes(mes)}, el último mes cerrado` : nombreMes(mes || sel);
+      const hero = (t, n, abajo, abre) => (abre ? `<button class="dir-hero" data-accion="dir-lista" data-cual="baja"><span class="dir-h1">Deserción</span><small>${cabeza}${t}</small><strong>${n}</strong><span>${abajo}</span>${doce(mes)}<em>Ver quiénes se fueron y por qué ›</em></button>` : `<div class="dir-hero"><span class="dir-h1">Deserción</span><small>${cabeza}${t}</small><strong>${n}</strong><span>${abajo}</span></div>`);
+      const tablero = h => `${arriba}<div class="dir-tablero${ultimoDia(sel) < 0 ? ' dir-solo' : ''}">${h}<div class="dir-cuatro" data-dir-numeros>${tarjetas()}</div></div>${barra()}`;
+      if (!(m ? m.base : viejo.base)) return tablero(hero('', '—', 'Esta sede no tiene datos de ese mes.')) + '</section>';
       const porQuien = {};
       suyas.forEach(x => { const k = x[2] + '|' + (x[8] || ''), q = porQuien[k] = porQuien[k] || { profe: x[2], tipo: x[8] || '', base: 0, baja: 0 }; q.base += x[3]; q.baja += x[4]; });
       const sinSede = m && sede !== 'Todas' ? (datos().meses.find(x => x.mes === mes).sedes.sin || {}).baja || 0 : 0;
       const gente = Object.keys(porQuien).map(k => porQuien[k]).sort((x, y) => (x.profe === SIN) - (y.profe === SIN) || y.base - x.base);
       const uno = q => `<b>${esc(q.profe)}</b><small>${q.tipo ? 'readaptación · ' : ''}${q.baja} de ${q.base}</small><em>${pct(parte(q.baja, q.base))}</em>`;
-      return titulo + (m ? `<button class="dir-grande" data-accion="dir-lista" data-cual="baja"><small>Bajas reales${falta ? ' · provisorio' : ''}</small><strong>${pct(parte(m.baja, m.base))}</strong><span>${m.baja} de ${m.base} que vencían ›</span></button>
+      const previo = m && datos().meses.find(x => x.mes === mesMas(mes, -1)), q = previo && previo.sedes[sede], cambio = q && q.base && !m.pendiente ? ` · un mes antes ${pct(parte(q.baja, q.base))}` : '';
+      return tablero(m ? hero(m.pendiente ? ' · todavía abierto' : m.abierta ? ' · provisorio' : '', pct(parte(m.baja, m.base)), `${pl(m.baja, 'se fue', 'se fueron')} de ${m.base} que vencían${cambio}`, true)
+        : hero(' · según las planillas viejas', pct(parte(viejo.baja, viejo.base)), `${viejo.baja} de ${viejo.base}`))
+        + (m ? `${m.pendiente ? `<p class="aclara"><b>${nombreMes(mes)} todavía no cerró:</b> ${pl(m.pendiente, 'socio está', 'socios están')} dentro de los 30 días para pagar. El número va a subir.</p>` : ''}
         ${m.abierta ? `<button class="dir-aviso" data-accion="dir-lista" data-cual="abierta">🏖️ <b>${m.abierta}</b> de vacaciones todavía no ${m.abierta === 1 ? 'volvió' : 'volvieron'}. Si no vuelven, son baja de ${nombreMes(mes)}: quedaría en <b>${pct(parte(m.baja + m.abierta, m.base))}</b> ›</button>` : ''}
-        ${m.pendiente ? `<p class="aclara">${pl(m.pendiente, 'socio todavía está', 'socios todavía están')} dentro de los 30 días para pagar.</p>` : ''}
         ${sinSede ? `<p class="aclara">Ojo: ese mes hubo ${pl(sinSede, 'baja más', 'bajas más')} que MOVE no dice de qué sede ${sinSede === 1 ? 'era' : 'eran'}. ${sinSede === 1 ? 'Está' : 'Están'} en «Todas».</p>` : ''}`
-        : `<div class="dir-grande"><small>Bajas, según las planillas viejas</small><strong>${pct(parte(viejo.baja, viejo.base))}</strong><span>${viejo.baja} de ${viejo.base}</span></div><p class="aclara">De esta época hay totales de cada profe, no la lista de socios. Contaban distinto que ahora: no compares el porcentaje con los de 2026.</p>`)
-        + `<div class="dir-gente">${gente.map(q => (m ? `<button data-accion="dir-lista" data-cual="baja" data-p="${esc(q.profe)}" data-t="${q.tipo}">${uno(q)}</button>` : `<div>${uno(q)}</div>`)).join('')}</div></section>`;
+          : '<p class="aclara">De esta época hay totales de cada profe, no la lista de socios. Contaban distinto que ahora: no compares el porcentaje con los de 2026.</p>')
+        + `<h3 class="sin-mayus">Con quién estaban, ${nombreMes(mes)}</h3><div class="dir-gente">${gente.map(q => (m ? `<button data-accion="dir-lista" data-cual="baja" data-p="${esc(q.profe)}" data-t="${q.tipo}">${uno(q)}</button>` : `<div>${uno(q)}</div>`)).join('')}</div></section>`;
     }
+
+    function barra() {
+      if (ultimoDia(sel) < 0) return `<p class="aclara">El día por día hay desde ${nombreMes(serie()[0][0])}. De ${nombreMes(sel)} está el cierre.</p>`;
+      const x = serie()[i];
+      return `<div class="dir-mover"><div class="dir-fila"><span data-dir-frase>${frase(x)}</span><span>Mové la fecha: <b data-dir-fecha>${conAnio(x[0])}</b></span></div>
+        <input type="range" class="dir-barra" data-dir-dia aria-label="Fecha" min="${tramo()[0]}" max="${tramo()[1]}" value="${i}"></div>`;
+    }
+    const frase = x => `Las cuatro tarjetas: a quiénes les tocaba pagar del <b>${dm(siguiente(mesAtras(x[0])))}</b> al <b>${dm(x[0])}</b>`;
 
     // Año y mes: un solo lugar para elegir la fecha, y toda la pantalla se va a ese mes
     function calendario() {
@@ -238,7 +281,7 @@
       for (let n = -11; n <= 0; n++) lista.push(mesMas(ahora, n));
       const de = (m, k) => S.find(x => x[0] === m && x[1] === k), otras = x => x[3] + x[4] + x[5];
       if (!kines.some(k => lista.some(m => de(m, k.nombre)))) return '';
-      const m = lista.indexOf(mesSes) >= 0 ? mesSes : sel, tope = Math.max.apply(null, S.filter(x => lista.indexOf(x[0]) >= 0).map(x => x[2] + otras(x)).concat(10));
+      const m = lista.indexOf(mesSes) >= 0 ? mesSes : lista.filter(y => y <= sel && kines.some(k => de(y, k.nombre))).pop() || sel, tope = Math.max.apply(null, S.filter(x => lista.indexOf(x[0]) >= 0).map(x => x[2] + otras(x)).concat(10));
       const W = 360, H = 110, X = n => 8 + n * (W - 16) / 12, a = (W - 16) / 12 - 6, alto = n => n * (H - 34) / tope;
       return `<h3 class="sin-mayus">Sesiones por mes</h3><div class="dir-leyenda"><span><i class="dir-s0"></i>Sesión 0 (evaluación)</span><span><i class="dir-s1"></i>Sesiones</span></div>
         <div class="dir-kines">${kines.map(k => {
@@ -279,9 +322,7 @@
       return `${titulo}<p class="bajada">Datos al ${dm(datos().hoy)}. Solo lo ves vos.</p>
         <div class="filtros">${SEDES.map(([k, t]) => `<button class="chip" data-accion="dir-sede" data-s="${k}" aria-pressed="${sede === k}">${t}</button>`).join('')}</div>
         ${calendario()}
-        ${ultimoDia(sel) < 0 ? `<section class="dir-caja"><h2>Cómo viene, día por día</h2><p class="aclara">El día por día hay desde ${nombreMes(serie()[0][0])}. De ${nombreMes(sel)} está el cierre, acá abajo.</p></section>` : `<section class="dir-caja"><div class="dir-fila"><h2>Cómo viene, día por día</h2><span>Mové la fecha: <b data-dir-fecha>${conAnio(serie()[i][0])}</b></span></div>
-        <input type="range" class="dir-barra" data-dir-dia aria-label="Fecha" min="${tramo()[0]}" max="${tramo()[1]}" value="${i}"><div data-dir-numeros>${numeros()}</div></section>
-        <section class="dir-caja"><h2>De cada 100 que tenían que pagar, cuántos deben</h2><div data-dir-linea>${linea()}</div></section>`}${cerrado()}${profes()}${kines()}${estacion()}`;
+        ${cerrado()}${avisa()}${recuperados()}${profes()}${kines()}${estacion()}`;
     }
 
     // Al mover la barra se redibuja solo lo que cambia: si se rearma la pantalla, la barra se suelta del dedo
@@ -293,46 +334,82 @@
       if (m !== sel) {
         elegir(m);
         document.querySelector('[data-dir-cal]').outerHTML = calendario();
-        document.querySelector('[data-dir-cierre]').outerHTML = cerrado();
+        const nuevo = document.createElement('div'), viejo = document.querySelector('[data-dir-cierre]');
+        nuevo.innerHTML = cerrado();
+        viejo.querySelector('.dir-hero').replaceWith(nuevo.querySelector('.dir-hero'));
+        viejo.querySelector('.dir-gente').replaceWith(nuevo.querySelector('.dir-gente') || document.createElement('div'));
       }
       document.querySelector('[data-dir-fecha]').textContent = conAnio(serie()[i][0]);
-      document.querySelector('[data-dir-numeros]').innerHTML = numeros();
-      document.querySelector('[data-dir-linea]').innerHTML = linea();
+      document.querySelector('[data-dir-frase]').innerHTML = frase(serie()[i]);
+      document.querySelector('[data-dir-numeros]').innerHTML = tarjetas();
     });
 
     // Al soltarla se acomoda el resto (profes, kinesiólogos y sesiones) al mes en que quedó
     document.addEventListener('change', ev => { if (ev.target.matches && ev.target.matches('[data-dir-dia]') && datos()) render(); });
 
     function detalle(s, cual) {
-      if (cual === 'baja') return s.pago ? 'volvió el ' + dm(s.pago) : s.aviso ? 'avisó el ' + dm(s.aviso) : pl(s.dias, 'día', 'días') + ' sin pagar';
+      if (cual === 'volvio') return 'pagó el ' + dm(s.pago);
+      if (cual === 'baja' || cual === 'perdido') return s.pago ? 'volvió el ' + dm(s.pago) : s.aviso ? 'avisó el ' + dm(s.aviso) : pl(s.dias, 'día', 'días') + ' sin pagar';
       if (cual === 'pausa' || cual === 'abierta') return 'plazo hasta el ' + dm(s.limite);
       return pl(s.dias, 'día', 'días') + (s.aviso ? ' · avisó que no vuelve' : '');
     }
 
-    async function lista(cual, profe, mesProfe, tipo, enSede) {
-      const delMesCerrado = cual === 'baja' || cual === 'abierta', elMes = mesProfe || mes, cuando = delMesCerrado ? Object.assign({ mes: elMes }, profe ? { profe: profe, tipo: tipo || '' } : {}) : { dia: serie()[i][0] };
+    // Las 8 semanas antes de vencer, una barrita por semana
+    const semanas = s => (s.semanas ? `<span class="dir-ocho" role="img" aria-label="Visitas por semana, las últimas 8 semanas: ${s.semanas.split('').join(', ')}">${s.semanas.split('').map(n => `<i style="height:${Math.min(5, Number(n)) * 20}%"></i>`).join('')}</span>` : '<span class="dir-ocho"></span>');
+    const sinVenir = s => (s.sinvenir === '' ? '' : Number(s.sinvenir) >= 999 ? 'nunca registró visitas' : Number(s.sinvenir) > 60 ? 'más de 2 meses sin venir' : Number(s.sinvenir) < 2 ? 'vino hasta el final' : s.sinvenir + ' días sin venir');
+
+    // Los que se fueron contra los que siguieron, en los mismos vencimientos
+    function comun(c, filtro) {
+      const b = c.baja, s = c.sigue, de = (g, k) => (k === 'primero' ? g.n : k === 'viejo' ? g.plan : g.visitas);
+      const v = Object.keys(SENAL).filter(k => de(b, k) && de(s, k)).map(k => ({ k: k, b: parte(b.con[k] || 0, de(b, k)), s: parte(s.con[k] || 0, de(s, k)), claro: distinto(b.con[k] || 0, de(b, k), s.con[k] || 0, de(s, k)) })).sort((x, y) => (y.claro && y.b > y.s) - (x.claro && x.b > x.s) || (y.b - y.s) - (x.b - x.s));
+      if (!v.length) return '';
+      return `<h4>Qué tenían en común</h4><div class="dir-leyenda"><span><i class="dir-r-perdido"></i>los ${b.n} que se fueron</span><span><i class="dir-r-volvio"></i>los ${s.n} que siguieron</span></div>
+        ${v.map(x => `<button class="dir-comun" data-senal="${x.k}" aria-pressed="${filtro === x.k}"><span><b>${SENAL[x.k][0]}</b><small class="${x.claro && x.b > x.s ? 'dir-t-peor' : ''}">${x.claro ? (x.b > x.s ? '⚠️ más común en los que se fueron' : 'más común en los que siguieron') : 'sin diferencia clara'}</small></span><span class="dir-par"><span><i class="dir-r-perdido" style="width:${Math.max(1, x.b * 0.8)}%"></i>${Math.round(x.b)}%</span><span><i class="dir-r-volvio" style="width:${Math.max(1, x.s * 0.8)}%"></i>${Math.round(x.s)}%</span></span></button>`).join('')}
+        ${b.visitas >= 5 && s.visitas >= 5 ? tendencia(c) : ''}<p class="aclara">Tocá una señal para ver solo esos socios. Hay visitas registradas de ${b.visitas} de los ${b.n}${b.plan ? ` y plan de entrenamiento de ${b.plan}` : '; del plan de entrenamiento hay datos desde octubre de 2026'}.</p>`;
+    }
+
+    function tendencia(c) {
+      const W = angosto() ? 340 : 720, H = 190, m = g => g.semanas.map(x => x / g.visitas), B = m(c.baja), S = m(c.sigue), tope = Math.max(2, Math.ceil(Math.max.apply(null, B.concat(S)) * 2) / 2);
+      const X = n => 30 + n * (W - 74) / 7, Y = v => H - 24 - v * (H - 40) / tope, num = v => v.toFixed(1).replace('.', ',');
+      let g = '';
+      for (let v = 0; v <= tope; v += tope > 2 ? 1 : 0.5) g += `<line x1="30" x2="${W - 40}" y1="${Y(v)}" y2="${Y(v)}" class="dir-guia"/><text x="24" y="${Y(v) + 4}" text-anchor="end">${num(v)}</text>`;
+      [0, 1, 2, 3, 4, 5, 6, 7].forEach(n => { g += `<text x="${X(n)}" y="${H - 5}" text-anchor="middle">${n === 7 ? 'última' : '−' + (7 - n)}</text>`; });
+      [[S, 'volvio'], [B, 'perdido']].forEach(([v, k]) => { g += `<polyline class="dir-t-${k}" points="${v.map((y, n) => X(n).toFixed(1) + ',' + Y(y).toFixed(1)).join(' ')}"/>${v.map((y, n) => `<circle class="dir-t-${k}" cx="${X(n)}" cy="${Y(y)}" r="4"><title>${n === 7 ? 'Última semana' : 7 - n + ' semanas antes'}: ${num(y)} visitas</title></circle>`).join('')}<text x="${W - 34}" y="${Y(v[7]) + 4}" class="dir-elegido">${num(v[7])}</text>`; });
+      return `<h4>Cuántas veces por semana venían</h4><p class="aclara">Promedio de las 8 semanas antes de que les venciera.</p><svg class="dir-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Visitas por semana de los que se fueron y de los que siguieron">${g}</svg>`;
+    }
+
+    async function lista(cual, profe, mesProfe, tipo, enSede, diaFijo, filtro) {
+      const porMes = ['gracia', 'debe', 'pausa'].indexOf(cual) < 0, elMes = mesProfe || mes, cuando = porMes ? Object.assign({ mes: elMes }, profe ? { profe: profe, tipo: tipo || '' } : {}) : { dia: diaFijo || serie()[i][0] };
       const d = dialogo(`<div class="dir-lista"><div class="dir-fila"><h3 class="sin-mayus">${TITULOS[cual]}</h3><button class="chip" data-cerrar>Cerrar</button></div>
-        <p class="aclara">${profe ? esc(profe) : NOMBRE_SEDE[sede] || 'Las tres sedes'} · ${delMesCerrado ? nombreMes(elMes) : 'al ' + conAnio(cuando.dia)}</p><div data-cuerpo><div class="cargando">Buscando…</div></div></div>`);
+        <p class="aclara">${profe ? esc(profe) : NOMBRE_SEDE[sede] || 'Las tres sedes'} · ${porMes ? nombreMes(elMes) : 'al ' + conAnio(cuando.dia)}</p><div data-cuerpo><div class="cargando">Buscando…</div></div></div>`);
       const cuerpo = d.querySelector('[data-cuerpo]');
       d.querySelector('[data-cerrar]').onclick = () => d.close();
       try {
-        const socios = (await cliente.llamar('direccion_lista', Object.assign({ sede: profe ? enSede || 'Todas' : sede, cual: cual }, cuando))).socios;
+        const r = await cliente.llamar('direccion_lista', Object.assign({ sede: profe ? enSede || 'Todas' : sede, cual: cual }, cuando)), c = r.comparacion;
         const dibujar = () => {
-          cuerpo.innerHTML = `<p><b>${pl(socios.length, 'socio', 'socios')}</b>${socios.length ? ' · tocá uno para ver su planilla' : ''}</p>` + socios.map((s, n) =>
-            `<button class="dir-socio" data-n="${n}"><span><b>${esc(s.nombre)}</b><small>${esc(NOMBRE_SEDE[s.sede])} · ${esc(s.profe)} · vencía el ${dm(s.vencio)}${s.arrastre ? ' · arrastre' : ''}</small></span><em>${esc(detalle(s, cual))}</em></button>`).join('');
+          const socios = r.socios.filter(s => !filtro || s.senales.indexOf(filtro) >= 0);
+          cuerpo.innerHTML = `${c ? `<div class="dir-resumen"><strong>${pct(parte(r.socios.length, c.total))}</strong><span><b>${pl(r.socios.length, 'socio se fue', 'socios se fueron')}</b> y ${c.sigue.n === 1 ? 'siguió 1' : 'siguieron ' + c.sigue.n}${c.total > r.socios.length + c.sigue.n ? ` · ${c.total - r.socios.length - c.sigue.n} por definir` : ''}</span></div>${r.socios.length ? comun(c, filtro) : ''}<h4 data-quienes>Quiénes se fueron</h4>` : ''}
+          ${filtro ? `<p><button class="chip" data-todos aria-pressed="true">${SENAL[filtro][0]} ✕</button></p>` : ''}<p><b>${pl(socios.length, 'socio', 'socios')}</b>${socios.length ? ' · tocá uno para ver su planilla' : ''}</p>` + socios.map((s, n) =>
+            `<button class="dir-socio" data-n="${n}"><span><b>${esc(s.nombre)}</b><small>${esc(NOMBRE_SEDE[s.sede])} · ${esc(s.profe)} · vencía el ${dm(s.vencio)}${s.arrastre ? ' · arrastre' : ''}</small>${marcas(s)}</span><em>${semanas(s)}${esc(detalle(s, cual))}</em></button>`).join('');
           cuerpo.querySelectorAll('[data-n]').forEach(b => { b.onclick = () => ficha(cuerpo, socios[Number(b.dataset.n)], dibujar); });
+          cuerpo.querySelectorAll('[data-senal]').forEach(b => { b.onclick = () => { filtro = filtro === b.dataset.senal ? '' : b.dataset.senal; dibujar(); cuerpo.querySelector('[data-quienes]').scrollIntoView({ block: 'start' }); }; });
+          const todos = cuerpo.querySelector('[data-todos]');
+          if (todos) todos.onclick = () => { filtro = ''; dibujar(); };
         };
         dibujar();
       } catch (e) { d.close(); falla(e); }
     }
+    const marcas = s => `<span class="dir-marcas">${s.sinvenir !== '' && Number(s.sinvenir) <= 60 ? `<i${s.senales.indexOf('ausente') < 0 ? ' class="dir-gris"' : ''}>${sinVenir(s)}</i>` : ''}${s.senales.filter(k => k !== 'ausente').map(k => `<i>${SENAL[k][1]}</i>`).join('')}</span>`;
 
     async function ficha(cuerpo, s, volver) {
       cuerpo.innerHTML = '<div class="cargando">Abriendo la planilla…</div>';
       let r;
       try { r = await cliente.llamar('direccion_socio', { socio_id: s.socio_id }); } catch (e) { volver(); falla(e); return; }
+      const conVisitas = r.vencimientos.find(v => v.vencio === s.vencio && v.semanas);
       const p = r.planilla, dato = (t, v) => (v ? `<div><small>${t}</small><b>${esc(v)}</b></div>` : '');
       cuerpo.innerHTML = `<button class="chip" data-volver>‹ Volver a la lista</button><h3 class="sin-mayus">${esc(r.nombre)}</h3>
         <p class="aclara">${esc(NOMBRE_SEDE[r.sede])} · ${esc(r.profe)}</p>
+        ${conVisitas ? `<h4>Cómo venía antes del ${dm(conVisitas.vencio)}</h4><div class="dir-vino">${conVisitas.semanas.split('').map((n, k) => `<span><b>${n}</b><i style="height:${Math.min(6, Number(n)) * 10}px"></i><small>${k === 7 ? 'última' : '−' + (7 - k)}</small></span>`).join('')}</div><p class="aclara">Visitas por semana · ${sinVenir(conVisitas)}</p>${marcas(Object.assign({}, conVisitas, { sinvenir: '' }))}` : ''}
         <h4>Pagos</h4>${r.vencimientos.map(v => `<div class="dir-venc"><span>Vencía el <b>${dm(v.vencio)}</b>${v.pago ? ' · pagó el ' + dm(v.pago) : ''}${v.aviso ? ' · avisó que no vuelve el ' + dm(v.aviso) : ''}</span><em>${ESTADO[v.estado]}${v.estado === 'corte' || v.estado === 'debe' ? ' · ' + pl(v.dias, 'día', 'días') : ''}</em></div>`).join('')}
         <h4>Planilla</h4>${p ? `<div class="dir-datos">${dato('Condición', p.condicion_auto)}${dato('Vence', dm(p.vence))}${dato('Última visita', dm(p.ultima_visita))}${dato('Plan', p.plan_tipo)}${dato('Próximo plan', dm(p.plan_proximo))}${dato('Última evaluación', dm(p.ultima_eval))}${dato('Último contacto', p.contacto_fecha ? [dm(p.contacto_fecha), p.contacto_quien, p.contacto_canal, p.contacto_resultado].filter(Boolean).join(' · ') : '')}</div>${p.contacto_nota ? `<p>💬 ${esc(p.contacto_nota)}</p>` : ''}${p.observaciones ? `<p>📝 ${esc(p.observaciones)}</p>` : ''}`
           : '<p class="aclara">Ya no está en la planilla de Pulso. Sus pagos salen de MOVE.</p>'}`;
@@ -340,7 +417,7 @@
     }
 
     function accion(a, el) {
-      if (a === 'dir-lista') return lista(el.dataset.cual, el.dataset.p, '', el.dataset.t, sede);
+      if (a === 'dir-lista') return lista(el.dataset.cual, el.dataset.p, el.dataset.m, el.dataset.t, sede, el.dataset.hoy ? serie()[serie().length - 1][0] : '', el.dataset.f);
       if (a === 'dir-pmes') {
         const tipo = (datos().personas || []).some(p => p.nombre === quien && p.tipo === 'kine') ? 'k' : '';
         const h = grupo(cerrados(hastaAnio()), tipo, datos().personas).filter(x => x[2] === quien && delAnio(x)), ult = h.map(x => x[0].slice(0, 4)).sort().pop(), m = ult + '-' + String(Number(el.dataset.m) + 1).padStart(2, '0');
@@ -357,14 +434,13 @@
       else if (a === 'dir-est') mesEst = Number(el.dataset.m);
       else if (a === 'dir-periodo') periodo = Number(el.dataset.n);
       else if (a === 'dir-profe') quien = quien === el.dataset.p ? '' : el.dataset.p;
-      else if (a === 'dir-dia') { i = Number(el.dataset.i); elegir(serie()[i][0].slice(0, 7)); }
       render();
     }
 
     return { cargar, vista, accion, cargado: () => !!datos() };
   }
 
-  const exportar = { crear, comparar, mesAtras, estacional, porProfe };
+  const exportar = { crear, comparar, distinto, mesAtras, estacional, porProfe };
   if (typeof module !== 'undefined' && module.exports) module.exports = exportar;
   else raiz.PulsoDireccion = exportar;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -154,7 +154,7 @@ const COLUMNAS = {
   // Tarjetas que no se supo a quién mandar (Puerta.js, 30/12/2026): fueron a la de por defecto y la PC le pregunta a Emanuel
   tarjeta_duda: ['id', 'ts', 'clase', 'sede', 'socio_nombre', 'dni'],
   // Panel de Dirección (Direccion.js, 31/12/2026): un vencimiento por fila, y los totales ya armados. Los sube la PC enteros
-  direccion_venc: ['socio_id', 'nombre', 'sede', 'profe', 'vencio', 'pago', 'pausa', 'limite', 'aviso', 'visita', 'tipo', 'arrastre'],
+  direccion_venc: ['socio_id', 'nombre', 'sede', 'profe', 'vencio', 'pago', 'pausa', 'limite', 'aviso', 'visita', 'tipo', 'arrastre', 'previas', 'sinvenir', 'semanas', 'plan'],
   direccion: ['clave', 'datos', 'hoy'],
   garantia: ['id', 'ts', 'sede', 'socio_id', 'socio_nombre', 'profe', 'motivo', 'registra_dni', 'estado', 'decide_dni',
              'comentario', 'decidido_en'],

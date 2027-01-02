@@ -140,8 +140,9 @@ test('un mes queda provisorio mientras haya alguien por definir', () => {
   const d = entorno([venc('2026-11-20', { pausa: '1' }), venc('2026-11-03'), venc('2026-11-04', { pago: '2026-11-04' }), venc('2026-10-05')]);
   const v = pedir(d, { accion: 'direccion_ver', token: entrar(d, '20000001').token }).data;
   const mes = m => plano(v.meses.find(x => x.mes === m).sedes.Todas);
-  assert.deepEqual(mes('2026-11'), { base: 3, baja: 1, abierta: 1, pendiente: 0 });
-  assert.deepEqual(mes('2026-10'), { base: 1, baja: 1, abierta: 0, pendiente: 0 });
+  const cuatro = m => { const x = mes(m); return [x.base, x.baja, x.abierta, x.pendiente]; };
+  assert.deepEqual(cuatro('2026-11'), [3, 1, 1, 0]);
+  assert.deepEqual(cuatro('2026-10'), [1, 1, 0, 0]);
   assert.equal(v.meses.some(x => x.mes === '2027-01'), false);   // el mes en curso se mira en vivo
 });
 
@@ -282,4 +283,47 @@ test('el dueño se fija una sola vez, por su usuario admin; después ninguna car
   assert.equal(subir('Dueño Prueba').ok, true);
   assert.equal(subir('Otro Admin').ok, true);
   assert.equal(fijado, '20000001');
+});
+
+test('señales: lo que se sabía el día que vencía; sin datos no se inventa nada', () => {
+  const s = mas => plano(L.dirSenales(venc('2026-11-10', mas)));
+  assert.deepEqual(s({}), []);
+  assert.deepEqual(s({ sinvenir: '', semanas: '', plan: '', previas: '3' }), []);
+  assert.deepEqual(s({ sinvenir: '2', semanas: '22222222', plan: 'dia', previas: '3' }), []);
+  assert.deepEqual(s({ sinvenir: '13', semanas: '22222220' }), []);
+  assert.deepEqual(s({ sinvenir: '14', semanas: '22222100' }), ['ausente', 'poco', 'cayo']);
+  assert.deepEqual(s({ sinvenir: '60', semanas: '00000000' }), ['ausente']);
+  assert.deepEqual(s({ sinvenir: '999', semanas: '00000000', previas: '0', plan: 'viejo' }), ['sinregistro', 'primero', 'viejo']);
+  assert.deepEqual(s({ sinvenir: '1', semanas: '22222222', plan: 'vencido' }), []);
+});
+
+test('la comparación suma lo mismo que la lista, y el que no tiene visitas bajadas no cuenta como ausente', () => {
+  const d = entorno([venc('2026-11-03', { sinvenir: '20', semanas: '11111000', previas: '0' }), venc('2026-11-04'), venc('2026-11-05', { pago: '2026-11-06', sinvenir: '1', semanas: '22222222', previas: '4', plan: 'dia' }), venc('2026-11-20', { pausa: '1', sinvenir: '30', semanas: '00000000' })]);
+  const r = pedir(d, { accion: 'direccion_lista', token: entrar(d, '20000001').token, mes: '2026-11', cual: 'baja' }).data;
+  assert.equal(r.socios.length, r.comparacion.baja.n);
+  assert.equal(r.comparacion.total, 4);   // el de vacaciones también vencía ese mes
+  assert.deepEqual([r.comparacion.baja.n, r.comparacion.baja.visitas, r.comparacion.baja.con.ausente, r.comparacion.sigue.n, r.comparacion.sigue.plan], [2, 1, 1, 1, 1]);
+  assert.deepEqual(plano(r.comparacion.sigue.semanas), [2, 2, 2, 2, 2, 2, 2, 2]);
+});
+
+test('recuperados: los que debían a fin de mes, 30 días para todos los meses, y cada número igual a su lista', () => {
+  const filas = [venc('2026-09-10', { pago: '2026-09-10' }), venc('2026-11-10', { pago: '2026-12-30' }), venc('2026-11-11', { pago: '2026-12-31' }), venc('2026-11-12'), venc('2026-11-27'), venc('2026-12-10'), venc('2026-12-11', { pago: '2027-01-05' })];
+  const d = entorno(filas), token = entrar(d, '20000001').token, v = pedir(d, { accion: 'direccion_ver', token }).data;
+  const de = m => plano(v.meses.find(x => x.mes === m).sedes.Todas.debian);
+  assert.deepEqual(de('2026-11'), { volvio: 1, perdido: 2, plazo: 0 });
+  assert.deepEqual(de('2026-12'), { volvio: 1, perdido: 0, plazo: 1 });
+  for (const mes of ['2026-11', '2026-12']) for (const cual of ['volvio', 'perdido', 'plazo']) assert.equal(pedir(d, { accion: 'direccion_lista', token, mes, cual }).data.socios.length, de(mes)[cual], mes + cual);
+});
+
+test('el riesgo mira solo vencimientos con el plazo cumplido', () => {
+  const con = { sinvenir: '15', semanas: '11111100' };
+  const r = L.dirRiesgo([venc('2026-11-03', con), venc('2026-11-04', Object.assign({ pago: '2026-11-04' }, con)), venc('2027-01-05', Object.assign({ pago: '2027-01-05' }, con)), venc('2027-01-06', con)].map(e => L.dirCompletar(e, [], [])), HOY);
+  assert.deepEqual(plano(r.Todas.dias[2]), [2, 1]);
+  assert.equal(r.Todas.deben, 1);
+});
+
+test('la web marca una señal solo si la diferencia no puede ser suerte', () => {
+  assert.equal(W2.distinto(56, 120, 95, 560), true);
+  assert.equal(W2.distinto(18, 115, 64, 530), false);
+  assert.equal(W2.distinto(5, 5, 0, 500), false);
 });

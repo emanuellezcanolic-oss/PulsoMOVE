@@ -94,9 +94,71 @@ function dirResumen(filas, hoy) {
       const c = dirFinal(e, hoy);
       [sedes.Todas, sedes[e.sede]].forEach(f => { f.base++; if (c !== 'sigue') f[c]++; });
     });
+    if (dirMesAtras(dirFinDeMes(mes)) >= sumarDias(primero, -1)) {
+      Object.keys(dias).forEach(s => { sedes[s].debian = { volvio: 0, perdido: 0, plazo: 0 }; });
+      dirDebian(filas, mes).forEach(e => { const c = dirVolvio(e, mes, hoy); sedes.Todas.debian[c]++; sedes[e.sede].debian[c]++; });
+    }
     meses.push({ mes: mes, sedes: sedes });
   });
   return { dias: dias, meses: meses };
+}
+
+// Señales (Emanuel, 02/01/2027): qué se sabía del socio el día que le vencía, para ver qué tienen en común los que se van.
+//   ausente: 14 a 60 días sin venir · sinregistro: más de 60 (muchos pagan y nunca reservan en la app) · poco: vino, pero menos de 1 vez por semana el último mes
+//   cayo: la mitad o menos que el mes anterior · primero: era su primer plan · viejo: plan de entrenamiento vencido hace más de 30 días o sin plan
+const DIR_TRAMOS = [7, 14, 22, 61];   // días sin venir: 0-6, 7-13, 14-21, 22-60, 61 o más
+
+const dirSemanas = e => String(e.semanas || '').split('').map(Number);
+const dirVisitas = e => { const s = dirSemanas(e), suma = l => l.reduce((a, b) => a + b, 0); return s.length === 8 ? [suma(s.slice(0, 4)), suma(s.slice(4))] : null; };
+
+function dirSenales(e) {
+  const r = [], v = dirVisitas(e), d = Number(e.sinvenir);
+  if (v) {
+    if (d >= 14 && d <= 60) r.push('ausente');
+    if (d > 60) r.push('sinregistro');
+    if (v[1] >= 1 && v[1] < 4) r.push('poco');
+    if (v[0] >= 4 && v[1] <= v[0] / 2) r.push('cayo');
+  }
+  if (e.previas === '0') r.push('primero');
+  if (e.plan === 'viejo') r.push('viejo');
+  return r;
+}
+
+// Los que se fueron contra los que siguieron, en los mismos vencimientos: cuántos había, de cuántos hay datos y cuántos tenían cada señal
+function dirComparar(filas, hoy) {
+  const nuevo = () => ({ n: 0, visitas: 0, plan: 0, semanas: [0, 0, 0, 0, 0, 0, 0, 0], con: {} }), r = { total: filas.length, baja: nuevo(), sigue: nuevo() };
+  filas.forEach(e => {
+    const g = r[dirFinal(e, hoy)];
+    if (!g) return;
+    g.n++;
+    if (e.plan) g.plan++;
+    if (dirVisitas(e)) { g.visitas++; dirSemanas(e).forEach((x, n) => { g.semanas[n] += x; }); }
+    dirSenales(e).forEach(s => { g.con[s] = (g.con[s] || 0) + 1; });
+  });
+  return r;
+}
+
+// Cuántos se van según los días que llevaban sin venir, y si el plan vencido cambia algo entre los que sí vienen. Solo vencimientos con el plazo cumplido:
+// si no, entrarían los que ya pagaron y faltarían los que todavía no son baja.
+function dirRiesgo(filas, hoy) {
+  const r = {}, tope = sumarDias(hoy, -(DIR_BAJA + 1));
+  ['Todas'].concat(DIR_SEDES).forEach(s => { r[s] = { dias: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], plan: { dia: [0, 0], vencido: [0, 0] }, deben: 0 }; });
+  filas.forEach(e => {
+    const f = dirFinal(e, hoy), d = Number(e.sinvenir);
+    if (!dirVisitas(e) || e.vencio > tope || e.vencio < '2026' || (f !== 'baja' && f !== 'sigue')) return;
+    const t = DIR_TRAMOS.filter(x => d >= x).length, sumar = x => { x[0]++; if (f === 'baja') x[1]++; };
+    [r.Todas, r[e.sede]].forEach(g => { sumar(g.dias[t]); if (e.plan && d < 14) sumar(g.plan[e.plan === 'dia' ? 'dia' : 'vencido']); });
+  });
+  dirDelDia(filas, hoy).filter(e => dirEstado(e, hoy) === 'debe' && dirSenales(e).indexOf('ausente') >= 0).forEach(e => { r.Todas.deben++; r[e.sede].deben++; });
+  return r;
+}
+
+// Qué pasó con los que debían el último día de un mes: volvieron a pagar en los 30 días siguientes, no volvieron o todavía están en plazo. Así todos los meses tienen el mismo tiempo.
+const dirFinDeMes = mes => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0, 12)).toISOString().slice(0, 10);
+const dirDebian = (filas, mes) => dirDelDia(filas, dirFinDeMes(mes)).filter(e => dirEstado(e, dirFinDeMes(mes)) === 'debe');
+function dirVolvio(e, mes, hoy) {
+  const plazo = sumarDias(dirFinDeMes(mes), DIR_BAJA);
+  return e.pago && e.pago <= plazo ? 'volvio' : hoy <= plazo && !e.pago ? 'plazo' : 'perdido';
 }
 
 // Mes a mes por sede y profe: [mes, sede, profe, vencían, bajas, de vacaciones por definir, en plazo, fuente]. Fuente: 'm' MOVE con la regla de arriba,
@@ -142,10 +204,10 @@ function cargarDireccion(req, deps) {
   const hoy = texto(req.hoy) || deps.hoy();
   const crudas = req.filas.map(f => {
     const o = {};
-    ['socio_id', 'nombre', 'sede', 'profe', 'vencio', 'pago', 'pausa', 'visita', 'tipo', 'arrastre'].forEach(c => { o[c] = texto(f && f[c]); });
+    ['socio_id', 'nombre', 'sede', 'profe', 'vencio', 'pago', 'pausa', 'visita', 'tipo', 'arrastre', 'previas', 'sinvenir', 'semanas', 'plan'].forEach(c => { o[c] = texto(f && f[c]); });
     return o;
   });
-  if (!fechaIsoValida(hoy) || !crudas.every(o => o.socio_id && DIR_SEDES.indexOf(o.sede) >= 0 && fechaIsoValida(o.vencio) && o.vencio <= hoy && fechaOVacia(o.pago) && fechaOVacia(o.visita))) falla('datos_invalidos');
+  if (!fechaIsoValida(hoy) || !crudas.every(o => o.socio_id && DIR_SEDES.indexOf(o.sede) >= 0 && fechaIsoValida(o.vencio) && o.vencio <= hoy && fechaOVacia(o.pago) && fechaOVacia(o.visita) && /^(\d{8})?$/.test(o.semanas) && /^\d*$/.test(o.sinvenir + o.previas))) falla('datos_invalidos');
   // Una bajada cortada de MOVE no puede reemplazar a una completa (así quedó octubre en 0 %)
   if (crudas.length < deps.repo.leer('direccion_venc').length * 0.8) falla('datos_incompletos');
   // La primera carga dice el nombre del dueño: el servidor busca solo su usuario (admin, activo y único) y lo deja fijo
@@ -174,6 +236,7 @@ function cargarDireccion(req, deps) {
   deps.repo.escribir('direccion_venc', filas);
   deps.repo.escribir('direccion', Object.keys(r.dias).map(s => ({ clave: 'dias:' + s, datos: JSON.stringify(r.dias[s]), hoy: hoy }))
     .concat([{ clave: 'meses', datos: JSON.stringify(r.meses), hoy: hoy }, { clave: 'derivados', datos: JSON.stringify(derivados), hoy: hoy },
+      { clave: 'riesgo', datos: JSON.stringify(dirRiesgo(filas, hoy)), hoy: hoy },
       { clave: 'personas', datos: JSON.stringify(personas), hoy: hoy }, { clave: 'sesiones', datos: JSON.stringify(guardadas.concat(sesiones)), hoy: hoy }])
     .concat(anios.map(a => ({ clave: 'anio:' + a, datos: JSON.stringify(historial.filter(x => x[0].slice(0, 4) === a)), hoy: hoy }))));
   return { filas: filas.length, dias: r.dias.Todas.length, meses: r.meses.length };
@@ -182,10 +245,10 @@ function cargarDireccion(req, deps) {
 function direccionVer(req, deps) {
   exigirDireccion(req, deps);
   const filas = deps.repo.leer('direccion');
-  const r = { hoy: filas.length ? filas[0].hoy : '', dias: {}, meses: [], derivados: [], personas: [], sesiones: [], historial: dirGuardado(filas) };
+  const r = { hoy: filas.length ? filas[0].hoy : '', dias: {}, meses: [], derivados: [], personas: [], sesiones: [], riesgo: {}, historial: dirGuardado(filas) };
   filas.forEach(f => {
     if (f.clave === 'meses') r.meses = leerJson(f.datos, []);
-    else if (['derivados', 'personas', 'sesiones'].indexOf(f.clave) >= 0) r[f.clave] = leerJson(f.datos, []);
+    else if (['derivados', 'personas', 'sesiones', 'riesgo'].indexOf(f.clave) >= 0) r[f.clave] = leerJson(f.datos, []);
     else if (f.clave.indexOf('dias:') === 0) r.dias[f.clave.slice(5)] = leerJson(f.datos, []);
   });
   r.sesiones = dirSesiones(deps, r.sesiones, r.personas.filter(p => p.tipo === 'kine').map(p => p.nombre));
@@ -193,18 +256,21 @@ function direccionVer(req, deps) {
 }
 
 // Los socios de un número: { dia, sede, cual: gracia|debe|pausa } o { mes, sede, cual: baja|abierta, profe y tipo (opcionales) }
+// o { mes, sede, cual: volvio|perdido|plazo }: los que debían a fin de ese mes. Con `baja` va también la comparación contra los que siguieron.
 function direccionLista(req, deps) {
   exigirDireccion(req, deps);
   const sede = texto(req.sede) || 'Todas', cual = texto(req.cual), dia = texto(req.dia), mes = texto(req.mes), profe = texto(req.profe), tipo = texto(req.tipo);
   if (sede !== 'Todas' && DIR_SEDES.indexOf(sede) < 0) falla('datos_invalidos');
-  if (mes ? !/^\d{4}-\d{2}$/.test(mes) || ['baja', 'abierta'].indexOf(cual) < 0 : !fechaIsoValida(dia) || ['gracia', 'debe', 'pausa'].indexOf(cual) < 0) falla('datos_invalidos');
+  if (mes ? !/^\d{4}-\d{2}$/.test(mes) || ['baja', 'abierta', 'volvio', 'perdido', 'plazo'].indexOf(cual) < 0 : !fechaIsoValida(dia) || ['gracia', 'debe', 'pausa'].indexOf(cual) < 0) falla('datos_invalidos');
   const filas = deps.repo.leer('direccion_venc');
   const hoy = (deps.repo.leer('direccion')[0] || {}).hoy || deps.hoy();
   const hasta = mes ? hoy : dia;
+  const debian = ['volvio', 'perdido', 'plazo'].indexOf(cual) >= 0;
+  const suyas = (debian ? dirDebian(filas, mes) : mes ? dirDelMes(filas, mes) : dirDelDia(filas, dia)).filter(e => (sede === 'Todas' || e.sede === sede) && (!profe || (e.profe === profe && e.tipo === tipo)));
   return {
-    socios: (mes ? dirDelMes(filas, mes) : dirDelDia(filas, dia))
-      .filter(e => (sede === 'Todas' || e.sede === sede) && (!profe || (e.profe === profe && e.tipo === tipo)) && (mes ? dirFinal(e, hoy) : dirEstado(e, dia)) === cual)
-      .map(e => ({ socio_id: e.socio_id, nombre: e.nombre, sede: e.sede, profe: e.profe, vencio: e.vencio, dias: diasEntre(e.vencio, hasta), pago: e.pago && e.pago <= hasta ? e.pago : '', aviso: e.aviso && e.aviso <= hasta ? e.aviso : '', limite: e.pausa, arrastre: e.arrastre }))
+    comparacion: cual === 'baja' ? dirComparar(suyas, hoy) : null,
+    socios: suyas.filter(e => (debian ? dirVolvio(e, mes, hoy) : mes ? dirFinal(e, hoy) : dirEstado(e, dia)) === cual)
+      .map(e => ({ socio_id: e.socio_id, nombre: e.nombre, sede: e.sede, profe: e.profe, vencio: e.vencio, dias: diasEntre(e.vencio, hasta), pago: e.pago && e.pago <= hasta ? e.pago : '', aviso: e.aviso && e.aviso <= hasta ? e.aviso : '', limite: e.pausa, arrastre: e.arrastre, senales: dirSenales(e), semanas: e.semanas || '', sinvenir: e.sinvenir || '' }))
       .sort((a, b) => b.dias - a.dias || a.nombre.localeCompare(b.nombre)),
   };
 }
@@ -226,7 +292,7 @@ function direccionSocio(req, deps) {
     vencimientos: suyas.slice().reverse().map(e => {
       const f = dirFinal(e, hoy), dias = Math.max(0, diasEntre(e.vencio, e.pago || hoy));
       const estado = f === 'sigue' ? (dias <= DIR_GRACIA ? 'renovo' : e.pausa ? 'volvio' : 'corte') : f === 'pendiente' ? dirEstado(e, hoy) : f;
-      return { vencio: e.vencio, pago: e.pago, dias: dias, estado: estado, limite: e.pausa, aviso: e.aviso };
+      return { vencio: e.vencio, pago: e.pago, dias: dias, estado: estado, limite: e.pausa, aviso: e.aviso, senales: dirSenales(e), semanas: e.semanas || '', sinvenir: e.sinvenir || '' };
     }),
   };
 }
