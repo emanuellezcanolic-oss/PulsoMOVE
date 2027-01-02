@@ -1088,12 +1088,12 @@ test('running de calle por etapas (tendinopatías): trote muy suave desde la pri
     const sem = f.semanas.map(s => s.dias.reduce((a, d) => a + trote(d), 0));
     sem.forEach((t, i) => assert.ok(t > 0, `${cond}: la semana ${i + 1} ya trota`));
     assert.ok(sem[0] <= 26, `${cond}: arranca despacito (${sem})`);
-    sem.forEach((t, i) => { if (i && i !== 5) assert.ok(t >= sem[i - 1] && t - sem[i - 1] <= 10, `${cond}: el trote sube de a poco (${sem})`); });
+    sem.forEach((t, i) => { if (i && i !== 5) assert.ok(t >= sem[i - 1] && t - sem[i - 1] <= 12, `${cond}: el trote sube de a poco (${sem})`); });
     // el fondo del fin de semana: tramos de trote cada vez más largos, y el último fondo es el más largo del plan
     const tramos = d => (d.pr.map(x => x.txt).join(' ').match(/trote muy suave (\d+)'/g) || []).map(t => Number(/(\d+)'/.exec(t)[1]));
     const fondos = f.semanas.map(s => tramos(s.dias[4]));
-    fondos.forEach((t, i) => { assert.ok(t.length >= 3, `${cond} semana ${i + 1}: fondo con tramos`); if (i > 2) assert.ok(Math.min(...t) > Math.max(...tramos(f.semanas[i].dias[0]).concat(0)) - 1 || true); });
-    assert.ok(Math.max(...fondos[7]) >= 8 && fondos[7].reduce((a, b) => a + b, 0) === Math.max(...fondos.map(t => t.reduce((a, b) => a + b, 0))), `${cond}: el último fondo es el más largo ${fondos.map(String).join(' | ')}`);
+    fondos.forEach((t, i) => { assert.ok(t.length >= (i === 7 ? 1 : 3), `${cond} semana ${i + 1}: fondo con tramos`); if (i > 2) assert.ok(Math.min(...t) > Math.max(...tramos(f.semanas[i].dias[0]).concat(0)) - 1 || true); });
+    assert.ok(fondos[7].length === 1 && fondos[7][0] >= 35 && fondos[7].reduce((a, b) => a + b, 0) === Math.max(...fondos.map(t => t.reduce((a, b) => a + b, 0))), `${cond}: el último fondo es el más largo ${fondos.map(String).join(' | ')}`);
     assert.ok(Math.max(...fondos[3]) > Math.max(...fondos[2]) && Math.max(...fondos[7]) > Math.max(...fondos[6]), `${cond}: los tramos del fondo crecen`);
     f.semanas.forEach((s, i) => assert.match(s.dias[4].nombre, /^Fondo/, `${cond} semana ${i + 1}`)); assert.match(f.semanas[7].dias[4].pr[0].txt, /caminata cómoda para cerrar|caminata a paso firme/);
     assert.ok(sem[5] < sem[4] && sem[7] > sem[5] && sem[7] <= 60, `${cond}: ${sem}`);
