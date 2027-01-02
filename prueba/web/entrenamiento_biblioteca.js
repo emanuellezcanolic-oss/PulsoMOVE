@@ -623,10 +623,15 @@
 
   // Running de calle: trote muy suave y caminata desde la primera semana, tres salidas de calle y dos de bici. El trote sube de a un escalón por semana.
   const RW_C = [[1, 3], [1, 2], [1, 2], [2, 2], [3, 2], [3, 2], [3, 2], [3, 2]];   // tramo de trote y de caminata
-  const TROTE_A = [8, 10, 10, 12, 14, 12, 14, 16], TROTE_E = [10, 12, 12, 14, 18, 14, 18, 22];   // minutos de trote por sesión: días A y C, y salida larga
+  const TROTE_A = [8, 10, 10, 12, 14, 12, 14, 14];   // minutos de trote por sesión: días A y C, y salida larga
   const PIRAMIDE = [[1, 1, 2, 2, 1, 1], [1, 2, 2, 2, 2, 1], [2, 3, 3, 2], [2, 3, 4, 3], [2, 3, 4, 3, 2], [2, 3, 4, 3], [2, 3, 4, 3, 2], [3, 4, 5, 4]], PAUSA_P = [3, 2, 2, 2, 2, 2, 2, 2];
+  // el fondo del fin de semana: caminata para entrar en ritmo y después tramos de trote cada vez más largos, con caminata entre uno y otro; el último, el más largo del plan
+  const FONDO = [[2, 2, 2, 2, 2], [3, 3, 3, 3], [3, 3, 3, 3], [5, 5, 5], [6, 6, 6], [5, 5, 5], [6, 6, 6], [8, 8, 8]], PAUSA_F = [5, 5, 5, 6, 8, 6, 8, 10];
+  const fondo = (w, m) => { const l = FONDO[w - 1], c = PAUSA_F[w - 1], cola = 10, ini = m - l.reduce((a, b) => a + b, 0) - c * (l.length - 1) - cola, P = [ini + "' de caminata a paso firme"];
+    l.forEach((x, j) => { if (j) P.push(c + "' de caminata"); P.push('trote muy suave ' + x + "'"); });
+    P.push(cola + "' de caminata cómoda para cerrar"); return [m, P.join(' · ')]; };
   const ROTULOS_C = ['arrancamos con trote muy suave y caminata', 'cambia solo el tiempo de trote', 'se sostiene: mismo trote que la semana anterior', 'cambia solo el impacto, con tramos de trote un poco más largos',
-    'cambia solo el tiempo de trote', 'se sostiene y aflojamos un poco: reevaluación al final', 'si la reevaluación lo habilita, cambia solo el tiempo de trote', 'cambia solo el tiempo de trote'];
+    'cambia solo el tiempo de trote', 'se sostiene y aflojamos un poco: reevaluación al final', 'si la reevaluación lo habilita, cambia solo el tiempo de trote', 'cambia solo el fondo del fin de semana: es el más largo del plan'];
   const NOMBRES_C = { 1: 'vuelta al trote, suave y controlado', 2: 'más trote', 3: 'progresión de volumen' };
   const SUAVE = 'trote muy suave, despacito: a ritmo de poder hablar de corrido';
   const trotes = (w, T, m) => { const [t, c] = RW_C[w - 1], k = Math.max(1, Math.floor(T / t)); return [m, k + ' × (' + t + "' de " + SUAVE.split(',')[0] + ' + ' + c + "' de caminata a paso firme)" + cierre(m - k * (t + c))]; };
@@ -696,9 +701,9 @@
         trotes(w, TROTE_A[i], n), 'empezar a correr de a poco: trotes cortos y muy suaves entre caminatas rápidas, por la calle de siempre.', ALT);
       C = dia('C', ['Continuo variable: tramos de 1 y 2 minutos', 'Continuo variable: tramos de hasta 2 minutos', 'Continuo variable: tramos de 2 y 3 minutos', 'Continuo variable: tramos de 2, 3 y 4 minutos', 'Continuo variable: más tramos', 'Continuo variable: mismos tramos, menos trote', 'Continuo variable: tramos de hasta 4 minutos', 'Continuo variable: tramos de hasta 5 minutos'][i],
         piramide(w, n), 'cambiar el largo de cada tramo de trote (corto, más largo y otra vez corto) sin sumar carga total.', ALT);
-      E = dia('E', lindo ? 'Salida larga con el grupo' : ['Salida larga por un lugar lindo', 'Salida larga con pausas', 'Salida larga, mismo trote', '', 'Salida larga con pausas', 'Salida larga más tranquila', '', 'Salida larga por un lugar lindo'][i],
-        [M + 5, trotes(w, TROTE_E[i], M + 5)[1] + (lindo || i === 0 || i === 7 ? '. Por un lugar que te guste (costa, bosque o mirador) y sin mirar el reloj' : ". Con 2' de pausa cada 20' para mover tobillos y cadera")],
-        lindo ? 'salir con alguien del club o del grupo: trotar y caminar conversando es el ritmo justo, y ayuda a que la semana dé ganas.' : 'la salida más larga de la semana: más tiempo en movimiento, con el mismo ritmo suave.', ALT);
+      E = dia('E', ['Fondo: trotes de 2 minutos', 'Fondo: trotes de 3 minutos', 'Fondo: mismo trote', 'Fondo con el grupo: trotes de 5 minutos', 'Fondo: trotes de 6 minutos', 'Fondo más tranquilo', 'Fondo con el grupo: trotes de 6 minutos', 'Fondo largo: tres trotes de 8 minutos'][i],
+        (b => [b[0], b[1] + (lindo || i === 0 ? '. Por un lugar que te guste (costa, bosque o mirador) y sin mirar el reloj' : '')])(fondo(w, M)),
+        i === 7 ? 'el fondo más largo del plan: tres tramos de trote largos con caminata entre uno y otro, para construir la base aeróbica que pide la carrera.' : lindo ? 'salir con alguien del club o del grupo: trotar y caminar conversando es el ritmo justo, y ayuda a que la semana dé ganas.' : 'el fondo del fin de semana: caminata para entrar en ritmo y tramos de trote cada vez más largos, a ritmo de conversación.', ALT);
     }
     return [A, B, C, D, E];
   }
